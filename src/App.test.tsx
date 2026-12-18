@@ -140,8 +140,8 @@ describe('join screen', () => {
         }),
       ),
     )
-    expect(screen.getByRole('heading', { name: 'You’re in, Fox' })).toBeInTheDocument()
-    expect(screen.getByText('You have a seat at the table.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
+    expect(screen.getByText('You’re seated as Fox.')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Leave' }))
     expect(t.tokens.get()).toBeNull()
@@ -182,13 +182,13 @@ describe('reconnecting', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     act(() =>
       t.room.push(
-        withPeople([person('Fox', { status: 'waiting' })], {
-          you: { id: 'fox', nickname: 'Fox', status: 'waiting' },
+        withPeople([person('Fox', { status: 'seated' })], {
+          you: { id: 'fox', nickname: 'Fox', status: 'seated' },
         }),
       ),
     )
-    expect(screen.getByRole('heading', { name: 'You’re in, Fox' })).toBeInTheDocument()
-    expect(screen.getByText('A game is on. You’ll get a seat when it ends.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
+    expect(screen.getByText('You’re seated as Fox.')).toBeInTheDocument()
   })
 
   test('a token the server no longer knows is cleared and the join screen returns', async () => {

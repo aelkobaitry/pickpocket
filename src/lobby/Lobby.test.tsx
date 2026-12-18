@@ -1,0 +1,241 @@
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import App from '../App'
+import type { PersonView, RoomView, Status } from '../live/index.js'
+import { fakeDeps, fakeView } from '../test/fakeRoom'
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+
+const NAMES = ['Fox', 'Owl', 'Cat', 'Elk', 'Yak', 'Ram', 'Emu', 'Gnu']
+
+function person(nickname: string, status: Status = 'seated', away = false): PersonView {
+  return { id: nickname.toLowerCase(), nickname, status, isHost: false, away }
+}
+
+// The first seated person is the host unless hostId says otherwise.
+function room(
+  people: PersonView[],
+  me: string,
+  extra: { hostId?: string | null; version?: number; game?: RoomView['game'] } = {},
+): RoomView {
+  const hostId = extra.hostId === undefined ? (people[0]?.id ?? null) : extra.hostId
+  const you = people.find((p) => p.nickname === me)!
+  return fakeView({
+    version: extra.version ?? 1,
+    room: {
+      ...fakeView().room,
+      people: people.map((p) => ({ ...p, isHost: p.id === hostId })),
+      hostId,
+      gameNumber: extra.game ? 1 : 0,
+    },
+    you: { id: you.id, nickname: you.nickname, status: you.status },
+    game: extra.game ?? null,
+  })
+}
+
+const seated = (count: number) => NAMES.slice(0, count).map((n) => person(n))
+
+function setup(routes: Record<string, () => Promise<Response>> = {}) {
+  const t = fakeDeps('tok')
+  t.fetchImpl.mockImplementation(async (input) => {
+    const route = routes[String(input).replace('/api/', '')]
+    return route ? route() : json({ error: 'server-error' }, 500)
+  })
+  render(<App connect={t.connect} />)
+  return t
+}
+
+const startButton = () => screen.getByRole('button', { name: /^(Start the game|Starting…)$/ })
+
+describe('lobby', () => {
+  test('lists the seated players in order with the host, you and away marked', () => {
+    const t = setup()
+    act(() =>
+      t.room.push(
+        room(
+          [
+            person('Fox'),
+            person('Owl', 'seated', true),
+            person('Cat'),
+            person('Elk', 'waiting'),
+            person('Yak', 'watching'),
+          ],
+          'Cat',
+        ),
+      ),
+    )
+    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
+    expect(screen.getByText('You’re seated as Cat.')).toBeInTheDocument()
+    const rows = within(screen.getByRole('list', { name: 'Seated' })).getAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual(['Foxhost', 'Owlaway', 'Catyou'])
+    expect(screen.getByText('3 of 8 seats taken · 1 waiting · 1 watching')).toBeInTheDocument()
+  })
+
+  test('the host with 2 seated sees Start disabled and why', () => {
+    const t = setup()
+    act(() => t.room.push(room(seated(2), 'Fox')))
+    expect(startButton()).toBeDisabled()
+    expect(startButton()).toHaveAccessibleDescription('Needs 3 players to start, 2 seated.')
+    expect(screen.getByText(/You’re the host/)).toBeInTheDocument()
+  })
+
+  test('Start turns on when the third player sits down, and stays on up to 8', () => {
+    const t = setup()
+    act(() => t.room.push(room(seated(2), 'Fox')))
+    act(() => t.room.push(room(seated(3), 'Fox', { version: 2 })))
+    expect(startButton()).toBeEnabled()
+    expect(screen.queryByText(/Needs 3 players/)).not.toBeInTheDocument()
+    act(() => t.room.push(room(seated(8), 'Fox', { version: 3 })))
+    expect(startButton()).toBeEnabled()
+  })
+
+  test('someone who is not the host sees who can start, and no Start button', () => {
+    const t = setup()
+    act(() => t.room.push(room(seated(2), 'Owl')))
+    expect(screen.getByText('Waiting for Fox to start.')).toBeInTheDocument()
+    expect(screen.getByText('Needs 3 players to start, 2 seated.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start the game' })).not.toBeInTheDocument()
+  })
+
+  test('the start passes to the next player when the server moves the host', () => {
+    const t = setup()
+    act(() => t.room.push(room(seated(3), 'Owl')))
+    expect(screen.getByText('Waiting for Fox to start.')).toBeInTheDocument()
+    act(() => t.room.push(room(seated(3).slice(1), 'Owl', { version: 2 })))
+    expect(screen.getByText('Needs 3 players to start, 2 seated.')).toBeInTheDocument()
+    expect(startButton()).toBeDisabled()
+    act(() =>
+      t.room.push(room([...seated(3), person('Elk')], 'Owl', { hostId: 'owl', version: 3 })),
+    )
+    expect(startButton()).toBeEnabled()
+  })
+
+  test('a watcher waits like everyone else', () => {
+    const t = setup()
+    act(() => t.room.push(room([...seated(8), person('Ape', 'watching')], 'Ape')))
+    expect(
+      screen.getByText('You’re watching as Ape. You’ll get a seat if one frees up.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Waiting for Fox to start.')).toBeInTheDocument()
+  })
+
+  test('pressing Start sends it once, stays pressed until the game shows, then shows the game', async () => {
+    let answer!: (response: Response) => void
+    const t = setup({ start: () => new Promise((resolve) => (answer = resolve)) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room(seated(3), 'Fox', { version: 4 })))
+    await user.click(startButton())
+    expect(startButton()).toHaveTextContent('Starting…')
+    expect(startButton()).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Leave' })).toBeDisabled()
+    await user.click(startButton())
+    expect(t.fetchImpl).toHaveBeenCalledOnce()
+    expect(String(t.fetchImpl.mock.calls[0][0])).toBe('/api/start')
+
+    await act(async () => answer(json({ version: 5 })))
+    expect(startButton()).toHaveTextContent('Starting…')
+    expect(startButton()).toBeDisabled()
+
+    const game = { you: 'fox', phase: { kind: 'play', deadline: 1 } } as RoomView['game']
+    act(() => t.room.push(room(seated(3), 'Fox', { version: 5, game })))
+    expect(screen.getByRole('heading', { name: 'The game has started' })).toBeInTheDocument()
+  })
+
+  test.each([
+    [403, 'not-host', 'Only the host can start the game.'],
+    [409, 'not-enough-players', 'Needs 3 players to start. Someone may have just left.'],
+    [409, 'game-running', 'A game has already started.'],
+    [503, 'busy', 'The table is busy. Try starting again in a moment.'],
+    [500, 'server-error', 'Something went wrong at the table. Try again.'],
+  ])('a %i %s start is shown in plain words and can be tried again', async (status, code, text) => {
+    const t = setup({ start: async () => json({ error: code }, status) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room(seated(3), 'Fox')))
+    await user.click(startButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    expect(startButton()).toHaveTextContent('Start the game')
+    expect(startButton()).toBeEnabled()
+  })
+
+  test('a start that cannot reach the server says so', async () => {
+    const t = setup()
+    t.fetchImpl.mockRejectedValue(new TypeError('Failed to fetch'))
+    const user = userEvent.setup()
+    act(() => t.room.push(room(seated(3), 'Fox')))
+    await user.click(startButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start')
+  })
+
+  test('a start with a token the server forgot returns to the join screen quietly', async () => {
+    const t = setup({ start: async () => json({ error: 'unknown-token' }, 401) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room(seated(3), 'Fox')))
+    await user.click(startButton())
+    expect(await screen.findByRole('textbox', { name: 'Your nickname' })).toBeInTheDocument()
+    expect(t.tokens.get()).toBeNull()
+  })
+
+  test('Leave sends a leave and returns to the join screen', async () => {
+    const t = setup({ leave: async () => json({ version: 2 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room(seated(3), 'Owl')))
+    await user.click(screen.getByRole('button', { name: 'Leave' }))
+    expect(String(t.fetchImpl.mock.calls[0][0])).toBe('/api/leave')
+    expect(await screen.findByRole('textbox', { name: 'Your nickname' })).toBeInTheDocument()
+  })
+
+  test('a failed leave clears an earlier start error and shows its own', async () => {
+    const t = setup({
+      start: async () => json({ error: 'not-host' }, 403),
+      leave: async () => json({ error: 'busy' }, 503),
+    })
+    const user = userEvent.setup()
+    act(() => t.room.push(room(seated(3), 'Fox')))
+    await user.click(startButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only the host')
+    await user.click(screen.getByRole('button', { name: 'Leave' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try leaving again')
+    expect(screen.getByRole('button', { name: 'Leave' })).toBeEnabled()
+    expect(t.tokens.get()).toBe('tok')
+  })
+})
+
+describe('while a game runs', () => {
+  const game = (you: string | null) =>
+    ({ you, phase: { kind: 'play', deadline: 1 } }) as RoomView['game']
+
+  test('a player in it sees that the game has started', () => {
+    const t = setup()
+    act(() => t.room.push(room(seated(3), 'Owl', { game: game('owl') })))
+    expect(screen.getByRole('heading', { name: 'The game has started' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument()
+  })
+
+  test('someone waiting is in for the next one', () => {
+    const t = setup()
+    act(() =>
+      t.room.push(room([...seated(3), person('Elk', 'waiting')], 'Elk', { game: game(null) })),
+    )
+    expect(screen.getByRole('heading', { name: 'Game in progress' })).toBeInTheDocument()
+    expect(screen.getByText('You’re in for the next one.')).toBeInTheDocument()
+  })
+
+  test('someone watching is told so, and can leave', async () => {
+    const t = setup({ leave: async () => json({ version: 2 }) })
+    const user = userEvent.setup()
+    act(() =>
+      t.room.push(room([...seated(8), person('Ape', 'watching')], 'Ape', { game: game(null) })),
+    )
+    expect(screen.getByRole('heading', { name: 'Watching' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Leave' }))
+    expect(await screen.findByRole('textbox', { name: 'Your nickname' })).toBeInTheDocument()
+  })
+
+  test('a finished game brings the lobby back', () => {
+    const t = setup()
+    const over = { you: 'fox', phase: { kind: 'over', winners: ['fox'], tie: false } }
+    act(() => t.room.push(room(seated(3), 'Fox', { game: over as RoomView['game'] })))
+    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
+    expect(startButton()).toBeEnabled()
+  })
+})
