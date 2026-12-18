@@ -3,7 +3,9 @@ import type { LogEntry, PhaseView, PlayerView } from '../game/index.js'
 import { ApiError } from '../live/index.js'
 import { fakeGame } from '../test/fakeRoom'
 import {
+  alibiErrorText,
   canPlay,
+  cancelCards,
   clockAnnouncement,
   clockText,
   logLines,
@@ -12,6 +14,8 @@ import {
   startPlay,
   turnClock,
   waitingText,
+  windowClock,
+  windowSummary,
 } from './playText'
 
 const NAMES = { fox: 'Fox', owl: 'Owl', cat: 'Cat', elk: 'Elk' }
@@ -172,25 +176,6 @@ describe('waiting line', () => {
     expect(waitingText(game({}, 'owl'), NAMES)).toBe('Waiting for Fox to play a card…')
   })
 
-  test('names the played card and the cancel card in a cancel window', () => {
-    const cancel = CARD_DEFS.find((d) => d.effect.type === 'cancel')!.name
-    const g = game({ phase: { kind: 'window', played, alibis: [], deadline: 1 } })
-    expect(waitingText(g, NAMES)).toBe(
-      `Owl played ${name('snatch')} at you. Waiting to see if anyone plays ${anOf(cancel)}…`,
-    )
-    const mine = game({
-      phase: {
-        kind: 'window',
-        played: { seat: 'fox', card: played.card },
-        alibis: [],
-        deadline: 1,
-      },
-    })
-    expect(waitingText(mine, NAMES)).toBe(
-      `You played ${name('snatch')}. Waiting to see if anyone plays ${anOf(cancel)}…`,
-    )
-  })
-
   test('names who still has to pick in a choice', () => {
     const choice = (choices: { seat: string; count: number; answered: boolean }[]) =>
       game({ phase: { kind: 'choice', played, choices, deadline: 1 } })
@@ -301,5 +286,130 @@ describe('event log', () => {
     ])
     expect(logLines(g, NAMES, 2).map((l) => l.key)).toEqual(['4', '3'])
     expect(logLines(game(), NAMES)).toEqual([])
+  })
+})
+
+describe('the cancel window', () => {
+  const C = name('alibi')
+  const played = { seat: 'owl', card: { id: 'c90', kind: 'torch' }, target: 'fox' }
+  const alibi = (seat: string, id: string) => ({ seat, card: { id, kind: 'alibi' } })
+  const windowOf = (alibis: { seat: string; card: { id: string; kind: string } }[] = []) =>
+    game({ phase: { kind: 'window', played, alibis, deadline: 7_000 } })
+
+  test('a fresh window: the card stands and anyone holding a cancel card may answer', () => {
+    expect(windowSummary(windowOf(), NAMES)).toEqual({
+      played: `Owl played ${name('torch')} at you.`,
+      stack: `No ${C} yet.`,
+      answer: `Anyone holding ${anOf(C)} can cancel it.`,
+      stands: true,
+      alibis: 0,
+      count: '',
+      aim: `Owl’s ${name('torch')}`,
+    })
+  })
+
+  test('one cancel: the card is cancelled, and the cancel can be cancelled', () => {
+    expect(windowSummary(windowOf([alibi('fox', 'c91')]), NAMES)).toEqual({
+      played: `Owl played ${name('torch')} at you.`,
+      stack: `Cancelled by your ${C}.`,
+      answer: `Anyone holding ${anOf(C)} can cancel the cancel.`,
+      stands: false,
+      alibis: 1,
+      count: `1 ${C}`,
+      aim: `your ${C}`,
+    })
+  })
+
+  test('two cancels: the card stands again; three: cancelled again', () => {
+    const two = windowSummary(windowOf([alibi('fox', 'c91'), alibi('cat', 'c92')]), NAMES)!
+    expect(two.stands).toBe(true)
+    expect(two.count).toBe(`2 ${C}s`)
+    expect(two.stack).toBe(`Cat’s ${C} cancelled the cancel, so ${name('torch')} stands again.`)
+    expect(two.answer).toBe(`Anyone holding ${anOf(C)} can cancel it.`)
+    expect(two.aim).toBe(`Cat’s ${C}`)
+    const three = windowSummary(
+      windowOf([alibi('fox', 'c91'), alibi('cat', 'c92'), alibi('owl', 'c93')]),
+      NAMES,
+    )!
+    expect(three.stands).toBe(false)
+    expect(three.answer).toBe(`Anyone holding ${anOf(C)} can cancel the cancel.`)
+    expect(three.stack).toMatch(/^Cancelled by Owl’s /)
+  })
+
+  test('a card with nobody to target says so; outside a window there is no summary', () => {
+    const g = game({
+      phase: {
+        kind: 'window',
+        played: { seat: 'cat', card: played.card },
+        alibis: [],
+        deadline: 1,
+      },
+    })
+    expect(windowSummary(g, NAMES)!.played).toBe(
+      `Cat played ${name('torch')}. Nobody could be targeted.`,
+    )
+    expect(windowSummary(game(), NAMES)).toBeNull()
+  })
+
+  test('the countdown counts whole seconds up and the share of the window left', () => {
+    const phase = windowOf().phase
+    expect(windowClock(phase, 0, 7_000)).toEqual({ seconds: 7, left: 1 })
+    expect(windowClock(phase, 3_500, 7_000)).toEqual({ seconds: 4, left: 0.5 })
+    expect(windowClock(phase, 9_000, 7_000)).toEqual({ seconds: 0, left: 0 })
+    // A fresh window after a cancel can run past the original length; the bar stays full.
+    expect(windowClock(phase, 0, 5_000)).toEqual({ seconds: 7, left: 1 })
+    expect(windowClock(game().phase, 0, 7_000)).toBeNull()
+  })
+
+  test('only a seated player still in, holding a cancel card, during a window, can answer', () => {
+    const g = windowOf()
+    expect(cancelCards(g)).toEqual([cardOf(g, 'alibi')])
+    expect(cancelCards(game())).toEqual([])
+    const out = windowOf()
+    out.seats[0].out = true
+    expect(cancelCards(out)).toEqual([])
+    const none = windowOf()
+    none.hand = none.hand!.filter((c) => c.kind !== 'alibi')
+    expect(cancelCards(none)).toEqual([])
+    expect(cancelCards(game({ phase: windowOf().phase }, null))).toEqual([])
+    const unknown = windowOf()
+    unknown.hand!.push({ id: 'c99', kind: 'not-yet-made' })
+    expect(cancelCards(unknown)).toHaveLength(1)
+  })
+
+  test('a cancel in the log names what it cancelled', () => {
+    const log: LogEntry[] = [
+      { at: 0, type: 'turn', seat: 'owl', drew: true },
+      { at: 1, type: 'play', ...played },
+      { at: 2, type: 'alibi', ...alibi('fox', 'c91') },
+      { at: 3, type: 'alibi', ...alibi('cat', 'c92') },
+    ]
+    const g = game({ log })
+    expect(logLines(g, NAMES).map((l) => l.text)).toEqual([
+      `Cat played ${C} to cancel your ${C}.`,
+      `You played ${C} to cancel Owl’s ${name('torch')}.`,
+      `Owl played ${name('torch')} at you.`,
+    ])
+  })
+
+  test.each([
+    [409, 'wrong-phase', `Too late: the countdown ran out before your ${C} arrived.`],
+    [409, 'card-not-in-hand', `That ${C} isn’t in your hand any more.`],
+    [409, 'not-a-cancel-card', 'That card can’t cancel anything.'],
+    [409, 'seat-out', 'You’re out of this game.'],
+    [409, 'game-over', 'The game is over.'],
+    [409, 'something-new', `Your ${C} isn’t allowed right now.`],
+    [403, 'not-playing', 'You’re not playing in this game.'],
+    [401, 'unknown-token', 'The table no longer knows this browser.'],
+    [503, 'busy', `The table is busy. Try your ${C} again.`],
+    [500, 'server-error', `Something went wrong at the table. Try your ${C} again.`],
+  ])('cancel errors in plain words: %i %s', (status, code, text) => {
+    expect(alibiErrorText(new ApiError(status, code))).toBe(text)
+  })
+
+  test('a cancel that never reached the table says so', () => {
+    expect(alibiErrorText(new TypeError('Failed to fetch'))).toBe(
+      `Couldn’t play your ${C}: the table can’t be reached. Check your connection and try again.`,
+    )
   })
 })

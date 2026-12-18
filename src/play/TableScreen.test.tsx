@@ -1,6 +1,8 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../App'
+import { CARD_DEFS } from '../game/index.js'
+import type { LogEntry } from '../game/index.js'
 import type { PersonView, RoomView, Status } from '../live/index.js'
 import { fakeDeps, fakeGame, fakeView } from '../test/fakeRoom'
 
@@ -334,9 +336,7 @@ describe('playing a card', () => {
         ),
       ),
     )
-    expect(
-      screen.getByText('Fox played Torch at you. Waiting to see if anyone plays an Alibi…'),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Fox played Torch at you.' })).toBeInTheDocument()
     act(() =>
       t.room.push(
         room(
@@ -353,6 +353,224 @@ describe('playing a card', () => {
       ),
     )
     expect(screen.getByText('Waiting for you to pick 3 cards…')).toBeInTheDocument()
+  })
+})
+
+describe('the cancel window', () => {
+  const cancel = CARD_DEFS.find((d) => d.effect.type === 'cancel')!
+  const C = cancel.name
+  const an = `${/^[aeiou]/i.test(C) ? 'an' : 'a'} ${C}`
+  const sent = (t: ReturnType<typeof setup>) =>
+    t.fetchImpl.mock.calls
+      .filter(([url]) => String(url) === '/api/action')
+      .map(([, init]) => JSON.parse(String(init!.body)))
+  const played = { seat: 'fox', card: { id: 'c90', kind: 'snatch' }, target: 'owl' }
+  const alibiCard = (id: string) => ({ id, kind: cancel.kind })
+  // The fake room's server clock reads 1234; Owl's c7 is a cancel card.
+  function windowGame(
+    viewer: string | null,
+    alibis: { seat: string; card: { id: string; kind: string } }[] = [],
+    deadline = 1234 + 5_000,
+  ) {
+    const log: LogEntry[] = [
+      { at: 0, type: 'turn', seat: 'fox', drew: true },
+      { at: 1, type: 'play', ...played },
+      ...alibis.map((a, i) => ({ at: 2 + i, type: 'alibi' as const, ...a })),
+    ]
+    return fakeGame(['fox', 'owl', 'cat'], viewer, {
+      phase: { kind: 'window', played, alibis, deadline },
+      log,
+    })
+  }
+  const panel = () => screen.getByRole('region', { name: /played Snatch/ })
+  const alibiButton = () => within(panel()).queryByRole('button')
+
+  test('a fresh window shows the card, that it stands, the countdown and an Alibi button', () => {
+    const t = setup()
+    act(() => t.room.push(room('Owl', windowGame('owl'))))
+    expect(panel()).toHaveAccessibleName('Fox played Snatch at you.')
+    expect(panel()).toHaveAttribute('data-state', 'stands')
+    expect(panel()).toHaveTextContent(`Stands No ${C} yet. Anyone holding ${an} can cancel it.`)
+    const timer = within(panel()).getByRole('timer', { name: `${C} countdown, 5 seconds left` })
+    expect(timer).toHaveTextContent('0:05')
+    expect(alibiButton()).toHaveAccessibleName(`Play ${C} to cancel Fox’s Snatch`)
+    expect(alibiButton()).toBeEnabled()
+    // The turn timer stays paused while the window runs.
+    expect(screen.getByRole('timer', { name: 'Turn timer paused' })).toBeInTheDocument()
+  })
+
+  test('after one cancel the card shows as cancelled, and the cancel can be cancelled', () => {
+    const t = setup()
+    const game = windowGame('fox', [{ seat: 'owl', card: alibiCard('c91') }])
+    act(() => t.room.push(room('Fox', game)))
+    expect(panel()).toHaveAccessibleName('You played Snatch at Owl.')
+    expect(panel()).toHaveAttribute('data-state', 'cancelled')
+    expect(panel()).toHaveTextContent(
+      `Cancelled · 1 ${C} Cancelled by Owl’s ${C}. Anyone holding ${an} can cancel the cancel.`,
+    )
+    // The player who played the card holds one too (Fox's c7).
+    expect(alibiButton()).toHaveAccessibleName(`Play ${C} to cancel Owl’s ${C}`)
+    expect(within(screen.getByRole('log')).getAllByRole('listitem')[0]).toHaveTextContent(
+      `Owl played ${C} to cancel your Snatch.`,
+    )
+  })
+
+  test('after two cancels the card stands again', () => {
+    const t = setup()
+    const alibis = [
+      { seat: 'owl', card: alibiCard('c91') },
+      { seat: 'cat', card: alibiCard('c92') },
+    ]
+    act(() => t.room.push(room('Owl', windowGame('owl', alibis))))
+    expect(panel()).toHaveAttribute('data-state', 'stands')
+    expect(panel()).toHaveAttribute('data-alibis', '2')
+    expect(panel()).toHaveTextContent(
+      `Stands · 2 ${C}s Cat’s ${C} cancelled the cancel, so Snatch stands again.`,
+    )
+    expect(alibiButton()).toHaveAccessibleName(`Play ${C} to cancel Cat’s ${C}`)
+    const lines = within(screen.getByRole('log')).getAllByRole('listitem')
+    expect(lines.map((li) => li.textContent).slice(0, 2)).toEqual([
+      `Cat played ${C} to cancel your ${C}.`,
+      `You played ${C} to cancel Fox’s Snatch.`,
+    ])
+  })
+
+  test('nobody without a cancel card, out of the game or watching sees a button', () => {
+    const t = setup()
+    const people = [...NAMES.slice(0, 3).map((n) => person(n)), person('Elk', 'waiting')]
+    const noCancel = windowGame('cat')
+    noCancel.hand = noCancel.hand!.filter((c) => c.kind !== cancel.kind)
+    act(() => t.room.push(room('Cat', noCancel, people)))
+    expect(alibiButton()).toBeNull()
+    const seen = panel().textContent
+
+    act(() => t.room.push(room('Elk', windowGame(null), people)))
+    expect(alibiButton()).toBeNull()
+    // Someone with no cancel card sees exactly what a watcher sees.
+    expect(panel().textContent).toBe(seen)
+
+    const out = windowGame('cat')
+    out.seats[2].out = true
+    act(() => t.room.push(room('Cat', out, people)))
+    expect(alibiButton()).toBeNull()
+  })
+
+  test('one press sends one cancel card, even when you hold several', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const game = windowGame('owl')
+    game.hand!.push(alibiCard('c40'))
+    act(() => t.room.push(room('Owl', game)))
+    expect(alibiButton()).toHaveAccessibleName(`Play ${C} to cancel Fox’s Snatch, you hold 2`)
+    await user.click(alibiButton()!)
+    expect(sent(t)).toEqual([{ action: { type: 'alibi', cardId: 'c7' } }])
+    // Until the new view arrives the old one still shows the card.
+    expect(alibiButton()).toBeDisabled()
+    await user.click(alibiButton()!)
+    expect(sent(t)).toHaveLength(1)
+
+    const after = windowGame('owl', [{ seat: 'owl', card: alibiCard('c7') }])
+    after.hand = [...after.hand!.filter((c) => c.id !== 'c7'), alibiCard('c40')]
+    act(() => t.room.push(room('Owl', after)))
+    expect(alibiButton()).toBeEnabled()
+    await user.click(alibiButton()!)
+    expect(sent(t)).toEqual([
+      { action: { type: 'alibi', cardId: 'c7' } },
+      { action: { type: 'alibi', cardId: 'c40' } },
+    ])
+  })
+
+  test('only one cancel is sent while one is on its way', async () => {
+    let answer: (response: Response) => void = () => {}
+    const t = setup({ action: () => new Promise((resolve) => (answer = resolve)) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Owl', windowGame('owl'))))
+    await user.click(alibiButton()!)
+    expect(alibiButton()).toHaveTextContent(/^Playing…/)
+    expect(alibiButton()).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${C}:`) }))
+    expect(sent(t)).toHaveLength(1)
+    await act(async () => answer(json({ version: 4 })))
+    expect(sent(t)).toHaveLength(1)
+  })
+
+  test('a cancel card in your hand plays as a cancel during the window; other cards do nothing', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Owl', windowGame('owl'))))
+    await user.click(screen.getByRole('button', { name: /^Snatch:/ }))
+    expect(sent(t)).toEqual([])
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${C}:`) }))
+    expect(sent(t)).toEqual([{ action: { type: 'alibi', cardId: 'c7' } }])
+  })
+
+  test.each([
+    [
+      () => json({ error: 'wrong-phase' }, 409),
+      `Too late: the countdown ran out before your ${C} arrived.`,
+    ],
+    [() => json({ error: 'card-not-in-hand' }, 409), `That ${C} isn’t in your hand any more.`],
+    [() => json({ error: 'busy' }, 503), `The table is busy. Try your ${C} again.`],
+    [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      `Couldn’t play your ${C}: the table can’t be reached. Check your connection and try again.`,
+    ],
+  ])('a refused cancel says why and can be tried again (%#)', async (reply, text) => {
+    const t = setup({ action: reply as () => Promise<Response> })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Owl', windowGame('owl'))))
+    await user.click(alibiButton()!)
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    expect(alibiButton()).toBeEnabled()
+  })
+
+  test('“too late” still shows after the window has closed', async () => {
+    let answer: (response: Response) => void = () => {}
+    const t = setup({ action: () => new Promise((resolve) => (answer = resolve)) })
+    const user = userEvent.setup()
+    const game = windowGame('owl')
+    act(() => t.room.push(room('Owl', game)))
+    await user.click(alibiButton()!)
+    const closed = fakeGame(['fox', 'owl', 'cat'], 'owl', {
+      turn: { seat: 'owl', playsLeft: 1 },
+      log: [...game.log, { at: 9, type: 'turn', seat: 'owl', drew: true }],
+    })
+    act(() => t.room.push(room('Owl', closed)))
+    expect(screen.queryByRole('region', { name: /played Snatch/ })).not.toBeInTheDocument()
+    await act(async () => answer(json({ error: 'wrong-phase' }, 409)))
+    expect(screen.getByRole('alert')).toHaveTextContent('Too late')
+  })
+
+  test('once the countdown has run out on this screen, the button and the hand are off', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Owl', windowGame('owl', [], 1000))))
+    expect(within(panel()).getByRole('timer')).toHaveTextContent('0:00')
+    expect(alibiButton()).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${C}:`) }))
+    expect(sent(t)).toEqual([])
+  })
+
+  test('only a holder is told, in an always-present live region, that they can answer', () => {
+    const t = setup()
+    act(() => t.room.push(room('Owl', fakeGame(['fox', 'owl', 'cat'], 'owl'))))
+    const live = () => document.querySelector('.play-status [aria-live="polite"]')
+    const region = live()
+    expect(region).toBeEmptyDOMElement()
+
+    act(() => t.room.push(room('Owl', windowGame('owl'))))
+    expect(live()).toBe(region)
+    expect(region).toHaveTextContent(`You can play your ${C} now to cancel Fox’s Snatch.`)
+    // The timer has no live region of its own, so the seconds are never read out.
+    expect(within(panel()).getByRole('timer')).not.toHaveAttribute('aria-live')
+
+    const noCancel = windowGame('cat')
+    noCancel.hand = noCancel.hand!.filter((c) => c.kind !== cancel.kind)
+    act(() => t.room.push(room('Cat', noCancel)))
+    expect(live()).toBeEmptyDOMElement()
+
+    act(() => t.room.push(room('Owl', windowGame('owl', [], 1000))))
+    expect(live()).toBeEmptyDOMElement()
   })
 })
 

@@ -29,6 +29,19 @@ export async function resetRoom(request: APIRequestContext): Promise<void> {
   expect(new URL(reply.url()).hostname).toBe('127.0.0.1')
 }
 
+export interface Rig {
+  // Effect types rather than card names, since names change.
+  give?: { nickname: string; effect: string }[]
+  windowMs?: number
+}
+
+// Only scripts/e2e-server.ts answers this; it hands seats the cards a test needs.
+export async function rigGame(request: APIRequestContext, rig: Rig): Promise<void> {
+  const reply = await request.post('/__e2e/rig', { data: rig })
+  expect(reply.status(), await reply.text()).toBe(204)
+  expect(new URL(reply.url()).hostname).toBe('127.0.0.1')
+}
+
 export function newContextLike(
   browser: Browser,
   page: Page,

@@ -48,3 +48,11 @@ test('the cards page shows each card in every size', () => {
   render(<Preview mode="cards" />)
   expect(document.querySelectorAll('.card-face')).toHaveLength(CARD_DEFS.length * 3)
 })
+
+test('the cancel window preview shows the panel, cancelled once, with a button for your card', () => {
+  render(<Preview mode="window" />)
+  const panel = screen.getByRole('region', { name: /^Magpie played / })
+  expect(panel).toHaveAttribute('data-state', 'cancelled')
+  expect(screen.getByRole('timer')).toHaveTextContent('0:04')
+  expect(panel.querySelector('.window-alibi')).not.toBeNull()
+})

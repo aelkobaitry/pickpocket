@@ -2,6 +2,7 @@ import type { PhaseView } from '../game/index.js'
 import type { VersionReply } from './protocol.js'
 
 export const POLL_MS = 15_000
+export const WINDOW_POLL_MS = 1_200
 export const HEARTBEAT_MS = 5_000
 export const TICK_DELAY_MS = 250
 export const TICK_RETRY_MS = 1_000
@@ -149,6 +150,14 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
   const current = (gen: number) => running && gen === generation
   const serverNow = () => now() + offset
 
+  // Without broadcasts, an Alibi played elsewhere would show only on the next poll, after the 7 s
+  // window may have closed.
+  function pollDelay(): number {
+    const phase = state.view?.game?.phase
+    const open = phase?.kind === 'window' && phase.deadline > serverNow()
+    return open && state.channel !== 'SUBSCRIBED' ? WINDOW_POLL_MS : POLL_MS
+  }
+
   function emit(next: Partial<LiveState<V>>): void {
     state = { ...state, ...next }
     for (const listener of listeners) listener(state)
@@ -200,7 +209,7 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
       .finally(() => {
         if (!current(gen)) return
         fetching = false
-        if (!paused) poll.set(POLL_MS, load)
+        if (!paused) poll.set(pollDelay(), load)
         want(wantedDuringFetch, !replyWantedDuringFetch)
       })
   }
