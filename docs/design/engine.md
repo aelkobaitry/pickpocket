@@ -97,7 +97,7 @@ A choice phase only opens when someone has something to pick; its deadline is `o
 ## After each card resolves
 
 1. Every seat still in with an empty hand goes out, together, as one `finishOrder` group.
-2. If one seat is left, it wins. If none are left, the last group ties.
+2. If one seat is left, it wins and is not added to `finishOrder`. If none are left, the last group ties: they are both the last `finishOrder` group and the winners.
 3. Otherwise, if the turn seat is still in and `playsLeft > 1`, it plays again with a new `openedAt + turnMs` deadline. Else the next seat clockwise that is in starts its turn: clear its shield, `playsLeft = 1 + extraPlays`, `extraPlays = 0`, draw one card if the pile has any.
 
 The game always ends: once the pile is empty every resolved card lowers the number of cards in hands by at least one.
