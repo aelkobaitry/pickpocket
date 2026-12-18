@@ -284,11 +284,13 @@ button.card:focus-visible {
   }
 }
 
-/* Your hand: cards overlap just enough to fit the row. */
+/* Your hand: cards overlap just enough to fit the row. A big hand shrinks its cards until each
+   shows at least 28% of itself; that fits about 28 cards on a 360px phone. */
 
 .hand {
+  container-type: inline-size;
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   align-items: flex-end;
   width: 100%;
   padding-top: calc(var(--card-w) * 0.3);
@@ -298,21 +300,41 @@ button.card:focus-visible {
   position: relative;
 }
 
+.hand > .card {
+  --w: clamp(36px, calc(100cqi / (0.28 * (var(--n) - 1) + 1)), var(--card-w));
+  --fit: calc((100% - var(--n) * var(--w)) / max(1, var(--n) - 1));
+}
+
 .hand > * + * {
-  margin-inline-start: clamp(
-    calc(var(--card-w) * -0.72),
-    calc((100% - var(--n) * var(--card-w)) / max(1, var(--n) - 1)),
-    6px
-  );
+  margin-inline-start: clamp(calc(var(--w) * -0.72), var(--fit), 6px);
+}
+
+.hand > button.card[aria-pressed='true'] {
+  z-index: 1;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .hand:hover > * + * {
-    margin-inline-start: clamp(
-      calc(var(--card-w) * -0.4),
-      calc((100% - var(--n) * var(--card-w)) / max(1, var(--n) - 1)),
-      10px
-    );
+  /* Closed up at rest; the hand fans out under the pointer or the keyboard. */
+  .hand > * + * {
+    margin-inline-start: clamp(calc(var(--w) * -0.72), var(--fit), calc(var(--w) * -0.45));
+  }
+
+  .hand:hover > * + *,
+  .hand:focus-within > * + * {
+    margin-inline-start: clamp(calc(var(--w) * -0.72), var(--fit), 10px);
+  }
+
+  .hand > .card {
+    transform-origin: 50% 140%;
+    transition:
+      transform 0.15s ease-out,
+      margin 0.15s ease-out,
+      rotate 0.15s ease-out;
+  }
+
+  .hand:hover > .card,
+  .hand:focus-within > .card {
+    rotate: calc((var(--i) - (var(--n) - 1) / 2) * min(2.5deg, 24deg / var(--n)));
   }
 
   .hand > button.card:not(:disabled):hover,
@@ -320,6 +342,74 @@ button.card:focus-visible {
     z-index: 1;
     transform: translateY(-22%) scale(1.2);
   }
+}
+
+.player-hand {
+  position: relative;
+}
+
+/* The enlarged card floats over the middle of the table, above your hand. */
+.hand-detail {
+  position: absolute;
+  bottom: calc(100% - var(--card-w) * 0.2);
+  left: 50%;
+  z-index: 5;
+  translate: -50% 0;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.45));
+}
+
+.hand-detail > .card {
+  --w: min(var(--card-w-large), calc(34dvh / var(--card-ratio)));
+}
+
+.your-place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.your-place > .player-hand {
+  align-self: stretch;
+}
+
+.your-seat {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 0.5em;
+  margin: 0;
+  padding: 1px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--on-felt-soft);
+}
+
+.your-name {
+  font-weight: 700;
+  color: var(--on-felt);
+}
+
+.your-seat[data-turn] {
+  background: rgb(217 177 85 / 0.18);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+
+.hand-empty {
+  margin: 0;
+  padding: calc(var(--card-w) * 0.5) 0;
+  font-weight: 600;
+  color: var(--on-felt-soft);
+}
+
+.watch-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+  padding-bottom: 4px;
 }
 
 /* The table */
@@ -338,6 +428,7 @@ button.card:focus-visible {
 .table-header {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;

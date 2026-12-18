@@ -1,0 +1,82 @@
+import type { PlayerView } from '../game/index.js'
+import { effectName } from './cardLook.ts'
+
+export interface SeatMarks {
+  turn: boolean
+  host: boolean
+  shielded: boolean
+  away: boolean
+  // Left the game: a bot plays the seat, so this replaces the away mark.
+  left: boolean
+  out: boolean
+  you: boolean
+}
+
+export interface SeatInfo extends SeatMarks {
+  id: string
+  name: string
+  count: number
+}
+
+export interface Seating {
+  // Your seat, or for someone not playing the first seat, so all eight players fit around the table.
+  bottom: SeatInfo | null
+  // Clockwise from the seat after the bottom one.
+  opponents: SeatInfo[]
+  you: SeatInfo | null
+  turn: SeatInfo | null
+}
+
+export interface SeatingInput {
+  names: Readonly<Record<string, string>>
+  hostId?: string | null
+  left?: Iterable<string>
+}
+
+export function seatingFor(game: PlayerView, { names, hostId, left = [] }: SeatingInput): Seating {
+  const leftIds = new Set(left)
+  const over = game.phase.kind === 'over'
+  const seats: SeatInfo[] = game.seats.map((seat) => ({
+    id: seat.id,
+    name: names[seat.id] ?? 'Player',
+    count: seat.cardCount,
+    turn: !over && seat.id === game.turn.seat,
+    host: seat.id === hostId,
+    shielded: seat.shielded,
+    away: seat.away,
+    left: leftIds.has(seat.id),
+    out: seat.out,
+    you: seat.id === game.you,
+  }))
+  const start = Math.max(
+    0,
+    seats.findIndex((seat) => seat.you),
+  )
+  const clockwise = [...seats.slice(start), ...seats.slice(0, start)]
+  return {
+    bottom: clockwise[0] ?? null,
+    opponents: clockwise.slice(1),
+    you: seats.find((seat) => seat.you) ?? null,
+    turn: seats.find((seat) => seat.turn) ?? null,
+  }
+}
+
+export function turnText(game: PlayerView, seating: Seating): string {
+  if (game.phase.kind === 'over') return 'Game over'
+  const turn = seating.turn
+  if (!turn) return ''
+  if (!turn.you) return `${turn.name}’s turn`
+  const left = game.turn.playsLeft
+  return left > 1 ? `Your turn · ${left} plays left` : 'Your turn'
+}
+
+export function seatTags(marks: Partial<SeatMarks>): string[] {
+  return [
+    marks.turn && (marks.you ? 'Your turn' : 'Their turn'),
+    marks.you && 'You',
+    marks.host && 'Host',
+    marks.shielded && (effectName('shield') ?? 'Shielded'),
+    marks.left ? 'Left' : marks.away && 'Away',
+    marks.out && 'Out',
+  ].filter((tag): tag is string => !!tag)
+}

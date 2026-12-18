@@ -12,9 +12,30 @@ test.each([
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(opponents)
 })
 
+test('the 8-player table shows every seat mark', () => {
+  render(<Preview mode="8" />)
+  expect(screen.getByRole('group', { name: 'Magpie, 7 cards, Their turn' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Fox, 5 cards, Host' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Raven, 8 cards, Watchdog' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Badger, 6 cards, Away' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Lynx, 0 cards, Out' })).toBeInTheDocument()
+})
+
 test('fewer than three players shows the smallest real game', () => {
   render(<Preview mode="2" />)
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(2)
+})
+
+test('the big-hand table deals twenty cards', () => {
+  render(<Preview mode="hand" />)
+  const hand = screen.getByRole('group', { name: 'Your hand' })
+  expect(hand.querySelectorAll('button.card')).toHaveLength(20)
+})
+
+test('the watching table has every seat and no hand', () => {
+  render(<Preview mode="watch" />)
+  expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
+  expect(document.querySelectorAll('.seat')).toHaveLength(8)
 })
 
 test('the cards page shows each card in every size', () => {

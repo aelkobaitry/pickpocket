@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import { createApi } from '../live/index.js'
 import type { ChannelStatus, LiveRoom, LiveState, RoomView, TokenStore } from '../live/index.js'
+import type { Card, PlayerView } from '../game/index.js'
 import type { RoomDeps } from '../room/context.ts'
 
 export function fakeView(overrides: Partial<RoomView> = {}): RoomView {
@@ -10,6 +11,43 @@ export function fakeView(overrides: Partial<RoomView> = {}): RoomView {
     room: { people: [], hostId: null, gameNumber: 0, seatNames: null },
     you: null,
     game: null,
+    ...overrides,
+  }
+}
+
+// A game view as the server sends it: seats get 7 cards, and the first has the turn and drew an 8th.
+export function fakeGame(
+  seatIds: string[],
+  you: string | null,
+  overrides: Partial<PlayerView> = {},
+): PlayerView {
+  const counts = seatIds.map((_, i) => (i === 0 ? 8 : 7))
+  const mine = you === null ? -1 : seatIds.indexOf(you)
+  const hand: Card[] | null =
+    mine < 0
+      ? null
+      : Array.from({ length: counts[mine] }, (_, i) => ({
+          id: `c${i + 1}`,
+          kind: ['rummage', 'snatch', 'shakedown', 'torch', 'watchdog', 'lie-low', 'alibi'][i % 7],
+        }))
+  return {
+    you: mine < 0 ? null : you,
+    hand,
+    seats: seatIds.map((id, i) => ({
+      id,
+      cardCount: counts[i],
+      out: false,
+      shielded: false,
+      away: false,
+      extraPlays: 0,
+    })),
+    discard: [],
+    drawCount: seatIds.length * 6 - 1,
+    turn: { seat: seatIds[0], playsLeft: 1 },
+    finishOrder: [],
+    phase: { kind: 'play', deadline: 60_000 },
+    log: [],
+    config: { turnMs: 60_000, windowMs: 7_000, choiceMs: 15_000, botDelayMs: 1_500 },
     ...overrides,
   }
 }

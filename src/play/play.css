@@ -1,0 +1,63 @@
+.table-turn {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-game {
+  margin-right: 0.4em;
+  font-weight: 400;
+  color: var(--on-felt-soft);
+}
+
+.table-connection .connection {
+  justify-content: flex-end;
+  font-size: 0.8rem;
+}
+
+.table-leave {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.leave-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.button-small {
+  min-height: 36px;
+  padding: 0.2rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+@media (pointer: coarse) {
+  .button-small {
+    min-height: 44px;
+  }
+}
+
+.table-error {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.watch-note {
+  margin: 0;
+  max-width: 22rem;
+  font-size: 0.85rem;
+  text-align: center;
+  color: var(--on-felt-soft);
+}

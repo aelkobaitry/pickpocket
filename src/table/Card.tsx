@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { cardLabel, cardLook } from './cardLook.ts'
 import type { CardSize } from './cardLook.ts'
 
@@ -12,6 +12,9 @@ interface CardProps {
   selected?: boolean
   label?: string
   className?: string
+  style?: CSSProperties
+  // Set on a card in a hand, so the hand can tell which card an event came from.
+  cardId?: string
 }
 
 export function Card({
@@ -23,6 +26,8 @@ export function Card({
   selected,
   label,
   className,
+  style,
+  cardId,
 }: CardProps) {
   const up = kind !== undefined && !faceDown
   const look = up ? cardLook(kind) : null
@@ -31,6 +36,7 @@ export function Card({
   const data = {
     'data-size': size,
     'data-face': up ? 'up' : 'down',
+    ...(cardId === undefined ? {} : { 'data-card-id': cardId }),
     ...(look ? { 'data-kind': kind, 'data-effect': look.effect } : {}),
   }
   let content: ReactNode = null
@@ -58,6 +64,7 @@ export function Card({
         aria-pressed={selected}
         disabled={disabled}
         onClick={onClick}
+        style={style}
         {...data}
       >
         {content}
@@ -65,7 +72,7 @@ export function Card({
     )
   }
   return (
-    <div className={classes} role="img" aria-label={ariaLabel} {...data}>
+    <div className={classes} role="img" aria-label={ariaLabel} style={style} {...data}>
       {content}
     </div>
   )

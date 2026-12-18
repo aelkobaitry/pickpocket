@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../App'
 import type { PersonView, RoomView, Status } from '../live/index.js'
-import { fakeDeps, fakeView } from '../test/fakeRoom'
+import { fakeDeps, fakeGame, fakeView } from '../test/fakeRoom'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -136,9 +136,10 @@ describe('lobby', () => {
     expect(startButton()).toHaveTextContent('Starting…')
     expect(startButton()).toBeDisabled()
 
-    const game = { you: 'fox', phase: { kind: 'play', deadline: 1 } } as RoomView['game']
+    const game = fakeGame(['fox', 'owl', 'cat'], 'fox')
     act(() => t.room.push(room(seated(3), 'Fox', { version: 5, game })))
-    expect(screen.getByRole('heading', { name: 'The game has started' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Your hand' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument()
   })
 
   test.each([
@@ -201,32 +202,42 @@ describe('lobby', () => {
 })
 
 describe('while a game runs', () => {
-  const game = (you: string | null) =>
-    ({ you, phase: { kind: 'play', deadline: 1 } }) as RoomView['game']
+  const ids = ['fox', 'owl', 'cat']
 
-  test('a player in it sees that the game has started', () => {
+  test('a player in it sees the table instead of the lobby', () => {
     const t = setup()
-    act(() => t.room.push(room(seated(3), 'Owl', { game: game('owl') })))
-    expect(screen.getByRole('heading', { name: 'The game has started' })).toBeInTheDocument()
+    act(() => t.room.push(room(seated(3), 'Owl', { game: fakeGame(ids, 'owl') })))
+    expect(screen.getByRole('group', { name: 'Your hand' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument()
   })
 
-  test('someone waiting is in for the next one', () => {
+  test('someone waiting sees the table and is in for the next one', () => {
     const t = setup()
     act(() =>
-      t.room.push(room([...seated(3), person('Elk', 'waiting')], 'Elk', { game: game(null) })),
+      t.room.push(
+        room([...seated(3), person('Elk', 'waiting')], 'Elk', { game: fakeGame(ids, null) }),
+      ),
     )
-    expect(screen.getByRole('heading', { name: 'Game in progress' })).toBeInTheDocument()
-    expect(screen.getByText('You’re in for the next one.')).toBeInTheDocument()
+    expect(screen.getByText('A game is on. You’re in for the next one.')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
   })
 
-  test('someone watching is told so, and can leave', async () => {
+  test('someone watching is told so, and can leave without being asked', async () => {
     const t = setup({ leave: async () => json({ version: 2 }) })
     const user = userEvent.setup()
     act(() =>
-      t.room.push(room([...seated(8), person('Ape', 'watching')], 'Ape', { game: game(null) })),
+      t.room.push(
+        room([...seated(8), person('Ape', 'watching')], 'Ape', {
+          game: fakeGame(
+            seated(8).map((p) => p.id),
+            null,
+          ),
+        }),
+      ),
     )
-    expect(screen.getByRole('heading', { name: 'Watching' })).toBeInTheDocument()
+    expect(
+      screen.getByText('You’re watching. You’ll get a seat if one frees up.'),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Leave' }))
     expect(await screen.findByRole('textbox', { name: 'Your nickname' })).toBeInTheDocument()
   })
