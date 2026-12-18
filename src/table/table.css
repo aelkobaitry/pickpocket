@@ -333,7 +333,10 @@ button.card:focus-visible {
     );
   }
 
-  .hand:hover > * + *,
+  .hand:hover > * + * {
+    margin-inline-start: clamp(calc(var(--w) * (var(--peek) - 1)), var(--fit), 10px);
+  }
+
   .hand:has(:focus-visible) > * + * {
     margin-inline-start: clamp(calc(var(--w) * (var(--peek) - 1)), var(--fit), 10px);
   }
@@ -346,7 +349,11 @@ button.card:focus-visible {
       rotate 0.15s ease-out;
   }
 
-  .hand:hover > .card,
+  .hand:hover > .card {
+    rotate: calc((var(--i) - (var(--n) - 1) / 2) * min(2.5deg, 24deg / var(--n)));
+  }
+
+  /* Kept apart from :hover so browsers without :has() still fan on hover. */
   .hand:has(:focus-visible) > .card {
     rotate: calc((var(--i) - (var(--n) - 1) / 2) * min(2.5deg, 24deg / var(--n)));
   }

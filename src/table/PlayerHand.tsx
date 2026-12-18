@@ -89,8 +89,8 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
     setFocus(() => result.focus)
     if (!result.play) return
     const last = lastPlay.current
-    lastPlay.current = { id, at: event.timeStamp }
     if (last?.id === id && event.timeStamp - last.at < REPLAY_MS) return
+    lastPlay.current = { id, at: event.timeStamp }
     onPlay?.(id)
   }
 
