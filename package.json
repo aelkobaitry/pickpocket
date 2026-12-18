@@ -12,7 +12,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:db": "bash scripts/test-db.sh"
   },
   "dependencies": {
     "react": "^19.3.1",
