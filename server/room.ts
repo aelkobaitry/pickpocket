@@ -104,7 +104,6 @@ export function applyPresence(d: Draft, now: number): void {
   settle(d)
 }
 
-// With no game running: clear left rows and stale seats, then fill seats in join order.
 export function settle(d: Draft): void {
   if (isRunning(d.room.game)) return
   remove(d, (p) => p.status === 'left' || (p.status === 'seated' && p.stale))
