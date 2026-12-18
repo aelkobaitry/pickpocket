@@ -1,4 +1,5 @@
 import type { PhaseView } from '../game/index.js'
+import type { VersionReply } from './protocol.js'
 
 export const POLL_MS = 15_000
 export const HEARTBEAT_MS = 5_000
@@ -14,9 +15,7 @@ export interface LiveView {
   game: { phase: PhaseView } | null
 }
 
-export interface VersionReply {
-  version: number
-}
+export type { VersionReply }
 
 export type ChannelStatus =
   'off' | 'connecting' | 'SUBSCRIBED' | 'TIMED_OUT' | 'CLOSED' | 'CHANNEL_ERROR'

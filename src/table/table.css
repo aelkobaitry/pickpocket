@@ -1,0 +1,436 @@
+/* Cards. Sizes on the card itself use --w; its children use cqi, since the card is their
+   container (cqi on the card would measure the viewport). */
+
+.card {
+  --w: var(--card-w);
+  --accent: var(--ink);
+  position: relative;
+  flex: none;
+  width: var(--w);
+  height: calc(var(--w) * var(--card-ratio));
+  border-radius: calc(var(--w) * 0.08);
+  container-type: inline-size;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.card[data-size='small'] {
+  --w: var(--card-w-small);
+}
+
+.card[data-size='large'] {
+  --w: var(--card-w-large);
+}
+
+.card-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--w) * 0.03);
+  padding: calc(var(--w) * 0.08) calc(var(--w) * 0.07);
+  color: var(--ink);
+  background: linear-gradient(160deg, var(--card) 0%, var(--card) 60%, var(--card-shade) 100%);
+  border: 1px solid var(--card-edge);
+  box-shadow:
+    inset 0 0 0 calc(var(--w) * 0.03) var(--card),
+    inset 0 0 0 calc(var(--w) * 0.03 + 1px) color-mix(in srgb, var(--accent) 35%, transparent),
+    0 1px 2px rgb(0 0 0 / 0.35),
+    0 3px 8px rgb(0 0 0 / 0.2);
+  text-align: center;
+  overflow: hidden;
+}
+
+.card-face[data-effect='take-chosen'],
+.card-face[data-effect='burn-chosen'] {
+  --accent: var(--red);
+}
+
+.card-face[data-effect='take-random'] {
+  --accent: var(--green);
+}
+
+.card-face[data-effect='shield'] {
+  --accent: var(--blue);
+}
+
+.card-face[data-effect='extra-plays'] {
+  --accent: var(--purple);
+}
+
+.card-face[data-effect='cancel'] {
+  --accent: #8a6414;
+}
+
+.card-corner {
+  position: absolute;
+  top: 6cqi;
+  left: 8cqi;
+  font-size: 14cqi;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.card-name {
+  margin-top: 12cqi;
+  font-family: var(--font-card);
+  font-weight: 700;
+  font-size: max(9px, 15cqi);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.card-glyph {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  font-size: 36cqi;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.card-text {
+  display: none;
+  font-size: 8.5cqi;
+  line-height: 1.3;
+  color: var(--ink-soft);
+}
+
+.card[data-size='small'] .card-name {
+  margin-top: 26cqi;
+  font-size: max(9px, 17cqi);
+}
+
+.card[data-size='small'] .card-glyph {
+  display: none;
+}
+
+@container (min-width: 120px) {
+  .card-name {
+    margin-top: 4cqi;
+    font-size: 11cqi;
+  }
+
+  .card-glyph {
+    flex: none;
+    font-size: 18cqi;
+  }
+
+  .card-text {
+    display: block;
+  }
+}
+
+.card-back {
+  border: 1px solid var(--wood-dark);
+  background:
+    repeating-linear-gradient(45deg, var(--back-line) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-45deg, var(--back-line) 0 1px, transparent 1px 7px), var(--back);
+  box-shadow:
+    inset 0 0 0 calc(var(--w) * 0.05) var(--card),
+    inset 0 0 0 calc(var(--w) * 0.05 + 1px) var(--card-edge),
+    0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+.card-empty {
+  border: 2px dashed rgb(247 240 222 / 0.3);
+  background: rgb(0 0 0 / 0.08);
+}
+
+button.card {
+  padding: calc(var(--w) * 0.08) calc(var(--w) * 0.07);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 0.15s ease-out,
+    margin 0.15s ease-out,
+    box-shadow 0.15s ease-out;
+}
+
+button.card-back {
+  padding: 0;
+}
+
+button.card:disabled {
+  cursor: not-allowed;
+  filter: saturate(0.4) brightness(0.85);
+}
+
+button.card[aria-pressed='true'] {
+  transform: translateY(-14%);
+  outline: 3px solid var(--gold);
+  outline-offset: 1px;
+}
+
+button.card:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Stacks and piles */
+
+.stack,
+.pile-discard {
+  --w: var(--card-w);
+  position: relative;
+  width: calc(var(--w) + 4px);
+  height: calc(var(--w) * var(--card-ratio) + 4px);
+}
+
+.stack[data-size='small'] {
+  --w: var(--card-w-small);
+}
+
+.stack[data-size='large'] {
+  --w: var(--card-w-large);
+}
+
+.stack > .card {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.stack-layer[data-layer='1'] {
+  top: 2px;
+  left: 2px;
+}
+
+.stack-layer[data-layer='2'] {
+  top: 4px;
+  left: 4px;
+}
+
+.stack-count {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  min-width: 1.6em;
+  padding: 0.1em 0.35em;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+.pile {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.pile-caption {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--on-felt);
+}
+
+/* Seats */
+
+.seat {
+  width: 74px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.seat-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.seat-tags {
+  font-size: 0.65rem;
+  color: var(--on-felt-soft);
+}
+
+.seat[data-turn] {
+  background: rgb(217 177 85 / 0.18);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+
+.seat[data-away] {
+  opacity: 0.65;
+}
+
+.seat[data-out] {
+  opacity: 0.45;
+  filter: grayscale(0.7);
+}
+
+@media (min-width: 768px) and (min-height: 600px) {
+  .seat {
+    width: 104px;
+  }
+
+  .seat-name {
+    font-size: 0.9rem;
+  }
+}
+
+/* Your hand: cards overlap just enough to fit the row. */
+
+.hand {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  width: 100%;
+  padding-top: calc(var(--card-w) * 0.3);
+}
+
+.hand > * {
+  position: relative;
+}
+
+.hand > * + * {
+  margin-inline-start: clamp(
+    calc(var(--card-w) * -0.72),
+    calc((100% - var(--n) * var(--card-w)) / max(1, var(--n) - 1)),
+    6px
+  );
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hand:hover > * + * {
+    margin-inline-start: clamp(
+      calc(var(--card-w) * -0.4),
+      calc((100% - var(--n) * var(--card-w)) / max(1, var(--n) - 1)),
+      10px
+    );
+  }
+
+  .hand > button.card:not(:disabled):hover,
+  .hand > button.card:focus-visible {
+    z-index: 1;
+    transform: translateY(-22%) scale(1.2);
+  }
+}
+
+/* The table */
+
+.table-frame {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  background: var(--wood-dark);
+  overflow: hidden;
+}
+
+.table-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding: 0 6px;
+}
+
+.table-rail {
+  flex: 1;
+  min-height: 0;
+  padding: var(--rail);
+  border-radius: 26px;
+  background:
+    repeating-linear-gradient(
+      100deg,
+      rgb(255 255 255 / 0.04) 0 2px,
+      transparent 2px 9px,
+      rgb(0 0 0 / 0.07) 9px 11px,
+      transparent 11px 23px
+    ),
+    linear-gradient(180deg, var(--wood-light), var(--wood) 40%, var(--wood-dark));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.15),
+    0 4px 14px rgb(0 0 0 / 0.5);
+}
+
+.table-surface {
+  height: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'top top top'
+    'left center right'
+    'hand hand hand';
+  gap: var(--gap);
+  padding: var(--gap);
+  border-radius: calc(26px - var(--rail) / 2);
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    var(--felt-light) 0%,
+    var(--felt) 50%,
+    var(--felt-dark) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.35),
+    inset 0 6px 24px rgb(0 0 0 / 0.45);
+  overflow: hidden;
+}
+
+.seats {
+  display: flex;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.seats-top {
+  grid-area: top;
+  justify-content: space-evenly;
+}
+
+.seats-left,
+.seats-right {
+  flex-direction: column;
+  justify-content: space-evenly;
+}
+
+.seats-left {
+  grid-area: left;
+}
+
+.seats-right {
+  grid-area: right;
+}
+
+.table-center {
+  --pile-gap: clamp(8px, calc(var(--card-w) * 0.45), 4vw);
+  --pile-w: var(--card-w);
+  grid-area: center;
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  gap: var(--pile-gap);
+  min-height: 0;
+}
+
+/* Side seats leave the two piles about 110px on a 320px phone; 4px is a stack's offset layers. */
+.table-center > * {
+  --card-w: min(var(--pile-w), calc((100cqi - var(--pile-gap)) / 2 - 4px));
+}
+
+.table-hand {
+  grid-area: hand;
+  min-width: 0;
+}
