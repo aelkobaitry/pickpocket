@@ -2,6 +2,12 @@
 
 The engine is pure TypeScript in `src/game/`. It never reads the clock or `Math.random`: every call gets `now` (ms) and the state carries its own RNG state, so a game can be replayed from its seed and actions.
 
+Card behaviour comes from `CARD_DEFS` in `cards.ts`. The engine switches on `effect.kind` and reads every amount (`count`, `each`, `plays`) from the effect, never from the card's name, so changing a number or adding a card of an existing effect kind needs no engine change.
+
+## Starting a game
+
+`newGame(seatIds, seed, now, config?)` deals with `dealGame`, picks the first seat with the RNG, and starts that seat's turn exactly as any later turn starts (it draws one card). The server makes the seed from 16 bytes of `crypto.getRandomValues`, so nobody can work out the deck from the cards they see.
+
 ## State
 
 ```ts
@@ -22,7 +28,7 @@ interface Seat {
   hand: Card[]
   out: boolean
   shielded: boolean // Watchdog, cleared when this seat's turn starts
-  extraPlays: number // Lie Low, used when this seat's next turn starts; never above 1
+  extraPlays: number // Lie Low, used when this seat's next turn starts; a second Lie Low doesn't stack
   away: boolean
 }
 
@@ -56,11 +62,21 @@ interface Choice {
 | `choose {seat, cardIds}`       | phase `choice`, seat has an open choice, ids valid and the right count | Records the pick; when every choice is answered the effect finishes at once.                               |
 | `setAway {seat, away}`         | any phase but `over`                                                   | Marks the seat; if it now owes the current action, its deadline becomes `min(deadline, now + botDelayMs)`. |
 
-`advance(state, now)` loops while the phase deadline is `<= now`: a `play` deadline plays a random card at a random legal target; a `window` deadline resolves; a `choice` deadline fills every missing pick at random. An away seat's deadline is set to `now + botDelayMs` when the phase opens, so away players act on their own without waiting 60 seconds.
+`advance(state, now)` loops while the phase deadline is `<= now`: a `play` deadline plays a random card (any card in hand, Alibi included) at a random legal target; a `window` deadline resolves; a `choice` deadline fills every missing pick at random. When a deadline settles, the next one is counted from the deadline that passed, not from `now`, so a game that nobody looked at for a while replays the same way it would have live.
+
+An away seat's own deadlines (its turn, its picks) are set to `deadline + botDelayMs` from when the phase opened, so away players act without waiting 60 seconds. Away seats never play Alibi in a window and never shorten a window: a window always runs its full `windowMs` so players who are here get their chance.
+
+## Who moves time forward
+
+Nothing runs on a timer on the server. Every request that touches the game (a view fetch, an action, or the tick endpoint) loads the state, calls `advance(state, now)`, and saves if anything changed. Each browser in the room calls the tick endpoint when the current deadline passes, so a turn moves on even if the player whose turn it is has left.
+
+## Saving and concurrency
+
+The game row keeps the state and a `version` number. A save is `update ... set state = $new, version = version + 1 where version = $read`. If no row was updated, someone else saved first: the server reloads and runs the request again (up to 3 times). After a save the server broadcasts only the new version; browsers then fetch their own view. Because `advance` and every action are pure, running a request twice on the same state gives the same result.
 
 ## Targets
 
-- `player` cards need a target that is another seat, not out and not shielded. If no seat qualifies, the card is played with no target and does nothing. A target is checked when the card is played; nothing between play and resolution can change who is shielded or out.
+- `player` cards need a target that is another seat, not out and not shielded. A play with no target is refused while such a seat exists. If no seat qualifies, the card is played with no target and does nothing. A target is checked when the card is played; nothing between play and resolution can change who is shielded or out.
 - `everyone-else` (Shakedown) applies to every other seat that is in, not shielded, and holding a card, decided at resolution.
 - `self` cards need no target. A `card` (Alibi) played as the turn's card does nothing.
 
@@ -68,12 +84,12 @@ interface Choice {
 
 When a window closes, the card is cancelled if `alibis.length` is odd. Otherwise its effect runs:
 
-- `take-chosen` (Rummage): choice for the player, `pickFrom` the target, count `min(1, target hand)`.
-- `take-random` (Snatch): `min(2, target hand)` random cards move to the player.
-- `collect` (Shakedown): one choice per giver, each from their own hand, all at once. Picked cards move to the player.
-- `burn-chosen` (Torch): if the target holds 3 or fewer, all are burned; otherwise a choice for the target. Burned cards go to discard.
+- `take-chosen` (Rummage): choice for the player, `pickFrom` the target, count `min(effect.count, target hand)`.
+- `take-random` (Snatch): `min(effect.count, target hand)` random cards move to the player.
+- `collect` (Shakedown): one choice per giver for `min(effect.each, their hand)` cards from their own hand, all at once. Picked cards move to the player.
+- `burn-chosen` (Torch): if the target holds `effect.count` or fewer, all are burned; otherwise a choice for the target. Burned cards go to discard.
 - `shield`: player's `shielded = true`.
-- `extra-plays`: player's `extraPlays = 1`.
+- `extra-plays`: player's `extraPlays = effect.plays`, not added to any extra plays already waiting.
 - `cancel`: nothing.
 
 A choice phase only opens when someone has something to pick; its deadline is `now + choiceMs` (or the bot delay when every chooser is away).

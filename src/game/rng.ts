@@ -1,17 +1,24 @@
-export type RngState = number
+// sfc32 with 128 bits of state, so a seed can't be brute-forced from a player's own hand.
+export type RngState = readonly [number, number, number, number]
 
-export function seedFrom(seed: number): RngState {
-  return seed >>> 0
+export function seedFrom(words: readonly number[]): RngState {
+  if (words.length !== 4 || words.some((w) => !Number.isInteger(w))) {
+    throw new RangeError('A seed is four 32-bit integers')
+  }
+  let state: RngState = [words[0] >>> 0, words[1] >>> 0, words[2] >>> 0, words[3] >>> 0]
+  for (let i = 0; i < 12; i++) state = next(state)[1]
+  return state
 }
 
-// mulberry32: small, fast and good enough for shuffling cards.
 export function next(state: RngState): [number, RngState] {
-  const s = (state + 0x6d2b79f5) >>> 0
-  let t = s
-  t = Math.imul(t ^ (t >>> 15), t | 1)
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-  const value = ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  return [value, s]
+  let [a, b, c, d] = state
+  const t = (((a + b) | 0) + d) | 0
+  d = (d + 1) | 0
+  a = b ^ (b >>> 9)
+  b = (c + (c << 3)) | 0
+  c = (c << 21) | (c >>> 11)
+  c = (c + t) | 0
+  return [(t >>> 0) / 4294967296, [a >>> 0, b >>> 0, c >>> 0, d >>> 0]]
 }
 
 export function nextInt(state: RngState, maxExclusive: number): [number, RngState] {

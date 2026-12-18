@@ -11,9 +11,16 @@ export interface Card {
 export interface DeckConfig {
   handSize: number
   pilePerPlayer: number
+  minPlayers: number
+  maxPlayers: number
 }
 
-export const DEFAULT_DECK_CONFIG: DeckConfig = { handSize: 7, pilePerPlayer: 6 }
+export const DEFAULT_DECK_CONFIG: DeckConfig = {
+  handSize: 7,
+  pilePerPlayer: 6,
+  minPlayers: 3,
+  maxPlayers: 8,
+}
 
 export function deckSize(players: number, config: DeckConfig = DEFAULT_DECK_CONFIG): number {
   return players * (config.handSize + config.pilePerPlayer)
@@ -52,15 +59,21 @@ export function dealGame(
   config: DeckConfig = DEFAULT_DECK_CONFIG,
   defs: readonly CardDef[] = CARD_DEFS,
 ): [Deal, RngState] {
-  if (!Number.isInteger(players) || players < 1) throw new RangeError('players must be at least 1')
+  if (!Number.isInteger(players) || players < config.minPlayers || players > config.maxPlayers) {
+    throw new RangeError(`players must be ${config.minPlayers} to ${config.maxPlayers}`)
+  }
   const counts = cardCounts(deckSize(players, config), defs)
   const kinds: string[] = []
   for (const [kind, count] of counts) {
     for (let i = 0; i < count; i++) kinds.push(kind)
   }
-  const [mixed, after] = shuffle(kinds, rng)
-  // Ids are given after the shuffle so an id never hints at a card's kind.
-  const shuffled: Card[] = mixed.map((kind, i) => ({ id: `c${i + 1}`, kind }))
+  const [mixed, afterKinds] = shuffle(kinds, rng)
+  // Ids come from their own shuffle so a face-up card's id reveals neither its kind nor where it was dealt.
+  const [labels, after] = shuffle(
+    mixed.map((_, i) => `c${i + 1}`),
+    afterKinds,
+  )
+  const shuffled: Card[] = mixed.map((kind, i) => ({ id: labels[i], kind }))
   const hands = Array.from({ length: players }, (_, seat) =>
     shuffled.slice(seat * config.handSize, (seat + 1) * config.handSize),
   )
