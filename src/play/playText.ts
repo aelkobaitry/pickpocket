@@ -1,5 +1,5 @@
 import { CARD_DEFS, isCancelCard, legalTargetsAmong, needsTarget } from '../game/index.js'
-import type { Card, LogEntry, PhaseView, PlayerView } from '../game/index.js'
+import type { Card, LogEntry, PhaseView, PlayedView, PlayerView } from '../game/index.js'
 import { ApiError } from '../live/index.js'
 import type { ClientAction } from '../live/index.js'
 import { cardLook, plural } from '../table/index.ts'
@@ -126,14 +126,8 @@ export function waitingText(game: PlayerView, names: Names): string {
       const left = game.turn.playsLeft
       return left > 1 ? `Your turn: play a card. ${left} plays left.` : 'Your turn: play a card.'
     }
-    case 'choice': {
-      const open = phase.choices.filter((c) => !c.answered)
-      if (open.length === 0) return 'Waiting for the cards to move…'
-      if (open.length === 1) {
-        return `Waiting for ${who(open[0].seat)} to pick ${plural(open[0].count)}…`
-      }
-      return `Waiting for ${listOf(open.map((c) => who(c.seat)))} to pick cards…`
-    }
+    case 'choice':
+      return choiceSummary(game, names)?.waiting ?? ''
     case 'window':
     case 'over':
       return ''
@@ -171,12 +165,16 @@ export function logText(
     }
     case 'cancelled':
       return `${possessive(game, names, entry.seat)} ${cardName(entry.card.kind)} was cancelled.`
-    case 'took':
-      return `${who(entry.seat, true)} took ${plural(entry.count)} from ${who(entry.from)}.`
+    case 'took': {
+      const n = entry.count === 1 ? 'a card' : plural(entry.count)
+      if (gaveTo(game.log, index, entry.seat)) {
+        return `${who(entry.from, true)} gave ${who(entry.seat)} ${n}.`
+      }
+      return `${who(entry.seat, true)} took ${n} from ${who(entry.from)}.`
+    }
     case 'burned': {
-      const n = entry.cards.length
-      const whose = entry.seat === game.you ? 'your' : `${names[entry.seat] ?? 'Player'}’s`
-      return `${n} of ${whose} cards ${n === 1 ? 'was' : 'were'} burned.`
+      const burned = listOf(entry.cards.map((card) => cardName(card.kind)))
+      return `${who(entry.seat, true)} burned ${plural(entry.cards.length)}: ${burned}.`
     }
     case 'out': {
       const one = entry.seats.length === 1
@@ -199,6 +197,18 @@ export function logLines(game: PlayerView, names: Names, max = LOG_LINES): LogLi
   }
   return lines
 }
+
+// Cards a collect card brings in are logged right after its play, each giver as a 'took'.
+function gaveTo(log: readonly LogEntry[], index: number, seat: string): boolean {
+  for (let i = index - 1; i >= 0; i--) {
+    const entry = log[i]
+    if (entry.type === 'took' || entry.type === 'alibi') continue
+    return entry.type === 'play' && entry.seat === seat && effectOf(entry.card.kind) === 'collect'
+  }
+  return false
+}
+
+const effectOf = (kind: string) => cardLook(kind).effect
 
 // An Alibi cancels the card or Alibi logged just before it in the same window.
 function cancelledBy(log: readonly LogEntry[], index: number) {
@@ -236,9 +246,6 @@ export function windowSummary(game: PlayerView, names: Names): WindowSummary | n
   if (phase.kind !== 'window') return null
   const { played, alibis } = phase
   const card = cardName(played.card.kind)
-  const at = played.target === undefined ? '' : ` at ${nameOf(game, names, played.target)}`
-  const none =
-    played.target === undefined && needsTarget(played.card.kind) ? ' Nobody could be targeted.' : ''
   const any = `Anyone holding ${article(CANCEL_NAME)}`
   const n = alibis.length
   const last = alibis.at(-1)
@@ -251,7 +258,7 @@ export function windowSummary(game: PlayerView, names: Names): WindowSummary | n
   }
   const answer = `${any} can cancel ${!last || stands ? 'it' : 'the cancel'}.`
   return {
-    played: `${nameOf(game, names, played.seat, true)} played ${card}${at}.${none}`,
+    played: playedLine(game, names, played),
     stack,
     answer,
     stands,
@@ -263,19 +270,98 @@ export function windowSummary(game: PlayerView, names: Names): WindowSummary | n
   }
 }
 
-export interface WindowClock {
+function playedLine(game: PlayerView, names: Names, played: PlayedView): string {
+  const card = cardName(played.card.kind)
+  const at = played.target === undefined ? '' : ` at ${nameOf(game, names, played.target)}`
+  const none =
+    played.target === undefined && needsTarget(played.card.kind) ? ' Nobody could be targeted.' : ''
+  return `${nameOf(game, names, played.seat, true)} played ${card}${at}.${none}`
+}
+
+export interface CountdownClock {
   seconds: number
-  // Share of the full window still to run, 0 to 1.
+  // Share of the full countdown still to run, 0 to 1.
   left: number
 }
 
-export function windowClock(phase: PhaseView, now: number, windowMs: number): WindowClock | null {
-  if (phase.kind !== 'window') return null
-  const ms = Math.max(0, phase.deadline - now)
+function countdown(deadline: number, now: number, fullMs: number): CountdownClock {
+  const ms = Math.max(0, deadline - now)
   return {
     seconds: Math.ceil(ms / 1000),
-    left: windowMs > 0 ? Math.min(1, ms / windowMs) : 0,
+    left: fullMs > 0 ? Math.min(1, ms / fullMs) : 0,
   }
+}
+
+export function windowClock(phase: PhaseView, now: number, windowMs: number) {
+  return phase.kind === 'window' ? countdown(phase.deadline, now, windowMs) : null
+}
+
+export function choiceClock(phase: PhaseView, now: number, choiceMs: number) {
+  return phase.kind === 'choice' ? countdown(phase.deadline, now, choiceMs) : null
+}
+
+export interface ChoiceSummary {
+  played: string
+  // What the view asks of you; null unless it gives you cards to pick from.
+  ask: string | null
+  waiting: string
+  // Who has already picked, or ''.
+  answered: string
+}
+
+export function choiceSummary(game: PlayerView, names: Names): ChoiceSummary | null {
+  const phase = game.phase
+  if (phase.kind !== 'choice') return null
+  const { played, choices, mine } = phase
+  const who = (id: string) => nameOf(game, names, id)
+  const effect = effectOf(played.card.kind)
+  const owner = played.target ?? mine?.from
+  let purpose = ''
+  if (effect === 'take-chosen' && owner !== undefined) {
+    purpose = ` to take from ${whose(game, names, owner)} hand`
+  } else if (effect === 'collect') purpose = ` to give to ${who(played.seat)}`
+  else if (effect === 'burn-chosen') purpose = ' to burn'
+
+  const open = choices.filter((c) => !c.answered)
+  const done = choices.filter((c) => c.answered).map((c) => c.seat)
+  let waiting = 'Waiting for the cards to move…'
+  if (open.length === 1) {
+    waiting = `Waiting for ${who(open[0].seat)} to pick ${plural(open[0].count)}${purpose}…`
+  } else if (open.length > 1) {
+    const count = open[0].count
+    const each = open.every((c) => c.count === count) ? `each pick ${plural(count)}` : 'pick cards'
+    waiting = `Waiting for ${listOf(open.map((c) => who(c.seat)))} to ${each}${purpose}…`
+  }
+  const one = done.length === 1 && done[0] !== game.you
+  return {
+    played: playedLine(game, names, played),
+    ask: mine ? `Pick ${plural(mine.count)}${purpose}.` : null,
+    waiting,
+    answered:
+      done.length === 0 ? '' : `${seatList(game, names, done)} ${one ? 'has' : 'have'} picked.`,
+  }
+}
+
+const CHOICE_ERRORS: Record<string, string> = {
+  'wrong-phase': 'Too late: time ran out, so a random pick was made for you.',
+  'not-your-choice': 'There’s nothing for you to pick now.',
+  'wrong-count': 'Pick exactly the number of cards asked for.',
+  'duplicate-card': 'Pick each card only once.',
+  'card-not-in-hand': 'Those cards aren’t there any more.',
+  'seat-out': 'You’re out of this game.',
+  'game-over': 'The game is over.',
+}
+
+export function choiceErrorText(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 409)
+      return CHOICE_ERRORS[error.code] ?? 'Your pick isn’t allowed right now.'
+    if (error.status === 403) return 'You’re not playing in this game.'
+    if (error.status === 401) return 'The table no longer knows this browser.'
+    if (error.status === 503) return 'The table is busy. Confirm your pick again.'
+    return 'Something went wrong at the table. Confirm your pick again.'
+  }
+  return 'Couldn’t send your pick: the table can’t be reached. Check your connection and try again.'
 }
 
 const ALIBI_ERRORS: Record<string, string> = {

@@ -336,3 +336,67 @@
   font-size: 0.75rem;
   font-weight: 400;
 }
+
+.choice-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: min(100%, 30rem);
+  padding: 6px 10px 8px;
+  border-radius: 12px;
+  text-align: left;
+  background: rgb(0 0 0 / 0.28);
+  box-shadow: 0 0 0 1px rgb(247 240 222 / 0.25);
+}
+
+.choice-panel[data-mine] {
+  box-shadow: 0 0 0 2px var(--gold);
+}
+
+.choice-panel:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.choice-heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.choice-played,
+.choice-waiting,
+.choice-answered {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--on-felt-soft);
+}
+
+.choice-waiting {
+  color: var(--on-felt);
+}
+
+/* Room above the cards for a picked card, which rises like one picked in your hand. */
+.choice-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding-top: calc(var(--card-w) * 0.18);
+}
+
+.choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.choice-count {
+  font-size: 0.8rem;
+  color: var(--on-felt-soft);
+}

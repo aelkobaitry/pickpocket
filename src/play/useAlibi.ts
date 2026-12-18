@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PlayerView } from '../game/index.js'
 import { useRoom } from '../room/context.ts'
 import { alibiErrorText, cancelCards } from './playText.ts'
+import { useRenderAt } from './useRenderAt.ts'
 
 interface Marked<T> {
   value: T
@@ -38,14 +39,7 @@ export function useAlibi(game: PlayerView): AlibiControls {
   const ready = cards.length > 0 && !sending && sent !== at && open()
 
   // Nothing else re-renders the table at 0:00, so the hand would still take a cancel press.
-  const [, setClosed] = useState(0)
-  useEffect(() => {
-    if (deadline === null) return
-    const left = deadline - serverNow()
-    if (left <= 0) return
-    const id = setTimeout(() => setClosed((n) => n + 1), left + 1)
-    return () => clearTimeout(id)
-  }, [deadline, serverNow])
+  useRenderAt(deadline, serverNow)
 
   async function send(cardId: string) {
     if (busy.current) return

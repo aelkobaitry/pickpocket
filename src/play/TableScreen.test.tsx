@@ -352,7 +352,7 @@ describe('playing a card', () => {
         ),
       ),
     )
-    expect(screen.getByText('Waiting for you to pick 3 cards…')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for you to pick 3 cards to burn…')).toBeInTheDocument()
   })
 })
 
@@ -571,6 +571,253 @@ describe('the cancel window', () => {
 
     act(() => t.room.push(room('Owl', windowGame('owl', [], 1000))))
     expect(live()).toBeEmptyDOMElement()
+  })
+})
+
+describe('choices', () => {
+  const sent = (t: ReturnType<typeof setup>) =>
+    t.fetchImpl.mock.calls
+      .filter(([url]) => String(url) === '/api/action')
+      .map(([, init]) => JSON.parse(String(init!.body)))
+  const torch = { seat: 'fox', card: { id: 'c90', kind: 'torch' }, target: 'owl' }
+  const rummage = { seat: 'fox', card: { id: 'c90', kind: 'rummage' }, target: 'owl' }
+  // What Fox sees of Owl's hand while picking: other ids and kinds than Owl's own fake hand.
+  const owlCards = [
+    { id: 'c21', kind: 'torch' },
+    { id: 'c25', kind: 'alibi' },
+    { id: 'c30', kind: 'watchdog' },
+  ]
+  // The fake room's server clock reads 1234.
+  function choiceGame(
+    viewer: string | null,
+    played: typeof torch,
+    deadline = 1234 + 10_000,
+    answered = false,
+  ) {
+    const burn = played.card.kind === 'torch'
+    const chooser = burn ? 'owl' : 'fox'
+    const base = fakeGame(['fox', 'owl', 'cat'], viewer)
+    let mine
+    if (viewer === chooser && !answered) {
+      mine = burn
+        ? { count: 3, from: 'owl', cards: base.hand! }
+        : { count: 1, from: 'owl', cards: owlCards }
+    }
+    return fakeGame(['fox', 'owl', 'cat'], viewer, {
+      phase: {
+        kind: 'choice',
+        played,
+        choices: [{ seat: chooser, count: burn ? 3 : 1, answered }],
+        deadline,
+        ...(mine ? { mine } : {}),
+      },
+      log: [
+        { at: 0, type: 'turn', seat: 'fox', drew: true },
+        { at: 1, type: 'play', ...played },
+      ],
+    })
+  }
+  const panel = () => screen.getByRole('region', { name: /./ })
+  const picks = () =>
+    within(panel())
+      .queryAllByRole('button', { pressed: undefined })
+      .filter((b) => b.hasAttribute('aria-pressed'))
+  const pick = (name: string) =>
+    within(panel()).getByRole('button', { name: new RegExp(`^${name}:`) })
+  const confirm = () => within(panel()).getByRole('button', { name: /^(Confirm|Sending…)$/ })
+
+  test('the picker of a take sees the target’s cards face up and picks one', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Fox', choiceGame('fox', rummage))))
+    expect(panel()).toHaveAccessibleName('Pick 1 card to take from Owl’s hand.')
+    expect(panel()).toHaveTextContent('You played Rummage at Owl.')
+    expect(panel()).toHaveTextContent('At 0:00 a random pick is made for you.')
+    expect(within(panel()).getByRole('timer')).toHaveAccessibleName(
+      'Pick countdown, 10 seconds left',
+    )
+    expect(picks()).toHaveLength(3)
+    expect(panel()).toHaveTextContent('0 of 1 picked')
+    expect(confirm()).toBeDisabled()
+
+    await user.click(pick('Torch'))
+    expect(pick('Torch')).toHaveAttribute('aria-pressed', 'true')
+    expect(panel()).toHaveTextContent('1 of 1 picked')
+    expect(confirm()).toBeEnabled()
+    // With one card to pick, another press swaps the pick.
+    await user.click(pick('Watchdog'))
+    expect(pick('Torch')).toHaveAttribute('aria-pressed', 'false')
+    expect(pick('Watchdog')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(pick('Watchdog'))
+    expect(panel()).toHaveTextContent('0 of 1 picked')
+    expect(confirm()).toBeDisabled()
+
+    await user.click(pick('Alibi'))
+    await user.click(confirm())
+    expect(sent(t)).toEqual([{ action: { type: 'choose', cardIds: ['c25'] } }])
+  })
+
+  test('a burn takes exactly three of your own cards, and one press sends one pick', async () => {
+    let answer: (response: Response) => void = () => {}
+    const t = setup({ action: () => new Promise((resolve) => (answer = resolve)) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Owl', choiceGame('owl', torch))))
+    expect(panel()).toHaveAccessibleName('Pick 3 cards to burn.')
+    expect(picks()).toHaveLength(7)
+    for (const name of ['Snatch', 'Torch']) await user.click(pick(name))
+    expect(panel()).toHaveTextContent('2 of 3 picked')
+    expect(confirm()).toBeDisabled()
+    await user.click(pick('Lie Low'))
+    // A full pick takes no more until one is let go.
+    await user.click(pick('Rummage'))
+    expect(pick('Rummage')).toHaveAttribute('aria-pressed', 'false')
+    expect(panel()).toHaveTextContent('3 of 3 picked')
+
+    await user.click(confirm())
+    expect(confirm()).toHaveTextContent('Sending…')
+    expect(confirm()).toBeDisabled()
+    await user.click(confirm())
+    expect(sent(t)).toEqual([{ action: { type: 'choose', cardIds: ['c2', 'c4', 'c6'] } }])
+    await act(async () => answer(json({ version: 4 })))
+    // Until the new view arrives the old one still asks; nothing more goes out.
+    expect(panel()).toHaveTextContent('Sent. Waiting for the cards to move…')
+    expect(confirm()).toBeDisabled()
+    expect(pick('Snatch')).toBeDisabled()
+    expect(sent(t)).toHaveLength(1)
+
+    act(() => t.room.push(room('Owl', choiceGame('owl', torch, 1234 + 10_000, true))))
+    expect(picks()).toHaveLength(0)
+    expect(panel()).toHaveTextContent('Waiting for the cards to move…')
+  })
+
+  test('a press on a hand card during a choice plays nothing', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Owl', choiceGame('owl', torch))))
+    const hand = screen.getByRole('group', { name: 'Your hand' })
+    for (const button of within(hand).getAllByRole('button').slice(0, 3)) {
+      await user.click(button)
+      await user.click(button)
+    }
+    expect(sent(t)).toEqual([])
+    expect(within(panel()).getByText('0 of 3 picked')).toBeInTheDocument()
+  })
+
+  test('everyone else is told who is picking, with no card shown to pick', () => {
+    const t = setup()
+    const people = [...NAMES.slice(0, 3).map((n) => person(n)), person('Elk', 'waiting')]
+    act(() => t.room.push(room('Owl', choiceGame('owl', rummage), people)))
+    expect(panel()).toHaveAccessibleName('Fox played Rummage at you.')
+    expect(panel()).toHaveTextContent('Waiting for Fox to pick 1 card to take from your hand…')
+    expect(picks()).toHaveLength(0)
+    expect(within(panel()).queryByRole('button')).toBeNull()
+    const seen = panel().textContent
+
+    act(() => t.room.push(room('Elk', choiceGame(null, rummage), people)))
+    expect(panel()).toHaveTextContent('Waiting for Fox to pick 1 card to take from Owl’s hand…')
+    expect(within(panel()).queryByRole('button')).toBeNull()
+    for (const card of owlCards)
+      expect(document.querySelector(`[data-card-id="${card.id}"]`)).toBeNull()
+
+    act(() => t.room.push(room('Cat', choiceGame('cat', rummage), people)))
+    expect(panel().textContent).toBe(
+      seen!.replace('your hand', 'Owl’s hand').replace('at you', 'at Owl'),
+    )
+  })
+
+  test('once the countdown has run out on this screen, nothing can be picked or sent', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Fox', choiceGame('fox', rummage, 1000))))
+    expect(within(panel()).getByRole('timer')).toHaveTextContent('0:00')
+    expect(pick('Torch')).toBeDisabled()
+    expect(confirm()).toBeDisabled()
+    await user.click(pick('Torch'))
+    expect(sent(t)).toEqual([])
+  })
+
+  test.each([
+    [
+      () => json({ error: 'wrong-phase' }, 409),
+      'Too late: time ran out, so a random pick was made for you.',
+    ],
+    [() => json({ error: 'card-not-in-hand' }, 409), 'Those cards aren’t there any more.'],
+    [() => json({ error: 'busy' }, 503), 'The table is busy. Confirm your pick again.'],
+    [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      'Couldn’t send your pick: the table can’t be reached. Check your connection and try again.',
+    ],
+  ])('a refused pick says why and can be sent again (%#)', async (reply, text) => {
+    const t = setup({ action: reply as () => Promise<Response> })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Fox', choiceGame('fox', rummage))))
+    await user.click(pick('Torch'))
+    await user.click(confirm())
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    expect(pick('Torch')).toHaveAttribute('aria-pressed', 'true')
+    expect(confirm()).toBeEnabled()
+  })
+
+  test('“too late” still shows after the choice has closed', async () => {
+    let answer: (response: Response) => void = () => {}
+    const t = setup({ action: () => new Promise((resolve) => (answer = resolve)) })
+    const user = userEvent.setup()
+    const game = choiceGame('fox', rummage)
+    act(() => t.room.push(room('Fox', game)))
+    await user.click(pick('Torch'))
+    await user.click(confirm())
+    const closed = fakeGame(['fox', 'owl', 'cat'], 'fox', {
+      turn: { seat: 'owl', playsLeft: 1 },
+      log: [
+        ...game.log,
+        { at: 9, type: 'took', seat: 'fox', from: 'owl', count: 1 },
+        { at: 9, type: 'turn', seat: 'owl', drew: true },
+      ],
+    })
+    act(() => t.room.push(room('Fox', closed)))
+    expect(screen.queryByRole('region')).not.toBeInTheDocument()
+    await act(async () => answer(json({ error: 'wrong-phase' }, 409)))
+    expect(screen.getByRole('alert')).toHaveTextContent('Too late')
+    expect(within(screen.getByRole('log')).getAllByRole('listitem')[0]).toHaveTextContent(
+      'You took a card from Owl.',
+    )
+  })
+
+  test('a pick from one choice never carries into the next', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Fox', choiceGame('fox', rummage))))
+    await user.click(pick('Torch'))
+    act(() => t.room.push(room('Fox', choiceGame('fox', rummage, 1234 + 12_000))))
+    expect(pick('Torch')).toHaveAttribute('aria-pressed', 'false')
+    expect(confirm()).toBeDisabled()
+  })
+
+  test('focus moves to the panel for the picker only, and the live region says so', () => {
+    const t = setup()
+    const live = () => document.querySelector('.play-status [aria-live="polite"]')
+    act(() => t.room.push(room('Fox', fakeGame(['fox', 'owl', 'cat'], 'fox'))))
+    const region = live()
+    expect(region).toBeEmptyDOMElement()
+
+    act(() => t.room.push(room('Owl', choiceGame('owl', rummage))))
+    expect(panel()).not.toHaveFocus()
+    expect(live()).toBeEmptyDOMElement()
+
+    act(() => t.room.push(room('Fox', choiceGame('fox', rummage))))
+    expect(panel()).toHaveFocus()
+    expect(live()).toBe(region)
+    expect(region).toHaveTextContent('Your turn to pick. Pick 1 card to take from Owl’s hand.')
+  })
+
+  test('focus stays in the panel when the answered pick goes away', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Owl', choiceGame('owl', torch))))
+    for (const name of ['Snatch', 'Torch', 'Lie Low']) await user.click(pick(name))
+    await user.click(confirm())
+    act(() => t.room.push(room('Owl', choiceGame('owl', torch, 1234 + 10_000, true))))
+    expect(panel()).toHaveFocus()
   })
 })
 

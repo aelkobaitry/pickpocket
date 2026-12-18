@@ -33,6 +33,7 @@ export interface Rig {
   // Effect types rather than card names, since names change.
   give?: { nickname: string; effect: string }[]
   windowMs?: number
+  choiceMs?: number
 }
 
 // Only scripts/e2e-server.ts answers this; it hands seats the cards a test needs.
