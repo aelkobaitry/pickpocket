@@ -105,6 +105,14 @@ begin
   if (select count(*) from public.people where status = 'seated') <> 8 then
     raise exception 'expected 8 seated after swapping one seat';
   end if;
+
+  -- Seat order is unique per room.
+  perform pg_temp.expect_error(
+    $$update public.people
+      set seat_order = (select seat_order from public.people where nickname = 'Seat2')
+      where nickname = 'Seat1'$$,
+    '23505', '%people_seat_order_unique%'
+  );
 end
 $test$;
 

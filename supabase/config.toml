@@ -1,4 +1,4 @@
-# Read by the Supabase CLI and GitHub integration. Production takes only the migrations from this folder.
+# Read by the Supabase CLI and GitHub integration. Never add a [remotes] entry for production: see docs/design/server.md.
 project_id = "pickpocket"
 
 [db]

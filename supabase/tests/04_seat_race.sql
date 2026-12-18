@@ -20,14 +20,28 @@ declare
   );
   seat text := $$insert into public.people (room_id, nickname, token_hash, status, seat_order)
     values ('main', %L, sha256(%L::bytea), 'seated', nextval('public.people_seat_order_seq'))$$;
+  b_pid integer;
+  b_wait text;
   failure text;
 begin
   perform seat_race_test.dblink_connect('a', conninfo);
   perform seat_race_test.dblink_connect('b', conninfo);
+  select pid into b_pid from seat_race_test.dblink('b', 'select pg_backend_pid()') as t(pid integer);
   perform seat_race_test.dblink_exec('a', 'begin');
   perform seat_race_test.dblink_exec('a', format(seat, 'LateA', 'late-a'));
   perform seat_race_test.dblink_send_query('b', format(seat, 'LateB', 'late-b'));
-  perform pg_sleep(0.5);
+
+  -- Committing before b blocks would let the test pass without exercising the lock.
+  for i in 1..100 loop
+    perform pg_stat_clear_snapshot();
+    select wait_event_type into b_wait from pg_stat_activity where pid = b_pid;
+    exit when b_wait = 'Lock';
+    perform pg_sleep(0.05);
+  end loop;
+  if b_wait is distinct from 'Lock' then
+    raise exception 'the second seat was not waiting on a lock (wait_event_type %)', coalesce(b_wait, 'none');
+  end if;
+
   perform seat_race_test.dblink_exec('a', 'commit');
   begin
     perform * from seat_race_test.dblink_get_result('b') as t(status text);
@@ -51,5 +65,9 @@ drop extension dblink;
 drop schema seat_race_test;
 
 \else
+select :'REQUIRE_DBLINK' = '1' as require_dblink \gset
+\if :require_dblink
+do $$ begin raise exception 'dblink is not available and REQUIRE_DBLINK=1'; end $$;
+\endif
 \echo 'skipped: dblink is not available'
 \endif

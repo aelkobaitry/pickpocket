@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 : "${DATABASE_URL:?DATABASE_URL must point at an empty Postgres}"
-psql_run() { psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q "$@"; }
+psql_run() { psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v REQUIRE_DBLINK="${REQUIRE_DBLINK:-0}" -q "$@"; }
 
 # Supabase creates these roles itself; a plain Postgres needs them for grants and policies.
 psql_run -c "do \$\$ begin

@@ -68,6 +68,11 @@ begin
   if exists (select from pg_policies where schemaname = 'public') then
     raise exception 'public tables must have no policies';
   end if;
+
+  -- Realtime's postgres_changes would stream rows to browsers from any published table.
+  if exists (select from pg_publication_tables where schemaname = 'public') then
+    raise exception 'public tables must not be in any publication';
+  end if;
 end
 $$;
 

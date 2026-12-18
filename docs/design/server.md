@@ -6,7 +6,7 @@ The server is Vercel functions in `api/` with shared code in `server/`. It owns 
 
 **`rooms`**: one row, `id = 'main'`, created by the migration. Columns: `version` (bigint, bumped by every save), `game` (the engine's `GameState` as jsonb, null before the first game), `seat_names` (jsonb object, seat id to nickname for every seat of `game`), `game_number`, `updated_at`. A check keeps `game` and `seat_names` both null or both set.
 
-The current game lives on the room row instead of a `games` table because one row then guards everything: every write (join, leave, start, action, tick) locks and bumps the same row, so a start can't race a join and the broadcast is one number per room. v1 keeps no game history; a finished game stays in `game` (phase `over`) for the results screen until the next start replaces it. `seat_names` is written at start and lets the results screen name every seat even after people leave or are deleted.
+The current game lives on the room row instead of a `games` table because one row then guards everything: every save (join, leave, start, action, and a tick, view or heartbeat that changes something) locks and bumps the same row, so a start can't race a join and the broadcast is one number per room. v1 keeps no game history; a finished game stays in `game` (phase `over`) for the results screen until the next start replaces it. `seat_names` is written at start and lets the results screen name every seat even after people leave or are deleted.
 
 **`people`**: one row per person in the room.
 
@@ -17,24 +17,24 @@ The current game lives on the room row instead of a `games` table because one ro
 | `token_hash` | SHA-256 of the browser's token, unique; null only for `left`                                                            |
 | `status`     | `seated`, `waiting`, `watching` or `left`                                                                               |
 | `seat_order` | from `people_seat_order_seq`, set exactly when `seated`; the lowest is the host and the order seats are dealt clockwise |
-| `joined_at`  | promotion order                                                                                                         |
-| `last_seen`  | updated by every authenticated request                                                                                  |
+| `joined_at`  | promotion order, with `id` breaking ties                                                                                |
+| `last_seen`  | written by the database clock (`now()`) on authenticated requests; see Presence                                         |
 
 A trigger refuses a ninth `seated` row per room. The server checks first and returns a clean error; the trigger is the backstop. It locks the room row before counting, so two transactions seating an eighth player at once are serialized and the second one fails, even if a writer forgot the lock described in the request cycle.
 
-Access: row-level security on for both tables with no policies, and `anon`, `authenticated` and `service_role` have every privilege revoked on the tables, the sequence and the trigger function (Supabase grants new public objects to them by default). The server connects as `postgres`, which owns the tables, so RLS doesn't apply to it; it never goes through the Data API. Never `force row level security`. The tables are not in the Realtime publication. `supabase/tests/01_tables.sql` fails if any table, column, sequence or function in `public` becomes reachable by those roles.
+Access: row-level security on for both tables with no policies, and `anon`, `authenticated` and `service_role` have every privilege revoked on the tables, the sequence and the trigger function (Supabase grants new public objects to them by default). The server connects as `postgres`, which owns the tables, so RLS doesn't apply to it; it never goes through the Data API. Never `force row level security`. The tables are in no publication, so Realtime can't stream their rows. `supabase/tests/01_tables.sql` fails if any table, column, sequence or function in `public` becomes reachable by those roles, or if a `public` table is added to a publication.
 
 ## Migrations
 
-Migrations reach production through the Supabase GitHub integration when a PR merges to `main` (its "Deploy to production" option). `supabase/config.toml` is what lets the integration find the folder; production takes only the migrations from it, not the rest of the config. The Vercel build must not also apply migrations: no `supabase db push` or migration step in `npm run build` or a deploy hook.
+Migrations reach production through the Supabase GitHub integration when a PR merges to `main` (its "Deploy to production" option). The integration finds `supabase/migrations/` through its working-directory setting (the repo root here); `supabase/config.toml` marks that folder as a Supabase project. Never add a `[remotes]` entry for the production project to `config.toml`: with one, the rest of `config.toml` (auth, API and other settings) is pushed to production on merge, over what is set in the dashboard. The Vercel build must not also apply migrations: no `supabase db push` or migration step in `npm run build` or a deploy hook.
 
-`npm run test:db` applies the migrations to an empty Postgres and runs `supabase/tests/`. `04_seat_race.sql` needs the `dblink` extension (it ships with the Postgres images CI uses) and prints `skipped` without it.
+`npm run test:db` applies the migrations to an empty Postgres and runs `supabase/tests/`. `04_seat_race.sql` needs the `dblink` extension (it ships with the Postgres images CI uses). Without it the test prints `skipped`, unless `REQUIRE_DBLINK=1` is set, as it is in CI; then the run fails.
 
 ## Statuses
 
 - `seated`: at the table. While a game runs, its seats are `game.seats`; people at it are `seated` or `left`, or were deleted after the game started, so never use `people.status` to decide who is playing.
 - `waiting` and `watching`: not in the running game. Someone joining mid-game is `waiting` while `seated + waiting < 8`, else `watching`. The label only tells them whether they are likely to get a seat; promotion treats both the same.
-- `left`: was seated in the running game and pressed leave. The row stays so the table can show their nickname while their seat plays as a bot; the token is cleared, so it no longer works. Nickname stays reserved until the row is deleted.
+- `left`: was seated in the running game and pressed leave. The row stays so the table can show their nickname while their seat plays as a bot; the token is cleared, so it no longer works. Nickname stays reserved until the row is deleted, so someone who leaves mid-game and joins again with the same nickname gets `409 nickname-taken` until that game ends. This is intended: the nickname still belongs to the seat playing as a bot.
 
 Joining with no game running (none yet, or the last one is over): `seated` if fewer than 8 are seated, else `watching`.
 
@@ -48,17 +48,35 @@ The `postgres` npm package (added in T-12) over `POSTGRES_URL`, Supabase's trans
 
 ## Request cycle
 
-Every request that may change the room, `GET view` included:
+Writes (`join`, `leave`, `start`, `action`) always run the locked cycle. `view`, `heartbeat` and `tick` start with the read path and take the room lock only when they have something to save, so the many polls and heartbeats don't queue on the room row.
 
-1. `begin`; the first statement is `select version, game, seat_names, game_number from rooms where id = 'main' for update`. Nothing touches `people` before it, not even the caller's `last_seen`, so every writer queues on this one row and none can hold a `people` row lock that another writer is waiting for.
-2. Read the room's `people`; authenticate; update the caller's `last_seen`.
+**Read path** (`view`, `heartbeat`, `tick`):
+
+1. One read-only repeatable-read transaction (`begin isolation level repeatable read read only`) selects the room row and the room's `people`, so both come from one snapshot. No lock is taken. The `people` select also returns, per row, `last_seen < now() - interval '20 seconds'` and `last_seen < now() - interval '2 minutes'` (see Clock). Right after it returns, `now = Date.now()`.
+2. Authenticate; the caller counts as just seen. Run `game = advance(game, now)` and the presence rules in memory.
+3. If that changes nothing (same game, no seat to mark away or back, no stale row to delete, nobody to promote), run `update people set last_seen = now() where id = $me and last_seen < now() - interval '5 seconds'` as its own autocommit statement and return the response built from the read (`view` builds the view from it).
+4. Otherwise drop what was computed and run the locked cycle. It rereads everything under the lock, so the read path only decides whether to lock.
+
+So only the first `tick` at a deadline saves. The others either read after that commit and find nothing to change, or were already queued on the lock and find in step 4 of the locked cycle that nothing changed, so they commit without a save.
+
+**Locked cycle** (every write, and the read path's step 4):
+
+1. `begin`; the first statement is `select version, game, seat_names, game_number from rooms where id = 'main' for update`. Right after it returns, `now = Date.now()`. In a transaction that takes the room lock, nothing touches `people` before this statement, not even the caller's `last_seen`, so every such transaction queues on this one row and none can hold a `people` row lock that another is waiting for.
+2. Read the room's `people` with the same two staleness flags; authenticate; update the caller's `last_seen`.
 3. `game = advance(game, now)`, then the presence rules below, then the request's own change (`applyAction`, join, leave, start). An engine error returns `409 {error}` and saves nothing.
 4. If nothing changed, commit and return the current `version`.
-5. Otherwise `update rooms set game = $game, seat_names = $names, version = version + 1, updated_at = now() where id = 'main' and version = $read returning version`, then the `people` writes, then commit. Under the lock the version always matches; the compare stays as an assertion.
-6. Zero rows from step 5, or SQLSTATE `40P01` (deadlock) or `40001` (serialization failure) anywhere: roll back and rerun from step 1, up to 3 retries, then `503 {error: 'busy'}`. Steps 2-4 are pure given the rows and `now`, so a rerun is safe.
+5. Otherwise `update rooms set game = $game, seat_names = $names, version = version + 1, updated_at = now() where id = 'main' and version = $read returning version`, then the `people` writes (stale deletes, other status changes, then promotions), then commit. Under the lock the version always matches; the compare stays as an assertion.
+6. Zero rows from step 5, or SQLSTATE `40P01` (deadlock) or `40001` (serialization failure) anywhere: roll back and rerun from step 1, up to 3 retries, then `503 {error: 'busy'}`. Steps 2-4 are pure given the rows, the flags and `now`, so a rerun is safe.
 7. After commit, broadcast the new version (see Realtime).
 
+The read path's `last_seen` update can't deadlock with a locked transaction. It runs alone and commits at once, and it locks exactly one `people` row: it changes neither `status` nor `room_id`, so neither the seat trigger nor the foreign-key check runs. While it waits for that row it holds no lock, and once it has the row it waits for nothing, so it can't be part of a cycle; at worst a locked transaction waits one short statement for that row.
+
 A `last_seen` update alone doesn't bump `version`; nobody else's view depends on it.
+
+**Clock.** Two clocks, never compared with each other:
+
+- `now`, the engine's clock for `advance`, deadlines and `serverNow`, is the function's `Date.now()`, read once per attempt right after the read path's read or the locked cycle's `select ... for update` returns, so time spent queued on the lock is not counted as past. A rerun reads it again.
+- `last_seen` is written with the database's `now()`, so the 20 s away rule and the 2-minute cleanup compare against the database's `now()` in SQL (the two flags), never against `Date.now()`. Inside a transaction `now()` is the transaction's start, which in the locked cycle can be a lock wait before the lock was granted; that only makes those rules fire slightly late, never early.
 
 ## Realtime
 
@@ -72,15 +90,15 @@ A `last_seen` update alone doesn't bump `version`; nobody else's view depends on
 
 All `POST` with JSON bodies except `view`. Every response that changes nothing still returns `version`. Times are ms since the epoch; `serverNow` lets a browser correct its clock for countdowns.
 
-| Endpoint    | Body                                                    | Response                                                                         | Notes                                                                                                                                                                                                                                                  |
-| ----------- | ------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `join`      | `{nickname}`                                            | `{token, you: {id, status}, version}`                                            | No auth. See Nicknames. At most 50 people rows per room, any status: `409 room-full`.                                                                                                                                                                  |
-| `leave`     | `{}`                                                    | `{version}`                                                                      | No game running: row deleted, then promotions. Has a seat in a running game: `left`, token cleared, `setAway(true)`. Otherwise: row deleted.                                                                                                           |
-| `GET view`  | none                                                    | `{version, serverNow, room: {people, hostId, gameNumber, seatNames}, you, game}` | `Cache-Control: no-store`. `people`: `{id, nickname, status, isHost, away}` in seat order then join order. `seatNames` is `rooms.seat_names` (null before the first game). `game` is `viewFor(game, seat)` or null. Advances and saves like any write. |
-| `start`     | `{}`                                                    | `{version}`                                                                      | Host only (`403 not-host`); no running game (`409 game-running`); 3-8 seated (`409 not-enough-players`).                                                                                                                                               |
-| `action`    | `{action}`: `play`, `alibi` or `choose`, without `seat` | `{version}`                                                                      | The server sets `seat` from the token. No seat in a running game: `403 not-playing`. Engine errors: `409 {error}`.                                                                                                                                     |
-| `tick`      | `{}`                                                    | `{version}`                                                                      | Called by every browser when the current deadline passes. Runs advance and presence only.                                                                                                                                                              |
-| `heartbeat` | `{}`                                                    | `{version}`                                                                      | Every 5 s while the page is open. Saves only if presence changed something, so it rarely bumps `version`.                                                                                                                                              |
+| Endpoint    | Body                                                    | Response                                                                         | Notes                                                                                                                                                                                                                                                                               |
+| ----------- | ------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `join`      | `{nickname}`                                            | `{token, you: {id, status}, version}`                                            | No auth. See Nicknames. At most 50 people rows per room, any status: `409 room-full`.                                                                                                                                                                                               |
+| `leave`     | `{}`                                                    | `{version}`                                                                      | No game running: row deleted, then promotions. Has a seat in a running game: `left`, token cleared, `setAway(true)`. Otherwise: row deleted.                                                                                                                                        |
+| `GET view`  | none                                                    | `{version, serverNow, room: {people, hostId, gameNumber, seatNames}, you, game}` | `Cache-Control: no-store`. `people`: `{id, nickname, status, isHost, away}` in seat order then join order. `seatNames` is `rooms.seat_names` (null before the first game). `game` is `viewFor(game, seat)` or null. Read path; saves only if advance or presence changes something. |
+| `start`     | `{}`                                                    | `{version}`                                                                      | Host only (`403 not-host`); no running game (`409 game-running`); 3-8 seated (`409 not-enough-players`).                                                                                                                                                                            |
+| `action`    | `{action}`: `play`, `alibi` or `choose`, without `seat` | `{version}`                                                                      | The server sets `seat` from the token. No seat in a running game: `403 not-playing`. Engine errors: `409 {error}`.                                                                                                                                                                  |
+| `tick`      | `{}`                                                    | `{version}`                                                                      | Called by every browser when the current deadline passes. Read path; runs advance and presence only.                                                                                                                                                                                |
+| `heartbeat` | `{}`                                                    | `{version}`                                                                      | Every 5 s while the page is open. Read path; saves only if presence changes something, so it rarely bumps `version`.                                                                                                                                                                |
 
 **The caller's seat.** `seat` is the caller's `people.id` when that id is in `game.seats`, else `null`. This alone decides `viewFor(game, seat)`, the `not-playing` check and the caller's `setAway`. `viewFor` throws for an id that isn't at the table, so waiting, watching and newly promoted people get `viewFor(game, null)`.
 
@@ -88,17 +106,17 @@ All `POST` with JSON bodies except `view`. Every response that changes nothing s
 
 ## Presence
 
-- Any authenticated request sets the caller's `last_seen = now()`. If the caller has a seat in a running game and it is away, the same request applies `setAway(false)`.
-- Any request that loads a running game marks away (`setAway(true)`) every seat in `game.seats` that isn't away and whose person row is missing or was last seen more than 20 s ago. A phone that sleeps for 20 s becomes a bot until it comes back.
-- With no game running (none, or phase `over`), every request first runs `delete from people where room_id = 'main' and status <> 'left' and last_seen < now() - interval '2 minutes'`, then promotions, so a closed tab doesn't hold a seat or a nickname forever. The cutoff uses the database clock.
+- Any authenticated request sets the caller's `last_seen` to the database's `now()` (the read path skips this when the stored value is under 5 s old). If the caller has a seat in a running game and it is away, the same request applies `setAway(false)`. The caller never counts as stale in its own request, for either rule below.
+- Any request that loads a running game marks away (`setAway(true)`) every seat in `game.seats` that isn't away and whose person row is missing or has its 20 s flag set. A phone that sleeps for 20 s becomes a bot until it comes back.
+- Every request deletes rows with the 2-minute flag set that are `waiting` or `watching`, whether or not a game is running, so a closed tab doesn't hold a nickname or a place in the queue. Stale `seated` rows are deleted only with no game running (none, or phase `over`); in a running game the away rule covers them. `left` rows are never deleted for staleness; they go when the game ends. With no game running, promotions follow the deletes.
 - If nobody is in the room, nothing advances; the next request replays every missed deadline with `advance`.
 
 ## Starting and ending games
 
 `start` deletes `left` rows, then calls `newGame(seatIds, seed, now)` with the seated ids in `seat_order`, writes `seat_names` from the same rows, increments `game_number`, and saves. The seed is 16 bytes from `crypto.getRandomValues` read as four 32-bit words (`newGame`'s seed format); it is never sent to a browser.
 
-When a save leaves the game in phase `over`, the same transaction deletes `left` rows and promotes `waiting` and `watching` people together, in `joined_at` order, to `seated` with a new `seat_order` until 8 are seated. The same promotion runs after a leave or a stale cleanup with no game running. Seated players keep their seats and order for the next game, so "play again" is just the host pressing `start`. The finished game and its `seat_names` stay on the room until then.
+When a save leaves the game in phase `over`, the same transaction deletes `left` rows and promotes `waiting` and `watching` people together, in `(joined_at, id)` order, to `seated` with a new `seat_order` until 8 are seated. The same promotion runs after a leave or a stale cleanup with no game running. Promotion updates one row at a time in that order, `update people set status = 'seated', seat_order = nextval('people_seat_order_seq') where id = $id`, so seat order follows join order; one multi-row update would call `nextval` in no guaranteed order. Seated players keep their seats and order for the next game, so "play again" is just the host pressing `start`. The finished game and its `seat_names` stay on the room until then.
 
 ## Tests still to come
 
-T-12 adds a two-connection test of the request cycle against a real database: two writers read the same version, one saves, and the other waits on the room lock, then reruns and saves on top of it instead of overwriting it.
+T-12 adds a two-connection test of the request cycle against a real database: two writers read the same version, one saves, and the other waits on the room lock, then reruns and saves on top of it instead of overwriting it. It also runs a read-path `last_seen` update against a locked transaction that holds that row, and checks both finish.

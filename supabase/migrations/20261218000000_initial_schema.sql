@@ -3,7 +3,7 @@
 
 create table public.rooms (
   id text primary key default 'main',
-  -- Bumped by every write to the room or its people; the server's compare-and-swap key.
+  -- Bumped by every change anyone's view can show; the server's compare-and-swap key.
   version bigint not null default 0 check (version >= 0),
   -- The current or last finished game (engine GameState); null until the first start.
   game jsonb,
