@@ -26,10 +26,10 @@ create table public.people (
   -- SHA-256 of the browser's token. Cleared when someone leaves mid-game.
   token_hash bytea unique,
   status text not null,
-  -- From people_seat_order_seq when seated; the lowest seated value is the host.
+  -- From people_seat_order_seq when seated; dealing order and the host rule use it.
   seat_order bigint,
-  joined_at timestamptz not null default now(),
-  last_seen timestamptz not null default now(),
+  joined_at timestamptz not null default statement_timestamp(),
+  last_seen timestamptz not null default statement_timestamp(),
   constraint people_nickname_length check (
     nickname = btrim(nickname) and char_length(nickname) between 1 and 16
   ),

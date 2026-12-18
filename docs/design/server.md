@@ -10,15 +10,15 @@ The current game lives on the room row instead of a `games` table because one ro
 
 **`people`**: one row per person in the room.
 
-| Column       | Notes                                                                                                                   |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `id`         | uuid; also the engine seat id                                                                                           |
-| `nickname`   | 1-16 characters, stored trimmed (see Nicknames); unique per room on `lower(nickname)`                                   |
-| `token_hash` | SHA-256 of the browser's token, unique; null only for `left`                                                            |
-| `status`     | `seated`, `waiting`, `watching` or `left`                                                                               |
-| `seat_order` | from `people_seat_order_seq`, set exactly when `seated`; the lowest is the host and the order seats are dealt clockwise |
-| `joined_at`  | promotion order, with `id` breaking ties                                                                                |
-| `last_seen`  | written by the database clock (`now()`) on authenticated requests; see Presence                                         |
+| Column       | Notes                                                                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`         | uuid; also the engine seat id                                                                                                                 |
+| `nickname`   | 1-16 characters, stored trimmed (see Nicknames); unique per room on `lower(nickname)`                                                         |
+| `token_hash` | SHA-256 of the browser's token, unique; null only for `left`                                                                                  |
+| `status`     | `seated`, `waiting`, `watching` or `left`                                                                                                     |
+| `seat_order` | from `people_seat_order_seq`, set exactly when `seated`; the order seats are dealt clockwise; the host is the lowest one not stale (see Host) |
+| `joined_at`  | promotion order, with `id` breaking ties; defaults to `statement_timestamp()`                                                                 |
+| `last_seen`  | written by the database clock (`statement_timestamp()`) on authenticated requests; see Presence                                               |
 
 A trigger refuses a ninth `seated` row per room. The server checks first and returns a clean error; the trigger is the backstop. It locks the room row before counting, so two transactions seating an eighth player at once are serialized and the second one fails, even if a writer forgot the lock described in the request cycle.
 
@@ -38,6 +38,10 @@ Migrations reach production through the Supabase GitHub integration when a PR me
 
 Joining with no game running (none yet, or the last one is over): `seated` if fewer than 8 are seated, else `watching`.
 
+## Host
+
+The host is the `seated` row with the lowest `seat_order` among those whose 20 s flag is not set (see Presence; the caller never counts as stale in its own request). If every seated row is stale, it is the lowest `seated` row. `start` checks this rule, and the view's `hostId` and `isHost` come from it, so a host whose phone sleeps hands the start button to the next seat until they come back. The rule is the same during a game; there it only labels the table, since `start` needs no game running.
+
 ## Authentication
 
 `join` makes a token from 32 bytes of `crypto.getRandomValues`, base64url, returned once and kept in the browser's `localStorage`. Only `sha256(token)` (32 bytes) is stored. Every other endpoint needs `Authorization: Bearer <token>`; the server hashes it and looks up `people.token_hash`. Unknown token: `401 {error: 'unknown-token'}` and the browser shows the join screen with the old nickname filled in.
@@ -52,9 +56,9 @@ Writes (`join`, `leave`, `start`, `action`) always run the locked cycle. `view`,
 
 **Read path** (`view`, `heartbeat`, `tick`):
 
-1. One read-only repeatable-read transaction (`begin isolation level repeatable read read only`) selects the room row and the room's `people`, so both come from one snapshot. No lock is taken. The `people` select also returns, per row, `last_seen < now() - interval '20 seconds'` and `last_seen < now() - interval '2 minutes'` (see Clock). Right after it returns, `now = Date.now()`.
+1. One read-only repeatable-read transaction (`begin isolation level repeatable read read only`) selects the room row and the room's `people`, so both come from one snapshot. No lock is taken. The `people` select also returns, per row, `last_seen < statement_timestamp() - interval '20 seconds'` and `last_seen < statement_timestamp() - interval '2 minutes'` (see Clock). Right after it returns, `now = Date.now()`.
 2. Authenticate; the caller counts as just seen. Run `game = advance(game, now)` and the presence rules in memory.
-3. If that changes nothing (same game, no seat to mark away or back, no stale row to delete, nobody to promote), run `update people set last_seen = now() where id = $me and last_seen < now() - interval '5 seconds'` as its own autocommit statement and return the response built from the read (`view` builds the view from it).
+3. If that changes nothing (same game, no seat to mark away or back, no stale row to delete, nobody to promote), run `update people set last_seen = statement_timestamp() where id = $me and last_seen < statement_timestamp() - interval '5 seconds'` as its own autocommit statement and return the response built from the read (`view` builds the view from it).
 4. Otherwise drop what was computed and run the locked cycle. It rereads everything under the lock, so the read path only decides whether to lock.
 
 So only the first `tick` at a deadline saves. The others either read after that commit and find nothing to change, or were already queued on the lock and find in step 4 of the locked cycle that nothing changed, so they commit without a save.
@@ -62,7 +66,7 @@ So only the first `tick` at a deadline saves. The others either read after that 
 **Locked cycle** (every write, and the read path's step 4):
 
 1. `begin`; the first statement is `select version, game, seat_names, game_number from rooms where id = 'main' for update`. Right after it returns, `now = Date.now()`. In a transaction that takes the room lock, nothing touches `people` before this statement, not even the caller's `last_seen`, so every such transaction queues on this one row and none can hold a `people` row lock that another is waiting for.
-2. Read the room's `people` with the same two staleness flags; authenticate; update the caller's `last_seen`.
+2. Read the room's `people` with the same two staleness flags; authenticate; `update people set last_seen = statement_timestamp() where id = $me`.
 3. `game = advance(game, now)`, then the presence rules below, then the request's own change (`applyAction`, join, leave, start). An engine error returns `409 {error}` and saves nothing.
 4. If nothing changed, commit and return the current `version`.
 5. Otherwise `update rooms set game = $game, seat_names = $names, version = version + 1, updated_at = now() where id = 'main' and version = $read returning version`, then the `people` writes (stale deletes, other status changes, then promotions), then commit. Under the lock the version always matches; the compare stays as an assertion.
@@ -76,7 +80,7 @@ A `last_seen` update alone doesn't bump `version`; nobody else's view depends on
 **Clock.** Two clocks, never compared with each other:
 
 - `now`, the engine's clock for `advance`, deadlines and `serverNow`, is the function's `Date.now()`, read once per attempt right after the read path's read or the locked cycle's `select ... for update` returns, so time spent queued on the lock is not counted as past. A rerun reads it again.
-- `last_seen` is written with the database's `now()`, so the 20 s away rule and the 2-minute cleanup compare against the database's `now()` in SQL (the two flags), never against `Date.now()`. Inside a transaction `now()` is the transaction's start, which in the locked cycle can be a lock wait before the lock was granted; that only makes those rules fire slightly late, never early.
+- `last_seen` is written with the database's `statement_timestamp()`, in the read path's lone update and in the locked cycle alike, so the 20 s away rule and the 2-minute cleanup compare against `statement_timestamp()` in SQL (the two flags), never against `Date.now()`. Never `now()`: inside a transaction it is the transaction's start, which in the locked cycle can be before a long lock wait, so a `last_seen` written with it would be older than the request and could make someone look stale early. The `people` defaults for `last_seen` and `joined_at` use `statement_timestamp()` too, so a `join` that waited on the lock gets the time it was actually let in.
 
 ## Realtime
 
@@ -84,7 +88,7 @@ A `last_seen` update alone doesn't bump `version`; nobody else's view depends on
 
 - Server: after a commit that bumped `version`, `POST <SUPABASE_URL>/realtime/v1/api/broadcast` with header `apikey: <SUPABASE_SECRET_KEY>` and body `{"messages": [{"topic": "room:main", "event": "version", "payload": {"version": 42}, "private": false}]}`. A failed broadcast is logged, not retried.
 - Browser: subscribes to `room:main` with the publishable key and no `private` config. The project's Realtime setting "Allow public access" must stay on, or public channels stop working.
-- Anyone holding the publishable key can send on a public channel, so a broadcast is only a hint. On one, the browser refetches `view` if `payload.version` is greater than the `version` of the last view it got, debounced so a burst causes one fetch. It never stores the broadcast number; the only version it keeps is the one a view response returned. Browsers also poll `view` every 15 s.
+- Anyone holding the publishable key can send on a public channel, so a broadcast is only a hint. On one, the browser refetches `view` if `payload.version` is greater than the `version` of the last view it got, debounced so a burst causes one fetch. It never stores the broadcast number; the only version it keeps is the one a view response returned. Ignore a view response whose version is lower than the one shown. Also refetch view when any other response (tick, heartbeat, action) returns a higher version. Browsers also poll `view` every 15 s.
 
 ## Endpoints
 
@@ -93,20 +97,20 @@ All `POST` with JSON bodies except `view`. Every response that changes nothing s
 | Endpoint    | Body                                                    | Response                                                                         | Notes                                                                                                                                                                                                                                                                               |
 | ----------- | ------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `join`      | `{nickname}`                                            | `{token, you: {id, status}, version}`                                            | No auth. See Nicknames. At most 50 people rows per room, any status: `409 room-full`.                                                                                                                                                                                               |
-| `leave`     | `{}`                                                    | `{version}`                                                                      | No game running: row deleted, then promotions. Has a seat in a running game: `left`, token cleared, `setAway(true)`. Otherwise: row deleted.                                                                                                                                        |
+| `leave`     | `{}`                                                    | `{version}`                                                                      | No game running: row deleted, then promotions. Has a seat in a running game: status `left`, `token_hash` and `seat_order` cleared, `setAway(true)`. Otherwise: row deleted.                                                                                                         |
 | `GET view`  | none                                                    | `{version, serverNow, room: {people, hostId, gameNumber, seatNames}, you, game}` | `Cache-Control: no-store`. `people`: `{id, nickname, status, isHost, away}` in seat order then join order. `seatNames` is `rooms.seat_names` (null before the first game). `game` is `viewFor(game, seat)` or null. Read path; saves only if advance or presence changes something. |
-| `start`     | `{}`                                                    | `{version}`                                                                      | Host only (`403 not-host`); no running game (`409 game-running`); 3-8 seated (`409 not-enough-players`).                                                                                                                                                                            |
+| `start`     | `{}`                                                    | `{version}`                                                                      | Host only, by the rule in Host (`403 not-host`); no running game (`409 game-running`); 3-8 seated (`409 not-enough-players`).                                                                                                                                                       |
 | `action`    | `{action}`: `play`, `alibi` or `choose`, without `seat` | `{version}`                                                                      | The server sets `seat` from the token. No seat in a running game: `403 not-playing`. Engine errors: `409 {error}`.                                                                                                                                                                  |
-| `tick`      | `{}`                                                    | `{version}`                                                                      | Called by every browser when the current deadline passes. Read path; runs advance and presence only.                                                                                                                                                                                |
+| `tick`      | `{}`                                                    | `{version}`                                                                      | Called by every browser about 250 ms after the current deadline. If the returned version is unchanged and the shown deadline has passed, call it once more about 1 s later. Read path; runs advance and presence only.                                                              |
 | `heartbeat` | `{}`                                                    | `{version}`                                                                      | Every 5 s while the page is open. Read path; saves only if presence changes something, so it rarely bumps `version`.                                                                                                                                                                |
 
 **The caller's seat.** `seat` is the caller's `people.id` when that id is in `game.seats`, else `null`. This alone decides `viewFor(game, seat)`, the `not-playing` check and the caller's `setAway`. `viewFor` throws for an id that isn't at the table, so waiting, watching and newly promoted people get `viewFor(game, null)`.
 
-**Nicknames.** The server normalizes to NFC, trims (`String.prototype.trim`), then requires 1-16 code points (`[...s].length`, which matches Postgres `char_length`) and no `\p{C}` characters (controls, format characters, unassigned); otherwise `400 bad-nickname`. From the insert, SQLSTATE `23514` maps to `400 bad-nickname` and `23505` to `409 nickname-taken`. The database compares nicknames case-insensitively.
+**Nicknames.** The server normalizes to NFC, trims (`String.prototype.trim`), then requires 1-16 code points (`[...s].length`, which matches Postgres `char_length`) and no `\p{C}` characters (controls, format characters, unassigned); otherwise `400 bad-nickname`. From the insert, SQLSTATE `23514` maps to `400 bad-nickname` only when the constraint is `people_nickname_length`, and `23505` to `409 nickname-taken` only when it is `people_nickname_unique`; any other error is a `500`. The database compares nicknames case-insensitively.
 
 ## Presence
 
-- Any authenticated request sets the caller's `last_seen` to the database's `now()` (the read path skips this when the stored value is under 5 s old). If the caller has a seat in a running game and it is away, the same request applies `setAway(false)`. The caller never counts as stale in its own request, for either rule below.
+- Any authenticated request sets the caller's `last_seen` to the database's `statement_timestamp()` (the read path skips this when the stored value is under 5 s old). If the caller has a seat in a running game and it is away, the same request applies `setAway(false)`. The caller never counts as stale in its own request, for either rule below.
 - Any request that loads a running game marks away (`setAway(true)`) every seat in `game.seats` that isn't away and whose person row is missing or has its 20 s flag set. A phone that sleeps for 20 s becomes a bot until it comes back.
 - Every request deletes rows with the 2-minute flag set that are `waiting` or `watching`, whether or not a game is running, so a closed tab doesn't hold a nickname or a place in the queue. Stale `seated` rows are deleted only with no game running (none, or phase `over`); in a running game the away rule covers them. `left` rows are never deleted for staleness; they go when the game ends. With no game running, promotions follow the deletes.
 - If nobody is in the room, nothing advances; the next request replays every missed deadline with `advance`.
@@ -116,6 +120,11 @@ All `POST` with JSON bodies except `view`. Every response that changes nothing s
 `start` deletes `left` rows, then calls `newGame(seatIds, seed, now)` with the seated ids in `seat_order`, writes `seat_names` from the same rows, increments `game_number`, and saves. The seed is 16 bytes from `crypto.getRandomValues` read as four 32-bit words (`newGame`'s seed format); it is never sent to a browser.
 
 When a save leaves the game in phase `over`, the same transaction deletes `left` rows and promotes `waiting` and `watching` people together, in `(joined_at, id)` order, to `seated` with a new `seat_order` until 8 are seated. The same promotion runs after a leave or a stale cleanup with no game running. Promotion updates one row at a time in that order, `update people set status = 'seated', seat_order = nextval('people_seat_order_seq') where id = $id`, so seat order follows join order; one multi-row update would call `nextval` in no guaranteed order. Seated players keep their seats and order for the next game, so "play again" is just the host pressing `start`. The finished game and its `seat_names` stay on the room until then.
+
+## For T-12 to check
+
+- The integration's `POSTGRES_URL` may carry extra query parameters (such as `supa=...`) that `postgres.js` could send as connection startup parameters, which the pooler may reject. Confirm the first connection works, or strip them in `server/db.ts`.
+- In a tab hidden for a long time (Page Visibility API), pause the heartbeat and the `view` poll; when it is shown again, fetch `view` at once and resume both.
 
 ## Tests still to come
 
