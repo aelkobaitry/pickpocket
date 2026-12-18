@@ -164,7 +164,9 @@ test('a burn and a take are picked in the choice panel', async ({
       `${targetName} took a card from ${thirdName}.`,
       SOON,
     )
-    await expect(hand(third)).toHaveCount(6, SOON)
+    // The turn then passes to the third player, whose draw puts their count back to seven.
+    await expect(third.locator('.your-seat')).toHaveAttribute('data-turn', /.*/, SOON)
+    await expect(hand(third)).toHaveCount(7, SOON)
     await expect(third.locator(`.player-hand [data-card-id="${takenId}"]`)).toHaveCount(0)
     // Five, less the Rummage played, plus the card taken.
     await expect(hand(target)).toHaveCount(5)
