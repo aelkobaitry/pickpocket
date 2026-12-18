@@ -32,7 +32,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-`test:e2e` serves the built app and the API locally on a fresh database and saves screenshots to `e2e-results/screenshots/`, so run `npm run build` first.
+`test:e2e` serves the built app and the API locally on a fresh database and saves screenshots to `e2e-results/screenshots/`, so run `npm run build` first. The specs share one room; each empties it through `POST /__e2e/reset`, which only the local test server (`scripts/e2e-server.ts`) answers.
 
 CI runs the same checks on every pull request.
 

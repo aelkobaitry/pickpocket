@@ -1,0 +1,41 @@
+.lobby-seats {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: seat;
+}
+
+.lobby-seats li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.35rem 0.75rem;
+  color: var(--on-felt);
+  background: var(--felt);
+  border: 1px solid var(--felt-dark);
+  border-radius: 8px;
+  counter-increment: seat;
+}
+
+.lobby-seats li::before {
+  content: counter(seat);
+  min-width: 1.6em;
+  font-family: var(--font-card);
+  font-weight: 700;
+  color: var(--on-felt-soft);
+}
+
+.lobby-seats li[data-you] {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+.lobby-name {
+  font-weight: 600;
+}
+
+.lobby-actions .button {
+  width: 100%;
+}

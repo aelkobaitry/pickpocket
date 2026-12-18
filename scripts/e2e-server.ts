@@ -111,8 +111,20 @@ async function serveApi(
   response.end(Buffer.from(await reply.arrayBuffer()))
 }
 
+// Test-only: empties the room so each spec file starts from the same state. It never exists in api/.
+async function resetRoom(response: ServerResponse): Promise<void> {
+  await database.sql.begin(async (sql) => {
+    await sql`select 1 from rooms where id = 'main' for update`
+    await sql`delete from people`
+    // The version only goes up, so a tab still open never ignores the next view.
+    await sql`update rooms set game = null, seat_names = null, version = version + 1 where id = 'main'`
+  })
+  response.writeHead(204, { 'cache-control': 'no-store' }).end()
+}
+
 async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const { pathname } = new URL(request.url ?? '/', 'http://localhost')
+  if (pathname === '/__e2e/reset' && request.method === 'POST') return resetRoom(response)
   const api = pathname.match(/^\/api\/([^/]+)$/)
   if (!api) return serveStatic(pathname, response)
   const handler = apiHandler(api[1])
