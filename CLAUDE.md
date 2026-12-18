@@ -26,7 +26,7 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 
 ## Checks
 
-- Before every PR: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` (plus database and end-to-end tests once they exist).
+- Before every PR: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, plus `npm run test:db`, `npm run test:server` and `npm run test:e2e` (after the build) when a Postgres is at hand (`DATABASE_URL`). CI runs them all; the end-to-end job uploads screenshots of `/`, `?preview=3`, `?preview=8` and `?preview=cards` at phone and desktop size.
 - Screen PRs add or update their end-to-end flow and attach phone and desktop screenshots.
 
 ## Lessons from review

@@ -1,0 +1,149 @@
+// The local stack for end-to-end tests: dist/ plus the api/ functions, on a fresh database.
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { registerHooks } from 'node:module'
+import { extname, join, resolve, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+// Node strips types but doesn't map the .js specifiers that api/ and server/ use onto their .ts files.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (/^\.\.?\//.test(specifier) && specifier.endsWith('.js') && context.parentURL) {
+      const ts = new URL(specifier.replace(/\.js$/, '.ts'), context.parentURL)
+      if (ts.protocol === 'file:' && existsSync(fileURLToPath(ts))) {
+        return nextResolve(ts.href, context)
+      }
+    }
+    return nextResolve(specifier, context)
+  },
+})
+
+const root = resolve(import.meta.dirname, '..')
+const dist = join(root, 'dist')
+const port = Number(process.env.E2E_PORT ?? 4173)
+
+if (!existsSync(join(dist, 'index.html'))) {
+  console.error('dist/index.html is missing: run npm run build first')
+  process.exit(1)
+}
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL must point at a Postgres the tests can create databases on')
+  process.exit(1)
+}
+
+// Never reach a real Supabase project from a test run.
+for (const key of ['SUPABASE_URL', 'SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY']) {
+  delete process.env[key]
+}
+
+const { createTestDatabase, DATABASE_URL } = await import('../server/integration/harness.js')
+const database = await createTestDatabase()
+const url = new URL(DATABASE_URL!)
+url.pathname = `/${database.name}`
+process.env.POSTGRES_URL = url.toString()
+
+type Handler = { fetch(request: Request): Promise<Response> }
+const handlers = new Map<string, Promise<Handler>>()
+
+function apiHandler(name: string): Promise<Handler> | null {
+  if (!/^[a-z]+$/.test(name)) return null
+  const file = join(root, 'api', `${name}.ts`)
+  if (!existsSync(file)) return null
+  if (!handlers.has(name)) {
+    handlers.set(
+      name,
+      import(pathToFileURL(file).href).then((module: { default: Handler }) => module.default),
+    )
+  }
+  return handlers.get(name)!
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+}
+
+function sendFile(response: ServerResponse, file: string): void {
+  response.writeHead(200, {
+    'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+    'cache-control': 'no-store',
+  })
+  response.end(readFileSync(file))
+}
+
+function serveStatic(pathname: string, response: ServerResponse): void {
+  const file = resolve(dist, `.${decodeURIComponent(pathname)}`)
+  if (file.startsWith(dist + sep) && existsSync(file) && statSync(file).isFile()) {
+    sendFile(response, file)
+  } else {
+    sendFile(response, join(dist, 'index.html'))
+  }
+}
+
+async function readBody(request: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  for await (const chunk of request) chunks.push(chunk as Buffer)
+  return Buffer.concat(chunks)
+}
+
+async function serveApi(
+  handler: Handler,
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<void> {
+  const headers = new Headers()
+  for (const [key, value] of Object.entries(request.headers)) {
+    if (typeof value === 'string') headers.set(key, value)
+  }
+  const method = request.method ?? 'GET'
+  const body = method === 'GET' || method === 'HEAD' ? undefined : await readBody(request)
+  const reply = await handler.fetch(
+    new Request(`http://127.0.0.1:${port}${request.url}`, { method, headers, body }),
+  )
+  response.writeHead(reply.status, Object.fromEntries(reply.headers))
+  response.end(Buffer.from(await reply.arrayBuffer()))
+}
+
+async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const { pathname } = new URL(request.url ?? '/', 'http://localhost')
+  const api = pathname.match(/^\/api\/([^/]+)$/)
+  if (!api) return serveStatic(pathname, response)
+  const handler = apiHandler(api[1])
+  if (!handler) return void response.writeHead(404).end()
+  await serveApi(await handler, request, response)
+}
+
+const server = createServer((request, response) => {
+  route(request, response).catch((error: unknown) => {
+    console.error(error)
+    if (!response.headersSent) response.writeHead(500)
+    response.end()
+  })
+})
+
+server.listen(port, '127.0.0.1', () => {
+  console.log(`e2e server on http://127.0.0.1:${port}, database ${database.name}`)
+})
+
+let closing = false
+async function shutdown(): Promise<void> {
+  if (closing) return
+  closing = true
+  server.close()
+  const { getSql } = await import('../server/db.js')
+  await getSql()
+    .end({ timeout: 1 })
+    .catch(() => {})
+  await database.drop().catch((error: unknown) => console.error(error))
+  process.exit(0)
+}
+process.on('SIGINT', () => void shutdown())
+process.on('SIGTERM', () => void shutdown())
