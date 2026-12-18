@@ -94,7 +94,7 @@ When a window closes, the card is cancelled if `alibis.length` is odd. Otherwise
 
 A target with no cards when its card resolves gives nothing (it can play its last card as an Alibi during the window); it then goes out with everyone else who is empty.
 
-A choice phase only opens when someone has something to pick; its deadline is `openedAt + choiceMs` (or `openedAt + botDelayMs` when every chooser is away). `choose` must name exactly `count` distinct ids from the hand that choice picks from. The effect finishes, and the next turn's `openedAt` is set, at the moment the last pick arrives, the moment only away choosers are left unanswered, or at the deadline; missing picks are filled at random with the state's RNG. Picked cards move in seat order.
+A choice phase only opens when someone has something to pick; its deadline is `openedAt + choiceMs` (or `openedAt + botDelayMs` when every chooser is away). `choose` must name exactly `count` distinct ids from the hand that choice picks from. The effect finishes, and the next turn's `openedAt` is set, at the moment the last pick arrives, the moment only away choosers are left unanswered, or at the deadline; missing picks are filled at random with the state's RNG. Givers with no choice move at play time, before any picks; picked cards move in seat order.
 
 Moved cards are logged as `took` with the receiver, the giver and a count only. Burned cards are logged as `burned` with the cards, since they land face up.
 
