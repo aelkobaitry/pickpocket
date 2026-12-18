@@ -1,0 +1,428 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+  HEARTBEAT_MS,
+  HIDDEN_PAUSE_MS,
+  POLL_MS,
+  REFETCH_DEBOUNCE_MS,
+  TICK_DELAY_MS,
+  TICK_RETRY_MS,
+  createLiveRoom,
+  deadlineOf,
+} from './liveRoom.js'
+import type { ChannelHandlers, LiveView, VersionReply, Visibility } from './liveRoom.js'
+
+interface Fake {
+  version: number
+  deadline: number | null
+  skew: number
+  token: boolean
+}
+
+function setup(initial: Partial<Fake> = {}) {
+  const server: Fake = { version: 1, deadline: null, skew: 0, token: true, ...initial }
+  const viewOf = (): LiveView => ({
+    version: server.version,
+    serverNow: Date.now() + server.skew,
+    game: server.deadline === null ? null : { phase: { kind: 'play', deadline: server.deadline } },
+  })
+  const fetchView = vi.fn(async () => viewOf())
+  const tick = vi.fn(async (): Promise<VersionReply> => ({ version: server.version }))
+  const heartbeat = vi.fn(async (): Promise<VersionReply | null> =>
+    server.token ? { version: server.version } : null,
+  )
+  let channel: ChannelHandlers | null = null
+  const unsubscribe = vi.fn()
+  const subscribe = vi.fn((handlers: ChannelHandlers) => {
+    channel = handlers
+    return unsubscribe
+  })
+  let hidden = false
+  let visibilityListener = () => {}
+  const visibility: Visibility = {
+    hidden: () => hidden,
+    onChange(listener) {
+      visibilityListener = listener
+      return () => {}
+    },
+  }
+  const onError = vi.fn()
+  const room = createLiveRoom({ fetchView, tick, heartbeat, subscribe, visibility, onError })
+  return {
+    server,
+    room,
+    fetchView,
+    tick,
+    heartbeat,
+    subscribe,
+    unsubscribe,
+    onError,
+    viewOf,
+    channel: () => channel!,
+    setHidden(value: boolean) {
+      hidden = value
+      visibilityListener()
+    },
+  }
+}
+
+const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(1_000_000)
+})
+
+afterEach(() => vi.useRealTimers())
+
+describe('view fetching', () => {
+  test('fetches the view on start and polls it every 15 s', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    expect(t.fetchView).toHaveBeenCalledTimes(1)
+    expect(t.room.getState().view?.version).toBe(1)
+    await advance(POLL_MS - 1)
+    expect(t.fetchView).toHaveBeenCalledTimes(1)
+    await advance(1)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+    await advance(POLL_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(3)
+  })
+
+  test('keeps polling after a failed fetch', async () => {
+    const t = setup()
+    t.fetchView.mockRejectedValueOnce(new Error('offline'))
+    t.room.start()
+    await advance(0)
+    expect(t.onError).toHaveBeenCalledOnce()
+    expect(t.room.getState().view).toBeNull()
+    await advance(POLL_MS)
+    expect(t.room.getState().view?.version).toBe(1)
+  })
+
+  test('ignores a view older than the one shown but takes one with the same version', async () => {
+    const t = setup({ version: 5 })
+    t.room.start()
+    await advance(0)
+    const first = t.room.getState().view
+    t.fetchView.mockResolvedValueOnce({ ...t.viewOf(), version: 4 })
+    await advance(POLL_MS)
+    expect(t.room.getState().view).toBe(first)
+    await advance(POLL_MS)
+    expect(t.room.getState().view).not.toBe(first)
+    expect(t.room.getState().view?.version).toBe(5)
+  })
+
+  test('tells listeners about a new view', async () => {
+    const t = setup()
+    const listener = vi.fn()
+    t.room.listen(listener)
+    t.room.start()
+    await advance(0)
+    expect(listener).toHaveBeenLastCalledWith(expect.objectContaining({ view: t.viewOf() }))
+  })
+})
+
+describe('broadcast hints', () => {
+  test('a burst of higher versions causes one debounced fetch', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    t.server.version = 4
+    for (const version of [2, 3, 4]) t.channel().onVersion({ version })
+    await advance(REFETCH_DEBOUNCE_MS - 1)
+    expect(t.fetchView).toHaveBeenCalledTimes(1)
+    await advance(1)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+    expect(t.room.getState().view?.version).toBe(4)
+  })
+
+  test('a version that is not newer, or a malformed payload, fetches nothing', async () => {
+    const t = setup({ version: 3 })
+    t.room.start()
+    await advance(0)
+    for (const payload of [{ version: 3 }, { version: 2 }, { version: '9' }, null, 'x']) {
+      t.channel().onVersion(payload)
+    }
+    await advance(1000)
+    expect(t.fetchView).toHaveBeenCalledTimes(1)
+  })
+
+  test('never keeps the broadcast number: a forged one costs one fetch only', async () => {
+    const t = setup({ version: 3 })
+    t.room.start()
+    await advance(0)
+    t.channel().onVersion({ version: 1e9 })
+    await advance(1000)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+    expect(t.room.getState().view?.version).toBe(3)
+    t.server.version = 4
+    t.channel().onVersion({ version: 4 })
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(3)
+    expect(t.room.getState().view?.version).toBe(4)
+  })
+
+  test('a hint during a fetch refetches once afterwards if it is still newer', async () => {
+    const t = setup({ version: 1 })
+    let release = () => {}
+    t.room.start()
+    await advance(0)
+    t.fetchView.mockImplementationOnce(
+      () => new Promise<LiveView>((resolve) => (release = () => resolve(t.viewOf()))),
+    )
+    t.channel().onVersion({ version: 2 })
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+    t.channel().onVersion({ version: 3 })
+    t.channel().onVersion({ version: 4 })
+    t.server.version = 3
+    release()
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(3)
+    await advance(1000)
+    expect(t.fetchView).toHaveBeenCalledTimes(3)
+  })
+
+  test('a hint already covered by the fetch in flight costs nothing more', async () => {
+    const t = setup({ version: 1 })
+    let release = () => {}
+    t.room.start()
+    await advance(0)
+    t.fetchView.mockImplementationOnce(
+      () => new Promise<LiveView>((resolve) => (release = () => resolve(t.viewOf()))),
+    )
+    t.room.refresh()
+    await advance(REFETCH_DEBOUNCE_MS)
+    t.channel().onVersion({ version: 2 })
+    t.server.version = 2
+    release()
+    await advance(1000)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('channel status', () => {
+  test('refetches when the channel subscribes, since broadcasts were missed while it was down', async () => {
+    const t = setup()
+    t.room.start()
+    expect(t.room.getState().channel).toBe('connecting')
+    await advance(0)
+    t.channel().onStatus('SUBSCRIBED')
+    expect(t.room.getState().channel).toBe('SUBSCRIBED')
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+  })
+
+  test('falls back to polls and heartbeats while the channel is down', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    t.channel().onStatus('CHANNEL_ERROR')
+    expect(t.room.getState().channel).toBe('CHANNEL_ERROR')
+    t.server.version = 2
+    await advance(HEARTBEAT_MS + REFETCH_DEBOUNCE_MS)
+    expect(t.room.getState().view?.version).toBe(2)
+    await advance(POLL_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(3)
+  })
+
+  test('works without Realtime configured', async () => {
+    const fetchView = vi.fn(async (): Promise<LiveView> => ({
+      version: 1,
+      serverNow: 0,
+      game: null,
+    }))
+    const room = createLiveRoom({
+      fetchView,
+      tick: async () => ({ version: 1 }),
+      heartbeat: async () => null,
+      subscribe: null,
+      visibility: null,
+    })
+    room.start()
+    await advance(POLL_MS)
+    expect(room.getState().channel).toBe('off')
+    expect(fetchView).toHaveBeenCalledTimes(2)
+    room.stop()
+  })
+})
+
+describe('other responses', () => {
+  test('a heartbeat every 5 s, refetching when it reports a newer version', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    await advance(HEARTBEAT_MS)
+    expect(t.heartbeat).toHaveBeenCalledTimes(1)
+    expect(t.fetchView).toHaveBeenCalledTimes(1)
+    t.server.version = 2
+    await advance(HEARTBEAT_MS + REFETCH_DEBOUNCE_MS)
+    expect(t.heartbeat).toHaveBeenCalledTimes(2)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+  })
+
+  test('a heartbeat without a token sends nothing back', async () => {
+    const t = setup({ token: false })
+    t.room.start()
+    await advance(HEARTBEAT_MS * 2)
+    expect(t.heartbeat).toHaveBeenCalledTimes(2)
+    expect(t.fetchView).toHaveBeenCalledTimes(1)
+  })
+
+  test('noteVersion refetches only for a newer version', async () => {
+    const t = setup({ version: 2 })
+    t.room.start()
+    await advance(0)
+    t.room.noteVersion(2)
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(1)
+    t.server.version = 3
+    t.room.noteVersion(3)
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ticks and the clock', () => {
+  test('corrects the countdown clock with serverNow', async () => {
+    const t = setup({ skew: 10_000 })
+    t.room.start()
+    await advance(0)
+    expect(t.room.serverNow()).toBe(Date.now() + 10_000)
+  })
+
+  test('ticks 250 ms after the deadline by the server clock, then refetches', async () => {
+    const t = setup({ skew: 10_000 })
+    t.server.deadline = Date.now() + 10_000 + 3_000
+    t.room.start()
+    await advance(0)
+    expect(deadlineOf(t.room.getState().view)).toBe(t.server.deadline)
+    t.tick.mockImplementationOnce(async () => {
+      t.server.version = 2
+      t.server.deadline = null
+      return { version: 2 }
+    })
+    await advance(3_000 + TICK_DELAY_MS - 1)
+    expect(t.tick).not.toHaveBeenCalled()
+    await advance(1)
+    expect(t.tick).toHaveBeenCalledOnce()
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.room.getState().view?.version).toBe(2)
+    await advance(5_000)
+    expect(t.tick).toHaveBeenCalledOnce()
+  })
+
+  test('retries a tick once, 1 s later, when the version did not change', async () => {
+    const t = setup()
+    t.server.deadline = Date.now() + 1_000
+    t.room.start()
+    await advance(1_000 + TICK_DELAY_MS)
+    expect(t.tick).toHaveBeenCalledTimes(1)
+    await advance(TICK_RETRY_MS)
+    expect(t.tick).toHaveBeenCalledTimes(2)
+    await advance(POLL_MS)
+    expect(t.tick).toHaveBeenCalledTimes(2)
+  })
+
+  test('retries once after a failed tick', async () => {
+    const t = setup()
+    t.server.deadline = Date.now() + 1_000
+    t.tick.mockRejectedValueOnce(new Error('offline'))
+    t.room.start()
+    await advance(1_000 + TICK_DELAY_MS + TICK_RETRY_MS)
+    expect(t.tick).toHaveBeenCalledTimes(2)
+    expect(t.onError).toHaveBeenCalledOnce()
+  })
+
+  test('ticks at once for a deadline that has already passed, but only once per deadline', async () => {
+    const t = setup()
+    t.server.deadline = Date.now() - 5_000
+    t.room.start()
+    await advance(0)
+    expect(t.tick).toHaveBeenCalledTimes(1)
+    await advance(TICK_RETRY_MS)
+    expect(t.tick).toHaveBeenCalledTimes(2)
+    await advance(POLL_MS * 2)
+    expect(t.tick).toHaveBeenCalledTimes(2)
+  })
+
+  test('a new deadline replaces the pending tick', async () => {
+    const t = setup()
+    t.server.deadline = Date.now() + 10_000
+    t.room.start()
+    await advance(0)
+    t.server.version = 2
+    t.server.deadline = Date.now() + 2_000
+    t.room.noteVersion(2)
+    await advance(2_000 + TICK_DELAY_MS)
+    expect(t.tick).toHaveBeenCalledTimes(1)
+    t.server.deadline = null
+    t.server.version = 3
+    t.room.noteVersion(3)
+    await advance(20_000)
+    expect(t.tick).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('hidden tab', () => {
+  test('pauses the view poll after a while but keeps the heartbeat', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    t.setHidden(true)
+    await advance(HIDDEN_PAUSE_MS)
+    const fetches = t.fetchView.mock.calls.length
+    const beats = t.heartbeat.mock.calls.length
+    t.server.version = 2
+    t.channel().onVersion({ version: 2 })
+    await advance(POLL_MS * 4)
+    expect(t.fetchView).toHaveBeenCalledTimes(fetches)
+    expect(t.heartbeat.mock.calls.length).toBeGreaterThanOrEqual(beats + 12)
+  })
+
+  test('fetches the view at once when shown again, and polls again', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    t.setHidden(true)
+    await advance(HIDDEN_PAUSE_MS + POLL_MS * 2)
+    const fetches = t.fetchView.mock.calls.length
+    t.server.version = 9
+    t.setHidden(false)
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(fetches + 1)
+    expect(t.room.getState().view?.version).toBe(9)
+    await advance(POLL_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(fetches + 2)
+  })
+
+  test('a short hide keeps polling', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    t.setHidden(true)
+    await advance(POLL_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+    t.setHidden(false)
+    await advance(HIDDEN_PAUSE_MS)
+    expect(t.fetchView.mock.calls.length).toBeGreaterThanOrEqual(4)
+  })
+})
+
+test('stop clears every timer and leaves the channel', async () => {
+  const t = setup()
+  t.server.deadline = Date.now() + 1_000
+  t.room.start()
+  await advance(0)
+  t.room.stop()
+  expect(t.unsubscribe).toHaveBeenCalledOnce()
+  expect(t.room.getState().channel).toBe('off')
+  await advance(POLL_MS * 3)
+  expect(t.fetchView).toHaveBeenCalledTimes(1)
+  expect(t.heartbeat).not.toHaveBeenCalled()
+  expect(t.tick).not.toHaveBeenCalled()
+  t.channel().onVersion({ version: 5 })
+  await advance(1000)
+  expect(t.fetchView).toHaveBeenCalledTimes(1)
+})

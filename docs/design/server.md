@@ -86,9 +86,18 @@ A `last_seen` update alone doesn't bump `version`; nobody else's view depends on
 
 `room:main` is a public Realtime channel; the only message on it is event `version` with payload `{version}`.
 
-- Server: after a commit that bumped `version`, `POST <SUPABASE_URL>/realtime/v1/api/broadcast` with header `apikey: <SUPABASE_SECRET_KEY>` and body `{"messages": [{"topic": "room:main", "event": "version", "payload": {"version": 42}, "private": false}]}`. A failed broadcast is logged, not retried.
-- Browser: subscribes to `room:main` with the publishable key and no `private` config. The project's Realtime setting "Allow public access" must stay on, or public channels stop working.
-- Anyone holding the publishable key can send on a public channel, so a broadcast is only a hint. On one, the browser refetches `view` if `payload.version` is greater than the `version` of the last view it got, debounced so a burst causes one fetch. It never stores the broadcast number; the only version it keeps is the one a view response returned. Ignore a view response whose version is lower than the one shown. Also refetch view when any other response (tick, heartbeat, action) returns a higher version. Browsers also poll `view` every 15 s.
+- Server (`server/broadcast.ts`): after a commit that bumped `version`, `POST <SUPABASE_URL>/realtime/v1/api/broadcast` with header `apikey: <SUPABASE_SECRET_KEY>` and body `{"messages": [{"topic": "room:main", "event": "version", "payload": {"version": 42}, "private": false}]}`; Supabase answers `202`. The key goes on `apikey` only, never as `Authorization: Bearer`: an `sb_secret_...` key is not a JWT. If `SUPABASE_SECRET_KEY` is unset, the legacy `SUPABASE_SERVICE_ROLE_KEY` JWT is used on the same header. The request is awaited before the response is sent (a Vercel function may be frozen once it has answered) and aborted after 1.5 s (`AbortSignal.timeout`). A failure (network, timeout, non-2xx) is logged with its message only, never the key, not retried, and never fails the request. With `SUPABASE_URL` or both keys unset (tests, local runs) nothing is sent; on Vercel that logs one warning per instance.
+- Browser: subscribes to `room:main` with the publishable key (`VITE_SUPABASE_PUBLISHABLE_KEY`, falling back to the legacy `VITE_SUPABASE_ANON_KEY`) and `VITE_SUPABASE_URL`, through `@supabase/supabase-js`, with no `private` config. The project's Realtime setting "Allow public access" must stay on, or public channels stop working. Without those variables the browser runs on polls and heartbeats alone.
+- Anyone holding the publishable key can send on a public channel, so a broadcast is only a hint. On one, the browser refetches `view` if `payload.version` is greater than the `version` of the last view it got, debounced so a burst causes one fetch. It never stores the broadcast number; the only version it keeps is the one a view response returned, so a forged huge number costs one fetch and nothing more. Ignore a view response whose version is lower than the one shown; one with the same version replaces the shown view, since host changes from staleness don't bump `version`. Also refetch view when any other response (tick, heartbeat, action) returns a higher version. Browsers also poll `view` every 15 s.
+
+**Browser live room** (`src/live/`). `createLiveRoom` holds the latest view and runs every timer below; fetches, the channel, the clock, timers and page visibility are passed in, so `src/live/liveRoom.test.ts` drives it with fakes and fake timers. `createBrowserLiveRoom` wires it to `/api/*` and the Supabase channel.
+
+- One `view` fetch at a time. A hint that arrives during a fetch is compared, once that fetch is in, with the version it returned, and causes at most one more fetch. Debounce: 100 ms.
+- Poll: `view` 15 s after the last view fetch, whatever caused it, and whatever the channel status. While the channel is not `SUBSCRIBED` (connecting, `CHANNEL_ERROR`, `TIMED_OUT`, `CLOSED`) the room lives on this poll and on the heartbeat, which returns `version` every 5 s, so a change shows within about 5 s. Each time the channel reaches `SUBSCRIBED` the browser fetches `view`, since broadcasts sent while it was down are lost.
+- Heartbeat: every 5 s after the last one finished, only with a token.
+- Tick: when a view shows a new phase deadline, `tick` about 250 ms after it by the server's clock (at once if it has passed). If the returned version is not higher than the one shown before the tick, the view still shows that deadline and it has passed, one retry 1 s later (also after a failed tick). Each deadline gets at most these two ticks.
+- Clock: `serverNow()` is the local clock plus the offset from the last accepted view, `serverNow - (sent + received) / 2`; countdowns and tick times use it.
+- Hidden tab: after 30 s hidden (Page Visibility API), the `view` poll and hint fetches stop; the heartbeat goes on, so the tab keeps its seat and its place in the queue. When it is shown again it fetches `view` at once and resumes the poll.
 
 ## Endpoints
 
@@ -148,7 +157,7 @@ It runs the locked cycle. After advance and presence (so a caller marked away is
 ## For T-12 to check
 
 - Done in T-12: postgres.js does send unknown URL parameters as startup parameters, so `server/db.ts` strips them (see Database access).
-- In a tab hidden for a long time (Page Visibility API), pause the `view` poll but keep the heartbeat, so a hidden tab doesn't lose its seat or its place in the queue; when it is shown again, fetch `view` at once and resume the poll.
+- Done in T-14: a hidden tab pauses the `view` poll but keeps the heartbeat (see Browser live room).
 
 ## Tests
 

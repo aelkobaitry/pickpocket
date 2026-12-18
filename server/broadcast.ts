@@ -1,2 +1,64 @@
-// T-14 posts the new version to the room's Realtime channel here.
-export async function broadcastVersion(_version: number): Promise<void> {}
+export const BROADCAST_TOPIC = 'room:main'
+export const BROADCAST_EVENT = 'version'
+export const BROADCAST_TIMEOUT_MS = 1500
+
+export interface BroadcastConfig {
+  url: string
+  key: string
+}
+
+type Env = Record<string, string | undefined>
+
+export function broadcastConfig(env: Env = process.env): BroadcastConfig | null {
+  const url = env.SUPABASE_URL
+  // The legacy service_role JWT is accepted on the apikey header too.
+  const key = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY
+  return url && key ? { url: url.replace(/\/+$/, ''), key } : null
+}
+
+export async function postVersion(
+  version: number,
+  config: BroadcastConfig,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = BROADCAST_TIMEOUT_MS,
+): Promise<void> {
+  const response = await fetchImpl(`${config.url}/realtime/v1/api/broadcast`, {
+    method: 'POST',
+    // Secret keys aren't JWTs: Supabase takes them on apikey, never as a Bearer token.
+    headers: { apikey: config.key, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      messages: [
+        { topic: BROADCAST_TOPIC, event: BROADCAST_EVENT, payload: { version }, private: false },
+      ],
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (!response.ok) throw new Error(`broadcast answered ${response.status}`)
+}
+
+let warnedUnset = false
+
+// Never throws: browsers fall back to polling, so a lost broadcast only slows them down.
+export async function broadcastVersion(
+  version: number,
+  config: BroadcastConfig | null = broadcastConfig(),
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  if (!config) {
+    // Tests and local runs have no Supabase project.
+    if (process.env.VERCEL && !warnedUnset) {
+      warnedUnset = true
+      console.warn('broadcast skipped: SUPABASE_URL or SUPABASE_SECRET_KEY is not set')
+    }
+    return
+  }
+  try {
+    await postVersion(version, config, fetchImpl)
+  } catch (error) {
+    console.error('broadcast failed', describe(error))
+  }
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error'
+}
