@@ -82,7 +82,7 @@ The game row keeps the state and a `version` number. A save is `update ... set s
 
 ## Resolution
 
-When a window closes, the card is cancelled if `alibis.length` is odd: it is logged as `cancelled`, stays in the discard pile, and its effect never runs (no cards move, no shield or extra plays, no choice opens). Then After each card resolves runs as for any other card, so a seat that emptied its hand playing an Alibi goes out then, with everyone else who is empty. Otherwise its effect runs:
+When a window closes, the card is cancelled if `alibis.length` is odd: it is logged as `cancelled`, stays in the discard pile, and its effect never runs (no cards move, no shield or extra plays, no choice opens). Then the steps in "After each card resolves" run as for any other card, and the card still uses up one of the turn's plays, so a seat that emptied its hand playing an Alibi goes out then, with everyone else who is empty. Otherwise its effect runs:
 
 - `take-chosen` (Rummage): if the target holds `effect.count` or fewer, all of them move to the player with no choice; otherwise a choice for the player, `pickFrom` the target, count `effect.count`.
 - `take-random` (Snatch): `min(effect.count, target hand)` random cards move to the player.
