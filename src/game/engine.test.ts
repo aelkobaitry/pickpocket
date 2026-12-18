@@ -10,6 +10,7 @@ import type {
   Phase,
   PlayAction,
   Seat,
+  SetAwayAction,
 } from './types'
 import { DEFAULT_GAME_CONFIG } from './types'
 
@@ -1140,5 +1141,327 @@ describe('whole games', () => {
       expect(effects).toBeGreaterThan(0)
       expect(end.log.some((e) => e.type === 'took')).toBe(true)
     }
+  })
+})
+
+function away(seat: string, value = true): SetAwayAction {
+  return { type: 'setAway', seat, away: value }
+}
+
+describe('setAway', () => {
+  const base = table([cards(SELF, 3), cards(SELF, 3), cards(SELF, 3)], 0)
+
+  test('validation', () => {
+    expect(errorOf(applyAction(base, away('nobody'), T0))).toBe('unknown-seat')
+    const over: GameState = { ...base, phase: { kind: 'over', winners: ['p0'], tie: false } }
+    expect(errorOf(applyAction(over, away('p1'), T0))).toBe('game-over')
+    const bad = { type: 'setAway', seat: 'p1', away: 'yes' } as unknown as SetAwayAction
+    expect(errorOf(applyAction(base, bad, T0))).toBe('unknown-action')
+  })
+
+  test('marks and unmarks a seat, and an out seat may be marked', () => {
+    const marked = ok(applyAction(base, away('p1'), T0))
+    expect(marked.seats.map((s) => s.away)).toEqual([false, true, false])
+    expect(ok(applyAction(marked, away('p1', false), T0)).seats[1].away).toBe(false)
+    const out = patch(base, { p2: { out: true, hand: [] } })
+    const after = ok(applyAction(out, away('p2'), T0))
+    expect(after.seats[2]).toMatchObject({ out: true, away: true })
+    expect(after.phase).toEqual(out.phase)
+  })
+
+  test('setting the same value again changes nothing', () => {
+    expect(ok(applyAction(base, away('p1', false), T0))).toBe(base)
+    const marked = ok(applyAction(base, away('p1'), T0))
+    expect(ok(applyAction(marked, away('p1'), T0 + 5))).toEqual(marked)
+  })
+
+  test('settles passed deadlines first', () => {
+    const after = ok(applyAction(base, away('p0'), T0 + turnMs))
+    expect(after.phase).toMatchObject({ kind: 'window', deadline: T0 + turnMs + windowMs })
+    expect(after.log.at(-1)).toMatchObject({ type: 'play', seat: 'p0', auto: true })
+  })
+
+  test('marking the turn seat away shortens its play deadline', () => {
+    const after = ok(applyAction(base, away('p0'), T0 + 100))
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 100 + botDelayMs })
+    const late = ok(applyAction(base, away('p0'), T0 + turnMs - botDelayMs + 1))
+    expect(late.phase).toEqual({ kind: 'play', deadline: T0 + turnMs })
+  })
+
+  test('marking another seat away during a play changes no deadline', () => {
+    expect(ok(applyAction(base, away('p1'), T0 + 100)).phase).toEqual(base.phase)
+  })
+
+  test('marking away during a window never changes its deadline', () => {
+    const opened = ok(applyAction(base, play('p0', hand(base, 0)[0]), T0))
+    let s = ok(applyAction(opened, away('p0'), T0 + 10))
+    s = ok(applyAction(s, away('p1'), T0 + 20))
+    s = ok(applyAction(s, away('p2'), T0 + 30))
+    expect(s.phase).toEqual(opened.phase)
+  })
+
+  test('marking away the last chooser who is here finishes the choice at once', () => {
+    const mine = cards(SHAKEDOWN.kind, 2)
+    const state = patch(table([mine, cards(SELF, 4), cards(SELF, 4), cards(SELF, 4)], 0), {
+      p1: { away: true },
+      p3: { away: true },
+    })
+    const opened = settled(state, play('p0', mine[0].id), T0)
+    expect(opened.phase).toMatchObject({ kind: 'choice', deadline: T0 + choiceMs })
+    const after = ok(applyAction(opened, away('p2'), T0 + 30))
+    expect(hand(after, 0)).toHaveLength(1 + 3 * SHAKEDOWN.effect.each)
+    expect(after.log.filter((e) => e.type === 'took').map((e) => e.at)).toEqual([
+      T0 + 30,
+      T0 + 30,
+      T0 + 30,
+    ])
+    expect(after.turn.seat).toBe(1)
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 30 + botDelayMs })
+  })
+
+  test('marking away a player who is choosing from a target finishes at once', () => {
+    const [mine, theirs] = [cards(RUMMAGE.kind, 2), cards(SELF, RUMMAGE.effect.count + 2)]
+    const opened = settled(
+      table([mine, theirs, cards(SELF, 2)], 0, []),
+      play('p0', mine[0].id, 'p1'),
+      T0,
+    )
+    const after = ok(applyAction(opened, away('p0'), T0 + 40))
+    expect(hand(after, 0)).toHaveLength(1 + RUMMAGE.effect.count)
+    expect(hand(after, 1)).toHaveLength(2)
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 40 + turnMs })
+  })
+
+  test('marking away during a choice that still waits on someone here changes nothing else', () => {
+    const mine = cards(SHAKEDOWN.kind, 2)
+    const state = table([mine, cards(SELF, 4), cards(SELF, 4), cards(SELF, 4)], 0)
+    const opened = settled(state, play('p0', mine[0].id), T0)
+    let after = ok(applyAction(opened, away('p1'), T0 + 30))
+    after = ok(applyAction(after, away('p0'), T0 + 31))
+    expect(after.phase).toEqual(opened.phase)
+    expect(after.rng).toEqual(opened.rng)
+    expect(after.seats.map((s) => ({ ...s, away: false }))).toEqual(opened.seats)
+  })
+
+  test('a choice already waiting only on away seats is not hurried by an unrelated seat', () => {
+    const mine = cards(SHAKEDOWN.kind, 2)
+    const state = patch(table([mine, cards(SELF, 4), cards(SELF, 4), cards(SELF, 4)], 0), {
+      p1: { away: true },
+      p2: { away: true },
+      p3: { away: true },
+    })
+    const opened = settled(state, play('p0', mine[0].id), T0)
+    expect(ok(applyAction(opened, away('p0'), T0 + 1)).phase).toEqual(opened.phase)
+  })
+
+  test('coming back never changes the current deadline', () => {
+    const shortened = ok(applyAction(base, away('p0'), T0))
+    const back = ok(applyAction(shortened, away('p0', false), T0 + 10))
+    expect(back.phase).toEqual({ kind: 'play', deadline: T0 + botDelayMs })
+
+    const mine = cards(SHAKEDOWN.kind, 2)
+    const choosing = settled(
+      patch(table([mine, cards(SELF, 4), cards(SELF, 4)], 0), {
+        p1: { away: true },
+        p2: { away: true },
+      }),
+      play('p0', mine[0].id),
+      T0,
+    )
+    expect(choosing.phase).toMatchObject({ deadline: T0 + botDelayMs })
+    const returned = ok(applyAction(choosing, away('p1', false), T0 + 5))
+    expect(returned.phase).toEqual(choosing.phase)
+  })
+
+  test('a seat that comes back mid-play gets full lengths from the next phase', () => {
+    const lieLow: GameState = { ...base, turn: { seat: 0, playsLeft: 2 } }
+    const shortened = ok(applyAction(lieLow, away('p0'), T0))
+    const back = ok(applyAction(shortened, away('p0', false), T0 + 10))
+    const played = advance(back, T0 + botDelayMs)
+    expect(played.log.at(-1)).toMatchObject({ type: 'play', seat: 'p0', auto: true })
+    const second = advance(played, T0 + botDelayMs + windowMs)
+    expect(second.turn).toEqual({ seat: 0, playsLeft: 1 })
+    expect(second.phase).toEqual({ kind: 'play', deadline: T0 + botDelayMs + windowMs + turnMs })
+  })
+
+  test('an away seat plays both cards of a Lie Low turn after the bot delay each', () => {
+    const state = patch(table([cards(SELF, 4), cards(SELF, 3), cards(SELF, 3)], 2), {
+      p0: { away: true, extraPlays: LIE_LOW.effect.plays },
+    })
+    const started = settled(state, play('p2', hand(state, 2)[0]), T0)
+    expect(started.turn).toEqual({ seat: 0, playsLeft: 2 })
+    expect(started.phase).toEqual({ kind: 'play', deadline: T0 + botDelayMs })
+    const step = botDelayMs + windowMs
+    const after = advance(started, T0 + 2 * step)
+    const plays = after.log.filter((e) => e.type === 'play' && e.seat === 'p0')
+    expect(plays.map((e) => e.at)).toEqual([T0 + botDelayMs, T0 + step + botDelayMs])
+    for (const entry of plays) expect(entry).toMatchObject({ auto: true })
+    expect(after.turn.seat).toBe(1)
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 2 * step + turnMs })
+  })
+
+  test('a present player who times out auto-plays at exactly turnMs', () => {
+    const state = newGame(ids(4), SEED, T0)
+    expect(advance(state, T0 + turnMs - 1)).toBe(state)
+    const after = advance(state, T0 + turnMs)
+    const seat = state.seats[state.turn.seat].id
+    expect(after.log.at(-1)).toMatchObject({ at: T0 + turnMs, type: 'play', seat, auto: true })
+    expect(after.phase).toMatchObject({ kind: 'window', deadline: T0 + turnMs + windowMs })
+  })
+
+  test('never mutates its input', () => {
+    const mine = cards(SHAKEDOWN.kind, 2)
+    const state = patch(table([mine, cards(SELF, 4), cards(SELF, 4)], 0), { p2: { away: true } })
+    const choosing = freezeDeep(settled(state, play('p0', mine[0].id), T0))
+    const windowed = freezeDeep(ok(applyAction(base, play('p0', hand(base, 0)[0]), T0)))
+    const playing = freezeDeep(structuredClone(base))
+    for (const frozen of [choosing, windowed, playing]) {
+      const snapshot = structuredClone(frozen)
+      ok(applyAction(frozen, away('p0'), T0 + 1))
+      ok(applyAction(frozen, away('p1'), T0 + 1))
+      ok(applyAction(frozen, away('p2', false), T0 + 1))
+      expect(frozen).toEqual(snapshot)
+    }
+  })
+})
+
+function drive(
+  start: GameState,
+  plan: Record<number, [string, boolean][]> = {},
+): { end: GameState; alibis: number; choices: number } {
+  let s = freezeDeep(start)
+  let alibis = 0
+  let choices = 0
+  for (let i = 0; i < 4000 && s.phase.kind !== 'over'; i++) {
+    for (const [seat, value] of plan[i] ?? []) {
+      s = freezeDeep(ok(applyAction(s, away(seat, value), deadlineOf(s) - 1)))
+    }
+    if (s.phase.kind === 'over') break
+    const before = s.phase
+    const deadline = before.deadline
+    const isAway = (id: string) => s.seats.find((seat) => seat.id === id)!.away
+    let at = deadline
+    let next: GameState
+    if (before.kind === 'window') {
+      const holder = s.seats.find(
+        (seat) => !seat.out && !seat.away && seat.hand.some((c) => isCancelCard(c.kind)),
+      )
+      if (holder && i % 3 === 0 && before.alibis.length < 2) {
+        const cardId = holder.hand.find((c) => isCancelCard(c.kind))!.id
+        at = deadline - 1
+        next = ok(applyAction(s, { type: 'alibi', seat: holder.id, cardId }, at))
+        alibis++
+      } else next = advance(s, deadline)
+    } else if (before.kind === 'choice') {
+      const open = before.choices.find((c) => !c.picked && !isAway(c.seat))
+      if (open && i % 4 !== 0) {
+        const from = s.seats.find(
+          (seat) => seat.id === (open.pickFrom === 'own-hand' ? open.seat : open.pickFrom.seat),
+        )!
+        const picks = from.hand.slice(0, open.count).map((c) => c.id)
+        at = deadline - 1
+        next = ok(applyAction(s, choose(open.seat, picks), at))
+      } else next = advance(s, deadline)
+    } else if (isAway(s.seats[s.turn.seat].id) || i % 5 === 0) {
+      next = advance(s, deadline)
+    } else {
+      at = deadline - 1
+      next = ok(applyAction(s, firstLegalPlay(s), at))
+    }
+    s = freezeDeep(next)
+    const after = s.phase
+    if (after.kind === 'over') break
+    if (after.kind === 'choice') choices++
+    if (after.kind === before.kind && after.deadline === before.deadline) continue
+    expect(after.deadline - at).toBe(phaseLength(s))
+  }
+  return { end: s, alibis, choices }
+}
+
+function phaseLength(state: GameState): number {
+  const { config, phase } = state
+  const isAway = (id: string) => state.seats.find((seat) => seat.id === id)!.away
+  if (phase.kind === 'window') return config.windowMs
+  if (phase.kind === 'play') {
+    return isAway(state.seats[state.turn.seat].id) ? config.botDelayMs : config.turnMs
+  }
+  if (phase.kind === 'choice') {
+    return phase.choices.every((c) => isAway(c.seat)) ? config.botDelayMs : config.choiceMs
+  }
+  return 0
+}
+
+describe('away players in whole games', () => {
+  function allAway(players: number, seed: number[]): GameState {
+    let s = newGame(ids(players), seed, T0)
+    for (const id of ids(players)) s = ok(applyAction(s, away(id), T0))
+    return s
+  }
+
+  test.each([3, 8])('a %i-player game where every seat is away finishes quickly', (players) => {
+    for (let seed = 0; seed < 4; seed++) {
+      const { end } = drive(allAway(players, [seed, 5, 5, players]))
+      expectFinished(end, players)
+      const plays = end.log.filter((e) => e.type === 'play')
+      expect(plays.every((e) => e.type === 'play' && e.auto)).toBe(true)
+      expect(end.log.some((e) => e.type === 'alibi')).toBe(false)
+      const took = end.log.at(-1)!.at - T0
+      expect(took).toBeLessThanOrEqual(plays.length * (2 * botDelayMs + windowMs))
+      expect(drive(allAway(players, [seed, 5, 5, players])).end).toEqual(end)
+    }
+  })
+
+  test('a seat that drops mid-game is played for, then plays again once back', () => {
+    const { end } = drive(newGame(ids(4), [3, 1, 4, 1], T0), {
+      6: [['p1', true]],
+      24: [['p1', false]],
+    })
+    expectFinished(end, 4)
+    const mine = end.log.filter((e) => e.type === 'play' && e.seat === 'p1')
+    const autos = mine.map((e) => e.type === 'play' && e.auto === true)
+    const firstAuto = autos.indexOf(true)
+    expect(firstAuto).toBeGreaterThan(-1)
+    expect(autos.slice(firstAuto + 1).includes(false)).toBe(true)
+    expect(end.seats[1].away).toBe(false)
+  })
+
+  test('a long run of timeouts chains exactly, whether settled at once or step by step', () => {
+    const start = newGame(ids(5), [2, 7, 1, 8], T0)
+    const until = T0 + 40 * (turnMs + windowMs)
+    const atOnce = advance(start, until)
+    let stepped = start
+    let elapsed = turnMs
+    while (stepped.phase.kind !== 'over' && deadlineOf(stepped) <= until) {
+      const passed = deadlineOf(stepped)
+      expect(passed).toBe(T0 + elapsed)
+      stepped = advance(stepped, passed)
+      elapsed += phaseLength(stepped)
+    }
+    expect(stepped).toEqual(atOnce)
+    const plays = atOnce.log.filter((e) => e.type === 'play')
+    expect(plays.length).toBeGreaterThan(20)
+    expect(plays.every((e) => e.type === 'play' && e.auto)).toBe(true)
+  })
+
+  test.each([3, 8])('a %i-player game mixing away seats, Alibis and choices finishes', (n) => {
+    let alibiCount = 0
+    let choiceCount = 0
+    let autos = 0
+    for (let seed = 0; seed < 6; seed++) {
+      const plan: Record<number, [string, boolean][]> = {}
+      for (let k = 0; k < 12; k++) {
+        const seat = `p${(seed + k) % n}`
+        ;(plan[5 + k * 9] ??= []).push([seat, k % 2 === 0])
+        ;(plan[9 + k * 9] ??= []).push([`p${(seed + 2 * k) % n}`, k % 3 === 0])
+      }
+      const { end, alibis, choices } = drive(newGame(ids(n), [seed, n, 2, 9], T0), plan)
+      expectFinished(end, n)
+      alibiCount += alibis
+      choiceCount += choices
+      autos += end.log.filter((e) => e.type === 'play' && e.auto).length
+    }
+    expect(alibiCount).toBeGreaterThan(0)
+    expect(choiceCount).toBeGreaterThan(0)
+    expect(autos).toBeGreaterThan(0)
   })
 })
