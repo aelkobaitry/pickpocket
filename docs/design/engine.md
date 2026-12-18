@@ -2,7 +2,7 @@
 
 The engine is pure TypeScript in `src/game/`. It never reads the clock or `Math.random`: every call gets `now` (ms) and the state carries its own RNG state, so a game can be replayed from its seed and actions.
 
-Card behaviour comes from `CARD_DEFS` in `cards.ts`. The engine switches on `effect.kind` and reads every amount (`count`, `each`, `plays`) from the effect, never from the card's name, so changing a number or adding a card of an existing effect kind needs no engine change.
+Card behaviour comes from `CARD_DEFS` in `cards.ts`. The engine switches on `effect.type` and reads every amount (`count`, `each`, `plays`) from the effect, never from the card's name, so changing a number or adding a card of an existing effect type needs no engine change.
 
 ## Starting a game
 
@@ -55,16 +55,16 @@ interface Choice {
 
 `applyAction(state, action, now)` returns `{ ok: true, state }` or `{ ok: false, error }` and never mutates its input. Before applying, it settles every deadline that has passed (`advance(state, now)`), so a late action is judged against the real current phase.
 
-| Action                         | Allowed when                                                           | Effect                                                                                                     |
-| ------------------------------ | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `play {seat, cardId, target?}` | phase `play`, seat is the turn seat, card in hand                      | Card moves to discard. Window opens: `deadline = now + windowMs`.                                          |
-| `alibi {seat, cardId}`         | phase `window`, seat not out, card is a cancel card in hand            | Card moves to discard, appended to `alibis`, window deadline resets to `now + windowMs`.                   |
-| `choose {seat, cardIds}`       | phase `choice`, seat has an open choice, ids valid and the right count | Records the pick; when every choice is answered the effect finishes at once.                               |
-| `setAway {seat, away}`         | any phase but `over`                                                   | Marks the seat; if it now owes the current action, its deadline becomes `min(deadline, now + botDelayMs)`. |
+| Action                         | Allowed when                                                           | Effect                                                                                                             |
+| ------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `play {seat, cardId, target?}` | phase `play`, seat is the turn seat, card in hand                      | Card moves to discard. Window opens: `deadline = now + windowMs`.                                                  |
+| `alibi {seat, cardId}`         | phase `window`, seat not out, card is a cancel card in hand            | Card moves to discard, appended to `alibis`, window deadline resets to `now + windowMs`.                           |
+| `choose {seat, cardIds}`       | phase `choice`, seat has an open choice, ids valid and the right count | Records the pick; when every choice is answered the effect finishes at once.                                       |
+| `setAway {seat, away}`         | any phase but `over`                                                   | Marks the seat. If the phase now waits only on away seats, its deadline becomes `min(deadline, now + botDelayMs)`. |
 
 `advance(state, now)` loops while the phase deadline is `<= now`: a `play` deadline plays a random card (any card in hand, Alibi included) at a random legal target; a `window` deadline resolves; a `choice` deadline fills every missing pick at random. When a deadline settles, the next one is counted from the deadline that passed, not from `now`, so a game that nobody looked at for a while replays the same way it would have live.
 
-An away seat's own deadlines (its turn, its picks) are set to `deadline + botDelayMs` from when the phase opened, so away players act without waiting 60 seconds. Away seats never play Alibi in a window and never shorten a window: a window always runs its full `windowMs` so players who are here get their chance.
+Every deadline is `openedAt + length`, where `openedAt` is the deadline that just passed when `advance` opens the phase, and `now` when an action opens it. A `play` phase for an away seat, and a `choice` phase where every chooser still to answer is away, use `botDelayMs` as the length, so away players act without waiting. A choice that still waits on someone who is here keeps its full `choiceMs`; the away seats' picks are filled at random when it ends, or as soon as everyone else has answered. Away seats never play Alibi in a window and never shorten a window: a window always runs its full `windowMs` so players who are here get their chance.
 
 ## Who moves time forward
 
@@ -92,16 +92,16 @@ When a window closes, the card is cancelled if `alibis.length` is odd. Otherwise
 - `extra-plays`: player's `extraPlays = effect.plays`, not added to any extra plays already waiting.
 - `cancel`: nothing.
 
-A choice phase only opens when someone has something to pick; its deadline is `now + choiceMs` (or the bot delay when every chooser is away).
+A choice phase only opens when someone has something to pick; its deadline is `openedAt + choiceMs` (or `openedAt + botDelayMs` when every chooser is away).
 
 ## After each card resolves
 
 1. Every seat still in with an empty hand goes out, together, as one `finishOrder` group.
 2. If one seat is left, it wins. If none are left, the last group ties.
-3. Otherwise, if the turn seat is still in and `playsLeft > 1`, it plays again (fresh `turnMs`). Else the next seat clockwise that is in starts its turn: clear its shield, `playsLeft = 1 + extraPlays`, `extraPlays = 0`, draw one card if the pile has any.
+3. Otherwise, if the turn seat is still in and `playsLeft > 1`, it plays again with a new `openedAt + turnMs` deadline. Else the next seat clockwise that is in starts its turn: clear its shield, `playsLeft = 1 + extraPlays`, `extraPlays = 0`, draw one card if the pile has any.
 
 The game always ends: once the pile is empty every resolved card lowers the number of cards in hands by at least one.
 
 ## Views (T-10)
 
-`viewFor(state, seatId | null)` is the only thing that leaves the server. It holds the seat's own hand, every other seat's card count, the discard pile (face up), the pile count, the phase without hidden card ids (a Rummage chooser also gets the target's hand), and the public log. Log entries name cards that were played or burned (those land face up on the discard pile), but never a card that moved between hands.
+`viewFor(state, seatId | null)` is the only thing that leaves the server. It holds the seat's own hand, every other seat's card count, the discard pile (face up), the pile count, the phase without hidden card ids (a Rummage chooser also gets the target's hand), and the public log. It never includes `rng` or the draw pile's order, since either one gives away the whole deck. Log entries name cards that were played or burned (those land face up on the discard pile), but never a card that moved between hands.

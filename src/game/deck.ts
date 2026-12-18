@@ -26,7 +26,6 @@ export function deckSize(players: number, config: DeckConfig = DEFAULT_DECK_CONF
   return players * (config.handSize + config.pilePerPlayer)
 }
 
-// Largest-remainder split so the counts always add up to exactly `total`.
 export function cardCounts(
   total: number,
   defs: readonly CardDef[] = CARD_DEFS,
