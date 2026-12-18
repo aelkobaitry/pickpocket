@@ -112,7 +112,8 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
     await expect(order).toHaveText([`1st ${lastName}`, `2nd ${nextName}`, `3rd ${moverName}`])
     for (const player of [...players, late]) {
       await expect(player.getByText('Game over')).toBeVisible()
-      await expect(player.getByRole('log')).toContainText(`${lastName} won the game.`)
+      const won = player === last ? 'You won the game.' : `${lastName} won the game.`
+      await expect(player.getByRole('log')).toContainText(won)
     }
 
     // The game is over, so the one who waited now has a seat in the next.
