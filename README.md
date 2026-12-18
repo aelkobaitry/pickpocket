@@ -23,6 +23,17 @@ npm test
 npm run build
 ```
 
+With an empty Postgres at `DATABASE_URL`:
+
+```sh
+npm run test:db
+npm run test:server
+npx playwright install chromium
+npm run test:e2e
+```
+
+`test:e2e` serves the built app and the API locally on a fresh database and saves screenshots to `e2e-results/screenshots/`, so run `npm run build` first.
+
 CI runs the same checks on every pull request.
 
 ## How it's built

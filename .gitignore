@@ -30,6 +30,7 @@ dist-ssr
 .vercel
 test-results
 playwright-report
+e2e-results
 
 # Supabase CLI
 supabase/.temp
