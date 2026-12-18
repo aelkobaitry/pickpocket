@@ -111,6 +111,20 @@ test('an unknown token is cleared, but not a newer one saved meanwhile', async (
   expect(racing.token()).toBe('new')
 })
 
+test('an unknown token is cleared by the token it was sent with', async () => {
+  const clearToken = vi.fn()
+  const setToken = vi.fn()
+  const api = createApi({
+    token: () => 'old',
+    setToken,
+    clearToken,
+    fetchImpl: fakeFetch(401, { error: 'unknown-token' }),
+  })
+  await api.start().catch(() => {})
+  expect(clearToken).toHaveBeenCalledWith('old')
+  expect(setToken).not.toHaveBeenCalled()
+})
+
 test('other errors keep the token', async () => {
   const tokens = store('abc')
   const api = createApi({ ...tokens, fetchImpl: fakeFetch(403, { error: 'not-host' }) })

@@ -12,6 +12,11 @@ test.each([
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(opponents)
 })
 
+test('fewer than three players shows the smallest real game', () => {
+  render(<Preview mode="2" />)
+  expect(document.querySelectorAll('.seat-slot')).toHaveLength(2)
+})
+
 test('the cards page shows each card in every size', () => {
   render(<Preview mode="cards" />)
   expect(document.querySelectorAll('.card-face')).toHaveLength(CARD_DEFS.length * 3)

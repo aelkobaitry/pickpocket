@@ -24,6 +24,11 @@ export function fakeTokens(initial: string | null = null): TokenStore {
       token = next
       for (const listener of listeners) listener()
     }),
+    clear: vi.fn((expected: string) => {
+      if (token !== expected) return
+      token = null
+      for (const listener of listeners) listener()
+    }),
     nickname: () => nickname,
     setNickname: vi.fn((next: string) => {
       nickname = next
@@ -61,7 +66,12 @@ export function fakeDeps(token: string | null = null) {
   const room = fakeRoom()
   const tokens = fakeTokens(token)
   const fetchImpl = vi.fn<typeof fetch>(async () => new Response('{}', { status: 500 }))
-  const api = createApi({ token: tokens.get, setToken: tokens.set, fetchImpl })
+  const api = createApi({
+    token: tokens.get,
+    setToken: tokens.set,
+    clearToken: tokens.clear,
+    fetchImpl,
+  })
   const deps: RoomDeps = { api, room, tokens }
   return { deps, room, tokens, connect: () => deps }
 }

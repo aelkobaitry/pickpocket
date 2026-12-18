@@ -23,18 +23,30 @@ test('starts the live room on mount and stops it on unmount', () => {
   expect(room.stop).toHaveBeenCalledOnce()
 })
 
-test('connects once under StrictMode', () => {
-  const t = fakeDeps()
-  const connect = vi.fn(t.connect)
-  render(
+test('only one live room runs under StrictMode', () => {
+  const rooms: ReturnType<typeof fakeDeps>['room'][] = []
+  const connect = () => {
+    const t = fakeDeps()
+    rooms.push(t.room)
+    return t.deps
+  }
+  const tree = () => (
     <StrictMode>
       <RoomProvider connect={connect}>
         <Probe />
       </RoomProvider>
-    </StrictMode>,
+    </StrictMode>
   )
-  expect(new Set(connect.mock.results.map((r) => r.value)).size).toBe(1)
-  expect(t.room.start.mock.calls.length - t.room.stop.mock.calls.length).toBe(1)
+  const running = (room: (typeof rooms)[number]) =>
+    room.start.mock.calls.length - room.stop.mock.calls.length
+  const { rerender, unmount } = render(tree())
+  const live = rooms.filter((room) => running(room) === 1)
+  expect(live).toHaveLength(1)
+  for (const room of rooms) if (room !== live[0]) expect(room.start).not.toHaveBeenCalled()
+  rerender(tree())
+  expect(rooms.filter((room) => running(room) === 1)).toEqual(live)
+  unmount()
+  for (const room of rooms) expect(running(room)).toBe(0)
 })
 
 test('exposes the latest view, the channel status and the server clock', () => {

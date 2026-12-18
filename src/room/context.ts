@@ -28,6 +28,7 @@ export function connectBrowser(): RoomDeps {
   const api = createApi({
     token: tokens.get,
     setToken: tokens.set,
+    clearToken: tokens.clear,
     onVersion: (version) => room.noteVersion(version),
   })
   const room = createBrowserLiveRoom<RoomView>(api)

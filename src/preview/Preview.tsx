@@ -73,6 +73,6 @@ function PreviewHeader() {
 
 export default function Preview({ mode }: { mode: string }) {
   if (mode === 'cards') return <CardsPreview />
-  const players = Math.min(8, Math.max(2, Number.parseInt(mode, 10) || 8))
+  const players = Math.min(8, Math.max(3, Number.parseInt(mode, 10) || 8))
   return <TablePreview players={players} />
 }

@@ -13,8 +13,10 @@ export class ApiError extends Error {
 
 export interface ApiOptions {
   token(): string | null
-  // Called with the token a join returns, and with null once the server no longer knows it.
+  // Called with the token a join returns, and with null on leave.
   setToken?(token: string | null): void
+  // Called with the token a request sent once the server no longer knows it.
+  clearToken?(expected: string): void
   // Every write reply's version, so the live room can refetch the view.
   onVersion?(version: number): void
   fetchImpl?: typeof fetch
@@ -26,6 +28,9 @@ export type Api = ReturnType<typeof createApi>
 export function createApi({
   token,
   setToken = () => {},
+  clearToken = (expected) => {
+    if (token() === expected) setToken(null)
+  },
   onVersion = () => {},
   fetchImpl = (...args) => fetch(...args),
   base = '',
@@ -44,10 +49,7 @@ export function createApi({
     const data = (await response.json().catch(() => null)) as { error?: unknown } | null
     if (!response.ok) {
       const code = typeof data?.error === 'string' ? data.error : 'unknown'
-      // A join in another request may have stored a newer token meanwhile; keep that one.
-      if (response.status === 401 && code === 'unknown-token' && sent && token() === sent) {
-        setToken(null)
-      }
+      if (response.status === 401 && code === 'unknown-token' && sent) clearToken(sent)
       throw new ApiError(response.status, code)
     }
     return data as T

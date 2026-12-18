@@ -74,7 +74,7 @@
   margin-top: 12cqi;
   font-family: var(--font-card);
   font-weight: 700;
-  font-size: 15cqi;
+  font-size: max(9px, 15cqi);
   line-height: 1.1;
   overflow-wrap: anywhere;
 }
@@ -97,7 +97,7 @@
 
 .card[data-size='small'] .card-name {
   margin-top: 26cqi;
-  font-size: 17cqi;
+  font-size: max(9px, 17cqi);
 }
 
 .card[data-size='small'] .card-glyph {
@@ -230,7 +230,7 @@ button.card:focus-visible {
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--on-felt-soft);
+  color: var(--on-felt);
 }
 
 /* Seats */
@@ -414,12 +414,20 @@ button.card:focus-visible {
 }
 
 .table-center {
+  --pile-gap: clamp(8px, calc(var(--card-w) * 0.45), 4vw);
+  --pile-w: var(--card-w);
   grid-area: center;
+  container-type: inline-size;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: calc(var(--card-w) * 0.45);
+  justify-content: safe center;
+  gap: var(--pile-gap);
   min-height: 0;
+}
+
+/* Side seats leave the two piles about 110px on a 320px phone; 4px is a stack's offset layers. */
+.table-center > * {
+  --card-w: min(var(--pile-w), calc((100cqi - var(--pile-gap)) / 2 - 4px));
 }
 
 .table-hand {
