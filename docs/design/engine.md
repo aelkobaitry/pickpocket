@@ -55,12 +55,12 @@ interface Choice {
 
 `applyAction(state, action, now)` returns `{ ok: true, state }` or `{ ok: false, error }` and never mutates its input. Before applying, it settles every deadline that has passed (`advance(state, now)`), so a late action is judged against the real current phase.
 
-| Action                         | Allowed when                                                           | Effect                                                                                                                                                                                                                              |
-| ------------------------------ | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `play {seat, cardId, target?}` | phase `play`, seat is the turn seat, card in hand                      | Card moves to discard. Window opens: `deadline = now + windowMs`.                                                                                                                                                                   |
-| `alibi {seat, cardId}`         | phase `window`, seat not out, card is a cancel card in hand            | Card moves to discard, appended to `alibis`, window deadline resets to `now + windowMs`.                                                                                                                                            |
-| `choose {seat, cardIds}`       | phase `choice`, seat has an open choice, ids valid and the right count | Records the pick; when every choice is answered the effect finishes at once.                                                                                                                                                        |
-| `setAway {seat, away}`         | any phase but `over`                                                   | Marks the seat. If a `play` or `choice` phase now waits only on away seats, its deadline becomes `min(deadline, now + botDelayMs)`. Coming back never changes the current deadline; the seat gets full lengths from the next phase. |
+| Action                         | Allowed when                                                           | Effect                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `play {seat, cardId, target?}` | phase `play`, seat is the turn seat, card in hand                      | Card moves to discard. Window opens: `deadline = now + windowMs`.                                                                                                                                                                                                                                                                        |
+| `alibi {seat, cardId}`         | phase `window`, seat not out, card is a cancel card in hand            | Card moves to discard, appended to `alibis`, window deadline resets to `now + windowMs`.                                                                                                                                                                                                                                                 |
+| `choose {seat, cardIds}`       | phase `choice`, seat has an open choice, ids valid and the right count | Records the pick; once every choice still open belongs to an away seat (or none is left), those are filled at random and the effect finishes at once.                                                                                                                                                                                    |
+| `setAway {seat, away}`         | any phase but `over`                                                   | Marks the seat. If a `play` phase now waits on an away seat, its deadline becomes `min(deadline, now + botDelayMs)`. If a `choice` phase now waits only on away seats, their picks are filled at random and the effect finishes at once. Coming back never changes the current deadline; the seat gets full lengths from the next phase. |
 
 `advance(state, now)` loops while the phase deadline is `<= now`: a `play` deadline plays a random card (any card in hand, Alibi included) at a random legal target; a `window` deadline resolves; a `choice` deadline fills every missing pick at random. When a deadline settles, the next one is counted from the deadline that passed, not from `now`, so a game that nobody looked at for a while replays the same way it would have live.
 
@@ -84,15 +84,19 @@ The game row keeps the state and a `version` number. A save is `update ... set s
 
 When a window closes, the card is cancelled if `alibis.length` is odd. Otherwise its effect runs:
 
-- `take-chosen` (Rummage): choice for the player, `pickFrom` the target, count `min(effect.count, target hand)`.
+- `take-chosen` (Rummage): if the target holds `effect.count` or fewer, all of them move to the player with no choice; otherwise a choice for the player, `pickFrom` the target, count `effect.count`.
 - `take-random` (Snatch): `min(effect.count, target hand)` random cards move to the player.
-- `collect` (Shakedown): one choice per giver for `min(effect.each, their hand)` cards from their own hand, all at once. Picked cards move to the player.
-- `burn-chosen` (Torch): if the target holds `effect.count` or fewer, all are burned; otherwise a choice for the target. Burned cards go to discard.
+- `collect` (Shakedown): a giver holding `effect.each` or fewer gives them all at once with no choice; every other giver gets a choice for `effect.each` cards from their own hand, all at once. Picked cards move to the player. A shielded player can still play it and collect.
+- `burn-chosen` (Torch): if the target holds `effect.count` or fewer, all are burned; otherwise a choice for the target to pick `effect.count` of their own cards. Burned cards go to discard.
 - `shield`: player's `shielded = true`.
 - `extra-plays`: player's `extraPlays = effect.plays`, not added to any extra plays already waiting.
 - `cancel`: nothing.
 
-A choice phase only opens when someone has something to pick; its deadline is `openedAt + choiceMs` (or `openedAt + botDelayMs` when every chooser is away).
+A target with no cards when its card resolves gives nothing (it can play its last card as an Alibi during the window); it then goes out with everyone else who is empty.
+
+A choice phase only opens when someone has something to pick; its deadline is `openedAt + choiceMs` (or `openedAt + botDelayMs` when every chooser is away). `choose` must name exactly `count` distinct ids from the hand that choice picks from. The effect finishes, and the next turn's `openedAt` is set, at the moment the last pick arrives, the moment only away choosers are left unanswered, or at the deadline; missing picks are filled at random with the state's RNG. Givers with no choice move at play time, before any picks; picked cards move in seat order.
+
+Moved cards are logged as `took` with the receiver, the giver and a count only. Burned cards are logged as `burned` with the cards, since they land face up.
 
 ## After each card resolves
 

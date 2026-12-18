@@ -54,7 +54,7 @@ export const CARD_DEFS: readonly CardDef[] = [
   {
     kind: 'watchdog',
     name: 'Watchdog',
-    text: 'Nobody can target you until your next turn starts, not even to give you cards.',
+    text: 'Until your next turn starts, nobody can target you and nobody can make you give them cards.',
     weight: 3,
     targeting: 'self',
     effect: { type: 'shield' },

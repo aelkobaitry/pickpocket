@@ -76,7 +76,13 @@ export interface PlayAction {
   target?: string
 }
 
-export type Action = PlayAction
+export interface ChooseAction {
+  type: 'choose'
+  seat: string
+  cardIds: string[]
+}
+
+export type Action = PlayAction | ChooseAction
 
 export type EngineError =
   | 'game-over'
@@ -87,6 +93,9 @@ export type EngineError =
   | 'target-required'
   | 'illegal-target'
   | 'no-target-allowed'
+  | 'not-your-choice'
+  | 'wrong-count'
+  | 'duplicate-card'
   | 'unknown-action'
 
 export type ActionResult = { ok: true; state: GameState } | { ok: false; error: EngineError }
