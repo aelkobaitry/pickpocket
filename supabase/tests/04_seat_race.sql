@@ -1,5 +1,4 @@
--- Two connections each seat an eighth player at once, by promotion and then by insert;
--- the trigger's room lock must let only one through.
+-- Two connections seat an eighth player at once (promotion, then insert); only one may get through.
 -- Needs committed rows, so it cleans up after itself instead of rolling back.
 select exists (select from pg_available_extensions where name = 'dblink') as have_dblink \gset
 \if :have_dblink
