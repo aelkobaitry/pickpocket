@@ -236,7 +236,7 @@
   .event-more::after {
     content: '';
     position: absolute;
-    inset: -4px 0;
+    inset: -6px 0;
   }
 }
 
@@ -395,7 +395,8 @@
   justify-content: center;
   gap: calc(var(--card-w-small) * 0.3) 6px;
   padding-top: calc(var(--card-w) * 0.18);
-  max-height: min(40dvh, 16rem);
+  /* About one row and a peek at the next on a short phone, so the seats beside the piles keep room. */
+  max-height: min(22dvh, 16rem);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -522,5 +523,10 @@ button.card[aria-disabled='true'] {
     flex: 0 1 auto;
     min-height: 0;
     max-height: none;
+    padding-top: 8px;
+  }
+
+  .choice-cards > .card {
+    --w: max(44px, var(--card-w-small));
   }
 }

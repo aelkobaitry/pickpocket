@@ -319,8 +319,11 @@ button.card:focus-visible {
   margin-inline-start: clamp(calc(var(--w) * (var(--peek) - 1)), var(--fit), 6px);
 }
 
-.hand > button.card[aria-pressed='true'] {
-  z-index: 1;
+/* On touch a picked card stays under its neighbour, which would otherwise lose part of its strip. */
+@media (hover: hover) and (pointer: fine) {
+  .hand > button.card[aria-pressed='true'] {
+    z-index: 1;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {

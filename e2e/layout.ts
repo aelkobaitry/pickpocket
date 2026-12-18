@@ -40,6 +40,8 @@ function auditPage({ width, height, required, inView, apart }: AuditArgs): strin
     return box.width > 1 && box.height > 1
   }
   const round = (n: number) => Math.round(n)
+  const place = (box: DOMRect) =>
+    `at ${round(box.left)},${round(box.top)} ${round(box.width)}x${round(box.height)}`
 
   if (doc.scrollWidth > width) problems.push(`scrolls sideways: ${doc.scrollWidth}px > ${width}px`)
 
@@ -56,9 +58,7 @@ function auditPage({ width, height, required, inView, apart }: AuditArgs): strin
         box = el.getBoundingClientRect()
       }
       if (box.left < -1 || box.top < -1 || box.right > width + 1 || box.bottom > height + 1) {
-        problems.push(
-          `${selector} ${describe(el)} off screen at ${round(box.left)},${round(box.top)} ${round(box.width)}x${round(box.height)}`,
-        )
+        problems.push(`${selector} ${describe(el)} off screen ${place(box)}`)
         continue
       }
       for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
@@ -72,7 +72,7 @@ function auditPage({ width, height, required, inView, apart }: AuditArgs): strin
           box.right > clip.right + 1 ||
           box.bottom > clip.bottom + 1
         ) {
-          problems.push(`${selector} ${describe(el)} cut off by ${describe(up)}`)
+          problems.push(`${selector} ${describe(el)} ${place(box)} cut off by ${describe(up)}`)
           break
         }
       }
@@ -89,7 +89,9 @@ function auditPage({ width, height, required, inView, apart }: AuditArgs): strin
       const q = b.el.getBoundingClientRect()
       const x = Math.min(p.right, q.right) - Math.max(p.left, q.left)
       const y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top)
-      if (x > 1 && y > 1) problems.push(`${describe(a.el)} overlaps ${describe(b.el)}`)
+      if (x > 1 && y > 1) {
+        problems.push(`${describe(a.el)} ${place(p)} overlaps ${describe(b.el)} ${place(q)}`)
+      }
     }
   }
 
@@ -123,11 +125,9 @@ function auditPage({ width, height, required, inView, apart }: AuditArgs): strin
   for (const el of [...controls].filter(shown)) {
     // The preview's own links never appear in the game.
     if (el.closest('.preview-nav')) continue
-    let box = el.getBoundingClientRect()
-    if (box.top < 0 || box.left < 0 || box.bottom > height || box.right > width) {
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-      box = el.getBoundingClientRect()
-    }
+    // A control in a scrolling list counts once scrolled to; whether the list fits is checked above.
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const box = el.getBoundingClientRect()
     // Room around the box catches a touch target drawn bigger than the control.
     const pad = 24
     let across = run(el, box.top + box.height / 2, box.left - pad, box.right + pad, true)
@@ -142,12 +142,16 @@ function auditPage({ width, height, required, inView, apart }: AuditArgs): strin
     if (hand && el.parentElement === hand) {
       const cards = hand.children.length
       // An 8-card hand (yours, on your turn) leaves each overlapped card about 40px on a 360px
-      // phone; bigger hands overlap further, and a tap raises the card to its full width.
+      // phone, and bigger hands overlap further still.
       if (cards === 8) needWidth = 40
       else if (cards > 8) needWidth = 0
     }
     if (across.length < needWidth || down.length < 44) {
-      problems.push(`small touch target ${describe(el)}: ${across.length}x${down.length}`)
+      const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      const over = middle && !el.contains(middle) ? `, ${describe(middle)} on top` : ''
+      problems.push(
+        `small touch target ${describe(el)}: ${across.length}x${down.length} ${place(box)}${over}`,
+      )
     }
   }
 
