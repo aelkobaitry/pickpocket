@@ -645,3 +645,24 @@ button.card:focus-visible {
     min-height: 0;
   }
 }
+
+/* Under the piles a pick list or the game-over panel squeezes the side seats out of an 800px-tall
+   window, so a wide screen gives the status its own column. */
+@media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) {
+  .table-surface {
+    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 24rem);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'top top top status'
+      'left center right status'
+      'hand hand hand status';
+  }
+
+  .table-status {
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
