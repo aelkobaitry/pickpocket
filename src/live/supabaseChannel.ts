@@ -41,7 +41,7 @@ export function supabaseSubscribe(env: Env = import.meta.env): Subscribe | null 
             if (active) onStatus(status)
           })
         leave = () => {
-          void client.removeChannel(channel)
+          void client.removeChannel(channel).finally(() => client.disconnect())
         }
       })
       .catch(() => {

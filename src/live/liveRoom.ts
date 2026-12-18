@@ -136,7 +136,7 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
   let generation = 0
   let fetching = false
   let paused = false
-  // Infinity forces a fetch.
+  // SUBSCRIBED, showing the tab and refresh() set Infinity to force a fetch.
   let wantedDuringFetch = -Infinity
   let replyWantedDuringFetch = false
   let lastFetchAt = -Infinity

@@ -8,7 +8,11 @@ const mocks = vi.hoisted(() => {
   }
   channel.on.mockReturnValue(channel)
   channel.subscribe.mockReturnValue(channel)
-  const client = { channel: vi.fn(() => channel), removeChannel: vi.fn(async () => 'ok') }
+  const client = {
+    channel: vi.fn(() => channel),
+    removeChannel: vi.fn(async () => 'ok'),
+    disconnect: vi.fn(),
+  }
   const RealtimeClient = vi.fn(function () {
     return client
   })
@@ -75,6 +79,7 @@ test('subscribes to the public room channel with the publishable key', async () 
 
   unsubscribe()
   expect(mocks.client.removeChannel).toHaveBeenCalledWith(mocks.channel)
+  await vi.waitFor(() => expect(mocks.client.disconnect).toHaveBeenCalled())
 })
 
 test('falls back to the anon key', async () => {
