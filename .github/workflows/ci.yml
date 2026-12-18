@@ -50,6 +50,7 @@ jobs:
           --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      REQUIRE_DBLINK: '1'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

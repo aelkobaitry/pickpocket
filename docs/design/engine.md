@@ -72,7 +72,7 @@ Nothing runs on a timer on the server. Every request that touches the game (a vi
 
 ## Saving and concurrency
 
-The game row keeps the state and a `version` number. A save is `update ... set state = $new, version = version + 1 where version = $read`. If no row was updated, someone else saved first: the server reloads and runs the request again (up to 3 times). After a save the server broadcasts only the new version; browsers then fetch their own view. Because `advance` and every action are pure, running a request twice on the same state gives the same result.
+The state lives in `rooms.game` next to a `version` number; `docs/design/server.md` has the full request cycle. Every writer locks the room row first, so saves never race. A save bumps `version` with `where version = $read`, but under the lock that compare is only an assertion; if it ever fails, or the database reports a deadlock, the server reruns the request (up to 3 times). After a save the server broadcasts only the new version; browsers then fetch their own view. Because `advance` and every action are pure, running a request twice on the same state gives the same result.
 
 ## Targets
 
