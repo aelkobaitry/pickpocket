@@ -1,0 +1,30 @@
+:root {
+  --felt: #1f5f3f;
+  --felt-dark: #154530;
+  --wood: #4a2f1b;
+  --card: #f6f0e1;
+  --ink: #2b2118;
+  --accent: #8b1e2d;
+  --gold: #d4a94a;
+  font-family: Georgia, 'Times New Roman', serif;
+  color: var(--card);
+  background: var(--wood);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+}
+
+.table-felt {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  background: radial-gradient(circle at center, var(--felt) 0%, var(--felt-dark) 100%);
+  padding: 1rem;
+}

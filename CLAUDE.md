@@ -1,0 +1,33 @@
+# Pickpocket: rules for agents
+
+Every agent reads this before working in the repo. Keep it short; the spec has the detail.
+
+## Product
+
+- The spec is the source of truth for rules, cards and screens. Rules agreed with the owner are copied into `docs/rules.md` once the engine lands.
+- Look: classic card table (green felt, cream cards, dark wood edge). No animation work yet.
+- Must work well on a phone. Phone portrait is the main layout.
+- Card names and effects will change often. Cards are defined as data in one place; the engine never hard-codes a card's name.
+
+## Architecture
+
+- Front end: React + TypeScript with Vite, in `src/`.
+- Rules engine: pure TypeScript in `src/game/`. No I/O, no clock, no `Math.random`: time and randomness are passed in, so every rule is unit-testable and replayable.
+- Server: Vercel functions in `api/`, shared server code in `server/`. The server owns all game state, timers and hidden hands.
+- Database: Supabase Postgres, migrations in `supabase/migrations/`. Only the server reads or writes game tables (no browser access, row-level security on with no public policies).
+- Live updates: a broadcast that says only "the table changed" (a version number). Each browser then fetches its own view. Never broadcast a hand or a card identity a player shouldn't see.
+- Secrets: server-side only. Never give one a name the frontend bundler exposes (`VITE_`, `NEXT_PUBLIC_`).
+
+## Conventions
+
+- Code comments: never explain what the code does. Only context the code can't show, one or two lines at most.
+- No personal names, emails, account ids or keys anywhere in the repo. The repo is public.
+
+## Checks
+
+- Before every PR: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` (plus database and end-to-end tests once they exist).
+- Screen PRs add or update their end-to-end flow and attach phone and desktop screenshots.
+
+## Lessons from review
+
+One line each, added when the reviewer flags the same kind of problem twice.

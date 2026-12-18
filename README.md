@@ -1,0 +1,34 @@
+# Pickpocket
+
+An online card game for 3 to 8 friends. Everyone starts with 7 cards. On your turn you draw one and play one, and most cards take cards from other players. Run out of cards and you're out. The last player holding cards wins.
+
+This is v1: one table that friends join from a link with a nickname. It's being built task by task; the game isn't playable yet.
+
+## Run it locally
+
+You need Node 22.
+
+```sh
+npm install
+npm run dev
+```
+
+## Checks
+
+```sh
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+CI runs the same checks on every pull request.
+
+## How it's built
+
+- React and TypeScript, built with Vite.
+- Server functions on Vercel hold every rule, timer and hidden hand. A browser only ever receives its own view.
+- Supabase Postgres stores the table, and Supabase Realtime tells browsers when it changes.
+
+See [CLAUDE.md](CLAUDE.md) for the rules the build agents follow.
