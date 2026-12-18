@@ -318,6 +318,12 @@
   font-weight: 400;
 }
 
+@media (max-width: 420px) {
+  .window-answer {
+    display: none;
+  }
+}
+
 .window-alibi {
   display: flex;
   flex-direction: column;

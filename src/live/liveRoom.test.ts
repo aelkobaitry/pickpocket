@@ -7,6 +7,7 @@ import {
   REFETCH_DEBOUNCE_MS,
   TICK_DELAY_MS,
   TICK_RETRY_MS,
+  WINDOW_POLL_MS,
   createLiveRoom,
   deadlineOf,
 } from './liveRoom.js'
@@ -131,6 +132,45 @@ describe('view fetching', () => {
     await advance(POLL_MS)
     expect(t.room.getState().view).not.toBe(first)
     expect(t.room.getState().view?.version).toBe(5)
+  })
+
+  test('polls fast while a cancel window is open without a channel, then slows down', async () => {
+    const t = setup()
+    const deadline = Date.now() + 3_000
+    const played = { seat: 'fox', card: { id: 'c1', kind: 'snatch' } }
+    t.fetchView.mockImplementation(async () => ({
+      ...t.viewOf(),
+      game: { phase: { kind: 'window', played, alibis: [], deadline } },
+    }))
+    t.room.start()
+    await advance(0)
+    expect(t.fetchView).toHaveBeenCalledTimes(1)
+    await advance(WINDOW_POLL_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+    await advance(WINDOW_POLL_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(3)
+    // Past the deadline: back to the normal poll.
+    await advance(WINDOW_POLL_MS * 3)
+    expect(t.fetchView).toHaveBeenCalledTimes(4)
+    await advance(POLL_MS - WINDOW_POLL_MS * 2 - 1)
+    expect(t.fetchView).toHaveBeenCalledTimes(4)
+    await advance(1)
+    expect(t.fetchView).toHaveBeenCalledTimes(5)
+  })
+
+  test('a subscribed channel keeps the normal poll during a window', async () => {
+    const t = setup()
+    const played = { seat: 'fox', card: { id: 'c1', kind: 'snatch' } }
+    t.fetchView.mockImplementation(async () => ({
+      ...t.viewOf(),
+      game: { phase: { kind: 'window', played, alibis: [], deadline: Date.now() + 5_000 } },
+    }))
+    t.room.start()
+    t.channel().onStatus('SUBSCRIBED')
+    await advance(REFETCH_DEBOUNCE_MS)
+    const fetched = t.fetchView.mock.calls.length
+    await advance(WINDOW_POLL_MS * 3)
+    expect(t.fetchView).toHaveBeenCalledTimes(fetched)
   })
 
   test('tells listeners about a new view', async () => {

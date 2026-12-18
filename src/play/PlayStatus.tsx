@@ -4,7 +4,7 @@ import { cardLook, plural } from '../table/index.ts'
 import type { AlibiControls } from './useAlibi.ts'
 import type { PlayControls } from './usePlay.ts'
 import { WindowPanel } from './WindowPanel.tsx'
-import { waitingText } from './playText.ts'
+import { CANCEL_NAME, waitingText, windowSummary } from './playText.ts'
 
 interface PlayStatusProps {
   game: PlayerView
@@ -17,6 +17,7 @@ interface PlayStatusProps {
 export function PlayStatus({ game, names, play, alibi, now }: PlayStatusProps) {
   const { prompt, sending } = play
   const error = play.error ?? alibi?.error ?? null
+  const aim = alibi && alibi.held > 0 && alibi.ready ? windowSummary(game, names)?.aim : undefined
   return (
     <div className="play-status">
       {prompt ? (
@@ -37,6 +38,10 @@ export function PlayStatus({ game, names, play, alibi, now }: PlayStatusProps) {
           )}
         </p>
       )}
+      {/* Always mounted so it is announced when filled; only a holder's own screen fills it. */}
+      <span className="visually-hidden" aria-live="polite">
+        {aim ? `You can play your ${CANCEL_NAME} now to cancel ${aim}.` : ''}
+      </span>
       {error && (
         <p className="play-error" role="alert">
           {error}

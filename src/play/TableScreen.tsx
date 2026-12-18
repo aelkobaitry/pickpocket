@@ -24,7 +24,6 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const play = usePlay(game)
   const alibi = useAlibi(game)
   const { serverNow } = useRoom()
-  // During a window a press on a cancel card in your hand plays it; other cards do nothing.
   const onCard = play.onPlay ?? (alibi.ready ? alibi.onCard : undefined)
   return (
     <Table

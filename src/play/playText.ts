@@ -113,7 +113,7 @@ const cardName = (kind: string) => cardLook(kind).name
 
 export const CANCEL_NAME = CARD_DEFS.find((def) => isCancelCard(def.kind))?.name ?? 'cancel card'
 
-export function article(name: string): string {
+function article(name: string): string {
   return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`
 }
 
@@ -126,12 +126,6 @@ export function waitingText(game: PlayerView, names: Names): string {
       const left = game.turn.playsLeft
       return left > 1 ? `Your turn: play a card. ${left} plays left.` : 'Your turn: play a card.'
     }
-    case 'window': {
-      const { played } = phase
-      const at = played.target === undefined ? '' : ` at ${who(played.target)}`
-      const by = nameOf(game, names, played.seat, true)
-      return `${by} played ${cardName(played.card.kind)}${at}. Waiting to see if anyone plays ${article(CANCEL_NAME)}…`
-    }
     case 'choice': {
       const open = phase.choices.filter((c) => !c.answered)
       if (open.length === 0) return 'Waiting for the cards to move…'
@@ -140,6 +134,7 @@ export function waitingText(game: PlayerView, names: Names): string {
       }
       return `Waiting for ${listOf(open.map((c) => who(c.seat)))} to pick cards…`
     }
+    case 'window':
     case 'over':
       return ''
   }
@@ -216,21 +211,19 @@ function whose(game: PlayerView, names: Names, id: string, start = false): strin
   return `${names[id] ?? 'Player'}’s`
 }
 
-export function isCancelKind(kind: string): boolean {
-  return cardLook(kind).effect === 'cancel'
-}
-
-// The cancel cards you could play right now: only in a window, only while you're still in.
 export function cancelCards(game: PlayerView): Card[] {
   if (game.phase.kind !== 'window') return []
   const me = game.seats.find((seat) => seat.id === game.you)
   if (!me || me.out) return []
-  return (game.hand ?? []).filter((card) => isCancelKind(card.kind))
+  // Not isCancelCard: it throws on a kind this bundle doesn't know, which a stale tab can meet.
+  return (game.hand ?? []).filter((card) => cardLook(card.kind).effect === 'cancel')
 }
 
 export interface WindowSummary {
   played: string
   stack: string
+  // Who may answer, kept apart so a narrow screen can drop it.
+  answer: string
   stands: boolean
   alibis: number
   count: string
@@ -251,15 +244,16 @@ export function windowSummary(game: PlayerView, names: Names): WindowSummary | n
   const last = alibis.at(-1)
   const stands = n % 2 === 0
   let stack: string
-  if (!last) stack = `No ${CANCEL_NAME} yet. ${any} can cancel it.`
-  else if (!stands) {
-    stack = `Cancelled by ${whose(game, names, last.seat)} ${CANCEL_NAME}. ${any} can cancel the cancel.`
-  } else {
-    stack = `${whose(game, names, last.seat, true)} ${CANCEL_NAME} cancelled the cancel, so ${card} stands again. ${any} can cancel it.`
+  if (!last) stack = `No ${CANCEL_NAME} yet.`
+  else if (!stands) stack = `Cancelled by ${whose(game, names, last.seat)} ${CANCEL_NAME}.`
+  else {
+    stack = `${whose(game, names, last.seat, true)} ${CANCEL_NAME} cancelled the cancel, so ${card} stands again.`
   }
+  const answer = `${any} can cancel ${!last || stands ? 'it' : 'the cancel'}.`
   return {
     played: `${nameOf(game, names, played.seat, true)} played ${card}${at}.${none}`,
     stack,
+    answer,
     stands,
     alibis: n,
     count: n === 0 ? '' : `${n} ${CANCEL_NAME}${n === 1 ? '' : 's'}`,

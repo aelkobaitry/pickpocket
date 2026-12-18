@@ -44,18 +44,22 @@ test('the countdown runs on the given clock and stops the button at zero', () =>
   expect(screen.getByRole('button')).toBeDisabled()
 })
 
-test('only someone holding a cancel card is told they can answer, once per window', () => {
+test('focus moves to the panel when the focused Alibi button goes away', () => {
   const { rerender } = render(
     <WindowPanel game={game()} names={NAMES} now={() => 0} alibi={controls(1)} />,
   )
-  const live = document.querySelector('[aria-live="polite"]')!
-  expect(live).toHaveTextContent(`You can play your ${C} now to cancel Fox’s Torch.`)
-  // The timer has no live region of its own, so the seconds are never read out.
-  expect(screen.getByRole('timer')).not.toHaveAttribute('aria-live')
-
+  act(() => screen.getByRole('button').focus())
   rerender(<WindowPanel game={game()} names={NAMES} now={() => 0} alibi={controls(0)} />)
-  expect(live).toBeEmptyDOMElement()
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  expect(screen.getByRole('region')).toHaveFocus()
+})
+
+test('a button that never had focus leaves focus alone when it goes away', () => {
+  const { rerender } = render(
+    <WindowPanel game={game()} names={NAMES} now={() => 0} alibi={controls(1)} />,
+  )
+  rerender(<WindowPanel game={game()} names={NAMES} now={() => 0} alibi={controls(0)} />)
+  expect(document.body).toHaveFocus()
 })
 
 test('a button press calls play', () => {

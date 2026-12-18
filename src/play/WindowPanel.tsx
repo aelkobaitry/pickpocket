@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { PlayerView } from '../game/index.js'
 import { CANCEL_NAME, clockText, windowClock, windowSummary } from './playText.ts'
@@ -7,7 +7,6 @@ import type { AlibiControls } from './useAlibi.ts'
 interface WindowPanelProps {
   game: PlayerView
   names: Readonly<Record<string, string>>
-  // The server's clock, as for the turn timer.
   now: () => number
   // Left out for a watcher or a preview; a player without a cancel card has held 0.
   alibi?: AlibiControls
@@ -22,15 +21,27 @@ export function WindowPanel({ game, names, now, alibi }: WindowPanelProps) {
     return () => clearInterval(id)
   }, [running])
 
+  const panel = useRef<HTMLElement>(null)
+  const focused = useRef(false)
+  const held = alibi?.held ?? 0
+  const shown = alibi !== undefined && held > 0
+  useEffect(() => {
+    if (shown || !focused.current) return
+    focused.current = false
+    const active = document.activeElement
+    if (active === null || active === document.body) panel.current?.focus()
+  }, [shown])
+
   const summary = windowSummary(game, names)
   const clock = windowClock(game.phase, now(), game.config.windowMs)
   if (!summary || !clock) return null
   const state = summary.stands ? 'stands' : 'cancelled'
   const over = clock.seconds === 0
-  const held = alibi?.held ?? 0
   const s = clock.seconds === 1 ? '' : 's'
   return (
     <section
+      ref={panel}
+      tabIndex={-1}
       className="window-panel"
       aria-labelledby="window-played"
       data-state={state}
@@ -57,9 +68,9 @@ export function WindowPanel({ game, names, now, alibi }: WindowPanelProps) {
           {summary.stands ? 'Stands' : 'Cancelled'}
           {summary.count && <span className="window-count"> · {summary.count}</span>}
         </span>{' '}
-        {summary.stack}
+        {summary.stack} <span className="window-answer">{summary.answer}</span>
       </p>
-      {alibi && held > 0 && (
+      {shown && (
         <button
           type="button"
           className="button button-small button-primary window-alibi"
@@ -70,6 +81,11 @@ export function WindowPanel({ game, names, now, alibi }: WindowPanelProps) {
           }
           disabled={!alibi.ready || over}
           onClick={alibi.play}
+          onFocus={() => (focused.current = true)}
+          onBlur={(event) => {
+            // Removing the focused button may fire blur; that focus must still move to the panel.
+            if (event.currentTarget.isConnected) focused.current = false
+          }}
         >
           {alibi.sending ? 'Playing…' : `Play ${CANCEL_NAME}`}
           <span className="window-aim" aria-hidden="true">
@@ -78,10 +94,6 @@ export function WindowPanel({ game, names, now, alibi }: WindowPanelProps) {
           </span>
         </button>
       )}
-      {/* Spoken once per window or Alibi, only to someone who can answer it. */}
-      <span className="visually-hidden" aria-live="polite">
-        {held > 0 && !over ? `You can play your ${CANCEL_NAME} now to cancel ${summary.aim}.` : ''}
-      </span>
     </section>
   )
 }

@@ -21,7 +21,7 @@ export interface AlibiControls {
 }
 
 export function useAlibi(game: PlayerView): AlibiControls {
-  const { api } = useRoom()
+  const { api, serverNow } = useRoom()
   const [error, setError] = useState<Marked<string> | null>(null)
   const [sent, setSent] = useState<number | null>(null)
   const [sending, setSending] = useState(false)
@@ -33,7 +33,19 @@ export function useAlibi(game: PlayerView): AlibiControls {
     latest.current = at
   }, [at])
   const cards = cancelCards(game)
-  const ready = cards.length > 0 && !sending && sent !== at
+  const deadline = game.phase.kind === 'window' ? game.phase.deadline : null
+  const open = () => deadline !== null && deadline > serverNow()
+  const ready = cards.length > 0 && !sending && sent !== at && open()
+
+  // Nothing else re-renders the table at 0:00, so the hand would still take a cancel press.
+  const [, setClosed] = useState(0)
+  useEffect(() => {
+    if (deadline === null) return
+    const left = deadline - serverNow()
+    if (left <= 0) return
+    const id = setTimeout(() => setClosed((n) => n + 1), left + 1)
+    return () => clearTimeout(id)
+  }, [deadline, serverNow])
 
   async function send(cardId: string) {
     if (busy.current) return
@@ -58,10 +70,10 @@ export function useAlibi(game: PlayerView): AlibiControls {
     ready,
     error: error !== null && error.at === at ? error.value : null,
     play() {
-      if (ready && !busy.current) void send(cards[0].id)
+      if (ready && open() && !busy.current) void send(cards[0].id)
     },
     onCard(cardId) {
-      if (!ready || busy.current) return
+      if (!ready || !open() || busy.current) return
       if (cards.some((card) => card.id === cardId)) void send(cardId)
     },
   }

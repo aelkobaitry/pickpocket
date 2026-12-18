@@ -176,25 +176,6 @@ describe('waiting line', () => {
     expect(waitingText(game({}, 'owl'), NAMES)).toBe('Waiting for Fox to play a card…')
   })
 
-  test('names the played card and the cancel card in a cancel window', () => {
-    const cancel = CARD_DEFS.find((d) => d.effect.type === 'cancel')!.name
-    const g = game({ phase: { kind: 'window', played, alibis: [], deadline: 1 } })
-    expect(waitingText(g, NAMES)).toBe(
-      `Owl played ${name('snatch')} at you. Waiting to see if anyone plays ${anOf(cancel)}…`,
-    )
-    const mine = game({
-      phase: {
-        kind: 'window',
-        played: { seat: 'fox', card: played.card },
-        alibis: [],
-        deadline: 1,
-      },
-    })
-    expect(waitingText(mine, NAMES)).toBe(
-      `You played ${name('snatch')}. Waiting to see if anyone plays ${anOf(cancel)}…`,
-    )
-  })
-
   test('names who still has to pick in a choice', () => {
     const choice = (choices: { seat: string; count: number; answered: boolean }[]) =>
       game({ phase: { kind: 'choice', played, choices, deadline: 1 } })
@@ -318,7 +299,8 @@ describe('the cancel window', () => {
   test('a fresh window: the card stands and anyone holding a cancel card may answer', () => {
     expect(windowSummary(windowOf(), NAMES)).toEqual({
       played: `Owl played ${name('torch')} at you.`,
-      stack: `No ${C} yet. Anyone holding ${anOf(C)} can cancel it.`,
+      stack: `No ${C} yet.`,
+      answer: `Anyone holding ${anOf(C)} can cancel it.`,
       stands: true,
       alibis: 0,
       count: '',
@@ -329,7 +311,8 @@ describe('the cancel window', () => {
   test('one cancel: the card is cancelled, and the cancel can be cancelled', () => {
     expect(windowSummary(windowOf([alibi('fox', 'c91')]), NAMES)).toEqual({
       played: `Owl played ${name('torch')} at you.`,
-      stack: `Cancelled by your ${C}. Anyone holding ${anOf(C)} can cancel the cancel.`,
+      stack: `Cancelled by your ${C}.`,
+      answer: `Anyone holding ${anOf(C)} can cancel the cancel.`,
       stands: false,
       alibis: 1,
       count: `1 ${C}`,
@@ -341,15 +324,15 @@ describe('the cancel window', () => {
     const two = windowSummary(windowOf([alibi('fox', 'c91'), alibi('cat', 'c92')]), NAMES)!
     expect(two.stands).toBe(true)
     expect(two.count).toBe(`2 ${C}s`)
-    expect(two.stack).toBe(
-      `Cat’s ${C} cancelled the cancel, so ${name('torch')} stands again. Anyone holding ${anOf(C)} can cancel it.`,
-    )
+    expect(two.stack).toBe(`Cat’s ${C} cancelled the cancel, so ${name('torch')} stands again.`)
+    expect(two.answer).toBe(`Anyone holding ${anOf(C)} can cancel it.`)
     expect(two.aim).toBe(`Cat’s ${C}`)
     const three = windowSummary(
       windowOf([alibi('fox', 'c91'), alibi('cat', 'c92'), alibi('owl', 'c93')]),
       NAMES,
     )!
     expect(three.stands).toBe(false)
+    expect(three.answer).toBe(`Anyone holding ${anOf(C)} can cancel the cancel.`)
     expect(three.stack).toMatch(/^Cancelled by Owl’s /)
   })
 

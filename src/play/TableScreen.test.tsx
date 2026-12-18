@@ -541,11 +541,36 @@ describe('the cancel window', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Too late')
   })
 
-  test('once the countdown has run out on this screen, the button is off', () => {
-    const t = setup()
+  test('once the countdown has run out on this screen, the button and the hand are off', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
     act(() => t.room.push(room('Owl', windowGame('owl', [], 1000))))
     expect(within(panel()).getByRole('timer')).toHaveTextContent('0:00')
     expect(alibiButton()).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${C}:`) }))
+    expect(sent(t)).toEqual([])
+  })
+
+  test('only a holder is told, in an always-present live region, that they can answer', () => {
+    const t = setup()
+    act(() => t.room.push(room('Owl', fakeGame(['fox', 'owl', 'cat'], 'owl'))))
+    const live = () => document.querySelector('.play-status [aria-live="polite"]')
+    const region = live()
+    expect(region).toBeEmptyDOMElement()
+
+    act(() => t.room.push(room('Owl', windowGame('owl'))))
+    expect(live()).toBe(region)
+    expect(region).toHaveTextContent(`You can play your ${C} now to cancel Fox’s Snatch.`)
+    // The timer has no live region of its own, so the seconds are never read out.
+    expect(within(panel()).getByRole('timer')).not.toHaveAttribute('aria-live')
+
+    const noCancel = windowGame('cat')
+    noCancel.hand = noCancel.hand!.filter((c) => c.kind !== cancel.kind)
+    act(() => t.room.push(room('Cat', noCancel)))
+    expect(live()).toBeEmptyDOMElement()
+
+    act(() => t.room.push(room('Owl', windowGame('owl', [], 1000))))
+    expect(live()).toBeEmptyDOMElement()
   })
 })
 
