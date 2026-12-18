@@ -29,8 +29,10 @@ export function RoomProvider({ connect = connectBrowser, children }: RoomProvide
     () => ({
       view: state.view,
       status: state.channel,
-      connection: connectionOf(state.view, state.channel),
+      connection: connectionOf(state.view, state.channel, state.error),
+      error: state.error,
       serverNow: room.serverNow,
+      retry: room.refresh,
       api,
       tokens,
     }),

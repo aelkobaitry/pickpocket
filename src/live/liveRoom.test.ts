@@ -102,6 +102,24 @@ describe('view fetching', () => {
     expect(t.room.getState().view?.version).toBe(1)
   })
 
+  test('keeps the last fetch error until a fetch succeeds', async () => {
+    const t = setup()
+    const offline = new Error('offline')
+    t.fetchView.mockRejectedValueOnce(offline)
+    t.room.start()
+    await advance(0)
+    expect(t.room.getState().error).toBe(offline)
+    await advance(POLL_MS)
+    expect(t.room.getState()).toMatchObject({ view: { version: 1 }, error: null })
+    const busy = new Error('busy')
+    t.fetchView.mockRejectedValueOnce(busy)
+    await advance(POLL_MS)
+    expect(t.room.getState()).toMatchObject({ view: { version: 1 }, error: busy })
+    t.fetchView.mockResolvedValueOnce({ ...t.viewOf(), version: 0 })
+    await advance(POLL_MS)
+    expect(t.room.getState()).toMatchObject({ view: { version: 1 }, error: null })
+  })
+
   test('ignores a view older than the one shown but takes one with the same version', async () => {
     const t = setup({ version: 5 })
     t.room.start()

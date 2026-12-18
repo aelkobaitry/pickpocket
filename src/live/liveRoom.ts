@@ -53,6 +53,8 @@ export interface LiveRoomOptions<V extends LiveView> {
 export interface LiveState<V> {
   view: V | null
   channel: ChannelStatus
+  // Why the last view fetch failed; null once a fetch succeeds.
+  error: unknown
 }
 
 export interface LiveRoom<V> {
@@ -128,7 +130,7 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
   const hideTimer = new Timer(timers)
   const listeners = new Set<(state: LiveState<V>) => void>()
 
-  let state: LiveState<V> = { view: null, channel: 'off' }
+  let state: LiveState<V> = { view: null, channel: 'off', error: null }
   let offset = 0
   let running = false
   // React StrictMode starts, stops and starts again; replies from the first run must not count.
@@ -182,12 +184,19 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
     options
       .fetchView()
       .then((view) => {
-        if (!current(gen) || view.version < shown()) return
+        if (!current(gen)) return
+        if (view.version < shown()) {
+          if (state.error !== null) emit({ error: null })
+          return
+        }
         offset = view.serverNow - (sentAt + now()) / 2
-        emit({ view })
+        emit({ view, error: null })
         scheduleTick()
       })
-      .catch(onError)
+      .catch((error: unknown) => {
+        if (current(gen)) emit({ error })
+        onError(error)
+      })
       .finally(() => {
         if (!current(gen)) return
         fetching = false

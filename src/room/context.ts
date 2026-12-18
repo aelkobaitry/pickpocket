@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { createApi, createBrowserLiveRoom, createTokenStore } from '../live/index.js'
+import { ApiError, createApi, createBrowserLiveRoom, createTokenStore } from '../live/index.js'
 import type { Api, ChannelStatus, LiveRoom, RoomView, TokenStore } from '../live/index.js'
 
 export interface RoomDeps {
@@ -9,14 +9,18 @@ export interface RoomDeps {
 }
 
 // live: views arrive on broadcast hints; polling: the channel is down or off, so views come from
-// the 15 s poll and the heartbeat's version.
-export type Connection = 'connecting' | 'live' | 'polling'
+// the 15 s poll and the heartbeat's version; down and busy: the last view fetch failed.
+export type Connection = 'connecting' | 'live' | 'polling' | 'down' | 'busy'
 
 export interface RoomHandle {
   view: RoomView | null
   status: ChannelStatus
   connection: Connection
+  // Why the last view fetch failed, or null.
+  error: unknown
   serverNow(): number
+  // Fetches the view now, for a retry button.
+  retry(): void
   api: Api
   tokens: TokenStore
 }
@@ -35,7 +39,13 @@ export function connectBrowser(): RoomDeps {
   return { api, room, tokens }
 }
 
-export function connectionOf(view: RoomView | null, status: ChannelStatus): Connection {
+export function connectionOf(
+  view: RoomView | null,
+  status: ChannelStatus,
+  error: unknown = null,
+): Connection {
+  const trouble = troubleOf(error)
+  if (trouble) return trouble
   if (!view) return 'connecting'
   return status === 'SUBSCRIBED' ? 'live' : 'polling'
 }
@@ -44,4 +54,14 @@ export function useRoom(): RoomHandle {
   const room = useContext(RoomContext)
   if (!room) throw new Error('useRoom needs a RoomProvider')
   return room
+}
+
+// A 401 is not trouble: the token is cleared and the view refetched as a watcher.
+export function troubleOf(error: unknown): 'down' | 'busy' | null {
+  if (error === null || error === undefined) return null
+  if (error instanceof ApiError) {
+    if (error.status === 401) return null
+    if (error.status === 503) return 'busy'
+  }
+  return 'down'
 }

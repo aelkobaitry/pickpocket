@@ -1,0 +1,162 @@
+/* Join screen and the "you're in" stand-in: cream panels on the felt, framed in dark wood. */
+
+.join-screen {
+  grid-template-columns: minmax(0, 26rem);
+  justify-content: center;
+  align-content: start;
+  gap: 1rem;
+  text-align: left;
+}
+
+@media (min-height: 720px) {
+  .join-screen {
+    align-content: center;
+  }
+}
+
+.join-header {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: center;
+  text-align: center;
+}
+
+.connection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.panel {
+  min-width: 0;
+  padding: 1rem 1.1rem 1.1rem;
+  color: var(--ink);
+  background: linear-gradient(160deg, var(--card) 0%, var(--card) 65%, var(--card-shade) 100%);
+  border: 3px solid var(--wood);
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px var(--wood-dark),
+    0 6px 18px rgb(0 0 0 / 0.35);
+  overflow-wrap: anywhere;
+}
+
+.panel > * {
+  margin: 0;
+}
+
+.panel > * + * {
+  margin-top: 0.65rem;
+}
+
+.panel > .form-error:empty {
+  margin-top: 0;
+}
+
+.panel h2 {
+  font-family: var(--font-card);
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.app-shell .panel p {
+  color: var(--ink-soft);
+}
+
+.app-shell .panel .outcome {
+  color: var(--ink);
+}
+
+.app-shell .panel .form-error {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.panel .hint {
+  font-size: 0.9rem;
+}
+
+.seat-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.seat-list li {
+  max-width: 100%;
+  padding: 0.3rem 0.75rem;
+  color: var(--on-felt);
+  background: var(--felt);
+  border: 1px solid var(--felt-dark);
+  border-radius: 999px;
+}
+
+.tag {
+  margin-left: 0.45em;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+
+.join-form label {
+  display: block;
+  font-weight: 700;
+}
+
+.join-form input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 0.35rem;
+  padding: 0 0.8rem;
+  font: inherit;
+  /* 16px or more stops phones zooming in on focus. */
+  font-size: 1.1rem;
+  color: var(--ink);
+  background: #fffaf0;
+  border: 2px solid var(--card-edge);
+  border-radius: 8px;
+}
+
+.join-form input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.join-form .button {
+  width: 100%;
+}
+
+.button {
+  min-width: 44px;
+  min-height: 48px;
+  padding: 0.5rem 1.2rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--wood-dark);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--card-shade);
+}
+
+.button-primary {
+  color: var(--card);
+  background: var(--wood);
+}
+
+.button-primary:hover:not(:disabled) {
+  background: var(--wood-light);
+}
+
+.button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
