@@ -404,12 +404,16 @@
   color: var(--on-felt-soft);
 }
 
+/* The piles' row has no floor of its own, so the panel scrolls before it can squeeze them out. */
 .over-panel {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
   width: min(100%, 26rem);
+  max-height: min(30dvh, 14rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px 10px 8px;
   border-radius: 12px;
   text-align: center;

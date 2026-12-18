@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../App'
 import { CARD_DEFS } from '../game/index.js'
@@ -1010,6 +1010,39 @@ describe('game over', () => {
     expect(
       screen.getByText('You’re watching. You’ll get a seat if one frees up.'),
     ).toBeInTheDocument()
+  })
+
+  test('a leave question still open when the game ends closes, since nobody needs a bot now', async () => {
+    const t = setup()
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Owl', fakeGame(ids, 'owl'))))
+    await user.click(screen.getByRole('button', { name: 'Leave' }))
+    expect(screen.getByRole('group', { name: /A bot plays your seat/ })).toBeInTheDocument()
+    act(() => t.room.push(room('Owl', ended('owl'))))
+    expect(screen.queryByRole('group', { name: /A bot plays your seat/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Leave' })).toBeInTheDocument()
+  })
+
+  test('at the end, focus goes to Play again for the host and to the result for the others', () => {
+    const t = setup()
+    act(() => t.room.push(room('Fox', fakeGame(ids, 'fox'))))
+    act(() => t.room.push(room('Fox', ended('fox'))))
+    expect(playAgain()).toHaveFocus()
+    cleanup()
+
+    const u = setup()
+    act(() => u.room.push(room('Owl', fakeGame(ids, 'owl'))))
+    act(() => u.room.push(room('Owl', ended('owl'))))
+    expect(screen.getByRole('heading', { name: 'Cat won the game.' })).toHaveFocus()
+  })
+
+  test('at the end, focus outside the table stays where it is', () => {
+    const t = setup()
+    act(() => t.room.push(room('Owl', fakeGame(ids, 'owl'))))
+    const leave = screen.getByRole('button', { name: 'Leave' })
+    act(() => leave.focus())
+    act(() => t.room.push(room('Owl', ended('owl'))))
+    expect(leave).toHaveFocus()
   })
 
   test('a player can leave without being asked, since nobody needs a bot now', async () => {

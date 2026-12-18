@@ -92,6 +92,8 @@ function LeaveControl({ confirm }: { confirm: boolean }) {
   const stay = useRef<HTMLButtonElement>(null)
   const ask = useRef<HTMLButtonElement>(null)
   const answered = useRef(false)
+  // The game can end while the question is open, and then nobody's seat needs a bot.
+  if (asking && !confirm) setAsking(false)
 
   useEffect(() => {
     if (asking) stay.current?.focus()

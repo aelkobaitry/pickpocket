@@ -91,7 +91,7 @@ test('the host’s game-over preview offers Play again to a table with a newcome
   render(<Preview mode="over-host" />)
   expect(screen.getByRole('heading', { name: 'You won the game.' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled()
-  expect(screen.getByText(/and Stoat\.$/)).toBeInTheDocument()
+  expect(screen.getByText('5 seated for the next game, including you.')).toBeInTheDocument()
 })
 
 test('the watching game-over preview has no hand and says you’re watching', () => {
@@ -101,4 +101,5 @@ test('the watching game-over preview has no hand and says you’re watching', ()
     screen.getByText('You’re watching. You’ll get a seat if one frees up.'),
   ).toBeInTheDocument()
   expect(screen.getByRole('list', { name: 'Finishing order' }).children).toHaveLength(7)
+  expect(screen.getByText('8 seated for the next game.')).toBeInTheDocument()
 })

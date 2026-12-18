@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import App from './App'
 import { ApiError } from './live/index.js'
 import type { PersonView, RoomView } from './live/index.js'
-import { fakeDeps, fakeView } from './test/fakeRoom'
+import { fakeDeps, fakeGame, fakeView } from './test/fakeRoom'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -222,6 +222,43 @@ describe('reconnecting', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The table is busy.')
     expect(screen.getByRole('button', { name: 'Leave' })).toBeEnabled()
     expect(t.tokens.get()).toBe('tok')
+  })
+})
+
+describe('a finished game', () => {
+  const over = () =>
+    fakeGame(['fox', 'owl', 'cat'], null, {
+      phase: { kind: 'over', winners: ['fox'], tie: false },
+      finishOrder: [['owl'], ['cat']],
+    })
+  const elk = { id: 'elk', nickname: 'Elk', status: 'seated' as const }
+
+  test('stays on the table while one of its players is still here', () => {
+    const t = fakeDeps('tok')
+    render(<App connect={t.connect} />)
+    const people = [person('Fox', { status: 'left' }), person('Owl'), person('Elk')]
+    act(() => t.room.push(withPeople(people, { you: elk, game: over() })))
+    expect(screen.getByRole('heading', { name: 'Fox won the game.' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument()
+  })
+
+  test('shows the lobby once all its players have gone', () => {
+    const t = fakeDeps('tok')
+    render(<App connect={t.connect} />)
+    const people = [person('Owl', { status: 'left' }), person('Elk'), person('Yak')]
+    act(() => t.room.push(withPeople(people, { you: elk, game: over() })))
+    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
+    expect(screen.queryByText(/won the game/)).not.toBeInTheDocument()
+  })
+
+  test('a running game stays on the table even with all its players gone', () => {
+    const t = fakeDeps('tok')
+    render(<App connect={t.connect} />)
+    const game = fakeGame(['fox', 'owl', 'cat'], null)
+    const people = [person('Elk', { status: 'waiting' })]
+    act(() => t.room.push(withPeople(people, { you: { ...elk, status: 'waiting' }, game })))
+    expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument()
+    expect(screen.getByText('Game 0')).toBeInTheDocument()
   })
 })
 

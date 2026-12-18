@@ -49,6 +49,12 @@ test('in a tie the last group out are the winners, listed once', () => {
   ])
 })
 
+test('everyone out at once all share first place', () => {
+  const game = over(null, ids, [ids], true)
+  expect(standings(game)).toEqual([{ place: 1, seats: ids, won: true }])
+  expect(resultSummary(game, names)?.rows.map((row) => row.place)).toEqual(['Tied 1st'])
+})
+
 test('no standings or result while the game runs', () => {
   const game = fakeGame(ids, 'fox')
   expect(standings(game)).toEqual([])
@@ -147,7 +153,20 @@ describe('the next game', () => {
     const people = [...four, person('yak')]
     const summary = next(people, 'yak', ended(null))
     expect(summary.note).toBe('You have a seat in the next game.')
-    expect(summary.seated).toBe('Seated for the next game: FOX, OWL, CAT, ELK and you.')
+    expect(summary.seated).toBe('5 seated for the next game.')
+  })
+
+  test('more than four seated reads as a count, saying when you are one of them', () => {
+    const people = [...four, person('yak')]
+    expect(next(people, 'fox', ended('fox')).seated).toBe(
+      '5 seated for the next game, including you.',
+    )
+    expect(next([...people, person('emu', 'watching')], 'emu', ended(null)).seated).toBe(
+      '5 seated for the next game.',
+    )
+    expect(next(four, 'fox', ended('fox')).seated).toBe(
+      'Seated for the next game: you, OWL, CAT and ELK.',
+    )
   })
 
   test('someone waiting or watching is told so', () => {

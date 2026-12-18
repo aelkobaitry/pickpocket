@@ -143,7 +143,7 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
   }
 })
 
-for (const name of ['over', 'over-host']) {
+for (const name of ['over', 'over-host', 'over-watch']) {
   test(`preview ${name}`, async ({ page }, testInfo) => {
     await page.goto(`/?preview=${name}`)
     await expect(page.getByRole('list', { name: 'Finishing order' })).toBeVisible()

@@ -12,7 +12,7 @@ export interface Standing {
   won: boolean
 }
 
-// Winners first, then the groups that went out, last out first. A group out together shares a place.
+// Last out ranks highest; the engine never lists a sole winner in finishOrder.
 export function standings(game: PlayerView): Standing[] {
   if (game.phase.kind !== 'over') return []
   const { winners } = game.phase
@@ -85,18 +85,23 @@ export interface NextGameSummary {
   wait: string | null
 }
 
+// Past this many, the seated list is a count, so eight players still leave the piles room on a phone.
+const MAX_SEATED_NAMES = 4
+
 export function nextGameSummary(lobby: LobbySummary, you: You, game: PlayerView): NextGameSummary {
   const seatedNames = lobby.seated.map((p) => (p.id === you.id ? 'you' : p.nickname))
-  const seated =
-    seatedNames.length === 0
-      ? 'Nobody is seated for the next game yet.'
-      : `Seated for the next game: ${listOf(seatedNames)}.`
   let note: string | null = null
   if (you.status === 'seated' && game.you === null) note = 'You have a seat in the next game.'
   else if (you.status === 'waiting') note = 'You’re in line for a seat in the next game.'
   else if (you.status === 'watching') {
     note = 'You’re watching. You’ll get a seat if one frees up.'
   }
+  const youToo = you.status === 'seated' && note === null ? ', including you' : ''
+  let seated: string
+  if (seatedNames.length === 0) seated = 'Nobody is seated for the next game yet.'
+  else if (seatedNames.length > MAX_SEATED_NAMES) {
+    seated = `${seatedNames.length} seated for the next game${youToo}.`
+  } else seated = `Seated for the next game: ${listOf(seatedNames)}.`
   let wait: string | null = null
   if (!lobby.isHost) {
     wait = lobby.host
