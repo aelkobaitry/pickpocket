@@ -1,4 +1,5 @@
-/* Cards */
+/* Cards. Sizes on the card itself use --w; its children use cqi, since the card is their
+   container (cqi on the card would measure the viewport). */
 
 .card {
   --w: var(--card-w);
@@ -25,14 +26,14 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3cqi;
-  padding: 8cqi 7cqi;
+  gap: calc(var(--w) * 0.03);
+  padding: calc(var(--w) * 0.08) calc(var(--w) * 0.07);
   color: var(--ink);
   background: linear-gradient(160deg, var(--card) 0%, var(--card) 60%, var(--card-shade) 100%);
   border: 1px solid var(--card-edge);
   box-shadow:
-    inset 0 0 0 3cqi var(--card),
-    inset 0 0 0 calc(3cqi + 1px) color-mix(in srgb, var(--accent) 35%, transparent),
+    inset 0 0 0 calc(var(--w) * 0.03) var(--card),
+    inset 0 0 0 calc(var(--w) * 0.03 + 1px) color-mix(in srgb, var(--accent) 35%, transparent),
     0 1px 2px rgb(0 0 0 / 0.35),
     0 3px 8px rgb(0 0 0 / 0.2);
   text-align: center;
@@ -136,7 +137,7 @@
 }
 
 button.card {
-  padding: 8cqi 7cqi;
+  padding: calc(var(--w) * 0.08) calc(var(--w) * 0.07);
   font: inherit;
   cursor: pointer;
   touch-action: manipulation;
