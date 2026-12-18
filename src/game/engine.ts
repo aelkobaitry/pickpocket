@@ -48,6 +48,8 @@ export function applyAction(state: GameState, action: Action, now: number): Acti
   switch (action.type) {
     case 'play':
       return play(current, action, now)
+    default:
+      return { ok: false, error: 'unknown-action' }
   }
 }
 
@@ -196,7 +198,7 @@ function seatById(state: GameState, id: string): Seat {
   return seat
 }
 
-// Cards and log entries are never changed in place, so copying the containers is enough.
+// Cards and log entries are shared with the input, so they must be replaced, never edited.
 function draftOf(state: GameState): GameState {
   return {
     ...state,
@@ -206,5 +208,6 @@ function draftOf(state: GameState): GameState {
     turn: { ...state.turn },
     log: state.log.slice(),
     finishOrder: state.finishOrder.map((group) => group.slice()),
+    phase: structuredClone(state.phase),
   }
 }

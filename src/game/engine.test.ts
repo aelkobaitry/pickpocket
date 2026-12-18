@@ -21,7 +21,6 @@ function cards(kind: string, n = 1): Card[] {
   return Array.from({ length: n }, () => ({ id: `t${++nextCard}`, kind }))
 }
 
-// A table with exactly these hands, seat `turn` to play, deadline T0 + turnMs.
 function table(hands: Card[][], turn = 0, drawPile: Card[] = cards(SELF, 5)): GameState {
   const base = newGame(ids(hands.length), SEED, T0)
   return {
@@ -331,7 +330,7 @@ function firstLegalPlay(state: GameState): PlayAction {
 
 function playOut(state: GameState, step: (s: GameState, i: number) => GameState): GameState {
   let s = state
-  for (let i = 0; i < 1000 && s.phase.kind !== 'over'; i++) s = step(s, i)
+  for (let i = 0; i < 1000 && s.phase.kind !== 'over'; i++) s = step(freezeDeep(s), i)
   return s
 }
 

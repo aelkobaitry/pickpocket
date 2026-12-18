@@ -87,5 +87,6 @@ export type EngineError =
   | 'target-required'
   | 'illegal-target'
   | 'no-target-allowed'
+  | 'unknown-action'
 
 export type ActionResult = { ok: true; state: GameState } | { ok: false; error: EngineError }
