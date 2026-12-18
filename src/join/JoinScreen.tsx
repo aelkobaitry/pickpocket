@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { ApiError } from '../live/index.js'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
 import { useRoom } from '../room/context.ts'
 import {
@@ -53,6 +54,7 @@ export function JoinScreen() {
     } catch (caught) {
       setError(joinErrorText(caught, chosen))
       setBusy(false)
+      if (caught instanceof ApiError && /nickname/.test(caught.code)) input.current?.focus()
     }
   }
 

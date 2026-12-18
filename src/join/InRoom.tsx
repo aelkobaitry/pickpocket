@@ -30,8 +30,7 @@ export function InRoom({ you }: { you: You }) {
       await api.leave()
     } catch (caught) {
       // A 401 means the server had already forgotten this browser; its token is cleared.
-      if (caught instanceof ApiError && caught.status === 401) return
-      setError(leaveErrorText(caught))
+      if (!(caught instanceof ApiError && caught.status === 401)) setError(leaveErrorText(caught))
       setBusy(false)
     }
   }

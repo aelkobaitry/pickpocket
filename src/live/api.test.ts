@@ -94,6 +94,16 @@ test('leave forgets the token', async () => {
   expect(tokens.setToken).toHaveBeenCalledWith(null)
 })
 
+test('leave keeps a token another tab saved meanwhile', async () => {
+  const racing = store('old')
+  const fetchImpl = vi.fn<typeof fetch>(async () => {
+    racing.setToken('new')
+    return new Response(JSON.stringify({ version: 2 }), { status: 200 })
+  })
+  await createApi({ ...racing, fetchImpl }).leave()
+  expect(racing.token()).toBe('new')
+})
+
 test('an unknown token is cleared, but not a newer one saved meanwhile', async () => {
   const tokens = store('old')
   const api = createApi({ ...tokens, fetchImpl: fakeFetch(401, { error: 'unknown-token' }) })

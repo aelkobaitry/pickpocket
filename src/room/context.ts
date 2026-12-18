@@ -19,7 +19,6 @@ export interface RoomHandle {
   // Why the last view fetch failed, or null.
   error: unknown
   serverNow(): number
-  // Fetches the view now, for a retry button.
   retry(): void
   api: Api
   tokens: TokenStore

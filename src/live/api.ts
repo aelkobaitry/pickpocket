@@ -74,8 +74,9 @@ export function createApi({
       return reply
     },
     async leave() {
+      const sent = token()
       const reply = await write<VersionReply>('leave', {})
-      setToken(null)
+      if (sent) clearToken(sent)
       return reply
     },
     start: () => write<VersionReply>('start', {}),

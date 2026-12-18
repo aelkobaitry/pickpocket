@@ -31,7 +31,7 @@ export function joinErrorText(error: unknown, nickname: string): string {
     if (error.code === 'room-full')
       return 'The room is full right now. Try again in a little while.'
     if (error.status === 503) return 'The table is busy. Try again in a moment.'
-    if (error.status === 500) return 'Something went wrong at the table. Try again.'
+    if (error.status <= 500) return 'Something went wrong at the table. Try again.'
   }
   return 'Can’t reach the table. Check your connection and try again.'
 }

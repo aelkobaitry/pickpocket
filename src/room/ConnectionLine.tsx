@@ -14,7 +14,6 @@ export function ConnectionLine() {
   const { connection, error, retry } = useRoom()
   const [retriedFor, setRetriedFor] = useState<unknown>(undefined)
   const trouble = connection === 'down' || connection === 'busy'
-  // A failed retry brings a new error, which turns the button back on.
   const retrying = trouble && retriedFor === error
   return (
     <div className="connection">
