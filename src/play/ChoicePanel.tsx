@@ -13,7 +13,6 @@ interface ChoicePanelProps {
   choice?: ChoiceControls
 }
 
-// Past this many cards the picker uses small cards, so a big hand still fits a phone.
 const SMALL_FROM = 9
 
 export function ChoicePanel({ game, names, now, choice }: ChoicePanelProps) {

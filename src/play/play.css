@@ -384,8 +384,11 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px;
+  gap: calc(var(--card-w-small) * 0.3) 6px;
   padding-top: calc(var(--card-w) * 0.18);
+  max-height: min(40dvh, 16rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .choice-actions {

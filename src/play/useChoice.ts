@@ -10,12 +10,9 @@ interface Marked<T> {
 }
 
 export interface ChoiceControls {
-  // The cards you have picked so far, in the order you picked them.
   picked: string[]
   sending: boolean
-  // True from an accepted pick until the view stops asking for it.
   sent: boolean
-  // True while a full pick could be sent now.
   ready: boolean
   error: string | null
   toggle(cardId: string): void
@@ -79,7 +76,6 @@ export function useChoice(game: PlayerView): ChoiceControls {
       if (!free || busy.current || !ids.has(cardId)) return
       let next: string[]
       if (chosen.includes(cardId)) next = chosen.filter((id) => id !== cardId)
-      // With one card to pick, another press swaps it; with more, a full pick takes no more.
       else if (mine.count === 1) next = [cardId]
       else if (chosen.length < mine.count) next = [...chosen, cardId]
       else return
