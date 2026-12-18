@@ -184,9 +184,12 @@ function resolveEffect(draft: GameState, played: Played, at: number): Choice[] {
   const target = played.target === undefined ? undefined : seatById(draft, played.target)
   switch (effect.type) {
     case 'take-chosen': {
-      const count = Math.min(effect.count, target?.hand.length ?? 0)
-      if (!target || count === 0) return []
-      return [{ seat: player.id, pickFrom: { seat: target.id }, count }]
+      if (!target || target.hand.length === 0) return []
+      if (target.hand.length <= effect.count) {
+        moveCards(draft, target, player, target.hand, at)
+        return []
+      }
+      return [{ seat: player.id, pickFrom: { seat: target.id }, count: effect.count }]
     }
     case 'take-random': {
       if (!target || target.hand.length === 0) return []
@@ -195,14 +198,17 @@ function resolveEffect(draft: GameState, played: Played, at: number): Choice[] {
       moveCards(draft, target, player, taken, at)
       return []
     }
-    case 'collect':
-      return draft.seats
-        .filter((s) => s !== player && !s.out && !s.shielded && s.hand.length > 0)
-        .map((s) => ({
-          seat: s.id,
-          pickFrom: 'own-hand',
-          count: Math.min(effect.each, s.hand.length),
-        }))
+    case 'collect': {
+      const givers = draft.seats.filter(
+        (s) => s !== player && !s.out && !s.shielded && s.hand.length > 0,
+      )
+      for (const giver of givers) {
+        if (giver.hand.length <= effect.each) moveCards(draft, giver, player, giver.hand, at)
+      }
+      return givers
+        .filter((s) => s.hand.length > 0)
+        .map((s) => ({ seat: s.id, pickFrom: 'own-hand', count: effect.each }))
+    }
     case 'burn-chosen': {
       if (!target || target.hand.length === 0) return []
       if (target.hand.length <= effect.count) {

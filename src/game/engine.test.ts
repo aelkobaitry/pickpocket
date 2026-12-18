@@ -382,11 +382,14 @@ describe('take-chosen', () => {
     namesNoMovedCard(after, picked)
   })
 
-  test('asks for no more cards than the target holds', () => {
+  test('a target holding count or fewer hands them all over with no choice', () => {
     const mine = cards(RUMMAGE.kind, 2)
-    const state = table([mine, cards(SELF, 1), cards(SELF, 2)], 0)
-    const opened = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
-    expect(choiceOf(opened).choices[0].count).toBe(Math.min(RUMMAGE.effect.count, 1))
+    const theirs = cards(SELF, RUMMAGE.effect.count)
+    const state = table([mine, theirs, cards(SELF, 2), cards(SELF, 2)], 0)
+    const after = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
+    expect(after.phase.kind).toBe('play')
+    expect(hand(after, 0)).toEqual([mine[1].id, ...theirs.map((c) => c.id)])
+    expect(after.finishOrder).toEqual([['p1']])
   })
 
   test('a target with no cards at resolution gives nothing and goes out', () => {
@@ -462,24 +465,19 @@ describe('collect', () => {
       { p2: { shielded: true } },
     )
     const opened = ok(applyAction(state, play('p0', mine[0].id), T0))
-    expect(choiceOf(opened).choices).toEqual([
-      { seat: 'p1', pickFrom: 'own-hand', count: each },
-      { seat: 'p4', pickFrom: 'own-hand', count: Math.min(each, 1) },
-    ])
-
-    const fromP4 = hand(opened, 4).slice(0, Math.min(each, 1))
-    const afterP4 = ok(applyAction(opened, choose('p4', fromP4), T0 + 1))
-    expect(choiceOf(afterP4).choices[1].picked).toEqual(fromP4)
-    expect(errorOf(applyAction(afterP4, choose('p4', fromP4), T0 + 1))).toBe('not-your-choice')
+    expect(choiceOf(opened).choices).toEqual([{ seat: 'p1', pickFrom: 'own-hand', count: each }])
+    const fromP4 = hand(state, 4)
+    expect(hand(opened, 4)).toEqual([])
 
     const fromP1 = hand(opened, 1).slice(0, each)
-    const after = ok(applyAction(afterP4, choose('p1', fromP1), T0 + 2))
-    expect(hand(after, 0)).toEqual([...fromP1, ...fromP4])
+    expect(errorOf(applyAction(opened, choose('p4', fromP4), T0 + 1))).toBe('not-your-choice')
+    const after = ok(applyAction(opened, choose('p1', fromP1), T0 + 2))
+    expect(hand(after, 0)).toEqual([...fromP4, ...fromP1])
     expect(after.seats[0].out).toBe(false)
     expect(hand(after, 2)).toEqual(hand(state, 2))
     expect(after.log.filter((e) => e.type === 'took')).toEqual([
+      { at: T0, type: 'took', seat: 'p0', from: 'p4', count: fromP4.length },
       { at: T0 + 2, type: 'took', seat: 'p0', from: 'p1', count: each },
-      { at: T0 + 2, type: 'took', seat: 'p0', from: 'p4', count: fromP4.length },
     ])
     expect(after.finishOrder).toEqual([['p4']])
     namesNoMovedCard(after, [...fromP1, ...fromP4])
@@ -510,9 +508,8 @@ describe('collect', () => {
     const mine = cards(SHAKEDOWN.kind, 1)
     const state = table([mine, cards(SELF, 1), cards(SELF, 1), cards(SELF, 3)], 0)
     const opened = ok(applyAction(state, play('p0', mine[0].id), T0))
-    let s = ok(applyAction(opened, choose('p1', hand(opened, 1)), T0))
-    s = ok(applyAction(s, choose('p2', hand(opened, 2)), T0))
-    s = ok(applyAction(s, choose('p3', hand(opened, 3).slice(0, each)), T0))
+    expect(choiceOf(opened).choices.map((c) => c.seat)).toEqual(['p3'])
+    const s = ok(applyAction(opened, choose('p3', hand(opened, 3).slice(0, each)), T0))
     expect(s.finishOrder).toEqual([['p1', 'p2']])
     expect(s.phase.kind).toBe('play')
   })
