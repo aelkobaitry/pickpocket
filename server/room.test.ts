@@ -146,16 +146,66 @@ describe('applyPresence', () => {
     expect(hasChanges(d)).toBe(false)
   })
 
-  it('marks seats away when their person is stale or gone, and the caller back', () => {
-    const people = seated(3)
+  it('marks seats away when their person left or is gone, not when stale, and the caller back', () => {
+    const people = [...seated(3), person('quit', 'left')]
     people[1].away = true
-    let game = newGame(['s0', 's1', 's2', 'gone'], SEED, NOW)
+    let game = newGame(['s0', 's1', 's2', 'quit', 'gone'], SEED, NOW)
     game = { ...game, seats: game.seats.map((s) => (s.id === 's0' ? { ...s, away: true } : s)) }
     const d = draftOf(room(game), people, 's0')
     applyPresence(d, NOW)
     const away = Object.fromEntries(d.room.game!.seats.map((s) => [s.id, s.away]))
-    expect(away).toEqual({ s0: false, s1: true, s2: false, gone: true })
+    expect(away).toEqual({ s0: false, s1: false, s2: false, quit: true, gone: true })
     expect(d.roomChanged).toBe(true)
+  })
+
+  it('leaves a stale player on turn the full turn, then plays at random at its deadline', () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const turn = game.seats[game.turn.seat].id
+    const people = seated(3).map((p) => (p.id === turn ? { ...p, away: true } : p))
+    const caller = people.find((p) => p.id !== turn)!.id
+    const deadline = NOW + game.config.turnMs
+    expect(game.phase).toEqual({ kind: 'play', deadline })
+
+    const early = draftOf(room(game), people, caller)
+    applyPresence(early, NOW + game.config.botDelayMs)
+    expect(hasChanges(early)).toBe(false)
+    applyPresence(early, deadline - 1)
+    expect(hasChanges(early)).toBe(false)
+
+    const due = draftOf(room(game), people, caller)
+    applyPresence(due, deadline)
+    expect(due.room.game!.phase).toMatchObject({ kind: 'window', played: { seat: turn } })
+    expect(due.room.game!.log.at(-1)).toMatchObject({ type: 'play', seat: turn, auto: true })
+    expect(due.room.game!.seats.find((s) => s.id === turn)!.away).toBe(false)
+  })
+
+  it('gives stale choosers the full choice time', () => {
+    const base = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const shakedown = { id: 'k', kind: 'shakedown' }
+    const game: GameState = {
+      ...base,
+      turn: { seat: 2, playsLeft: 1 },
+      phase: { kind: 'window', played: { seat: 's2', card: shakedown }, alibis: [], deadline: NOW },
+    }
+    const people = seated(3).map((p) => (p.id === 's2' ? p : { ...p, away: true }))
+    const d = draftOf(room(game), people, 's2')
+    applyPresence(d, NOW)
+    const phase = d.room.game!.phase
+    expect(phase).toMatchObject({ kind: 'choice', deadline: NOW + game.config.choiceMs })
+    if (phase.kind !== 'choice') return
+    expect(phase.choices.map((c) => [c.seat, !!c.picked])).toEqual([
+      ['s0', false],
+      ['s1', false],
+    ])
+
+    const later = draftOf(room(d.room.game!), people, 's2')
+    applyPresence(later, NOW + game.config.choiceMs - 1)
+    expect(hasChanges(later)).toBe(false)
+    const back = draftOf(room(d.room.game!), people, 's0')
+    applyPresence(back, NOW + 1)
+    const mine = back.room.game!.seats.find((s) => s.id === 's0')!.hand[0].id
+    expect(takeAction(back, { type: 'choose', cardIds: [mine] }, NOW + 1)).toBeNull()
+    expect(back.room.game!.phase.kind).toBe('choice')
   })
 
   it('marks the caller back before marking a seat earlier in order away', () => {
@@ -175,10 +225,10 @@ describe('applyPresence', () => {
         deadline: NOW + 10_000,
       },
     }
-    const people = seated(3)
-    people[0].away = true
+    const people = seated(3).filter((p) => p.id !== 's0')
     const d = draftOf(room(game), people, 's1')
     applyPresence(d, NOW)
+    expect(d.room.game!.seats.find((s) => s.id === 's0')!.away).toBe(true)
     const phase = d.room.game!.phase
     expect(phase.kind).toBe('choice')
     if (phase.kind !== 'choice') return
@@ -380,6 +430,20 @@ describe('roomView', () => {
     expect(view.you).toEqual({ id: 's0', nickname: 'S0', status: 'seated' })
     expect(view.game!.you).toBe('s0')
     expect(view.serverNow).toBe(NOW)
+  })
+
+  it('marks people away who are stale or whose seat a bot plays', () => {
+    let game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    game = { ...game, seats: game.seats.map((s) => (s.id === 's2' ? { ...s, away: true } : s)) }
+    const people = seated(3)
+    people[1].away = true
+    const view = roomView(draftOf(room(game), people, 's0'), 7, NOW)
+    expect(view.room.people.map((p) => [p.id, p.away])).toEqual([
+      ['s0', false],
+      ['s1', true],
+      ['s2', true],
+    ])
+    expect(view.game!.seats.map((s) => s.away)).toEqual([false, false, true])
   })
 
   it('shows a watcher the table and nobody a hand', () => {

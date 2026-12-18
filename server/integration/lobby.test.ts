@@ -3,6 +3,7 @@ import { runLocked } from '../cycle.js'
 import { ApiError } from '../errors.js'
 import { call, createTestDatabase, DATABASE_URL, joinAs, waitForLockWait } from './harness.js'
 import type { TestDatabase } from './harness.js'
+import type { RoomView } from '../../src/live/protocol.js'
 
 describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
   let db: TestDatabase
@@ -207,23 +208,25 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       expect(await statusOf(watcher.id)).toBe('seated')
     })
 
-    it('marks a sleeping player away in a running game and back when they return', async () => {
+    it('shows a sleeping player away in a running game, without a bot, and back when they return', async () => {
       const host = await joinAs(db.sql, 'host')
       const sleeper = await joinAs(db.sql, 'sleeper')
       await joinAs(db.sql, 'third')
       await call(db.sql, 'start', host.token)
       await db.sql`update people set last_seen = statement_timestamp() - interval '30 seconds' where id = ${sleeper.id}`
+      const awayOf = (body: RoomView) => ({
+        person: body.room.people.find((p) => p.id === sleeper.id)!.away,
+        seat: body.game!.seats.find((s) => s.id === sleeper.id)!.away,
+      })
 
       const seen = await call(db.sql, 'view', host.token)
-      expect(seen.body.game.seats.find((s: { id: string }) => s.id === sleeper.id).away).toBe(true)
+      expect(awayOf(seen.body)).toEqual({ person: true, seat: false })
       expect(await statusOf(sleeper.id)).toBe('seated')
 
       const back = await call(db.sql, 'heartbeat', sleeper.token)
-      expect(back.body.version).toBe(seen.body.version + 1)
-      const again = await call(db.sql, 'view', sleeper.token)
-      expect(again.body.game.seats.find((s: { id: string }) => s.id === sleeper.id).away).toBe(
-        false,
-      )
+      expect(back.body.version).toBe(seen.body.version)
+      const again = await call(db.sql, 'view', host.token)
+      expect(awayOf(again.body)).toEqual({ person: false, seat: false })
     })
 
     it('updates last_seen on a heartbeat without bumping the version', async () => {
