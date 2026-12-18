@@ -1,13 +1,21 @@
-import { CARD_DEFS } from './cards'
+import { CARD_DEFS, isCancelCard } from './cards'
 import type { Card } from './deck'
 import { advance, applyAction, legalTargets, newGame } from './engine'
 import type { Effect } from './cards'
-import type { ActionResult, ChooseAction, GameState, Phase, PlayAction, Seat } from './types'
+import type {
+  ActionResult,
+  AlibiAction,
+  ChooseAction,
+  GameState,
+  Phase,
+  PlayAction,
+  Seat,
+} from './types'
 import { DEFAULT_GAME_CONFIG } from './types'
 
 const T0 = 1_000_000
 const SEED = [1, 2, 3, 4]
-const { turnMs, botDelayMs } = DEFAULT_GAME_CONFIG
+const { turnMs, windowMs, botDelayMs } = DEFAULT_GAME_CONFIG
 
 const PLAYER = CARD_DEFS.find((d) => d.targeting === 'player')!.kind
 const SELF = CARD_DEFS.find((d) => d.targeting === 'self')!.kind
@@ -41,6 +49,18 @@ function play(seat: string, cardId: string, target?: string): PlayAction {
 function ok(result: ActionResult): GameState {
   if (!result.ok) throw new Error(`Expected ok, got ${result.error}`)
   return result.state
+}
+
+// Plays, checks the window opened, and lets it close with no Alibi.
+function resolved(state: GameState, action: PlayAction, now: number): GameState {
+  const opened = ok(applyAction(state, action, now))
+  expect(opened.phase).toMatchObject({ kind: 'window', alibis: [], deadline: now + windowMs })
+  return advance(opened, now + windowMs)
+}
+
+// Plays windowMs before `at`, so the card resolves exactly at `at`.
+function settled(state: GameState, action: PlayAction, at: number): GameState {
+  return resolved(state, action, at - windowMs)
 }
 
 function errorOf(result: ActionResult): string | undefined {
@@ -164,42 +184,42 @@ describe('turns', () => {
     const pile = cards(SELF, 3)
     const state = table([cards(SELF, 2), cards(SELF, 2), cards(SELF, 2)], 0, pile)
     const played = state.seats[0].hand[0]
-    const after = ok(applyAction(state, play('p0', played.id), T0 + 10))
+    const after = resolved(state, play('p0', played.id), T0 + 10)
     expect(after.discard).toEqual([played])
     expect(hand(after, 0)).toEqual([state.seats[0].hand[1].id])
     expect(hand(after, 1)).toEqual([...hand(state, 1), pile[0].id])
     expect(after.drawPile).toEqual(pile.slice(1))
     expect(after.turn).toEqual({ seat: 1, playsLeft: 1 })
-    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 10 + turnMs })
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 10 + windowMs + turnMs })
     expect(after.log).toEqual([
       { at: T0 + 10, type: 'play', seat: 'p0', card: played },
-      { at: T0 + 10, type: 'turn', seat: 'p1', drew: true },
+      { at: T0 + 10 + windowMs, type: 'turn', seat: 'p1', drew: true },
     ])
   })
 
   test('the turn passes clockwise, wraps around and skips seats that are out', () => {
     const state = table([cards(SELF, 3), [], cards(SELF, 3), cards(SELF, 3)], 0)
-    let s = ok(applyAction(state, play('p0', state.seats[0].hand[0].id), T0))
+    let s = resolved(state, play('p0', state.seats[0].hand[0].id), T0)
     expect(s.turn.seat).toBe(2)
-    s = ok(applyAction(s, play('p2', s.seats[2].hand[0].id), T0))
+    s = resolved(s, play('p2', s.seats[2].hand[0].id), T0)
     expect(s.turn.seat).toBe(3)
-    s = ok(applyAction(s, play('p3', s.seats[3].hand[0].id), T0))
+    s = resolved(s, play('p3', s.seats[3].hand[0].id), T0)
     expect(s.turn.seat).toBe(0)
   })
 
   test('drawing stops when the pile is empty', () => {
     const state = table([cards(SELF, 2), cards(SELF, 2), cards(SELF, 2)], 0, [])
-    const after = ok(applyAction(state, play('p0', state.seats[0].hand[0].id), T0))
+    const after = resolved(state, play('p0', state.seats[0].hand[0].id), T0)
     expect(after.seats[1].hand).toHaveLength(2)
-    expect(after.log[1]).toEqual({ at: T0, type: 'turn', seat: 'p1', drew: false })
+    expect(after.log[1]).toEqual({ at: T0 + windowMs, type: 'turn', seat: 'p1', drew: false })
   })
 
   test('a seat with plays left plays again with a fresh deadline', () => {
     const base = table([cards(SELF, 3), cards(SELF, 2), cards(SELF, 2)], 0)
     const state: GameState = { ...base, turn: { seat: 0, playsLeft: 2 } }
-    const after = ok(applyAction(state, play('p0', state.seats[0].hand[0].id), T0 + 5))
+    const after = resolved(state, play('p0', state.seats[0].hand[0].id), T0 + 5)
     expect(after.turn).toEqual({ seat: 0, playsLeft: 1 })
-    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 5 + turnMs })
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 5 + windowMs + turnMs })
     expect(after.seats[0].hand).toHaveLength(2)
   })
 
@@ -209,7 +229,7 @@ describe('turns', () => {
       ...base,
       seats: base.seats.map((s) => (s.id === 'p1' ? { ...s, shielded: true, extraPlays: 1 } : s)),
     }
-    const after = ok(applyAction(state, play('p0', state.seats[0].hand[0].id), T0))
+    const after = resolved(state, play('p0', state.seats[0].hand[0].id), T0)
     expect(after.turn).toEqual({ seat: 1, playsLeft: 2 })
     expect(after.seats[1]).toMatchObject({ shielded: false, extraPlays: 0 })
   })
@@ -220,34 +240,39 @@ describe('turns', () => {
       ...base,
       seats: base.seats.map((s) => (s.id === 'p1' ? { ...s, away: true } : s)),
     }
-    const after = ok(applyAction(state, play('p0', state.seats[0].hand[0].id), T0))
-    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + botDelayMs })
+    const after = resolved(state, play('p0', state.seats[0].hand[0].id), T0)
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + windowMs + botDelayMs })
   })
 })
 
 describe('going out and winning', () => {
   test('a seat that plays its last card goes out and the turn moves on', () => {
     const state = table([cards(SELF, 1), cards(SELF, 2), cards(SELF, 2), cards(SELF, 2)], 0)
-    const after = ok(applyAction(state, play('p0', state.seats[0].hand[0].id), T0))
+    const after = resolved(state, play('p0', state.seats[0].hand[0].id), T0)
     expect(after.seats[0].out).toBe(true)
     expect(after.finishOrder).toEqual([['p0']])
     expect(after.turn.seat).toBe(1)
-    expect(after.log).toContainEqual({ at: T0, type: 'out', seats: ['p0'] })
+    expect(after.log).toContainEqual({ at: T0 + windowMs, type: 'out', seats: ['p0'] })
   })
 
   test('a seat with plays left that goes out does not play again', () => {
     const base = table([cards(SELF, 1), cards(SELF, 2), cards(SELF, 2)], 0)
     const state: GameState = { ...base, turn: { seat: 0, playsLeft: 2 } }
-    const after = ok(applyAction(state, play('p0', state.seats[0].hand[0].id), T0))
+    const after = resolved(state, play('p0', state.seats[0].hand[0].id), T0)
     expect(after.turn).toEqual({ seat: 1, playsLeft: 1 })
   })
 
   test('the last seat still in wins', () => {
     const state = table([cards(SELF, 1), [], cards(SELF, 2)], 0)
-    const after = ok(applyAction(state, play('p0', state.seats[0].hand[0].id), T0))
+    const after = resolved(state, play('p0', state.seats[0].hand[0].id), T0)
     expect(after.phase).toEqual({ kind: 'over', winners: ['p2'], tie: false })
     expect(after.finishOrder).toEqual([['p0']])
-    expect(after.log.at(-1)).toEqual({ at: T0, type: 'over', winners: ['p2'], tie: false })
+    expect(after.log.at(-1)).toEqual({
+      at: T0 + windowMs,
+      type: 'over',
+      winners: ['p2'],
+      tie: false,
+    })
     expect(errorOf(applyAction(after, play('p2', after.seats[2].hand[0].id), T0))).toBe('game-over')
   })
 
@@ -261,18 +286,22 @@ describe('going out and winning', () => {
       table([cards(SELF, 1), [], cards(SELF, 2), [], cards(SELF, 2)], 0),
       'p3',
     )
-    const after = ok(
-      applyAction({ ...state, finishOrder: [['p1']] }, play('p0', state.seats[0].hand[0].id), T0),
+    const after = resolved(
+      { ...state, finishOrder: [['p1']] },
+      play('p0', state.seats[0].hand[0].id),
+      T0,
     )
     expect(after.finishOrder).toEqual([['p1'], ['p0', 'p3']])
-    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + turnMs })
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + windowMs + turnMs })
     expect(after.turn.seat).toBe(2)
   })
 
   test('when the last seats empty together they tie', () => {
     const state = withEmptyButIn(table([cards(SELF, 1), [], []], 0), 'p2')
-    const after = ok(
-      applyAction({ ...state, finishOrder: [['p1']] }, play('p0', state.seats[0].hand[0].id), T0),
+    const after = resolved(
+      { ...state, finishOrder: [['p1']] },
+      play('p0', state.seats[0].hand[0].id),
+      T0,
     )
     expect(after.phase).toEqual({ kind: 'over', winners: ['p0', 'p2'], tie: true })
     expect(after.finishOrder).toEqual([['p1'], ['p0', 'p2']])
@@ -289,12 +318,13 @@ describe('advance', () => {
 
   test('a passed play deadline plays a random card, counting on from the deadline', () => {
     const state = table([cards(SELF, 3), cards(SELF, 3), cards(SELF, 3), cards(SELF, 3)], 0)
-    const after = advance(state, T0 + 3 * turnMs + 5)
+    const step = turnMs + windowMs
+    const after = advance(state, T0 + 3 * step + 5)
     const autos = after.log.filter((e) => e.type === 'play')
     expect(autos).toHaveLength(3)
-    expect(autos.map((e) => e.at)).toEqual([T0 + turnMs, T0 + 2 * turnMs, T0 + 3 * turnMs])
+    expect(autos.map((e) => e.at)).toEqual([0, 1, 2].map((k) => T0 + turnMs + k * step))
     for (const entry of autos) expect(entry).toMatchObject({ auto: true })
-    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 4 * turnMs })
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 3 * step + turnMs })
     expect(after.discard).toHaveLength(3)
   })
 
@@ -307,9 +337,9 @@ describe('advance', () => {
   test('a late action is judged after the deadline settles', () => {
     const state = newGame(ids(3), SEED, T0)
     const seat = state.seats[state.turn.seat]
-    expect(errorOf(applyAction(state, play(seat.id, seat.hand[0].id), T0 + turnMs))).toBe(
-      'not-your-turn',
-    )
+    const late = play(seat.id, seat.hand[0].id)
+    expect(errorOf(applyAction(state, late, T0 + turnMs))).toBe('wrong-phase')
+    expect(errorOf(applyAction(state, late, T0 + turnMs + windowMs))).toBe('not-your-turn')
   })
 })
 
@@ -357,7 +387,7 @@ describe('take-chosen', () => {
   test('opens a choice for the player to pick from the target, then moves the pick', () => {
     const [mine, theirs] = [cards(RUMMAGE.kind, 2), cards(SELF, RUMMAGE.effect.count + 2)]
     const state = table([mine, theirs, cards(SELF, 2)], 0, [])
-    const opened = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0 + 5))
+    const opened = settled(state, play('p0', mine[0].id, 'p1'), T0 + 5)
     expect(opened.phase).toEqual({
       kind: 'choice',
       played: { seat: 'p0', card: mine[0], target: 'p1' },
@@ -386,7 +416,7 @@ describe('take-chosen', () => {
     const mine = cards(RUMMAGE.kind, 2)
     const theirs = cards(SELF, RUMMAGE.effect.count)
     const state = table([mine, theirs, cards(SELF, 2), cards(SELF, 2)], 0)
-    const after = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
+    const after = settled(state, play('p0', mine[0].id, 'p1'), T0)
     expect(after.phase.kind).toBe('play')
     expect(hand(after, 0)).toEqual([mine[1].id, ...theirs.map((c) => c.id)])
     expect(after.finishOrder).toEqual([['p1']])
@@ -397,7 +427,7 @@ describe('take-chosen', () => {
     const state = patch(table([mine, [], cards(SELF, 2), cards(SELF, 2)], 0), {
       p1: { out: false },
     })
-    const after = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
+    const after = settled(state, play('p0', mine[0].id, 'p1'), T0)
     expect(after.phase.kind).toBe('play')
     expect(hand(after, 0)).toEqual([mine[1].id])
     expect(after.finishOrder).toEqual([['p1']])
@@ -413,7 +443,7 @@ describe('take-random', () => {
       const mine = cards(SNATCH.kind, 2)
       const theirs = cards(SELF, held)
       const state = table([mine, theirs, cards(SELF, 2), cards(SELF, 2)], 0, [])
-      const after = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
+      const after = settled(state, play('p0', mine[0].id, 'p1'), T0)
       const taken = Math.min(count, held)
       const gained = hand(after, 0).slice(1)
       expect(gained).toHaveLength(taken)
@@ -428,7 +458,7 @@ describe('take-random', () => {
       expect(after.seats[1].out).toBe(taken === held)
       expect(allCardIds(after)).toEqual(allCardIds(state))
       namesNoMovedCard(after, gained)
-      expect(ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))).toEqual(after)
+      expect(settled(state, play('p0', mine[0].id, 'p1'), T0)).toEqual(after)
     },
   )
 
@@ -439,7 +469,7 @@ describe('take-random', () => {
     const taken = new Set(
       Array.from({ length: 12 }, (_, i) => {
         const state = { ...base, rng: newGame(ids(3), [i, 5, 5, 5], T0).rng }
-        return hand(ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0)), 0).join()
+        return hand(settled(state, play('p0', mine[0].id, 'p1'), T0), 0).join()
       }),
     )
     expect(taken.size).toBeGreaterThan(1)
@@ -448,7 +478,7 @@ describe('take-random', () => {
   test('a target with no cards at resolution gives nothing', () => {
     const mine = cards(SNATCH.kind, 2)
     const state = patch(table([mine, [], cards(SELF, 2)], 0), { p1: { out: false } })
-    const after = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
+    const after = settled(state, play('p0', mine[0].id, 'p1'), T0)
     expect(hand(after, 0)).toEqual([mine[1].id])
     expect(after.log.some((e) => e.type === 'took')).toBe(false)
     expect(after.finishOrder).toEqual([['p1']])
@@ -464,7 +494,7 @@ describe('collect', () => {
       table([mine, cards(SELF, each + 2), cards(SELF, 3), [], cards(SELF, 1)], 0),
       { p2: { shielded: true } },
     )
-    const opened = ok(applyAction(state, play('p0', mine[0].id), T0))
+    const opened = settled(state, play('p0', mine[0].id), T0)
     expect(choiceOf(opened).choices).toEqual([{ seat: 'p1', pickFrom: 'own-hand', count: each }])
     const fromP4 = hand(state, 4)
     expect(hand(opened, 4)).toEqual([])
@@ -488,7 +518,7 @@ describe('collect', () => {
     const state = patch(table([mine, cards(SELF, 3), cards(SELF, 3)], 0), {
       p0: { shielded: true },
     })
-    const opened = ok(applyAction(state, play('p0', mine[0].id), T0))
+    const opened = settled(state, play('p0', mine[0].id), T0)
     expect(choiceOf(opened).choices.map((c) => c.seat)).toEqual(['p1', 'p2'])
   })
 
@@ -498,7 +528,7 @@ describe('collect', () => {
       p1: { shielded: true },
       p2: { shielded: true },
     })
-    const after = ok(applyAction(state, play('p0', mine[0].id), T0))
+    const after = settled(state, play('p0', mine[0].id), T0)
     expect(after.phase).toEqual({ kind: 'play', deadline: T0 + turnMs })
     expect(after.turn.seat).toBe(1)
     expect(hand(after, 0)).toEqual([mine[1].id])
@@ -507,7 +537,7 @@ describe('collect', () => {
   test('givers who empty their hands go out together, and can tie', () => {
     const mine = cards(SHAKEDOWN.kind, 1)
     const state = table([mine, cards(SELF, 1), cards(SELF, 1), cards(SELF, 3)], 0)
-    const opened = ok(applyAction(state, play('p0', mine[0].id), T0))
+    const opened = settled(state, play('p0', mine[0].id), T0)
     expect(choiceOf(opened).choices.map((c) => c.seat)).toEqual(['p3'])
     const s = ok(applyAction(opened, choose('p3', hand(opened, 3).slice(0, each)), T0))
     expect(s.finishOrder).toEqual([['p1', 'p2']])
@@ -522,7 +552,7 @@ describe('burn-chosen', () => {
     const mine = cards(TORCH.kind, 2)
     const theirs = cards(SELF, held)
     const state = table([mine, theirs, cards(SELF, 2), cards(SELF, 2)], 0)
-    const after = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
+    const after = settled(state, play('p0', mine[0].id, 'p1'), T0)
     expect(after.phase.kind).toBe('play')
     expect(after.discard).toEqual([mine[0], ...theirs])
     expect(after.log).toContainEqual({ at: T0, type: 'burned', seat: 'p1', cards: theirs })
@@ -533,7 +563,7 @@ describe('burn-chosen', () => {
     const mine = cards(TORCH.kind, 2)
     const theirs = cards(SELF, count + 2)
     const state = table([mine, theirs, cards(SELF, 2)], 0, [])
-    const opened = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
+    const opened = settled(state, play('p0', mine[0].id, 'p1'), T0)
     expect(choiceOf(opened).choices).toEqual([{ seat: 'p1', pickFrom: 'own-hand', count }])
     const burned = theirs.slice(1, 1 + count)
     const after = ok(
@@ -555,9 +585,7 @@ describe('burn-chosen', () => {
   test('burning both last hands at once is a tie', () => {
     const mine = cards(TORCH.kind, 1)
     const state = table([mine, [], cards(SELF, Math.min(2, count))], 0)
-    const after = ok(
-      applyAction({ ...state, finishOrder: [['p1']] }, play('p0', mine[0].id, 'p2'), T0),
-    )
+    const after = settled({ ...state, finishOrder: [['p1']] }, play('p0', mine[0].id, 'p2'), T0)
     expect(after.phase).toEqual({ kind: 'over', winners: ['p0', 'p2'], tie: true })
     expect(after.finishOrder).toEqual([['p1'], ['p0', 'p2']])
   })
@@ -569,13 +597,13 @@ describe('shield, extra plays and cancel', () => {
       [cards(WATCHDOG.kind, 3), cards(RUMMAGE.kind, 3), cards(WATCHDOG.kind, 3)],
       0,
     )
-    let s = ok(applyAction(state, play('p0', state.seats[0].hand[0].id), T0))
+    let s = settled(state, play('p0', state.seats[0].hand[0].id), T0)
     expect(s.seats[0].shielded).toBe(true)
     expect(legalTargets(s, 'p1')).toEqual(['p2'])
     expect(errorOf(applyAction(s, play('p1', hand(s, 1)[0], 'p0'), T0))).toBe('illegal-target')
-    s = ok(applyAction(s, play('p1', hand(s, 1)[0], 'p2'), T0))
+    s = settled(s, play('p1', hand(s, 1)[0], 'p2'), T0)
     s = ok(applyAction(s, choose('p1', [hand(s, 2)[0]]), T0))
-    s = ok(applyAction(s, play('p2', hand(s, 2)[0]), T0))
+    s = settled(s, play('p2', hand(s, 2)[0]), T0)
     expect(s.turn.seat).toBe(0)
     expect(s.seats[0].shielded).toBe(false)
   })
@@ -584,15 +612,15 @@ describe('shield, extra plays and cancel', () => {
     const pile = cards(SELF, 6)
     const base = table([cards(LIE_LOW.kind, 4), cards(SELF, 3), cards(SELF, 3)], 0, pile)
     let s: GameState = { ...base, turn: { seat: 0, playsLeft: 2 } }
-    s = ok(applyAction(s, play('p0', hand(s, 0)[0]), T0))
+    s = settled(s, play('p0', hand(s, 0)[0]), T0)
     expect(s.seats[0].extraPlays).toBe(LIE_LOW.effect.plays)
-    s = ok(applyAction(s, play('p0', hand(s, 0)[0]), T0))
+    s = settled(s, play('p0', hand(s, 0)[0]), T0)
     expect(s.seats[0].extraPlays).toBe(LIE_LOW.effect.plays)
-    s = ok(applyAction(s, play('p1', hand(s, 1)[0]), T0))
-    s = ok(applyAction(s, play('p2', hand(s, 2)[0]), T0))
+    s = settled(s, play('p1', hand(s, 1)[0]), T0)
+    s = settled(s, play('p2', hand(s, 2)[0]), T0)
     expect(s.turn).toEqual({ seat: 0, playsLeft: 1 + LIE_LOW.effect.plays })
     expect(s.seats[0].hand).toHaveLength(3)
-    s = ok(applyAction(s, play('p0', hand(s, 0)[0]), T0))
+    s = settled(s, play('p0', hand(s, 0)[0]), T0)
     expect(s.turn).toEqual({ seat: 0, playsLeft: LIE_LOW.effect.plays })
     expect(s.seats[0].hand).toHaveLength(2)
     expect(s.log.filter((e) => e.type === 'turn' && e.seat === 'p0')).toHaveLength(1)
@@ -601,7 +629,7 @@ describe('shield, extra plays and cancel', () => {
   test('a cancel card played as the turn card does nothing', () => {
     const mine = cards(ALIBI.kind, 2)
     const state = table([mine, cards(SELF, 2), cards(SELF, 2)], 0)
-    const after = ok(applyAction(state, play('p0', mine[0].id), T0))
+    const after = settled(state, play('p0', mine[0].id), T0)
     expect(after.seats.map((s) => ({ ...s, hand: [] }))).toEqual(
       state.seats.map((s) => ({ ...s, hand: [] })),
     )
@@ -613,9 +641,7 @@ describe('shield, extra plays and cancel', () => {
 describe('choose', () => {
   const mine = cards(TORCH.kind, 2)
   const theirs = cards(SELF, TORCH.effect.count + 2)
-  const opened = ok(
-    applyAction(table([mine, theirs, cards(SELF, 4)], 0), play('p0', mine[0].id, 'p1'), T0),
-  )
+  const opened = settled(table([mine, theirs, cards(SELF, 4)], 0), play('p0', mine[0].id, 'p1'), T0)
   const good = theirs.slice(0, TORCH.effect.count).map((c) => c.id)
 
   test('refuses a seat with no open choice', () => {
@@ -665,14 +691,11 @@ describe('choice deadlines', () => {
   function shakedownTable(away: string[] = []): GameState {
     const mine = cards(SHAKEDOWN.kind, 2)
     const state = table([mine, cards(SELF, 4), cards(SELF, 4), cards(SELF, 4)], 0)
-    const opened = ok(
-      applyAction(
-        patch(state, Object.fromEntries(away.map((id) => [id, { away: true }]))),
-        play('p0', mine[0].id),
-        T0,
-      ),
+    return settled(
+      patch(state, Object.fromEntries(away.map((id) => [id, { away: true }]))),
+      play('p0', mine[0].id),
+      T0,
     )
-    return opened
   }
 
   test('a passed deadline fills every missing pick at random and chains the next deadline', () => {
@@ -714,6 +737,276 @@ describe('choice deadlines', () => {
   })
 })
 
+describe('Alibi windows', () => {
+  function alibi(seat: string, cardId: string): AlibiAction {
+    return { type: 'alibi', seat, cardId }
+  }
+
+  function windowOf(state: GameState): Extract<Phase, { kind: 'window' }> {
+    if (state.phase.kind !== 'window') throw new Error(`Expected a window, got ${state.phase.kind}`)
+    return state.phase
+  }
+
+  // p0 is to play a Snatch at p1; p1 and p2 each hold two Alibis.
+  function snatchTable() {
+    const mine = cards(SNATCH.kind, 2)
+    const theirs = [...cards(ALIBI.kind, 2), ...cards(SELF, 3)]
+    const third = [...cards(ALIBI.kind, 2), ...cards(SELF, 2)]
+    const state = table([mine, theirs, third], 0, [])
+    const opened = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
+    return { mine, theirs, third, state, opened }
+  }
+
+  test('every play opens a full window, even when nobody holds an Alibi', () => {
+    const mine = cards(RUMMAGE.kind, 2)
+    const state = table([mine, cards(SELF, 3), cards(SELF, 3)], 0)
+    const opened = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0 + 10))
+    expect(opened.phase).toEqual({
+      kind: 'window',
+      played: { seat: 'p0', card: mine[0], target: 'p1' },
+      alibis: [],
+      deadline: T0 + 10 + windowMs,
+    })
+    expect(opened.discard).toEqual([mine[0]])
+    expect(hand(opened, 0)).toEqual([mine[1].id])
+    expect(hand(opened, 1)).toEqual(hand(state, 1))
+    expect(opened.turn).toEqual(state.turn)
+    expect(opened.log).toEqual([
+      { at: T0 + 10, type: 'play', seat: 'p0', card: mine[0], target: 'p1' },
+    ])
+  })
+
+  test('the window is full length even when every other seat is away', () => {
+    const mine = cards(SELF, 2)
+    const state = patch(table([mine, cards(SELF, 3), cards(SELF, 3)], 0), {
+      p1: { away: true },
+      p2: { away: true },
+    })
+    const opened = ok(applyAction(state, play('p0', mine[0].id), T0))
+    expect(windowOf(opened).deadline).toBe(T0 + windowMs)
+  })
+
+  test('an automatic play opens a window counted from the passed deadline', () => {
+    const state = table([cards(SELF, 2), cards(SELF, 2), cards(SELF, 2)], 0)
+    const after = advance(state, T0 + turnMs)
+    expect(windowOf(after)).toMatchObject({ alibis: [], deadline: T0 + turnMs + windowMs })
+  })
+
+  test('away seats never play an Alibi', () => {
+    const state = patch(table([cards(SELF, 2), cards(ALIBI.kind, 2), cards(ALIBI.kind, 2)], 0), {
+      p1: { away: true },
+      p2: { away: true },
+    })
+    const after = advance(state, T0 + 5 * turnMs)
+    expect(after.log.some((e) => e.type === 'alibi' || e.type === 'cancelled')).toBe(false)
+  })
+
+  describe('validation', () => {
+    const { theirs, third, state, opened } = snatchTable()
+
+    test('only during a window', () => {
+      expect(errorOf(applyAction(state, alibi('p1', theirs[0].id), T0))).toBe('wrong-phase')
+      const torch = cards(TORCH.kind, 1)
+      const victim = [...cards(ALIBI.kind), ...cards(SELF, 5)]
+      const choosing = settled(
+        table([torch, victim, cards(SELF, 2)]),
+        play('p0', torch[0].id, 'p1'),
+        T0,
+      )
+      expect(choosing.phase.kind).toBe('choice')
+      const held = choosing.seats[1].hand.find((c) => c.kind === ALIBI.kind)!
+      expect(errorOf(applyAction(choosing, alibi('p1', held.id), T0))).toBe('wrong-phase')
+      const over: GameState = { ...opened, phase: { kind: 'over', winners: ['p0'], tie: false } }
+      expect(errorOf(applyAction(over, alibi('p1', theirs[0].id), T0))).toBe('game-over')
+    })
+
+    test('the seat must exist and still be in', () => {
+      expect(errorOf(applyAction(opened, alibi('nobody', theirs[0].id), T0))).toBe('unknown-seat')
+      const out = patch(opened, { p1: { out: true } })
+      expect(errorOf(applyAction(out, alibi('p1', theirs[0].id), T0))).toBe('seat-out')
+    })
+
+    test('the card must be an Alibi in that hand', () => {
+      expect(errorOf(applyAction(opened, alibi('p1', third[0].id), T0))).toBe('card-not-in-hand')
+      expect(errorOf(applyAction(opened, alibi('p1', 'nope'), T0))).toBe('card-not-in-hand')
+      expect(errorOf(applyAction(opened, alibi('p1', theirs.at(-1)!.id), T0))).toBe(
+        'not-a-cancel-card',
+      )
+    })
+
+    test('an Alibi after the window closed is judged against the next phase', () => {
+      expect(errorOf(applyAction(opened, alibi('p1', theirs[0].id), T0 + windowMs))).toBe(
+        'wrong-phase',
+      )
+      expect(applyAction(opened, alibi('p1', theirs[0].id), T0 + windowMs - 1).ok).toBe(true)
+    })
+  })
+
+  test('an Alibi goes face up to the discard pile, is logged and resets the window', () => {
+    const { mine, theirs, opened } = snatchTable()
+    const after = ok(applyAction(opened, alibi('p1', theirs[0].id), T0 + 6_000))
+    expect(after.phase).toEqual({
+      kind: 'window',
+      played: { seat: 'p0', card: mine[0], target: 'p1' },
+      alibis: [{ seat: 'p1', card: theirs[0] }],
+      deadline: T0 + 6_000 + windowMs,
+    })
+    expect(after.discard).toEqual([mine[0], theirs[0]])
+    expect(hand(after, 1)).toEqual(theirs.slice(1).map((c) => c.id))
+    expect(after.log.at(-1)).toEqual({ at: T0 + 6_000, type: 'alibi', seat: 'p1', card: theirs[0] })
+  })
+
+  test('each Alibi resets the deadline from its own time, and the window closes only then', () => {
+    const { theirs, third, opened } = snatchTable()
+    const one = ok(applyAction(opened, alibi('p1', theirs[0].id), T0 + 6_000))
+    const two = ok(applyAction(one, alibi('p2', third[0].id), T0 + 6_000 + windowMs - 1))
+    const deadline = T0 + 6_000 + 2 * windowMs - 1
+    expect(windowOf(two).deadline).toBe(deadline)
+    expect(advance(two, deadline - 1)).toBe(two)
+    const closed = advance(two, deadline)
+    expect(closed.log.find((e) => e.type === 'took')).toMatchObject({ at: deadline })
+    expect(closed.phase).toEqual({ kind: 'play', deadline: deadline + turnMs })
+  })
+
+  test('one Alibi cancels the card: no effect, it stays in the discard, the turn moves on', () => {
+    const { mine, theirs, state, opened } = snatchTable()
+    const one = ok(applyAction(opened, alibi('p2', state.seats[2].hand[0].id), T0 + 100))
+    const deadline = T0 + 100 + windowMs
+    const after = advance(one, deadline)
+    expect(hand(after, 0)).toEqual([mine[1].id])
+    expect(hand(after, 1)).toEqual(theirs.map((c) => c.id))
+    expect(after.discard).toEqual([mine[0], state.seats[2].hand[0]])
+    expect(after.log.some((e) => e.type === 'took')).toBe(false)
+    expect(after.log.slice(-2)).toEqual([
+      { at: deadline, type: 'cancelled', seat: 'p0', card: mine[0] },
+      { at: deadline, type: 'turn', seat: 'p1', drew: false },
+    ])
+    expect(after.phase).toEqual({ kind: 'play', deadline: deadline + turnMs })
+  })
+
+  test('two Alibis run the card, three cancel it', () => {
+    const { theirs, third, opened } = snatchTable()
+    let s = ok(applyAction(opened, alibi('p1', theirs[0].id), T0 + 1))
+    s = ok(applyAction(s, alibi('p2', third[0].id), T0 + 2))
+    const ran = advance(s, T0 + 2 + windowMs)
+    expect(ran.log.some((e) => e.type === 'took')).toBe(true)
+    expect(ran.log.some((e) => e.type === 'cancelled')).toBe(false)
+    expect(hand(ran, 0)).toHaveLength(1 + SNATCH.effect.count)
+
+    s = ok(applyAction(s, alibi('p1', theirs[1].id), T0 + 3))
+    expect(windowOf(s).alibis.map((a) => a.seat)).toEqual(['p1', 'p2', 'p1'])
+    const cancelled = advance(s, T0 + 3 + windowMs)
+    expect(cancelled.log.some((e) => e.type === 'took')).toBe(false)
+    expect(cancelled.log.filter((e) => e.type === 'cancelled')).toHaveLength(1)
+    expect(cancelled.discard).toHaveLength(4)
+  })
+
+  test('the player can Alibi their own card: a cancelled Watchdog gives no shield', () => {
+    const mine = [...cards(WATCHDOG.kind, 1), ...cards(ALIBI.kind, 1), ...cards(SELF, 1)]
+    const state = table([mine, cards(RUMMAGE.kind, 2), cards(SELF, 2)], 0)
+    let s = ok(applyAction(state, play('p0', mine[0].id), T0))
+    s = ok(applyAction(s, alibi('p0', mine[1].id), T0 + 1))
+    const after = advance(s, T0 + 1 + windowMs)
+    expect(after.seats[0].shielded).toBe(false)
+    expect(legalTargets(after, 'p1')).toContain('p0')
+    expect(hand(after, 0)).toEqual([mine[2].id])
+  })
+
+  test('a cancelled Lie Low gives no extra play', () => {
+    const mine = cards(LIE_LOW.kind, 2)
+    const state = table([mine, [...cards(ALIBI.kind), ...cards(SELF, 2)], cards(SELF, 2)], 0)
+    let s = ok(applyAction(state, play('p0', mine[0].id), T0))
+    s = ok(applyAction(s, alibi('p1', hand(s, 1)[0]), T0))
+    s = advance(s, T0 + windowMs)
+    expect(s.seats[0].extraPlays).toBe(0)
+    s = settled(s, play('p1', hand(s, 1)[0]), T0 + 2 * windowMs)
+    s = settled(s, play('p2', hand(s, 2)[0]), T0 + 3 * windowMs)
+    expect(s.turn).toEqual({ seat: 0, playsLeft: 1 })
+  })
+
+  test('a cancelled card that would open a choice opens none', () => {
+    const mine = cards(RUMMAGE.kind, 2)
+    const theirs = cards(SELF, RUMMAGE.effect.count + 3)
+    const state = table([mine, theirs, [...cards(ALIBI.kind), ...cards(SELF, 2)]], 0, [])
+    let s = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
+    s = ok(applyAction(s, alibi('p2', hand(s, 2)[0]), T0))
+    const after = advance(s, T0 + windowMs)
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + windowMs + turnMs })
+    expect(hand(after, 1)).toEqual(theirs.map((c) => c.id))
+  })
+
+  test('a target that plays its last card as an Alibi gives nothing and goes out', () => {
+    const mine = [...cards(SNATCH.kind, 1), ...cards(ALIBI.kind, 1), ...cards(SELF, 1)]
+    const state = table([mine, cards(ALIBI.kind, 1), cards(SELF, 2)], 0)
+    let s = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
+    s = ok(applyAction(s, alibi('p1', hand(s, 1)[0]), T0 + 1))
+    expect(s.seats[1]).toMatchObject({ hand: [], out: false })
+    s = ok(applyAction(s, alibi('p0', mine[1].id), T0 + 2))
+    const after = advance(s, T0 + 2 + windowMs)
+    expect(after.log.some((e) => e.type === 'took')).toBe(false)
+    expect(hand(after, 0)).toEqual([mine[2].id])
+    expect(after.finishOrder).toEqual([['p1']])
+    expect(after.turn.seat).toBe(2)
+  })
+
+  test('an Alibi that empties a hand out of turn puts that seat out after resolution', () => {
+    const mine = cards(SELF, 2)
+    const state = table([mine, cards(ALIBI.kind, 1), cards(SELF, 2), cards(SELF, 2)], 0)
+    let s = ok(applyAction(state, play('p0', mine[0].id), T0))
+    s = ok(applyAction(s, alibi('p1', hand(s, 1)[0]), T0))
+    expect(s.seats[1].out).toBe(false)
+    const after = advance(s, T0 + windowMs)
+    expect(after.seats[1].out).toBe(true)
+    expect(after.finishOrder).toEqual([['p1']])
+    expect(after.log).toContainEqual({ at: T0 + windowMs, type: 'out', seats: ['p1'] })
+    expect(after.turn.seat).toBe(2)
+  })
+
+  test('when that empties the last two hands at once, they tie', () => {
+    const mine = cards(SELF, 1)
+    const state = table([mine, cards(ALIBI.kind, 1), []], 0)
+    let s = ok(applyAction({ ...state, finishOrder: [['p2']] }, play('p0', mine[0].id), T0))
+    s = ok(applyAction(s, alibi('p1', hand(s, 1)[0]), T0 + 1))
+    const after = advance(s, T0 + 1 + windowMs)
+    expect(after.phase).toEqual({ kind: 'over', winners: ['p0', 'p1'], tie: true })
+    expect(after.finishOrder).toEqual([['p2'], ['p0', 'p1']])
+  })
+
+  test('deadlines chain from each passed deadline across a window and then a choice', () => {
+    const mine = cards(TORCH.kind, 2)
+    const theirs = cards(SELF, TORCH.effect.count + 2)
+    const state = table([mine, theirs, cards(SELF, 3)], 0, [])
+    const opened = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
+    const closes = T0 + windowMs
+    const picks = closes + choiceMs
+    expect(choiceOf(advance(opened, closes)).deadline).toBe(picks)
+    const after = advance(opened, picks + turnMs)
+    expect(after.log.find((e) => e.type === 'burned')).toMatchObject({ at: picks, seat: 'p1' })
+    expect(after.log.find((e) => e.type === 'turn')).toEqual({
+      at: picks,
+      type: 'turn',
+      seat: 'p1',
+      drew: false,
+    })
+    expect(after.log.at(-1)).toMatchObject({ at: picks + turnMs, type: 'play', auto: true })
+    expect(windowOf(after).deadline).toBe(picks + turnMs + windowMs)
+    expect(advance(opened, picks + turnMs)).toEqual(after)
+  })
+
+  test('never mutates its input', () => {
+    const { theirs, opened } = snatchTable()
+    const frozen = freezeDeep(structuredClone(opened))
+    const snapshot = structuredClone(frozen)
+    const one = ok(applyAction(frozen, alibi('p1', theirs[0].id), T0 + 1))
+    freezeDeep(one)
+    const oneSnapshot = structuredClone(one)
+    advance(one, T0 + 10 * windowMs)
+    advance(frozen, T0 + 10 * windowMs)
+    expect(frozen).toEqual(snapshot)
+    expect(one).toEqual(oneSnapshot)
+  })
+})
+
 function freezeDeep<T>(value: T): T {
   if (value && typeof value === 'object') {
     Object.values(value).forEach(freezeDeep)
@@ -740,7 +1033,21 @@ function firstChoice(state: GameState): ChooseAction {
   )
 }
 
+function firstAlibi(state: GameState): AlibiAction | undefined {
+  for (const seat of state.seats) {
+    const card = seat.out ? undefined : seat.hand.find((c) => isCancelCard(c.kind))
+    if (card) return { type: 'alibi', seat: seat.id, cardId: card.id }
+  }
+  return undefined
+}
+
+// Windows take 0, 1 or 2 Alibis in turn, so whole games see cards both cancelled and run.
 function act(state: GameState, now: number): GameState {
+  if (state.phase.kind === 'window') {
+    const wanted = state.log.filter((e) => e.type === 'play').length % 3
+    const alibi = state.phase.alibis.length < wanted ? firstAlibi(state) : undefined
+    return alibi ? ok(applyAction(state, alibi, now)) : advance(state, state.phase.deadline)
+  }
   return ok(
     applyAction(
       state,
@@ -805,6 +1112,21 @@ describe('whole games', () => {
       )
       expectFinished(end, players)
     }
+  })
+
+  test.each([3, 8])('a %i-player game with Alibis in its windows finishes', (players) => {
+    let alibis = 0
+    let cancelled = 0
+    for (let seed = 0; seed < 8; seed++) {
+      const end = playOut(newGame(ids(players), [seed, 3, players, 5], T0), (s, i) =>
+        act(s, T0 + i * 100),
+      )
+      expectFinished(end, players)
+      alibis += end.log.filter((e) => e.type === 'alibi').length
+      cancelled += end.log.filter((e) => e.type === 'cancelled').length
+    }
+    expect(alibis).toBeGreaterThan(0)
+    expect(cancelled).toBeGreaterThan(0)
   })
 
   test.each([3, 8])('a %i-player game mixing choices and timers finishes', (players) => {
