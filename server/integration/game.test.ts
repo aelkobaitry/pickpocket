@@ -1,4 +1,13 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFailed,
+} from 'vitest'
 import { cardDef } from '../../src/game/index.js'
 import type { PlayerView } from '../../src/game/index.js'
 import { clock } from '../cycle.js'
@@ -67,6 +76,9 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
 
   it('plays a 3-player game through the API to the end and settles the room in that save', async () => {
     const players = await startWith('ace', 'bea', 'cy')
+    const [{ game: initial }] = await db.sql`select game from rooms`
+    // The deal and every bot pick come from the game's rng, so this state replays the run.
+    onTestFailed(() => console.error(`Initial game state: ${JSON.stringify(initial)}`))
     const joiner = await joinAs(db.sql, 'late')
     expect(await statusOf(joiner.id)).toBe('waiting')
 
@@ -271,10 +283,12 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
 
     await markSeen(watcher.id, '30 seconds')
     await call(db.sql, 'view', turn.token)
+    const marked = await version()
     expect(await act(watcher, { type: 'choose', cardIds: [] })).toEqual({
       status: 409,
       body: { error: 'wrong-phase' },
     })
+    expect(await version()).toBe(marked + 1)
     expect((await gameOf(turn)).seats.find((s) => s.id === watcher.id)!.away).toBe(false)
   })
 

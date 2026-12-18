@@ -158,6 +158,38 @@ describe('applyPresence', () => {
     expect(d.roomChanged).toBe(true)
   })
 
+  it('marks the caller back before marking a seat earlier in order away', () => {
+    const base = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const shakedown = { id: 'k', kind: 'shakedown' }
+    const game: GameState = {
+      ...base,
+      seats: base.seats.map((s) => (s.id === 's1' ? { ...s, away: true } : s)),
+      turn: { seat: 2, playsLeft: 1 },
+      phase: {
+        kind: 'choice',
+        played: { seat: 's2', card: shakedown },
+        choices: [
+          { seat: 's0', pickFrom: 'own-hand', count: 1 },
+          { seat: 's1', pickFrom: 'own-hand', count: 1 },
+        ],
+        deadline: NOW + 10_000,
+      },
+    }
+    const people = seated(3)
+    people[0].away = true
+    const d = draftOf(room(game), people, 's1')
+    applyPresence(d, NOW)
+    const phase = d.room.game!.phase
+    expect(phase.kind).toBe('choice')
+    if (phase.kind !== 'choice') return
+    expect(phase.choices.map((c) => [c.seat, !!c.picked])).toEqual([
+      ['s0', false],
+      ['s1', false],
+    ])
+    const mine = d.room.game!.seats.find((s) => s.id === 's1')!.hand[0].id
+    expect(takeAction(d, { type: 'choose', cardIds: [mine] }, NOW)).toBeNull()
+  })
+
   it('changes nothing when everyone is fresh', () => {
     const game = newGame(['s0', 's1', 's2'], SEED, NOW)
     const d = draftOf(room(game), seated(3), 's1')
