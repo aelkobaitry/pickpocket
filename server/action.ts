@@ -1,9 +1,7 @@
+import type { ClientAction } from '../src/live/protocol.js'
 import { ApiError } from './errors.js'
 
-export type PlayerAction =
-  | { type: 'play'; cardId: string; target?: string }
-  | { type: 'alibi'; cardId: string }
-  | { type: 'choose'; cardIds: string[] }
+export type PlayerAction = ClientAction
 
 export const MAX_ID_LENGTH = 64
 export const MAX_PICKS = 16

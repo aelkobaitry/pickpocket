@@ -42,3 +42,78 @@ test('turns an error response into an ApiError with its code', async () => {
   expect(error).toBeInstanceOf(ApiError)
   expect(error).toMatchObject({ status: 401, code: 'unknown-token' })
 })
+
+function store(initial: string | null) {
+  let token = initial
+  return {
+    token: () => token,
+    setToken: vi.fn((next: string | null) => {
+      token = next
+    }),
+  }
+}
+
+test('join stores the new token, then reports the version', async () => {
+  const tokens = store(null)
+  const onVersion = vi.fn(() => expect(tokens.token()).toBe('fresh'))
+  const reply = { token: 'fresh', you: { id: 'p1', status: 'seated' }, version: 9 }
+  const fetchImpl = fakeFetch(200, reply)
+  const api = createApi({ ...tokens, onVersion, fetchImpl })
+  await expect(api.join('Fox')).resolves.toEqual(reply)
+  const [url, init] = fetchImpl.mock.calls[0]
+  expect(url).toBe('/api/join')
+  expect(init?.body).toBe('{"nickname":"Fox"}')
+  expect(init?.headers).toEqual({ 'content-type': 'application/json' })
+  expect(tokens.setToken).toHaveBeenCalledWith('fresh')
+  expect(onVersion).toHaveBeenCalledWith(9)
+})
+
+test('start and action send their bodies with the token and report the version', async () => {
+  const fetchImpl = fakeFetch(200, { version: 3 })
+  const onVersion = vi.fn()
+  const api = createApi({ token: () => 'abc', onVersion, fetchImpl })
+  await api.start()
+  await api.action({ type: 'play', cardId: 'c4', target: 'p2' })
+  await api.action({ type: 'choose', cardIds: ['c1', 'c2'] })
+  const calls = fetchImpl.mock.calls.map(([url, init]) => [url, init?.body])
+  expect(calls).toEqual([
+    ['/api/start', '{}'],
+    ['/api/action', '{"action":{"type":"play","cardId":"c4","target":"p2"}}'],
+    ['/api/action', '{"action":{"type":"choose","cardIds":["c1","c2"]}}'],
+  ])
+  for (const [, init] of fetchImpl.mock.calls) {
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer abc' })
+  }
+  expect(onVersion).toHaveBeenCalledTimes(3)
+})
+
+test('leave forgets the token', async () => {
+  const tokens = store('abc')
+  const api = createApi({ ...tokens, fetchImpl: fakeFetch(200, { version: 2 }) })
+  await api.leave()
+  expect(tokens.setToken).toHaveBeenCalledWith(null)
+})
+
+test('an unknown token is cleared, but not a newer one saved meanwhile', async () => {
+  const tokens = store('old')
+  const api = createApi({ ...tokens, fetchImpl: fakeFetch(401, { error: 'unknown-token' }) })
+  await expect(api.start()).rejects.toMatchObject({ status: 401, code: 'unknown-token' })
+  expect(tokens.setToken).toHaveBeenCalledWith(null)
+
+  const racing = store('old')
+  const fetchImpl = vi.fn<typeof fetch>(async () => {
+    racing.setToken('new')
+    return new Response(JSON.stringify({ error: 'unknown-token' }), { status: 401 })
+  })
+  await createApi({ ...racing, fetchImpl })
+    .start()
+    .catch(() => {})
+  expect(racing.token()).toBe('new')
+})
+
+test('other errors keep the token', async () => {
+  const tokens = store('abc')
+  const api = createApi({ ...tokens, fetchImpl: fakeFetch(403, { error: 'not-host' }) })
+  await expect(api.start()).rejects.toMatchObject({ status: 403, code: 'not-host' })
+  expect(tokens.setToken).not.toHaveBeenCalled()
+})

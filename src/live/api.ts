@@ -1,4 +1,4 @@
-import type { VersionReply } from './liveRoom.js'
+import type { ClientAction, JoinReply, VersionReply } from './protocol.js'
 
 export class ApiError extends Error {
   readonly status: number
@@ -13,19 +13,27 @@ export class ApiError extends Error {
 
 export interface ApiOptions {
   token(): string | null
+  // Called with the token a join returns, and with null once the server no longer knows it.
+  setToken?(token: string | null): void
+  // Every write reply's version, so the live room can refetch the view.
+  onVersion?(version: number): void
   fetchImpl?: typeof fetch
   base?: string
 }
 
+export type Api = ReturnType<typeof createApi>
+
 export function createApi({
   token,
+  setToken = () => {},
+  onVersion = () => {},
   fetchImpl = (...args) => fetch(...args),
   base = '',
 }: ApiOptions) {
   async function request<T>(path: string, method: 'GET' | 'POST', body?: object): Promise<T> {
     const headers: Record<string, string> = {}
-    const current = token()
-    if (current) headers.authorization = `Bearer ${current}`
+    const sent = token()
+    if (sent) headers.authorization = `Bearer ${sent}`
     if (body) headers['content-type'] = 'application/json'
     const response = await fetchImpl(`${base}/api/${path}`, {
       method,
@@ -35,9 +43,20 @@ export function createApi({
     })
     const data = (await response.json().catch(() => null)) as { error?: unknown } | null
     if (!response.ok) {
-      throw new ApiError(response.status, typeof data?.error === 'string' ? data.error : 'unknown')
+      const code = typeof data?.error === 'string' ? data.error : 'unknown'
+      // A join in another request may have stored a newer token meanwhile; keep that one.
+      if (response.status === 401 && code === 'unknown-token' && sent && token() === sent) {
+        setToken(null)
+      }
+      throw new ApiError(response.status, code)
     }
     return data as T
+  }
+
+  async function write<T extends VersionReply>(path: string, body: object): Promise<T> {
+    const reply = await request<T>(path, 'POST', body)
+    onVersion(reply.version)
+    return reply
   }
 
   return {
@@ -46,5 +65,18 @@ export function createApi({
     tick: () => request<VersionReply>('tick', 'POST', {}),
     heartbeat: () =>
       token() ? request<VersionReply>('heartbeat', 'POST', {}) : Promise.resolve(null),
+    async join(nickname: string) {
+      const reply = await request<JoinReply>('join', 'POST', { nickname })
+      setToken(reply.token)
+      onVersion(reply.version)
+      return reply
+    },
+    async leave() {
+      const reply = await write<VersionReply>('leave', {})
+      setToken(null)
+      return reply
+    },
+    start: () => write<VersionReply>('start', {}),
+    action: (action: ClientAction) => write<VersionReply>('action', { action }),
   }
 }

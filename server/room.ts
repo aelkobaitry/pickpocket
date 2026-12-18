@@ -1,5 +1,6 @@
 import { advance, applyAction, newGame, viewFor } from '../src/game/index.js'
-import type { GameState, PlayerView } from '../src/game/index.js'
+import type { GameState } from '../src/game/index.js'
+import type { PersonView, RoomView, Status } from '../src/live/protocol.js'
 import type { PlayerAction } from './action.js'
 import { ApiError } from './errors.js'
 
@@ -7,7 +8,7 @@ export const MAX_SEATS = 8
 export const MIN_PLAYERS = 3
 export const MAX_PEOPLE = 50
 
-export type Status = 'seated' | 'waiting' | 'watching' | 'left'
+export type { PersonView, RoomView, Status }
 
 export interface Person {
   id: string
@@ -187,27 +188,6 @@ export function takeAction(d: Draft, action: PlayerAction, now: number): ApiErro
   if (!result.ok) return new ApiError(409, result.error)
   setGame(d, result.state)
   return null
-}
-
-export interface PersonView {
-  id: string
-  nickname: string
-  status: Status
-  isHost: boolean
-  away: boolean
-}
-
-export interface RoomView {
-  version: number
-  serverNow: number
-  room: {
-    people: PersonView[]
-    hostId: string | null
-    gameNumber: number
-    seatNames: Record<string, string> | null
-  }
-  you: { id: string; nickname: string; status: Status } | null
-  game: PlayerView | null
 }
 
 export function roomView(d: Draft, version: number, now: number): RoomView {

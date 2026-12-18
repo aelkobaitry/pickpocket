@@ -1,0 +1,41 @@
+import type { AlibiAction, ChooseAction, PlayAction, PlayerView } from '../game/index.js'
+
+// Shapes of the /api/* requests and replies; server/room.ts builds its replies from these types.
+
+export type Status = 'seated' | 'waiting' | 'watching' | 'left'
+
+export interface PersonView {
+  id: string
+  nickname: string
+  status: Status
+  isHost: boolean
+  away: boolean
+}
+
+export interface RoomView {
+  version: number
+  serverNow: number
+  room: {
+    people: PersonView[]
+    hostId: string | null
+    gameNumber: number
+    seatNames: Record<string, string> | null
+  }
+  you: { id: string; nickname: string; status: Status } | null
+  game: PlayerView | null
+}
+
+export interface VersionReply {
+  version: number
+}
+
+export interface JoinReply {
+  token: string
+  you: { id: string; status: Status }
+  version: number
+}
+
+type WithoutSeat<A> = A extends unknown ? Omit<A, 'seat'> : never
+
+// The server sets the seat from the token, so the browser never sends one.
+export type ClientAction = WithoutSeat<PlayAction | AlibiAction | ChooseAction>

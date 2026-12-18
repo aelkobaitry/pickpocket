@@ -1,17 +1,60 @@
+/* Palette and sizes shared by every screen. */
 :root {
-  --felt: #1f5f3f;
-  --felt-dark: #154530;
-  --wood: #4a2f1b;
-  --card: #f6f0e1;
-  --ink: #2b2118;
-  --accent: #8b1e2d;
-  --gold: #d4a94a;
-  font-family: Georgia, 'Times New Roman', serif;
-  color: var(--card);
-  background: var(--wood);
+  --felt: #22663f;
+  --felt-light: #2f7d4f;
+  --felt-dark: #15452b;
+  --wood: #5a3720;
+  --wood-light: #7a4b2a;
+  --wood-dark: #34200f;
+  --card: #f7f0de;
+  --card-shade: #e8dcc0;
+  --card-edge: #c9b68f;
+  --ink: #2a2018;
+  --ink-soft: #5c4d3c;
+  --red: #a3242f;
+  --green: #1d5b38;
+  --blue: #23466e;
+  --purple: #5a3a72;
+  --gold: #d9b155;
+  --back: #7d1f2a;
+  --back-line: #a8414b;
+  --on-felt: #f7f0de;
+  --on-felt-soft: #cfe0d2;
+  --focus: #ffd25e;
+
+  --card-ratio: 1.4;
+  --card-w-small: 38px;
+  --card-w: 62px;
+  --card-w-large: 168px;
+  --radius: calc(var(--card-w) * 0.09);
+  --rail: 10px;
+  --gap: 8px;
+
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-card: Georgia, 'Times New Roman', Times, serif;
+
+  font-family: var(--font-ui);
+  line-height: 1.4;
+  color: var(--on-felt);
+  background: var(--wood-dark);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
-* {
+@media (min-width: 768px) and (min-height: 600px) {
+  :root {
+    --card-w-small: 48px;
+    --card-w: 92px;
+    --card-w-large: 210px;
+    --rail: 16px;
+    --gap: 12px;
+  }
+}
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -20,11 +63,56 @@ body {
   min-height: 100dvh;
 }
 
-.table-felt {
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.felt {
+  background:
+    radial-gradient(
+      ellipse at 50% 40%,
+      var(--felt-light) 0%,
+      var(--felt) 45%,
+      var(--felt-dark) 100%
+    ),
+    var(--felt);
+}
+
+.app-shell {
   min-height: 100dvh;
   display: grid;
   place-content: center;
+  gap: 0.5rem;
   text-align: center;
-  background: radial-gradient(circle at center, var(--felt) 0%, var(--felt-dark) 100%);
-  padding: 1rem;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+
+.app-shell h1 {
+  margin: 0;
+  font-family: var(--font-card);
+  font-size: 2.4rem;
+  letter-spacing: 0.02em;
+}
+
+.app-shell p {
+  margin: 0;
+  color: var(--on-felt-soft);
 }
