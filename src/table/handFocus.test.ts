@@ -3,6 +3,7 @@ import {
   dropPick,
   focusCard,
   hoverCard,
+  keepCards,
   pickedCard,
   pressCard,
   shownCard,
@@ -60,4 +61,13 @@ test('dropping a pick leaves hover and focus', () => {
   const focus = { hovered: 'c1', focused: 'c2', picked: 'c3' }
   expect(dropPick(focus)).toEqual({ hovered: 'c1', focused: 'c2', picked: null })
   expect(dropPick(NO_FOCUS)).toBe(NO_FOCUS)
+})
+
+test('a card that leaves the hand is forgotten, so it needs picking again when it comes back', () => {
+  const focus = { hovered: 'c1', focused: 'c2', picked: 'c3' }
+  const left = keepCards(focus, ['c1'])
+  expect(left).toEqual({ hovered: 'c1', focused: null, picked: null })
+  expect(pickedCard(left, IDS)).toBeNull()
+  expect(shownCard(left, ['c2', 'c3'])).toBeNull()
+  expect(keepCards(focus, IDS)).toBe(focus)
 })

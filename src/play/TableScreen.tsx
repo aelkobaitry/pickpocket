@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PlayerView } from '../game/index.js'
 import type { RoomView } from '../live/index.js'
 import { useLeave } from '../lobby/useLeave.ts'
@@ -14,17 +14,16 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const left = view.room.people.filter((p) => p.status === 'left').map((p) => p.id)
   const hostId = view.room.hostId
   const playing = game.you !== null
-  const turn = turnText(game, seatingFor(game, { names, hostId, left }))
+  const seating = seatingFor(game, { names, hostId, left })
   return (
     <Table
       game={game}
-      names={names}
-      hostId={hostId}
-      left={left}
+      seating={seating}
       header={
         <>
           <p className="table-turn">
-            <span className="table-game">Game {view.room.gameNumber}</span> {turn}
+            <span className="table-game">Game {view.room.gameNumber}</span>{' '}
+            {turnText(game, seating)}
           </p>
           <TableConnection />
           <LeaveControl confirm={playing} />
@@ -49,10 +48,31 @@ function TableConnection() {
 function LeaveControl({ confirm }: { confirm: boolean }) {
   const { leaving, error, leave } = useLeave()
   const [asking, setAsking] = useState(false)
+  const stay = useRef<HTMLButtonElement>(null)
+  const ask = useRef<HTMLButtonElement>(null)
+  const answered = useRef(false)
+
+  useEffect(() => {
+    if (asking) stay.current?.focus()
+    else if (answered.current) ask.current?.focus()
+  }, [asking])
+
+  function close() {
+    answered.current = true
+    setAsking(false)
+  }
+
   return (
     <div className="table-leave">
       {asking ? (
-        <div className="leave-confirm" role="group" aria-labelledby="leave-question">
+        <div
+          className="leave-confirm"
+          role="group"
+          aria-labelledby="leave-question"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !leaving) close()
+          }}
+        >
           <span id="leave-question">Leave the game? A bot plays your seat.</span>
           <button
             type="button"
@@ -63,16 +83,18 @@ function LeaveControl({ confirm }: { confirm: boolean }) {
             {leaving ? 'Leaving…' : 'Leave game'}
           </button>
           <button
+            ref={stay}
             type="button"
             className="button button-small"
             disabled={leaving}
-            onClick={() => setAsking(false)}
+            onClick={close}
           >
             Stay
           </button>
         </div>
       ) : (
         <button
+          ref={ask}
           type="button"
           className="button button-small"
           disabled={leaving}

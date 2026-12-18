@@ -17,7 +17,7 @@ const detail = () => document.querySelector('.hand-detail')
 
 function tap(button: HTMLElement) {
   fireEvent.pointerDown(button, { pointerType: 'touch' })
-  fireEvent.click(button)
+  fireEvent.click(button, { detail: 1 })
 }
 
 test('every card is a face-up button in your hand', () => {
@@ -90,6 +90,66 @@ test('a mouse enlarges a card on hover and plays it on click', async () => {
   expect(detail()).toBeNull()
 })
 
+test('a mouse click leaves nothing enlarged once the pointer leaves the hand', async () => {
+  const user = userEvent.setup()
+  render(<PlayerHand cards={HAND} />)
+  await user.hover(cardButton('torch'))
+  await user.click(cardButton('torch'))
+  expect(cardButton('torch')).toHaveFocus()
+  await user.unhover(cardButton('torch'))
+  expect(detail()).toBeNull()
+})
+
+test('a double-click plays the card once', async () => {
+  const onPlay = vi.fn()
+  const user = userEvent.setup()
+  render(<PlayerHand cards={HAND} onPlay={onPlay} />)
+  await user.dblClick(cardButton('torch'))
+  expect(onPlay).toHaveBeenCalledExactlyOnceWith('c2')
+})
+
+test('a quick extra tap plays the card once, and a later tap may try again', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const onPlay = vi.fn()
+    render(<PlayerHand cards={HAND} onPlay={onPlay} />)
+    tap(cardButton('torch'))
+    tap(cardButton('torch'))
+    vi.advanceTimersByTime(100)
+    tap(cardButton('torch'))
+    expect(onPlay).toHaveBeenCalledOnce()
+    vi.advanceTimersByTime(1_000)
+    tap(cardButton('torch'))
+    expect(onPlay).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a screen reader click needs two presses, even after a mouse pressed and dragged away', () => {
+  const onPlay = vi.fn()
+  render(<PlayerHand cards={HAND} onPlay={onPlay} />)
+  fireEvent.pointerDown(cardButton('torch'), { pointerType: 'mouse' })
+  fireEvent.click(cardButton('torch'), { detail: 0 })
+  expect(cardButton('torch')).toHaveAttribute('aria-pressed', 'true')
+  expect(onPlay).not.toHaveBeenCalled()
+  fireEvent.click(cardButton('torch'), { detail: 0 })
+  expect(onPlay).toHaveBeenCalledExactlyOnceWith('c2')
+})
+
+test('a picked card that leaves the hand needs picking again when it comes back', () => {
+  const onPlay = vi.fn()
+  const { rerender } = render(<PlayerHand cards={HAND} onPlay={onPlay} />)
+  tap(cardButton('torch'))
+  expect(cardButton('torch')).toHaveAttribute('aria-pressed', 'true')
+  rerender(<PlayerHand cards={HAND.filter((card) => card.id !== 'c2')} onPlay={onPlay} />)
+  rerender(<PlayerHand cards={HAND} onPlay={onPlay} />)
+  expect(cardButton('torch')).toHaveAttribute('aria-pressed', 'false')
+  expect(detail()).toBeNull()
+  tap(cardButton('torch'))
+  expect(onPlay).not.toHaveBeenCalled()
+})
+
 test('a touch never counts as hover', () => {
   render(<PlayerHand cards={HAND} />)
   fireEvent.pointerOver(cardButton('torch'), { pointerType: 'touch' })
@@ -125,4 +185,27 @@ test('a big hand keeps every card and tells the row how many to fit', () => {
   expect(hand.querySelectorAll('button.card')).toHaveLength(22)
   expect(hand.style.getPropertyValue('--n')).toBe('22')
   expect((hand.lastElementChild as HTMLElement).style.getPropertyValue('--i')).toBe('21')
+})
+
+test('the row scrolls only when even the smallest cards can’t fit', () => {
+  const big = Array.from({ length: 40 }, (_, i) => ({ id: `c${i}`, kind: 'snatch' }))
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(340)
+  const style = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+    (el) =>
+      ({
+        width: '36px',
+        getPropertyValue: (name: string) =>
+          name === '--peek' && (el as HTMLElement).classList.contains('hand') ? '0.28' : '',
+      }) as CSSStyleDeclaration,
+  )
+  try {
+    const { rerender } = render(<PlayerHand cards={big} />)
+    const hand = screen.getByRole('group', { name: 'Your hand' })
+    expect(hand).toHaveAttribute('data-scroll')
+    rerender(<PlayerHand cards={big.slice(0, 20)} />)
+    expect(hand).not.toHaveAttribute('data-scroll')
+  } finally {
+    width.mockRestore()
+    style.mockRestore()
+  }
 })

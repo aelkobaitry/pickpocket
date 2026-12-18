@@ -288,6 +288,7 @@ button.card:focus-visible {
    shows at least 28% of itself; that fits about 28 cards on a 360px phone. */
 
 .hand {
+  --peek: 0.28;
   container-type: inline-size;
   display: flex;
   justify-content: safe center;
@@ -296,17 +297,26 @@ button.card:focus-visible {
   padding-top: calc(var(--card-w) * 0.3);
 }
 
+/* Only a hand too big for even the smallest cards scrolls; Hand.tsx decides when. */
+.hand[data-scroll] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-bottom: 6px;
+}
+
 .hand > * {
   position: relative;
 }
 
 .hand > .card {
-  --w: clamp(36px, calc(100cqi / (0.28 * (var(--n) - 1) + 1)), var(--card-w));
+  --w: clamp(36px, calc(100cqi / (var(--peek) * (var(--n) - 1) + 1)), var(--card-w));
   --fit: calc((100% - var(--n) * var(--w)) / max(1, var(--n) - 1));
 }
 
 .hand > * + * {
-  margin-inline-start: clamp(calc(var(--w) * -0.72), var(--fit), 6px);
+  margin-inline-start: clamp(calc(var(--w) * (var(--peek) - 1)), var(--fit), 6px);
 }
 
 .hand > button.card[aria-pressed='true'] {
@@ -316,12 +326,16 @@ button.card:focus-visible {
 @media (hover: hover) and (pointer: fine) {
   /* Closed up at rest; the hand fans out under the pointer or the keyboard. */
   .hand > * + * {
-    margin-inline-start: clamp(calc(var(--w) * -0.72), var(--fit), calc(var(--w) * -0.45));
+    margin-inline-start: clamp(
+      calc(var(--w) * (var(--peek) - 1)),
+      var(--fit),
+      calc(var(--w) * -0.45)
+    );
   }
 
   .hand:hover > * + *,
-  .hand:focus-within > * + * {
-    margin-inline-start: clamp(calc(var(--w) * -0.72), var(--fit), 10px);
+  .hand:has(:focus-visible) > * + * {
+    margin-inline-start: clamp(calc(var(--w) * (var(--peek) - 1)), var(--fit), 10px);
   }
 
   .hand > .card {
@@ -333,7 +347,7 @@ button.card:focus-visible {
   }
 
   .hand:hover > .card,
-  .hand:focus-within > .card {
+  .hand:has(:focus-visible) > .card {
     rotate: calc((var(--i) - (var(--n) - 1) / 2) * min(2.5deg, 24deg / var(--n)));
   }
 

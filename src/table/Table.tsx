@@ -5,19 +5,19 @@ import { PlayerHand } from './PlayerHand.tsx'
 import { Seat } from './Seat.tsx'
 import { TableFrame } from './TableFrame.tsx'
 import { plural } from './cardLook.ts'
-import { seatTags, seatingFor } from './seating.ts'
-import type { SeatInfo, SeatingInput } from './seating.ts'
+import { seatTags } from './seating.ts'
+import type { SeatInfo, Seating } from './seating.ts'
 
-interface TableProps extends SeatingInput {
+interface TableProps {
   game: PlayerView
+  seating: Seating
   header?: ReactNode
   // Shown under the bottom seat for someone who isn't playing.
   note?: ReactNode
   onPlay?: (cardId: string) => void
 }
 
-export function Table({ game, names, hostId, left, header, note, onPlay }: TableProps) {
-  const seating = seatingFor(game, { names, hostId, left })
+export function Table({ game, seating, header, note, onPlay }: TableProps) {
   const top = game.discard.at(-1)
   const bottom =
     seating.you && game.hand ? (

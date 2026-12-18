@@ -97,6 +97,20 @@ test('leaving mid-game asks first, and Stay keeps you at the table', async () =>
   expect(await screen.findByRole('textbox', { name: 'Your nickname' })).toBeInTheDocument()
 })
 
+test('the leave question starts on Stay, and Escape closes it', async () => {
+  const t = setup({ leave: async () => json({ version: 4 }) })
+  const user = userEvent.setup()
+  act(() => t.room.push(room('Owl', fakeGame(['fox', 'owl', 'cat'], 'owl'))))
+  await user.click(screen.getByRole('button', { name: 'Leave' }))
+  expect(screen.getByRole('button', { name: 'Stay' })).toHaveFocus()
+  await user.keyboard('{Escape}')
+  expect(
+    screen.queryByRole('group', { name: 'Leave the game? A bot plays your seat.' }),
+  ).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus()
+  expect(t.fetchImpl).not.toHaveBeenCalled()
+})
+
 test('a failed leave says so and can be tried again', async () => {
   const t = setup({ leave: async () => json({ error: 'busy' }, 503) })
   const user = userEvent.setup()

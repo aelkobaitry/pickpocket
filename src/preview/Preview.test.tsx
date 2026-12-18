@@ -32,6 +32,12 @@ test('the big-hand table deals twenty cards', () => {
   expect(hand.querySelectorAll('button.card')).toHaveLength(20)
 })
 
+test('the huge-hand table deals forty-five cards', () => {
+  render(<Preview mode="huge" />)
+  const hand = screen.getByRole('group', { name: 'Your hand' })
+  expect(hand.querySelectorAll('button.card')).toHaveLength(45)
+})
+
 test('the watching table has every seat and no hand', () => {
   render(<Preview mode="watch" />)
   expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()

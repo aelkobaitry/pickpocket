@@ -139,3 +139,22 @@ test('a big hand fits a narrow phone', async ({ page }, testInfo) => {
   await noSidewaysScroll(page)
   await screenshot(page, testInfo, 'table-big-hand')
 })
+
+test('a hand too big for a narrow phone scrolls sideways in its own row', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto('/?preview=huge')
+  const hand = page.getByRole('group', { name: 'Your hand' })
+  const cards = hand.locator('button.card')
+  await expect(cards).toHaveCount(45)
+  await expect(hand).toHaveAttribute('data-scroll')
+  expect(await hand.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  const last = cards.last()
+  await last.scrollIntoViewIfNeeded()
+  const box = (await last.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(360)
+  await noSidewaysScroll(page)
+  await screenshot(page, testInfo, 'table-huge-hand')
+})

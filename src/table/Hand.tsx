@@ -1,5 +1,5 @@
-import { Children } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import { Children, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode, RefObject } from 'react'
 
 interface HandProps {
   label?: string
@@ -8,9 +8,39 @@ interface HandProps {
 
 export function Hand({ label = 'Your hand', children }: HandProps) {
   const count = Children.count(children)
+  const row = useRef<HTMLDivElement>(null)
+  const scrolls = useOverfull(row, count)
   return (
-    <div className="hand" role="group" aria-label={label} style={{ '--n': count } as CSSProperties}>
+    <div
+      ref={row}
+      className="hand"
+      role="group"
+      aria-label={label}
+      data-scroll={scrolls || undefined}
+      style={{ '--n': count } as CSSProperties}
+    >
       {children}
     </div>
   )
+}
+
+// The row scrolls only when even the smallest, most overlapped cards can't fit, since a scrolling
+// row would clip the fanned and raised cards of a hand that fits.
+function useOverfull(row: RefObject<HTMLDivElement | null>, count: number): boolean {
+  const [overfull, setOverfull] = useState(false)
+  useLayoutEffect(() => {
+    const el = row.current
+    if (!el) return
+    const check = () => {
+      const card = el.firstElementChild
+      const width = card ? Number.parseFloat(getComputedStyle(card).width) : Number.NaN
+      const peek = Number.parseFloat(getComputedStyle(el).getPropertyValue('--peek'))
+      const needed = width * (peek * (count - 1) + 1)
+      setOverfull(needed > el.clientWidth + 1)
+    }
+    check()
+    window.addEventListener('resize', check)
+    return () => window.removeEventListener('resize', check)
+  }, [row, count])
+  return overfull
 }

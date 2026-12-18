@@ -1,6 +1,6 @@
 import { CARD_DEFS } from '../game/index.js'
 import './preview.css'
-import { Card, CardStack, Pile, Table } from '../table/index.ts'
+import { Card, CardStack, Pile, Table, seatingFor } from '../table/index.ts'
 import { previewGame } from './previewGame.ts'
 
 const KINDS = CARD_DEFS.map((def) => def.kind)
@@ -10,8 +10,7 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
   return (
     <Table
       game={game}
-      names={names}
-      hostId={hostId}
+      seating={seatingFor(game, { names, hostId })}
       header={<PreviewHeader />}
       note={props.watching ? <p className="watch-note">Someone watching sees no hand.</p> : null}
     />
@@ -48,6 +47,7 @@ function PreviewHeader() {
       <a href="?preview=3">3 players</a>
       <a href="?preview=8">8 players</a>
       <a href="?preview=hand">Big hand</a>
+      <a href="?preview=huge">Huge hand</a>
       <a href="?preview=watch">Watching</a>
       <a href="?preview=cards">Cards</a>
     </nav>
@@ -57,6 +57,7 @@ function PreviewHeader() {
 export default function Preview({ mode }: { mode: string }) {
   if (mode === 'cards') return <CardsPreview />
   if (mode === 'hand') return <TablePreview players={4} handSize={20} />
+  if (mode === 'huge') return <TablePreview players={4} handSize={45} />
   if (mode === 'watch') return <TablePreview players={8} watching />
   const players = Math.min(8, Math.max(3, Number.parseInt(mode, 10) || 8))
   return <TablePreview players={players} />

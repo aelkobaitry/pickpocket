@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type {
+  CSSProperties,
+  KeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react'
 import type { Card as CardData } from '../game/index.js'
 import { Card } from './Card.tsx'
 import { Hand } from './Hand.tsx'
@@ -8,6 +13,7 @@ import {
   dropPick,
   focusCard,
   hoverCard,
+  keepCards,
   pickedCard,
   pressCard,
   shownCard,
@@ -19,6 +25,9 @@ interface PlayerHandProps {
   onPlay?: (cardId: string) => void
 }
 
+// A double-click or a quick extra tap must not play the same card twice.
+const REPLAY_MS = 300
+
 function cardIdOf(target: EventTarget | null): string | null {
   if (!(target instanceof Element)) return null
   return target.closest<HTMLElement>('[data-card-id]')?.dataset.cardId ?? null
@@ -28,9 +37,12 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
   const [focus, setFocusState] = useState(NO_FOCUS)
   // Events in one gesture (pointerdown, focus, click) each see the state the one before left.
   const current = useRef(NO_FOCUS)
-  const lastPointer = useRef<PressVia>('key')
+  // The last input anywhere on the page: focus from a click shouldn't enlarge a card.
+  const lastInput = useRef<PressVia>('key')
+  const lastPlay = useRef<{ id: string; at: number } | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const ids = cards.map((card) => card.id)
+  const idsKey = ids.join('\n')
   const shown = shownCard(focus, ids)
   const picked = pickedCard(focus, ids)
   const shownKind = cards.find((card) => card.id === shown)?.kind
@@ -41,6 +53,26 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
   }
 
   useEffect(() => {
+    const onKey = () => {
+      lastInput.current = 'key'
+    }
+    const onPointer = (event: PointerEvent) => {
+      lastInput.current = event.pointerType === 'mouse' ? 'mouse' : 'touch'
+    }
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('pointerdown', onPointer, true)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('pointerdown', onPointer, true)
+    }
+  }, [])
+
+  useEffect(() => {
+    const ids = idsKey.split('\n')
+    setFocus((f) => keepCards(f, ids))
+  }, [idsKey])
+
+  useEffect(() => {
     if (picked === null) return
     const outside = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setFocus(dropPick)
@@ -49,10 +81,17 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
     return () => document.removeEventListener('pointerdown', outside)
   }, [picked])
 
-  function press(id: string, via: PressVia) {
+  function onCardClick(id: string, event: ReactMouseEvent) {
+    // A click with no pointer behind it (detail 0) comes from a keyboard or a screen reader.
+    let via: PressVia = 'key'
+    if (event.detail !== 0) via = lastInput.current === 'mouse' ? 'mouse' : 'touch'
     const result = pressCard(current.current, id, via)
     setFocus(() => result.focus)
-    if (result.play) onPlay?.(id)
+    if (!result.play) return
+    const last = lastPlay.current
+    lastPlay.current = { id, at: event.timeStamp }
+    if (last?.id === id && event.timeStamp - last.at < REPLAY_MS) return
+    onPlay?.(id)
   }
 
   function onPointerOver(event: ReactPointerEvent) {
@@ -60,14 +99,9 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      setFocus(dropPick)
-      return
-    }
-    const id = cardIdOf(event.target)
-    if (id === null || (event.key !== 'Enter' && event.key !== ' ')) return
-    event.preventDefault()
-    if (!event.repeat) press(id, 'key')
+    if (event.key === 'Escape') setFocus(dropPick)
+    // Holding Enter would repeat the click: pick, then play.
+    if (event.key === 'Enter' && event.repeat) event.preventDefault()
   }
 
   return (
@@ -76,10 +110,9 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
       ref={root}
       onPointerOver={onPointerOver}
       onPointerLeave={() => setFocus((f) => hoverCard(f, null))}
-      onPointerDown={(event) => {
-        lastPointer.current = event.pointerType === 'mouse' ? 'mouse' : 'touch'
+      onFocus={(event) => {
+        if (lastInput.current === 'key') setFocus((f) => focusCard(f, cardIdOf(event.target)))
       }}
-      onFocus={(event) => setFocus((f) => focusCard(f, cardIdOf(event.target)))}
       onBlur={() => setFocus((f) => focusCard(f, null))}
       onKeyDown={onKeyDown}
     >
@@ -96,12 +129,7 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
             kind={card.kind}
             selected={picked === card.id}
             style={{ '--i': i } as CSSProperties}
-            onClick={() => {
-              // A click with no pointer behind it comes from a keyboard or a screen reader.
-              const via = lastPointer.current
-              lastPointer.current = 'key'
-              press(card.id, via)
-            }}
+            onClick={(event) => onCardClick(card.id, event)}
           />
         ))}
       </Hand>

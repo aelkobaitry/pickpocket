@@ -33,6 +33,19 @@ export function dropPick(focus: HandFocus): HandFocus {
   return focus.picked === null ? focus : { ...focus, picked: null }
 }
 
+// A card that leaves the hand and comes back later starts over, unpicked.
+export function keepCards(focus: HandFocus, ids: readonly string[]): HandFocus {
+  const keep = (id: string | null) => (id !== null && ids.includes(id) ? id : null)
+  const next = {
+    hovered: keep(focus.hovered),
+    focused: keep(focus.focused),
+    picked: keep(focus.picked),
+  }
+  const same =
+    next.hovered === focus.hovered && next.focused === focus.focused && next.picked === focus.picked
+  return same ? focus : next
+}
+
 export function shownCard(focus: HandFocus, ids: readonly string[]): string | null {
   for (const id of [focus.hovered, focus.picked, focus.focused]) {
     if (id !== null && ids.includes(id)) return id

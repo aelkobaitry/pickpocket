@@ -11,7 +11,6 @@ export interface PreviewGame {
   hostId: string
 }
 
-// Made-up table: seat p1 has the turn, p2 hosts, p3 is shielded, p5 is away and p7 is out.
 export function previewGame(players: number, { handSize = KINDS.length, watching = false } = {}) {
   const ids = Array.from({ length: players }, (_, i) => `p${i}`)
   const hand: Card[] = Array.from({ length: handSize }, (_, i) => ({

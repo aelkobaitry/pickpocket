@@ -1,9 +1,17 @@
 import { render, screen, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { fakeGame } from '../test/fakeRoom'
+import type { PlayerView } from '../game/index.js'
 import { Table } from './Table'
+import { seatingFor } from './seating'
+import type { SeatingInput } from './seating'
 
 const IDS = ['a', 'b', 'c', 'd']
 const NAMES = { a: 'Fox', b: 'Owl', c: 'Cat', d: 'Elk' }
+
+function renderTable(game: PlayerView, input: SeatingInput, note?: ReactNode) {
+  return render(<Table game={game} seating={seatingFor(game, input)} note={note} />)
+}
 
 const seatNames = () =>
   [...document.querySelectorAll('.seat-slot .seat')].map((seat) => seat.getAttribute('aria-label'))
@@ -19,7 +27,7 @@ test('a player sees the others around the table, the piles and their own hand', 
   game.seats[0].shielded = true
   game.seats[1] = { ...game.seats[1], away: true }
   game.seats[3] = { ...game.seats[3], out: true, cardCount: 0 }
-  render(<Table game={game} names={NAMES} hostId="b" />)
+  renderTable(game, { names: NAMES, hostId: 'b' })
 
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(3)
   expect(seatNames().sort()).toEqual(
@@ -36,7 +44,7 @@ test('a player sees the others around the table, the piles and their own hand', 
 })
 
 test('the seats run clockwise from the one after yours', () => {
-  render(<Table game={fakeGame(IDS, 'c')} names={NAMES} />)
+  renderTable(fakeGame(IDS, 'c'), { names: NAMES })
   const order = [...document.querySelectorAll<HTMLElement>('.seat-slot')]
     .sort((x, y) => Number(x.dataset.seatIndex) - Number(y.dataset.seatIndex))
     .map((slot) => slot.querySelector('.seat-name')!.textContent)
@@ -44,7 +52,7 @@ test('the seats run clockwise from the one after yours', () => {
 })
 
 test('your turn is marked on your own seat line', () => {
-  render(<Table game={fakeGame(IDS, 'a')} names={NAMES} />)
+  renderTable(fakeGame(IDS, 'a'), { names: NAMES })
   const mine = screen.getByRole('group', { name: 'Fox, 8 cards, Your turn, You' })
   expect(mine).toHaveAttribute('data-turn', 'true')
 })
@@ -52,16 +60,14 @@ test('your turn is marked on your own seat line', () => {
 test('a player who is out has no cards to show', () => {
   const game = fakeGame(IDS, 'b', { hand: [] })
   game.seats[1] = { ...game.seats[1], out: true, cardCount: 0 }
-  render(<Table game={game} names={NAMES} />)
+  renderTable(game, { names: NAMES })
   expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
   expect(screen.getByText('You’re out of cards.')).toBeInTheDocument()
 })
 
 test('someone not playing sees every seat with card backs and no hand', () => {
   const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
-  render(
-    <Table game={fakeGame(ids, null)} names={{}} left={['h']} note={<p>You’re watching.</p>} />,
-  )
+  renderTable(fakeGame(ids, null), { names: {}, left: ['h'] }, <p>You’re watching.</p>)
   expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
   expect(screen.queryAllByRole('button')).toHaveLength(0)
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(7)

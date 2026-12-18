@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import { cardLabel, cardLook } from './cardLook.ts'
 import type { CardSize } from './cardLook.ts'
 
@@ -7,7 +7,7 @@ interface CardProps {
   kind?: string
   faceDown?: boolean
   size?: CardSize
-  onClick?: () => void
+  onClick?: (event: MouseEvent<HTMLButtonElement>) => void
   disabled?: boolean
   selected?: boolean
   label?: string
