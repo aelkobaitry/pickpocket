@@ -54,7 +54,7 @@ export interface Reply {
   body: any
 }
 
-type Name = 'join' | 'leave' | 'start' | 'view' | 'heartbeat'
+type Name = 'join' | 'leave' | 'start' | 'view' | 'heartbeat' | 'action' | 'tick'
 
 export async function call(
   sql: Sql,

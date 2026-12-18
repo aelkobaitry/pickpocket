@@ -1,5 +1,6 @@
 import { advance, applyAction, newGame, viewFor } from '../src/game/index.js'
 import type { GameState, PlayerView } from '../src/game/index.js'
+import type { PlayerAction } from './action.js'
 import { ApiError } from './errors.js'
 
 export const MAX_SEATS = 8
@@ -89,16 +90,17 @@ export function promotionOrder(people: readonly Person[]): Person[] {
 export function applyPresence(d: Draft, now: number): void {
   if (d.room.game) setGame(d, advance(d.room.game, now))
   const ids = d.room.game ? d.room.game.seats.map((s) => s.id) : []
+  // The caller comes back first, so a choice can't finish on the others' marks with the caller's pick still open.
+  if (isRunning(d.room.game) && d.room.game.seats.find((s) => s.id === d.meId)?.away) {
+    setAway(d, d.meId!, false, now)
+  }
   for (const id of ids) {
     const game = d.room.game
     if (!isRunning(game)) break
+    if (id === d.meId) continue
     const seat = game.seats.find((s) => s.id === id)!
     const person = d.people.find((p) => p.id === id)
-    if (id === d.meId) {
-      if (seat.away) setAway(d, id, false, now)
-    } else if (!seat.away && (!person || person.away)) {
-      setAway(d, id, true, now)
-    }
+    if (!seat.away && (!person || person.away)) setAway(d, id, true, now)
   }
   remove(d, (p) => (p.status === 'waiting' || p.status === 'watching') && p.stale)
   settle(d)
@@ -174,6 +176,17 @@ export function startGame(d: Draft, now: number, seed: readonly number[]): void 
   )
   d.room.seatNames = Object.fromEntries(seated.map((p) => [p.id, p.nickname]))
   d.room.gameNumber += 1
+}
+
+// Not thrown, so the cycle still commits what advance and presence changed.
+export function takeAction(d: Draft, action: PlayerAction, now: number): ApiError | null {
+  const game = d.room.game
+  const seat = seatOf(game, d.meId)
+  if (!game || seat === null) return new ApiError(403, 'not-playing')
+  const result = applyAction(game, { ...action, seat }, now)
+  if (!result.ok) return new ApiError(409, result.error)
+  setGame(d, result.state)
+  return null
 }
 
 export interface PersonView {
