@@ -88,7 +88,13 @@ export interface AlibiAction {
   cardId: string
 }
 
-export type Action = PlayAction | AlibiAction | ChooseAction
+export interface SetAwayAction {
+  type: 'setAway'
+  seat: string
+  away: boolean
+}
+
+export type Action = PlayAction | AlibiAction | ChooseAction | SetAwayAction
 
 export type EngineError =
   | 'game-over'

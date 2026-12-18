@@ -14,6 +14,7 @@ import type {
   PlayAction,
   Played,
   Seat,
+  SetAwayAction,
 } from './types'
 import { DEFAULT_GAME_CONFIG } from './types'
 
@@ -64,6 +65,8 @@ export function applyAction(state: GameState, action: Action, now: number): Acti
       return alibi(current, action, now)
     case 'choose':
       return choose(current, action, now)
+    case 'setAway':
+      return setAway(current, action, now)
     default:
       return { ok: false, error: 'unknown-action' }
   }
@@ -154,9 +157,35 @@ function choose(state: GameState, action: ChooseAction, now: number): ActionResu
   const draft = draftOf(state)
   const phase = draft.phase as ChoicePhase
   phase.choices[index].picked = cardIds.slice()
-  const waiting = phase.choices.filter((c) => !c.picked)
-  if (waiting.every((c) => seatById(draft, c.seat).away)) finishChoice(draft, phase, now)
+  if (waitsOnlyOnAway(draft, phase)) finishChoice(draft, phase, now)
   return { ok: true, state: draft }
+}
+
+function setAway(state: GameState, action: SetAwayAction, now: number): ActionResult {
+  if (state.phase.kind === 'over') return { ok: false, error: 'game-over' }
+  const seat = state.seats.find((s) => s.id === action.seat)
+  if (!seat) return { ok: false, error: 'unknown-seat' }
+  if (typeof action.away !== 'boolean') return { ok: false, error: 'unknown-action' }
+  if (seat.away === action.away) return { ok: true, state }
+
+  const draft = draftOf(state)
+  seatById(draft, seat.id).away = action.away
+  if (!action.away) return { ok: true, state: draft }
+  const phase = draft.phase
+  if (phase.kind === 'play' && draft.seats[draft.turn.seat].id === seat.id) {
+    phase.deadline = Math.min(phase.deadline, now + draft.config.botDelayMs)
+  } else if (
+    phase.kind === 'choice' &&
+    phase.choices.some((c) => c.seat === seat.id && !c.picked) &&
+    waitsOnlyOnAway(draft, phase)
+  ) {
+    finishChoice(draft, phase, now)
+  }
+  return { ok: true, state: draft }
+}
+
+function waitsOnlyOnAway(state: GameState, phase: ChoicePhase): boolean {
+  return phase.choices.filter((c) => !c.picked).every((c) => seatById(state, c.seat).away)
 }
 
 function autoPlay(draft: GameState, openedAt: number): void {
