@@ -1,10 +1,11 @@
-import { cardDef } from './cards'
+import { cardDef, isCancelCard } from './cards'
 import type { Card } from './deck'
 import { dealGame } from './deck'
 import { nextInt, pickSome, seedFrom } from './rng'
 import type {
   Action,
   ActionResult,
+  AlibiAction,
   Choice,
   ChooseAction,
   GameConfig,
@@ -59,6 +60,8 @@ export function applyAction(state: GameState, action: Action, now: number): Acti
   switch (action.type) {
     case 'play':
       return play(current, action, now)
+    case 'alibi':
+      return alibi(current, action, now)
     case 'choose':
       return choose(current, action, now)
     default:
@@ -72,16 +75,17 @@ export function advance(state: GameState, now: number): GameState {
   while (isDue(draft.phase, now)) {
     const phase = draft.phase
     if (phase.kind === 'play') autoPlay(draft, phase.deadline)
-    else if (phase.kind === 'choice') finishChoice(draft, phase, phase.deadline)
+    else if (phase.kind === 'window') closeWindow(draft, phase, phase.deadline)
+    else finishChoice(draft, phase, phase.deadline)
   }
   return draft
 }
 
+type WindowPhase = Extract<Phase, { kind: 'window' }>
 type ChoicePhase = Extract<Phase, { kind: 'choice' }>
 
-// The Alibi window settles here once T-08 adds it.
-function isDue(phase: Phase, now: number): phase is Extract<Phase, { kind: 'play' | 'choice' }> {
-  return (phase.kind === 'play' || phase.kind === 'choice') && phase.deadline <= now
+function isDue(phase: Phase, now: number): phase is Exclude<Phase, { kind: 'over' }> {
+  return phase.kind !== 'over' && phase.deadline <= now
 }
 
 function play(state: GameState, action: PlayAction, now: number): ActionResult {
@@ -106,6 +110,27 @@ function play(state: GameState, action: PlayAction, now: number): ActionResult {
 
   const draft = draftOf(state)
   playCard(draft, toPlayed(seat.id, card, action.target), now, false)
+  return { ok: true, state: draft }
+}
+
+function alibi(state: GameState, action: AlibiAction, now: number): ActionResult {
+  if (state.phase.kind === 'over') return { ok: false, error: 'game-over' }
+  if (state.phase.kind !== 'window') return { ok: false, error: 'wrong-phase' }
+  const seat = state.seats.find((s) => s.id === action.seat)
+  if (!seat) return { ok: false, error: 'unknown-seat' }
+  if (seat.out) return { ok: false, error: 'seat-out' }
+  const card = seat.hand.find((c) => c.id === action.cardId)
+  if (!card) return { ok: false, error: 'card-not-in-hand' }
+  if (!isCancelCard(card.kind)) return { ok: false, error: 'not-a-cancel-card' }
+
+  const draft = draftOf(state)
+  const phase = draft.phase as WindowPhase
+  const mover = seatById(draft, seat.id)
+  mover.hand = mover.hand.filter((c) => c.id !== card.id)
+  draft.discard.push(card)
+  phase.alibis.push({ seat: seat.id, card })
+  phase.deadline = now + draft.config.windowMs
+  draft.log.push({ at: now, type: 'alibi', seat: seat.id, card })
   return { ok: true, state: draft }
 }
 
@@ -163,8 +188,18 @@ function playCard(draft: GameState, played: Played, openedAt: number, auto: bool
     ...(played.target === undefined ? {} : { target: played.target }),
     ...(auto ? { auto } : {}),
   })
-  // The Alibi window (T-08) goes here, between the play and its resolution.
-  resolvePlayed(draft, played, openedAt)
+  // Every play opens the full window, so its timing never shows whether anyone holds an Alibi.
+  draft.phase = { kind: 'window', played, alibis: [], deadline: openedAt + draft.config.windowMs }
+}
+
+function closeWindow(draft: GameState, phase: WindowPhase, at: number): void {
+  const { played } = phase
+  if (phase.alibis.length % 2 === 0) {
+    resolvePlayed(draft, played, at)
+    return
+  }
+  draft.log.push({ at, type: 'cancelled', seat: played.seat, card: played.card })
+  afterResolution(draft, at)
 }
 
 function resolvePlayed(draft: GameState, played: Played, openedAt: number): void {

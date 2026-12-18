@@ -82,14 +82,22 @@ export interface ChooseAction {
   cardIds: string[]
 }
 
-export type Action = PlayAction | ChooseAction
+export interface AlibiAction {
+  type: 'alibi'
+  seat: string
+  cardId: string
+}
+
+export type Action = PlayAction | AlibiAction | ChooseAction
 
 export type EngineError =
   | 'game-over'
   | 'wrong-phase'
   | 'unknown-seat'
   | 'not-your-turn'
+  | 'seat-out'
   | 'card-not-in-hand'
+  | 'not-a-cancel-card'
   | 'target-required'
   | 'illegal-target'
   | 'no-target-allowed'
