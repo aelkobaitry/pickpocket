@@ -1,0 +1,61 @@
+import type { Sql } from 'postgres'
+import { readOrLock, runLocked } from './cycle.js'
+import { ApiError } from './errors.js'
+import type { ApiInput, ApiResult } from './http.js'
+import { normalizeNickname } from './nickname.js'
+import { addPerson, removePerson, roomView, startGame } from './room.js'
+import { hashToken, newSeed, newToken } from './token.js'
+
+export async function join(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const nickname = normalizeNickname(input.body.nickname)
+  if (nickname === null) throw new ApiError(400, 'bad-nickname')
+  const token = newToken()
+  const id = crypto.randomUUID()
+  const joiner = { id, nickname, tokenHash: hashToken(token) }
+  try {
+    const result = await runLocked(sql, { kind: 'none' }, (d) => addPerson(d, joiner))
+    return ok({ token, you: { id, status: result.value }, version: result.version })
+  } catch (error) {
+    throw insertError(error)
+  }
+}
+
+export async function leave(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const result = await runLocked(sql, required(input), removePerson)
+  return ok({ version: result.version })
+}
+
+export async function start(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const seed = newSeed()
+  const result = await runLocked(sql, required(input), (d, now) => startGame(d, now, seed))
+  return ok({ version: result.version })
+}
+
+export async function view(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const result = await readOrLock(sql, { kind: 'optional', token: input.token })
+  return ok(roomView(result.draft, result.version, result.now))
+}
+
+export async function heartbeat(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const result = await readOrLock(sql, required(input))
+  return ok({ version: result.version })
+}
+
+function required(input: ApiInput) {
+  return { kind: 'required', token: input.token } as const
+}
+
+function ok(body: unknown): ApiResult {
+  return { status: 200, body }
+}
+
+function insertError(error: unknown): unknown {
+  const { code, constraint_name } = (error ?? {}) as { code?: string; constraint_name?: string }
+  if (code === '23514' && constraint_name === 'people_nickname_length') {
+    return new ApiError(400, 'bad-nickname')
+  }
+  if (code === '23505' && constraint_name === 'people_nickname_unique') {
+    return new ApiError(409, 'nickname-taken')
+  }
+  return error
+}

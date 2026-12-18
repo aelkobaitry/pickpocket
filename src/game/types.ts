@@ -1,6 +1,6 @@
-import type { Card, DeckConfig } from './deck'
-import { DEFAULT_DECK_CONFIG } from './deck'
-import type { RngState } from './rng'
+import type { Card, DeckConfig } from './deck.js'
+import { DEFAULT_DECK_CONFIG } from './deck.js'
+import type { RngState } from './rng.js'
 
 export interface GameConfig extends DeckConfig {
   turnMs: number

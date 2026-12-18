@@ -1,0 +1,91 @@
+import { readdirSync } from 'node:fs'
+import { join as joinPath } from 'node:path'
+import type { Sql } from 'postgres'
+import { createSql } from '../db.js'
+import * as endpoints from '../endpoints.js'
+import { serve } from '../http.js'
+
+export const DATABASE_URL = process.env.DATABASE_URL
+
+export interface TestDatabase {
+  sql: Sql
+  admin: Sql
+  name: string
+  reset(): Promise<void>
+  drop(): Promise<void>
+}
+
+// Each test file gets its own database, so files can run in parallel.
+export async function createTestDatabase(): Promise<TestDatabase> {
+  const admin = createSql(DATABASE_URL!, { max: 2 })
+  const name = `pickpocket_test_${process.pid}_${Math.floor(Math.random() * 1e9)}`
+  await admin.unsafe(`create database ${name}`)
+  for (const role of ['anon', 'authenticated', 'service_role']) {
+    await admin.unsafe(`do $$ begin create role ${role} nologin;
+      exception when duplicate_object or unique_violation then null; end $$`)
+  }
+  const url = new URL(DATABASE_URL!)
+  url.pathname = `/${name}`
+  const sql = createSql(url.toString(), { max: 20 })
+  const dir = joinPath(import.meta.dirname, '../../supabase/migrations')
+  for (const file of readdirSync(dir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()) {
+    await sql.file(joinPath(dir, file))
+  }
+  return {
+    sql,
+    admin,
+    name,
+    async reset() {
+      await sql`delete from people`
+      await sql`update rooms set version = 0, game = null, seat_names = null, game_number = 0`
+    },
+    async drop() {
+      await sql.end()
+      await admin.unsafe(`drop database ${name} with (force)`)
+      await admin.end()
+    },
+  }
+}
+
+export interface Reply {
+  status: number
+  body: any
+}
+
+type Name = 'join' | 'leave' | 'start' | 'view' | 'heartbeat'
+
+export async function call(
+  sql: Sql,
+  name: Name,
+  token: string | null = null,
+  body: object = {},
+): Promise<Reply> {
+  const method = name === 'view' ? 'GET' : 'POST'
+  const headers: Record<string, string> = token === null ? {} : { authorization: `Bearer ${token}` }
+  const request = new Request(`https://pickpocket.test/api/${name}`, {
+    method,
+    headers,
+    body: method === 'POST' ? JSON.stringify(body) : undefined,
+  })
+  const response = await serve(request, method, (input) => endpoints[name](sql, input))
+  return { status: response.status, body: await response.json() }
+}
+
+export async function joinAs(sql: Sql, nickname: string): Promise<{ token: string; id: string }> {
+  const reply = await call(sql, 'join', null, { nickname })
+  if (reply.status !== 200) throw new Error(`join ${nickname}: ${JSON.stringify(reply.body)}`)
+  return { token: reply.body.token, id: reply.body.you.id }
+}
+
+export async function waitForLockWait(admin: Sql, database: string): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    const [row] = await admin`
+      select count(*)::int as waiting from pg_stat_activity
+      where datname = ${database} and wait_event_type = 'Lock'`
+    if (row.waiting > 0) return
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  throw new Error('No connection ever waited on a lock')
+}

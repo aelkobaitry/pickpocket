@@ -1,0 +1,282 @@
+import { describe, expect, it } from 'vitest'
+import { newGame } from '../src/game/index.js'
+import type { GameState } from '../src/game/index.js'
+import { ApiError } from './errors.js'
+import {
+  addPerson,
+  applyPresence,
+  draftOf,
+  hasChanges,
+  hostId,
+  promotionOrder,
+  removePerson,
+  roomView,
+  settle,
+  startGame,
+} from './room.js'
+import type { Person, Room, Status } from './room.js'
+
+const SEED = [1, 2, 3, 4]
+const NOW = 1_000_000
+
+let nextOrder = 1
+function person(id: string, status: Status, extra: Partial<Person> = {}): Person {
+  return {
+    id,
+    nickname: id.toUpperCase(),
+    status,
+    seatOrder: status === 'seated' ? nextOrder++ : null,
+    tokenHash: status === 'left' ? null : new Uint8Array(32),
+    away: false,
+    stale: false,
+    ...extra,
+  }
+}
+
+function room(game: GameState | null = null): Room {
+  return {
+    version: 7,
+    game,
+    seatNames: game ? Object.fromEntries(game.seats.map((s) => [s.id, s.id])) : null,
+    gameNumber: game ? 1 : 0,
+  }
+}
+
+function seated(n: number, prefix = 's'): Person[] {
+  return Array.from({ length: n }, (_, i) => person(`${prefix}${i}`, 'seated'))
+}
+
+function errorOf(fn: () => unknown): string | undefined {
+  try {
+    fn()
+  } catch (error) {
+    if (error instanceof ApiError) return `${error.status} ${error.code}`
+    throw error
+  }
+  return undefined
+}
+
+describe('hostId', () => {
+  it('is the lowest seat order among seated people', () => {
+    const people = [person('w', 'waiting'), ...seated(3)]
+    people.reverse()
+    expect(hostId(people)).toBe('s0')
+  })
+
+  it('skips stale seats, unless every seat is stale', () => {
+    const people = seated(3)
+    people[0].away = true
+    expect(hostId(people)).toBe('s1')
+    for (const p of people) p.away = true
+    expect(hostId(people)).toBe('s0')
+  })
+
+  it('never counts the caller as stale', () => {
+    const people = seated(3)
+    people[0].away = true
+    const d = draftOf(room(), people, 's0')
+    expect(hostId(d.people)).toBe('s0')
+  })
+
+  it('is null in an empty room', () => {
+    expect(hostId([person('w', 'watching')])).toBeNull()
+  })
+})
+
+describe('promotion', () => {
+  it('takes waiting and watching together in join order', () => {
+    const people = [
+      person('a', 'watching'),
+      person('s', 'seated'),
+      person('b', 'waiting'),
+      person('c', 'watching'),
+    ]
+    expect(promotionOrder(people).map((p) => p.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('fills seats up to 8 with no game running, in that order', () => {
+    const people = [
+      ...seated(6),
+      person('a', 'watching'),
+      person('b', 'waiting'),
+      person('c', 'watching'),
+    ]
+    const d = draftOf(room(), people, null)
+    settle(d)
+    expect(d.promotions).toEqual(['a', 'b'])
+    expect(d.people.find((p) => p.id === 'c')!.status).toBe('watching')
+    const orders = ['s5', 'a', 'b'].map((id) => d.people.find((p) => p.id === id)!.seatOrder!)
+    expect(orders[0]).toBeLessThan(orders[1])
+    expect(orders[1]).toBeLessThan(orders[2])
+  })
+
+  it('does not promote while a game runs', () => {
+    const people = [...seated(3), person('w', 'waiting')]
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const d = draftOf(room(game), people, null)
+    settle(d)
+    expect(d.promotions).toEqual([])
+  })
+})
+
+describe('applyPresence', () => {
+  it('deletes stale waiting and watching people, and stale seats only with no game', () => {
+    const people = [
+      ...seated(3),
+      person('w', 'waiting', { stale: true }),
+      person('x', 'watching', { stale: true }),
+    ]
+    people[1].stale = true
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+
+    const running = draftOf(room(game), people, null)
+    applyPresence(running, NOW)
+    expect(running.deletes).toEqual(['w', 'x'])
+
+    const idle = draftOf(room(), people, null)
+    applyPresence(idle, NOW)
+    expect(idle.deletes.sort()).toEqual(['s1', 'w', 'x'])
+  })
+
+  it('never deletes the caller for staleness', () => {
+    const people = [...seated(8), person('w', 'watching', { stale: true, away: true })]
+    const d = draftOf(room(), people, 'w')
+    applyPresence(d, NOW)
+    expect(hasChanges(d)).toBe(false)
+  })
+
+  it('marks seats away when their person is stale or gone, and the caller back', () => {
+    const people = seated(3)
+    people[1].away = true
+    let game = newGame(['s0', 's1', 's2', 'gone'], SEED, NOW)
+    game = { ...game, seats: game.seats.map((s) => (s.id === 's0' ? { ...s, away: true } : s)) }
+    const d = draftOf(room(game), people, 's0')
+    applyPresence(d, NOW)
+    const away = Object.fromEntries(d.room.game!.seats.map((s) => [s.id, s.away]))
+    expect(away).toEqual({ s0: false, s1: true, s2: false, gone: true })
+    expect(d.roomChanged).toBe(true)
+  })
+
+  it('changes nothing when everyone is fresh', () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const d = draftOf(room(game), seated(3), 's1')
+    applyPresence(d, NOW)
+    expect(hasChanges(d)).toBe(false)
+  })
+})
+
+describe('addPerson', () => {
+  const joiner = { id: 'new', nickname: 'New', tokenHash: new Uint8Array(32) }
+
+  it('seats with no game until 8 are seated, then watches', () => {
+    const d = draftOf(room(), seated(7), null)
+    expect(addPerson(d, joiner)).toBe('seated')
+    const full = draftOf(room(), seated(8), null)
+    expect(addPerson(full, joiner)).toBe('watching')
+  })
+
+  it('waits mid-game while seated + waiting < 8, then watches', () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const people = [
+      ...seated(3),
+      ...Array.from({ length: 4 }, (_, i) => person(`w${i}`, 'waiting')),
+    ]
+    expect(addPerson(draftOf(room(game), people, null), joiner)).toBe('waiting')
+    people.push(person('w4', 'waiting'))
+    expect(addPerson(draftOf(room(game), people, null), joiner)).toBe('watching')
+  })
+
+  it('refuses a 51st person', () => {
+    const people = [
+      ...seated(8),
+      ...Array.from({ length: 42 }, (_, i) => person(`x${i}`, 'watching')),
+    ]
+    expect(errorOf(() => addPerson(draftOf(room(), people, null), joiner))).toBe('409 room-full')
+  })
+})
+
+describe('removePerson', () => {
+  it('deletes the row and promotes with no game running', () => {
+    const people = [...seated(8), person('x', 'watching')]
+    const d = draftOf(room(), people, 's3')
+    removePerson(d, NOW)
+    settle(d)
+    expect(d.deletes).toEqual(['s3'])
+    expect(d.promotions).toEqual(['x'])
+  })
+
+  it('leaves a seat in a running game to a bot', () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const d = draftOf(room(game), seated(3), 's1')
+    removePerson(d, NOW)
+    settle(d)
+    expect(d.departures).toEqual(['s1'])
+    expect(d.deletes).toEqual([])
+    const me = d.people.find((p) => p.id === 's1')!
+    expect(me).toMatchObject({ status: 'left', tokenHash: null, seatOrder: null })
+    expect(d.room.game!.seats.find((s) => s.id === 's1')!.away).toBe(true)
+  })
+
+  it('deletes someone waiting mid-game', () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const d = draftOf(room(game), [...seated(3), person('w', 'waiting')], 'w')
+    removePerson(d, NOW)
+    expect(d.deletes).toEqual(['w'])
+    expect(d.roomChanged).toBe(false)
+  })
+})
+
+describe('startGame', () => {
+  it('lets only the host start', () => {
+    const d = draftOf(room(), seated(3), 's1')
+    expect(errorOf(() => startGame(d, NOW, SEED))).toBe('403 not-host')
+  })
+
+  it('needs no game running and 3 seats', () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const people = seated(3)
+    expect(errorOf(() => startGame(draftOf(room(game), people, 's0'), NOW, SEED))).toBe(
+      '409 game-running',
+    )
+    expect(errorOf(() => startGame(draftOf(room(), seated(2), null), NOW, SEED))).toBe(
+      '401 unknown-token',
+    )
+    const two = seated(2)
+    expect(errorOf(() => startGame(draftOf(room(), two, two[0].id), NOW, SEED))).toBe(
+      '409 not-enough-players',
+    )
+  })
+
+  it('deals the seated people in seat order and names every seat', () => {
+    const people = [person('w', 'watching'), ...seated(4)]
+    people.reverse()
+    const d = draftOf(room(), people, 's0')
+    startGame(d, NOW, SEED)
+    expect(d.room.game!.seats.map((s) => s.id)).toEqual(['s0', 's1', 's2', 's3'])
+    expect(d.room.seatNames).toEqual({ s0: 'S0', s1: 'S1', s2: 'S2', s3: 'S3' })
+    expect(d.room.gameNumber).toBe(1)
+    expect(d.roomChanged).toBe(true)
+  })
+})
+
+describe('roomView', () => {
+  it('lists players in seat order, then everyone else by join order', () => {
+    const game = newGame(['s2', 's0', 's1'], SEED, NOW)
+    const people = [person('w', 'waiting'), ...seated(3)]
+    const view = roomView(draftOf(room(game), people, 's0'), 7, NOW)
+    expect(view.room.people.map((p) => p.id)).toEqual(['s2', 's0', 's1', 'w'])
+    expect(view.room.hostId).toBe('s0')
+    expect(view.you).toEqual({ id: 's0', nickname: 'S0', status: 'seated' })
+    expect(view.game!.you).toBe('s0')
+    expect(view.serverNow).toBe(NOW)
+  })
+
+  it('shows a watcher the table and nobody a hand', () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const people = [...seated(3), person('w', 'watching')]
+    const view = roomView(draftOf(room(game), people, 'w'), 7, NOW)
+    expect(view.game!.you).toBeNull()
+    expect(view.game!.hand).toBeNull()
+    expect(roomView(draftOf(room(), people, null), 7, NOW)).toMatchObject({ you: null, game: null })
+  })
+})
