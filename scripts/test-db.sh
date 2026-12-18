@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Applies every migration to an empty Postgres, then runs the SQL tests.
 set -euo pipefail
+export LC_ALL=C
 : "${DATABASE_URL:?DATABASE_URL must point at an empty Postgres}"
 psql_run() { psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q "$@"; }
 
