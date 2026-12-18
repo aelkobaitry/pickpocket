@@ -1,29 +1,42 @@
 import { useEffect, useRef } from 'react'
 import type { PlayerView } from '../game/index.js'
 import { cardLook, plural } from '../table/index.ts'
+import { ChoicePanel } from './ChoicePanel.tsx'
 import type { AlibiControls } from './useAlibi.ts'
+import type { ChoiceControls } from './useChoice.ts'
 import type { PlayControls } from './usePlay.ts'
 import { WindowPanel } from './WindowPanel.tsx'
-import { CANCEL_NAME, waitingText, windowSummary } from './playText.ts'
+import { CANCEL_NAME, choiceSummary, waitingText, windowSummary } from './playText.ts'
 
 interface PlayStatusProps {
   game: PlayerView
   names: Readonly<Record<string, string>>
   play: PlayControls
   alibi?: AlibiControls
+  // Left out for a watcher, who never has cards to pick.
+  choice?: ChoiceControls
   now: () => number
 }
 
-export function PlayStatus({ game, names, play, alibi, now }: PlayStatusProps) {
+export function PlayStatus({ game, names, play, alibi, choice, now }: PlayStatusProps) {
   const { prompt, sending } = play
-  const error = play.error ?? alibi?.error ?? null
+  const error = play.error ?? alibi?.error ?? choice?.error ?? null
   const aim = alibi && alibi.held > 0 && alibi.ready ? windowSummary(game, names)?.aim : undefined
+  const ask =
+    choice && !choice.sent && game.phase.kind === 'choice' && game.phase.mine
+      ? choiceSummary(game, names)?.ask
+      : undefined
+  let announce = ''
+  if (aim) announce = `You can play your ${CANCEL_NAME} now to cancel ${aim}.`
+  else if (ask) announce = `Your turn to pick. ${ask}`
   return (
     <div className="play-status">
       {prompt ? (
         <PlayPrompt game={game} names={names} play={play} prompt={prompt} now={now} />
       ) : game.phase.kind === 'window' ? (
         <WindowPanel game={game} names={names} now={now} alibi={alibi} />
+      ) : game.phase.kind === 'choice' ? (
+        <ChoicePanel game={game} names={names} now={now} choice={choice} />
       ) : (
         <p className="play-waiting" data-your-turn={game.turn.seat === game.you || undefined}>
           {sending ? 'Playing…' : waitingText(game, names)}
@@ -38,9 +51,9 @@ export function PlayStatus({ game, names, play, alibi, now }: PlayStatusProps) {
           )}
         </p>
       )}
-      {/* Always mounted so it is announced when filled; only a holder's own screen fills it. */}
+      {/* Always mounted so it is announced when filled; only the screen it concerns fills it. */}
       <span className="visually-hidden" aria-live="polite">
-        {aim ? `You can play your ${CANCEL_NAME} now to cancel ${aim}.` : ''}
+        {announce}
       </span>
       {error && (
         <p className="play-error" role="alert">

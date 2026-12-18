@@ -11,6 +11,7 @@ import { TurnTimer } from './TurnTimer.tsx'
 import { logLines } from './playText.ts'
 import { namesOf, watchText } from './tableText.ts'
 import { useAlibi } from './useAlibi.ts'
+import { useChoice } from './useChoice.ts'
 import { usePlay } from './usePlay.ts'
 
 type You = NonNullable<RoomView['you']>
@@ -23,6 +24,7 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const seating = seatingFor(game, { names, hostId, left })
   const play = usePlay(game)
   const alibi = useAlibi(game)
+  const choice = useChoice(game)
   const { serverNow } = useRoom()
   const onCard = play.onPlay ?? (alibi.ready ? alibi.onCard : undefined)
   return (
@@ -49,6 +51,7 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
             names={names}
             play={play}
             alibi={playing ? alibi : undefined}
+            choice={playing ? choice : undefined}
             now={serverNow}
           />
           <EventLog lines={logLines(game, names)} />

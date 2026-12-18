@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { CARD_DEFS } from '../game/index.js'
 import Preview from './Preview'
 
@@ -55,4 +55,23 @@ test('the cancel window preview shows the panel, cancelled once, with a button f
   expect(panel).toHaveAttribute('data-state', 'cancelled')
   expect(screen.getByRole('timer')).toHaveTextContent('0:04')
   expect(panel.querySelector('.window-alibi')).not.toBeNull()
+})
+
+test('the choice previews ask the picker, with cards to pick that can be tried', () => {
+  render(<Preview mode="choice" />)
+  const panel = screen.getByRole('region', { name: 'Pick 1 card to take from Fox’s hand.' })
+  const cards = panel.querySelectorAll<HTMLButtonElement>('.choice-cards button.card')
+  expect(cards).toHaveLength(5)
+  act(() => cards[1].click())
+  expect(cards[1]).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+})
+
+test.each([
+  ['give', 'Pick 1 card to give to Magpie.', 'Fox has picked.'],
+  ['burn', 'Pick 3 cards to burn.', '0 of 3 picked'],
+  ['pick-wait', 'Magpie played Torch at Fox.', 'Waiting for Fox to pick 3 cards to burn…'],
+])('the %s preview shows its panel', (mode, heading, text) => {
+  render(<Preview mode={mode} />)
+  expect(screen.getByRole('region', { name: heading })).toHaveTextContent(text)
 })

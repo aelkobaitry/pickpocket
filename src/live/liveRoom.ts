@@ -151,10 +151,11 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
   const serverNow = () => now() + offset
 
   // Without broadcasts, an Alibi played elsewhere would show only on the next poll, after the 7 s
-  // window may have closed.
+  // window may have closed; a choice has everyone waiting on the pickers the same way.
   function pollDelay(): number {
     const phase = state.view?.game?.phase
-    const open = phase?.kind === 'window' && phase.deadline > serverNow()
+    const timed = phase?.kind === 'window' || phase?.kind === 'choice'
+    const open = timed && phase.deadline > serverNow()
     return open && state.channel !== 'SUBSCRIBED' ? WINDOW_POLL_MS : POLL_MS
   }
 
@@ -294,9 +295,14 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
             },
             onStatus: (status) => {
               if (!current(gen)) return
+              const was = state.channel
               emit({ channel: status })
               // Broadcasts sent while the channel was down are lost.
               if (status === 'SUBSCRIBED') want()
+              // The poll set while subscribed is the slow one, too slow for an open countdown.
+              else if (was === 'SUBSCRIBED' && pollDelay() === WINDOW_POLL_MS) {
+                if (!fetching && !paused) poll.set(pollDelay(), load)
+              }
             },
           }),
         )

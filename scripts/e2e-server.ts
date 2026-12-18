@@ -128,10 +128,12 @@ type GameState = import('../src/game/index.js').GameState
 interface Rig {
   give?: { nickname: string; effect: string }[]
   windowMs?: number
+  choiceMs?: number
 }
 
 // Test-only: dealing is random, so a test that needs someone to hold a certain card changes one
-// card's kind in that seat's hand. The windowMs option outlasts the 5 s heartbeat without Realtime.
+// card's kind in that seat's hand. The windowMs and choiceMs options can outlast the 5 s heartbeat
+// that is all a browser without Realtime hears of a new phase by.
 async function rigGame(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const rig = JSON.parse((await readBody(request)).toString('utf8') || '{}') as Rig
   const refused = await database.sql.begin(async (sql) => {
@@ -151,6 +153,7 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
       changed.add(card.id)
     }
     if (rig.windowMs !== undefined) game.config.windowMs = rig.windowMs
+    if (rig.choiceMs !== undefined) game.config.choiceMs = rig.choiceMs
     await sql`update rooms set game = ${sql.json(game as unknown as Parameters<typeof sql.json>[0])}, version = version + 1 where id = 'main'`
     return null
   })

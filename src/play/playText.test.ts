@@ -6,6 +6,9 @@ import {
   alibiErrorText,
   canPlay,
   cancelCards,
+  choiceClock,
+  choiceErrorText,
+  choiceSummary,
   clockAnnouncement,
   clockText,
   logLines,
@@ -194,7 +197,128 @@ describe('waiting line', () => {
         ]),
         NAMES,
       ),
-    ).toBe('Waiting for Cat and you to pick cards…')
+    ).toBe('Waiting for Cat and you to each pick 1 card…')
+    expect(waitingText(choice([{ seat: 'cat', count: 1, answered: true }]), NAMES)).toBe(
+      'Waiting for the cards to move…',
+    )
+  })
+})
+
+describe('a choice', () => {
+  const choiceOf = (
+    played: { seat: string; card: { id: string; kind: string }; target?: string },
+    choices: { seat: string; count: number; answered: boolean }[],
+    you: string | null,
+    mine?: { count: number; from: string; cards: { id: string; kind: string }[] },
+  ) =>
+    game(
+      { phase: { kind: 'choice', played, choices, deadline: 15_000, ...(mine ? { mine } : {}) } },
+      you,
+    )
+  const rummage = { seat: 'fox', card: { id: 'c90', kind: 'rummage' }, target: 'owl' }
+  const shakedown = { seat: 'owl', card: { id: 'c90', kind: 'shakedown' } }
+  const torch = { seat: 'owl', card: { id: 'c90', kind: 'torch' }, target: 'cat' }
+  const hidden = [
+    { id: 'c3', kind: 'torch' },
+    { id: 'c8', kind: 'alibi' },
+  ]
+
+  test('the picker of a take is asked to pick from the other hand; the rest wait', () => {
+    const picker = choiceOf(rummage, [{ seat: 'fox', count: 1, answered: false }], 'fox', {
+      count: 1,
+      from: 'owl',
+      cards: hidden,
+    })
+    expect(choiceSummary(picker, NAMES)).toEqual({
+      played: `You played ${name('rummage')} at Owl.`,
+      ask: 'Pick 1 card to take from Owl’s hand.',
+      waiting: 'Waiting for you to pick 1 card to take from Owl’s hand…',
+      answered: '',
+    })
+    const choices = [{ seat: 'fox', count: 1, answered: false }]
+    expect(choiceSummary(choiceOf(rummage, choices, 'owl'), NAMES)).toMatchObject({
+      played: `Fox played ${name('rummage')} at you.`,
+      ask: null,
+      waiting: 'Waiting for Fox to pick 1 card to take from your hand…',
+    })
+    expect(choiceSummary(choiceOf(rummage, choices, null), NAMES)?.waiting).toBe(
+      'Waiting for Fox to pick 1 card to take from Owl’s hand…',
+    )
+  })
+
+  test('givers are asked to give to the player, and everyone sees who has picked', () => {
+    const choices = [
+      { seat: 'fox', count: 1, answered: false },
+      { seat: 'cat', count: 1, answered: true },
+      { seat: 'elk', count: 1, answered: false },
+    ]
+    const giver = choiceOf(shakedown, choices, 'fox', { count: 1, from: 'fox', cards: hidden })
+    expect(choiceSummary(giver, NAMES)).toEqual({
+      played: `Owl played ${name('shakedown')}.`,
+      ask: 'Pick 1 card to give to Owl.',
+      waiting: 'Waiting for you and Elk to each pick 1 card to give to Owl…',
+      answered: 'Cat has picked.',
+    })
+    const after = choices.map((c) => (c.seat === 'fox' ? { ...c, answered: true } : c))
+    expect(choiceSummary(choiceOf(shakedown, after, 'owl'), NAMES)).toMatchObject({
+      waiting: 'Waiting for Elk to pick 1 card to give to you…',
+      answered: 'Fox and Cat have picked.',
+    })
+    expect(choiceSummary(choiceOf(shakedown, after, 'fox'), NAMES)?.answered).toBe(
+      'You and Cat have picked.',
+    )
+  })
+
+  test('the target of a burn is asked to burn their own cards', () => {
+    const choices = [{ seat: 'cat', count: 3, answered: false }]
+    const target = choiceOf(torch, choices, 'cat', { count: 3, from: 'cat', cards: hidden })
+    expect(choiceSummary(target, NAMES)).toMatchObject({
+      played: `Owl played ${name('torch')} at you.`,
+      ask: 'Pick 3 cards to burn.',
+    })
+    expect(choiceSummary(choiceOf(torch, choices, 'fox'), NAMES)?.waiting).toBe(
+      'Waiting for Cat to pick 3 cards to burn…',
+    )
+  })
+
+  test('nothing in the summary names a card the view keeps from the viewer', () => {
+    const choices = [{ seat: 'fox', count: 1, answered: false }]
+    for (const you of ['owl', 'cat', null]) {
+      const text = JSON.stringify(choiceSummary(choiceOf(rummage, choices, you), NAMES))
+      for (const kind of ['torch', 'alibi']) expect(text).not.toContain(name(kind))
+    }
+    expect(choiceSummary(game(), NAMES)).toBeNull()
+  })
+
+  test('the countdown runs on the given clock against the full choice', () => {
+    const phase = choiceOf(torch, [], 'fox').phase
+    expect(choiceClock(phase, 0, 15_000)).toEqual({ seconds: 15, left: 1 })
+    expect(choiceClock(phase, 7_500, 15_000)).toEqual({ seconds: 8, left: 0.5 })
+    expect(choiceClock(phase, 20_000, 15_000)).toEqual({ seconds: 0, left: 0 })
+    expect(choiceClock({ kind: 'play', deadline: 1 }, 0, 15_000)).toBeNull()
+  })
+
+  test.each([
+    [
+      new ApiError(409, 'wrong-phase'),
+      'Too late: time ran out, so a random pick was made for you.',
+    ],
+    [new ApiError(409, 'not-your-choice'), 'There’s nothing for you to pick now.'],
+    [new ApiError(409, 'wrong-count'), 'Pick exactly the number of cards asked for.'],
+    [new ApiError(409, 'duplicate-card'), 'Pick each card only once.'],
+    [new ApiError(409, 'card-not-in-hand'), 'Those cards aren’t there any more.'],
+    [new ApiError(409, 'something-new'), 'Your pick isn’t allowed right now.'],
+    [new ApiError(503, 'busy'), 'The table is busy. Confirm your pick again.'],
+    [
+      new ApiError(500, 'server-error'),
+      'Something went wrong at the table. Confirm your pick again.',
+    ],
+    [
+      new TypeError('Failed to fetch'),
+      'Couldn’t send your pick: the table can’t be reached. Check your connection and try again.',
+    ],
+  ])('a refused pick says why (%#)', (error, text) => {
+    expect(choiceErrorText(error)).toBe(text)
   })
 })
 
@@ -220,7 +344,7 @@ describe('event log', () => {
     )
   })
 
-  test('says what was cancelled and how many cards moved or burned, never which', () => {
+  test('says what was cancelled, how many cards moved and which burned', () => {
     expect(line({ at: 0, type: 'alibi', seat: 'elk', card: card('alibi') })).toBe(
       `Elk played ${name('alibi')}.`,
     )
@@ -234,21 +358,42 @@ describe('event log', () => {
       'You took 2 cards from Owl.',
     )
     expect(line({ at: 0, type: 'took', seat: 'cat', from: 'fox', count: 1 })).toBe(
-      'Cat took 1 card from you.',
+      'Cat took a card from you.',
+    )
+    expect(line({ at: 0, type: 'took', seat: 'fox', from: 'cat', count: 1 })).toBe(
+      'You took a card from Cat.',
     )
     const burned = [card('snatch'), card('alibi'), card('torch')]
-    const text = line({ at: 0, type: 'burned', seat: 'owl', cards: burned })
-    expect(text).toBe('3 of Owl’s cards were burned.')
-    for (const c of burned) expect(text).not.toContain(name(c.kind))
+    expect(line({ at: 0, type: 'burned', seat: 'owl', cards: burned })).toBe(
+      `Owl burned 3 cards: ${name('snatch')}, ${name('alibi')} and ${name('torch')}.`,
+    )
     expect(line({ at: 0, type: 'burned', seat: 'fox', cards: burned.slice(0, 2) })).toBe(
-      '2 of your cards were burned.',
+      `You burned 2 cards: ${name('snatch')} and ${name('alibi')}.`,
     )
     expect(line({ at: 0, type: 'burned', seat: 'owl', cards: burned.slice(0, 1) })).toBe(
-      '1 of Owl’s cards was burned.',
+      `Owl burned 1 card: ${name('snatch')}.`,
     )
-    expect(line({ at: 0, type: 'burned', seat: 'fox', cards: burned.slice(0, 1) })).toBe(
-      '1 of your cards was burned.',
-    )
+  })
+
+  test('cards a collect card brings in read as given, from every side', () => {
+    const log: LogEntry[] = [
+      { at: 0, type: 'play', seat: 'owl', card: card('shakedown') },
+      { at: 1, type: 'alibi', seat: 'cat', card: card('alibi') },
+      { at: 2, type: 'alibi', seat: 'elk', card: card('alibi') },
+      { at: 3, type: 'took', seat: 'owl', from: 'fox', count: 1 },
+      { at: 4, type: 'took', seat: 'owl', from: 'cat', count: 1 },
+      { at: 5, type: 'play', seat: 'fox', card: card('rummage'), target: 'owl' },
+      { at: 6, type: 'took', seat: 'fox', from: 'owl', count: 1 },
+    ]
+    const lines = (you: string | null) => logLines(game({ log }, you), NAMES, 10).map((l) => l.text)
+    expect(lines('fox').slice(0, 4)).toEqual([
+      'You took a card from Owl.',
+      `You played ${name('rummage')} at Owl.`,
+      'Cat gave Owl a card.',
+      'You gave Owl a card.',
+    ])
+    expect(lines('owl').slice(2, 4)).toEqual(['Cat gave you a card.', 'Fox gave you a card.'])
+    expect(lines(null)[0]).toBe('Fox took a card from Owl.')
   })
 
   test('says who went out and who won', () => {
