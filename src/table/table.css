@@ -582,7 +582,7 @@ button.card:focus-visible {
   }
 }
 
-/* A phone on its side: every seat in one row along the top, the status beside the piles and hand. */
+/* On a phone on its side height runs out first, so the seats share one row and width is spent instead. */
 @media (orientation: landscape) and (max-height: 500px) {
   .table-frame {
     gap: 4px;

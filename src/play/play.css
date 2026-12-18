@@ -500,7 +500,7 @@ button.card[aria-disabled='true'] {
   color: var(--on-felt-soft);
 }
 
-/* Beside the piles on a phone on its side, a panel shrinks to the column and its list scrolls. */
+/* In the landscape status column a long pick list scrolls, or Confirm would fall off screen. */
 @media (orientation: landscape) and (max-height: 500px) {
   .play-status {
     flex: 0 1 auto;
