@@ -13,6 +13,7 @@ import {
   roomView,
   settle,
   startGame,
+  takeAction,
 } from './room.js'
 import type { Person, Room, Status } from './room.js'
 
@@ -223,6 +224,84 @@ describe('removePerson', () => {
     removePerson(d, NOW)
     expect(d.deletes).toEqual(['w'])
     expect(d.roomChanged).toBe(false)
+  })
+})
+
+describe('takeAction', () => {
+  it('refuses anyone without a seat in the game', () => {
+    const people = [...seated(3), person('w', 'waiting')]
+    expect(takeAction(draftOf(room(), people, 's0'), { type: 'alibi', cardId: 'c' }, NOW)).toEqual(
+      new ApiError(403, 'not-playing'),
+    )
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const refused = takeAction(
+      draftOf(room(game), people, 'w'),
+      { type: 'alibi', cardId: 'c' },
+      NOW,
+    )
+    expect(refused).toMatchObject({ status: 403, code: 'not-playing' })
+  })
+
+  it("plays for the caller's seat and returns engine errors as 409s", () => {
+    const base = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const card = { id: 'dog', kind: 'watchdog' }
+    const game: GameState = {
+      ...base,
+      seats: base.seats.map((s, i) => (i === base.turn.seat ? { ...s, hand: [card] } : s)),
+    }
+    const turn = game.seats[game.turn.seat]
+    const other = game.seats.find((s) => s !== turn)!
+    const play = { type: 'play', cardId: card.id } as const
+
+    const wrong = draftOf(room(game), seated(3), other.id)
+    expect(takeAction(wrong, play, NOW)).toMatchObject({ status: 409, code: 'not-your-turn' })
+    expect(hasChanges(wrong)).toBe(false)
+
+    const missing = draftOf(room(game), seated(3), turn.id)
+    expect(takeAction(missing, { type: 'play', cardId: 'nope' }, NOW)).toMatchObject({
+      status: 409,
+      code: 'card-not-in-hand',
+    })
+
+    const d = draftOf(room(game), seated(3), turn.id)
+    expect(takeAction(d, play, NOW)).toBeNull()
+    expect(d.roomChanged).toBe(true)
+    expect(d.room.game!.phase).toMatchObject({ kind: 'window', played: { seat: turn.id } })
+  })
+
+  it('settles the room in the same save when a pick ends the game', () => {
+    const base = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const torch = { id: 't', kind: 'torch' }
+    const hand = ['a', 'b', 'c', 'd'].map((id) => ({ id, kind: 'snatch' }))
+    const game: GameState = {
+      ...base,
+      seats: [
+        { ...base.seats[0], hand: [] },
+        { ...base.seats[1], hand },
+        { ...base.seats[2], hand: [], out: true },
+      ],
+      turn: { seat: 0, playsLeft: 1 },
+      phase: {
+        kind: 'choice',
+        played: { seat: 's0', card: torch, target: 's1' },
+        choices: [{ seat: 's1', pickFrom: 'own-hand', count: 3 }],
+        deadline: NOW + 10_000,
+      },
+    }
+    const people = [
+      person('s0', 'seated', { stale: true }),
+      person('s1', 'seated', { stale: true }),
+      person('s2', 'left'),
+      person('w', 'waiting'),
+      person('x', 'watching'),
+    ]
+    const d = draftOf(room(game), people, 's1')
+    applyPresence(d, NOW)
+    expect(takeAction(d, { type: 'choose', cardIds: ['a', 'b', 'c'] }, NOW)).toBeNull()
+    settle(d)
+    expect(d.room.game!.phase).toEqual({ kind: 'over', winners: ['s1'], tie: false })
+    expect(d.deletes.sort()).toEqual(['s0', 's2'])
+    expect(d.promotions).toEqual(['w', 'x'])
   })
 })
 

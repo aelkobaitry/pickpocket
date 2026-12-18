@@ -1,9 +1,10 @@
 import type { Sql } from 'postgres'
+import { parsePlayerAction } from './action.js'
 import { readOrLock, runLocked } from './cycle.js'
 import { ApiError } from './errors.js'
 import type { ApiInput, ApiResult } from './http.js'
 import { normalizeNickname } from './nickname.js'
-import { addPerson, removePerson, roomView, startGame } from './room.js'
+import { addPerson, removePerson, roomView, startGame, takeAction } from './room.js'
 import { hashToken, newSeed, newToken } from './token.js'
 
 export async function join(sql: Sql, input: ApiInput): Promise<ApiResult> {
@@ -38,6 +39,18 @@ export async function view(sql: Sql, input: ApiInput): Promise<ApiResult> {
 
 export async function heartbeat(sql: Sql, input: ApiInput): Promise<ApiResult> {
   const result = await readOrLock(sql, required(input))
+  return ok({ version: result.version })
+}
+
+export async function action(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const parsed = parsePlayerAction(input.body.action)
+  const result = await runLocked(sql, required(input), (d, now) => takeAction(d, parsed, now))
+  if (result.value) throw result.value
+  return ok({ version: result.version })
+}
+
+export async function tick(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const result = await readOrLock(sql, { kind: 'optional', token: input.token })
   return ok({ version: result.version })
 }
 

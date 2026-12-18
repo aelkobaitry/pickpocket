@@ -1,5 +1,6 @@
 import { advance, applyAction, newGame, viewFor } from '../src/game/index.js'
 import type { GameState, PlayerView } from '../src/game/index.js'
+import type { PlayerAction } from './action.js'
 import { ApiError } from './errors.js'
 
 export const MAX_SEATS = 8
@@ -174,6 +175,17 @@ export function startGame(d: Draft, now: number, seed: readonly number[]): void 
   )
   d.room.seatNames = Object.fromEntries(seated.map((p) => [p.id, p.nickname]))
   d.room.gameNumber += 1
+}
+
+// Returns the refusal instead of throwing it, so the cycle still saves what advance and presence changed.
+export function takeAction(d: Draft, action: PlayerAction, now: number): ApiError | null {
+  const game = d.room.game
+  const seat = seatOf(game, d.meId)
+  if (!game || seat === null) return new ApiError(403, 'not-playing')
+  const result = applyAction(game, { ...action, seat }, now)
+  if (!result.ok) return new ApiError(409, result.error)
+  setGame(d, result.state)
+  return null
 }
 
 export interface PersonView {

@@ -9,6 +9,9 @@ import { hashToken } from './token.js'
 
 export const MAX_RETRIES = 3
 
+// Integration tests replace now to move game time without sleeping.
+export const clock = { now: (): number => Date.now() }
+
 export type Auth =
   | { kind: 'none' }
   | { kind: 'required'; token: string | null }
@@ -49,7 +52,7 @@ export async function readOrLock(sql: Sql, auth: Auth): Promise<CycleResult<unde
     room: await selectRoom(tx, false),
     people: await selectPeople(tx),
   }))
-  const now = Date.now()
+  const now = clock.now()
   const me = authenticate(loaded.people, auth)
   const draft = draftOf(loaded.room, loaded.people, me?.id ?? null)
   applyPresence(draft, now)
@@ -68,7 +71,7 @@ async function lockedAttempt<T>(
   change: Change<T>,
 ): Promise<CycleResult<T>> {
   const room = await selectRoom(tx, true)
-  const now = Date.now()
+  const now = clock.now()
   const people = await selectPeople(tx)
   const me = authenticate(people, auth)
   if (me) await tx`update people set last_seen = statement_timestamp() where id = ${me.id}`
