@@ -21,6 +21,9 @@ test.beforeEach(({ page }) => {
     if (!url.protocol.startsWith('http')) return
     if (url.hostname !== '127.0.0.1' || WRITES.test(url.pathname)) unexpected.push(request.url())
   })
+  page.on('websocket', (socket) => {
+    if (new URL(socket.url()).hostname !== '127.0.0.1') unexpected.push(socket.url())
+  })
 })
 
 test.afterEach(() => {

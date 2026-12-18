@@ -1,4 +1,3 @@
-// The local stack for end-to-end tests: dist/ plus the api/ functions, on a fresh database.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -21,7 +20,7 @@ registerHooks({
 
 const root = resolve(import.meta.dirname, '..')
 const dist = join(root, 'dist')
-const port = Number(process.env.E2E_PORT ?? 4173)
+const port = Number(process.env.E2E_PORT ?? 4317)
 
 if (!existsSync(join(dist, 'index.html'))) {
   console.error('dist/index.html is missing: run npm run build first')
@@ -127,6 +126,11 @@ const server = createServer((request, response) => {
     if (!response.headersSent) response.writeHead(500)
     response.end()
   })
+})
+
+server.on('error', (error) => {
+  console.error(error)
+  void shutdown().finally(() => process.exit(1))
 })
 
 server.listen(port, '127.0.0.1', () => {

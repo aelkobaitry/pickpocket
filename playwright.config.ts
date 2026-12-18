@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test'
 
-const port = Number(process.env.E2E_PORT ?? 4173)
+const port = Number(process.env.E2E_PORT ?? 4317)
 const baseURL = `http://127.0.0.1:${port}`
 
 export default defineConfig({
@@ -25,7 +25,7 @@ export default defineConfig({
     command: 'node scripts/e2e-server.ts',
     url: `${baseURL}/api/view`,
     env: { E2E_PORT: String(port) },
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 60_000,
     stdout: 'pipe',
     // SIGTERM lets the server drop its database.
