@@ -158,6 +158,19 @@ describe('applyPresence', () => {
     expect(d.roomChanged).toBe(true)
   })
 
+  it('keeps a seat an older server marked away for staleness until its own player comes back', () => {
+    const people = seated(3).map((p) => (p.id === 's1' ? { ...p, away: true } : p))
+    let game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    game = { ...game, seats: game.seats.map((s) => (s.id === 's1' ? { ...s, away: true } : s)) }
+    const other = draftOf(room(game), people, 's0')
+    applyPresence(other, NOW)
+    expect(other.room.game!.seats.find((s) => s.id === 's1')!.away).toBe(true)
+
+    const own = draftOf(room(game), people, 's1')
+    applyPresence(own, NOW)
+    expect(own.room.game!.seats.find((s) => s.id === 's1')!.away).toBe(false)
+  })
+
   it('leaves a stale player on turn the full turn, then plays at random at its deadline', () => {
     const game = newGame(['s0', 's1', 's2'], SEED, NOW)
     const turn = game.seats[game.turn.seat].id

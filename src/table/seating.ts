@@ -31,7 +31,7 @@ export interface SeatingInput {
   names: Readonly<Record<string, string>>
   hostId?: string | null
   left?: Iterable<string>
-  // People whose heartbeat went quiet: their seat still has its full turn, so the game view doesn't mark them.
+  // From the room: also covers heartbeat-stale players, whose seats the engine doesn't mark.
   away?: Iterable<string>
 }
 
