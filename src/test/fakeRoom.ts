@@ -41,7 +41,7 @@ export function fakeTokens(initial: string | null = null): TokenStore {
 }
 
 export function fakeRoom() {
-  let state: LiveState<RoomView> = { view: null, channel: 'off' }
+  let state: LiveState<RoomView> = { view: null, channel: 'off', error: null }
   const listeners = new Set<(state: LiveState<RoomView>) => void>()
   const room = {
     start: vi.fn(),
@@ -54,8 +54,8 @@ export function fakeRoom() {
     serverNow: () => 1234,
     noteVersion: vi.fn(),
     refresh: vi.fn(),
-    push(view: RoomView | null, channel: ChannelStatus = state.channel) {
-      state = { view, channel }
+    push(view: RoomView | null, channel: ChannelStatus = state.channel, error: unknown = null) {
+      state = { view, channel, error }
       for (const listener of listeners) listener(state)
     },
   } satisfies LiveRoom<RoomView> & Record<string, unknown>
@@ -73,5 +73,5 @@ export function fakeDeps(token: string | null = null) {
     fetchImpl,
   })
   const deps: RoomDeps = { api, room, tokens }
-  return { deps, room, tokens, connect: () => deps }
+  return { deps, room, tokens, fetchImpl, connect: () => deps }
 }

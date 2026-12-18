@@ -35,7 +35,8 @@ test('opens the table against the local server', async ({ page }, testInfo) => {
   await expect(page.getByRole('heading', { name: 'Pickpocket' })).toBeVisible()
   // Without Supabase settings the browser lives on polls.
   await expect(page.getByRole('status')).toHaveAttribute('data-connection', 'polling')
-  await expect(page.getByText(/people? in the room/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'At the table' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Your nickname' })).toBeVisible()
   await screenshot(page, testInfo, 'home')
 })
 
