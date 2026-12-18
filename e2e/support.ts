@@ -32,6 +32,9 @@ export async function resetRoom(request: APIRequestContext): Promise<void> {
 export interface Rig {
   // Effect types rather than card names, since names change.
   give?: { nickname: string; effect: string }[]
+  // Replaces a seat's hand with one card of each effect, in order.
+  deal?: { nickname: string; effects: string[] }[]
+  emptyDraw?: boolean
   windowMs?: number
   choiceMs?: number
 }

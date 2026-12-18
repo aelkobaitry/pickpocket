@@ -1,38 +1,17 @@
-import { useState } from 'react'
-import { ApiError } from '../live/index.js'
 import type { RoomView } from '../live/index.js'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
-import { useRoom } from '../room/context.ts'
-import { countsText, describeLobby, startErrorText, youText } from './lobbyText.ts'
+import { countsText, describeLobby, youText } from './lobbyText.ts'
 import type { LobbySummary } from './lobbyText.ts'
 import { useLeave } from './useLeave.ts'
+import { useStart } from './useStart.ts'
 
 type You = NonNullable<RoomView['you']>
 
 export function Lobby({ view, you }: { view: RoomView; you: You }) {
-  const { api } = useRoom()
   const lobby = describeLobby(view, you)
   const { leaving, error: leaveError, leave } = useLeave()
-  const [starting, setStarting] = useState(false)
-  // The version a successful start returned: Start stays pressed until a view at least that new arrives.
-  const [startedAt, setStartedAt] = useState<number | null>(null)
-  const [startError, setStartError] = useState<string | null>(null)
-  const pending = starting || (startedAt !== null && view.version < startedAt)
+  const { pending, error: startError, start, clearError } = useStart(view.version)
   const busy = pending || leaving
-
-  async function start() {
-    setStarting(true)
-    setStartError(null)
-    try {
-      const reply = await api.start()
-      setStartedAt(reply.version)
-    } catch (caught) {
-      if (!(caught instanceof ApiError && caught.status === 401)) {
-        setStartError(startErrorText(caught))
-      }
-    }
-    setStarting(false)
-  }
 
   return (
     <main className="app-shell felt join-screen lobby">
@@ -60,7 +39,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
               className="button button-primary"
               disabled={!lobby.canStart || busy}
               aria-describedby={lobby.blocker ? 'start-blocker' : undefined}
-              onClick={start}
+              onClick={() => void start()}
             >
               {pending ? 'Starting…' : 'Start the game'}
             </button>
@@ -80,7 +59,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
           className="button"
           disabled={busy}
           onClick={() => {
-            setStartError(null)
+            clearError()
             void leave()
           }}
         >

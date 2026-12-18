@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { FindingSeat } from './join/FindingSeat.tsx'
 import { JoinScreen } from './join/JoinScreen.tsx'
-import { describeTable } from './join/joinText.ts'
 import { Lobby } from './lobby/Lobby.tsx'
 import { TableScreen } from './play/TableScreen.tsx'
 import { RoomProvider } from './room/RoomProvider.tsx'
@@ -14,8 +13,9 @@ function Screen() {
   if (!token) return <JoinScreen />
   // A saved token: the next view says whose it is, or a 401 clears it and the join screen returns.
   if (!view?.you) return <FindingSeat />
-  if (describeTable(view).gameOn && view.game) {
-    // A fresh screen each game, so nothing marked in one game carries into the next.
+  // A finished game stays on the table with its result. A fresh screen each game, so nothing
+  // marked in one game carries into the next.
+  if (view.game) {
     return <TableScreen key={view.room.gameNumber} view={view} you={view.you} game={view.game} />
   }
   return <Lobby view={view} you={view.you} />

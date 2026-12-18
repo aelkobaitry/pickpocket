@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PlayerView } from '../game/index.js'
 import type { RoomView } from '../live/index.js'
+import { describeLobby } from '../lobby/lobbyText.ts'
 import { useLeave } from '../lobby/useLeave.ts'
+import { useStart } from '../lobby/useStart.ts'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
 import { useRoom } from '../room/context.ts'
 import { Table, seatingFor, turnText } from '../table/index.ts'
 import { EventLog } from './EventLog.tsx'
+import { GameOverPanel } from './GameOverPanel.tsx'
 import { PlayStatus } from './PlayStatus.tsx'
 import { TurnTimer } from './TurnTimer.tsx'
 import { logLines } from './playText.ts'
@@ -25,7 +28,9 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const play = usePlay(game)
   const alibi = useAlibi(game)
   const choice = useChoice(game)
+  const start = useStart(view.version)
   const { serverNow } = useRoom()
+  const over = game.phase.kind === 'over'
   const onCard = play.onPlay ?? (alibi.ready ? alibi.onCard : undefined)
   return (
     <Table
@@ -40,10 +45,10 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
           </p>
           <TurnTimer phase={game.phase} yourTurn={seating.turn?.you ?? false} now={serverNow} />
           <TableConnection />
-          <LeaveControl confirm={playing} />
+          <LeaveControl confirm={playing && !over} />
         </>
       }
-      note={playing ? undefined : <p className="watch-note">{watchText(you)}</p>}
+      note={playing || over ? undefined : <p className="watch-note">{watchText(you)}</p>}
       status={
         <>
           <PlayStatus
@@ -52,6 +57,15 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
             play={play}
             alibi={playing ? alibi : undefined}
             choice={playing ? choice : undefined}
+            over={
+              <GameOverPanel
+                game={game}
+                names={names}
+                lobby={describeLobby(view, you)}
+                you={you}
+                start={start}
+              />
+            }
             now={serverNow}
           />
           <EventLog lines={logLines(game, names)} />

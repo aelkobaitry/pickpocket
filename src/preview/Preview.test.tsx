@@ -75,3 +75,30 @@ test.each([
   render(<Preview mode={mode} />)
   expect(screen.getByRole('region', { name: heading })).toHaveTextContent(text)
 })
+
+test('the game-over previews show the result and the next game', () => {
+  const { unmount } = render(<Preview mode="over" />)
+  expect(screen.getByRole('heading', { name: 'Fox won the game.' })).toBeInTheDocument()
+  expect(screen.getByText('You finished 2nd.')).toBeInTheDocument()
+  expect(screen.getByText('Waiting for Fox to start the next game.')).toBeInTheDocument()
+  unmount()
+
+  render(<Preview mode="over-tie" />)
+  expect(screen.getByRole('heading', { name: 'You and Fox tied for the win.' })).toBeInTheDocument()
+})
+
+test('the host’s game-over preview offers Play again to a table with a newcomer', () => {
+  render(<Preview mode="over-host" />)
+  expect(screen.getByRole('heading', { name: 'You won the game.' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled()
+  expect(screen.getByText(/and Stoat\.$/)).toBeInTheDocument()
+})
+
+test('the watching game-over preview has no hand and says you’re watching', () => {
+  render(<Preview mode="over-watch" />)
+  expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
+  expect(
+    screen.getByText('You’re watching. You’ll get a seat if one frees up.'),
+  ).toBeInTheDocument()
+  expect(screen.getByRole('list', { name: 'Finishing order' }).children).toHaveLength(7)
+})
