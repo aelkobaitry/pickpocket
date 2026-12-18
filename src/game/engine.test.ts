@@ -178,6 +178,15 @@ describe('play validation', () => {
     expect(applyAction(state, play('p0', self.id), T0).ok).toBe(true)
     expect(applyAction(state, play('p0', cancel.id), T0).ok).toBe(true)
   })
+
+  // The browser forgives an unknown kind; the engine must not.
+  test('a card of an unknown kind throws, whether played or played when time runs out', () => {
+    const state = table([cards('no-such-kind', 2), b, c])
+    const [card] = state.seats[0].hand
+    expect(() => applyAction(state, play('p0', card.id), T0)).toThrow('Unknown card kind')
+    expect(() => applyAction(state, play('p0', card.id, 'p1'), T0)).toThrow('Unknown card kind')
+    expect(() => advance(state, T0 + turnMs)).toThrow('Unknown card kind')
+  })
 })
 
 describe('turns', () => {

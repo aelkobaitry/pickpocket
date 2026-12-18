@@ -1,5 +1,7 @@
 import { CARD_DEFS } from '../game/index.js'
 import './preview.css'
+import { EventLog } from '../play/EventLog.tsx'
+import { logLines, waitingText } from '../play/playText.ts'
 import { Card, CardStack, Pile, Table, seatingFor } from '../table/index.ts'
 import { previewGame } from './previewGame.ts'
 
@@ -13,6 +15,12 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
       seating={seatingFor(game, { names, hostId })}
       header={<PreviewHeader />}
       note={props.watching ? <p className="watch-note">Someone watching sees no hand.</p> : null}
+      status={
+        <div className="play-status">
+          <p className="play-waiting">{waitingText(game, names)}</p>
+          <EventLog lines={logLines(game, names)} />
+        </div>
+      }
     />
   )
 }

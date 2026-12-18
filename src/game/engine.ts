@@ -53,7 +53,15 @@ export function newGame(
 }
 
 export function legalTargets(state: GameState, seatId: string): string[] {
-  return state.seats.filter((s) => s.id !== seatId && !s.out && !s.shielded).map((s) => s.id)
+  return legalTargetsAmong(state.seats, seatId)
+}
+
+// Takes a view's seats as well as the state's, so the table offers the targets the engine accepts.
+export function legalTargetsAmong(
+  seats: readonly Pick<Seat, 'id' | 'out' | 'shielded'>[],
+  seatId: string,
+): string[] {
+  return seats.filter((s) => s.id !== seatId && !s.out && !s.shielded).map((s) => s.id)
 }
 
 export function applyAction(state: GameState, action: Action, now: number): ActionResult {

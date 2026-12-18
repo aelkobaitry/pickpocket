@@ -19,10 +19,11 @@ interface TableFrameProps {
   // In play order, starting with the seat after yours.
   opponents: ReactNode[]
   center: ReactNode
+  status?: ReactNode
   hand: ReactNode
 }
 
-export function TableFrame({ header, opponents, center, hand }: TableFrameProps) {
+export function TableFrame({ header, opponents, center, status, hand }: TableFrameProps) {
   const seats = opponents.slice(0, MAX_OPPONENTS)
   const [left, top] = SPLITS[seats.length]
   const slot = (node: ReactNode, i: number) => (
@@ -42,6 +43,7 @@ export function TableFrame({ header, opponents, center, hand }: TableFrameProps)
           <div className="seats seats-left">{leftSlots}</div>
           <div className="table-center">{center}</div>
           <div className="seats seats-right">{rightSlots}</div>
+          {status && <div className="table-status">{status}</div>}
           <div className="table-hand">{hand}</div>
         </div>
       </div>

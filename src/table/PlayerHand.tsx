@@ -91,7 +91,10 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
     const last = lastPlay.current
     if (last?.id === id && event.timeStamp - last.at < REPLAY_MS) return
     lastPlay.current = { id, at: event.timeStamp }
-    onPlay?.(id)
+    if (!onPlay) return
+    // The enlarged card would cover whatever the play opens, such as a target picker.
+    setFocus(dropPick)
+    onPlay(id)
   }
 
   function onPointerOver(event: ReactPointerEvent) {

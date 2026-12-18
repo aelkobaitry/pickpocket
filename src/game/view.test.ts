@@ -1,5 +1,5 @@
 import { cardDef, isCancelCard } from './cards'
-import { advance, applyAction, legalTargets, newGame } from './engine'
+import { advance, applyAction, legalTargets, legalTargetsAmong, newGame } from './engine'
 import type { ActionResult, Choice, GameState, Phase } from './types'
 import type { PlayerView } from './view'
 import { viewFor } from './view'
@@ -195,6 +195,20 @@ describe('viewFor never leaks hidden cards', () => {
 })
 
 describe('viewFor', () => {
+  test("a view's seats give the same legal targets as the state, so the table offers what the engine accepts", () => {
+    let checked = 0
+    for (const [players, seed] of GAMES) {
+      for (const s of states(players, seed)) {
+        if (s.phase.kind !== 'play') continue
+        const turn = s.seats[s.turn.seat].id
+        const view = viewFor(s, turn)
+        expect(legalTargetsAmong(view.seats, turn)).toEqual(legalTargets(s, turn))
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThan(100)
+  })
+
   test('shows the seat its own hand face up and everyone else as counts', () => {
     const state = newGame(ids(4), [5, 6, 7, 8], T0)
     for (const seat of state.seats) {

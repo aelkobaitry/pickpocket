@@ -38,6 +38,8 @@ test('a tap enlarges a card with its text above, and a second tap plays it', () 
   expect(onPlay).not.toHaveBeenCalled()
   tap(cardButton('torch'))
   expect(onPlay).toHaveBeenCalledExactlyOnceWith('c2')
+  expect(detail()).toBeNull()
+  expect(cardButton('torch')).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('a tap on another card moves the enlarged card there', () => {
