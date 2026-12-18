@@ -173,6 +173,52 @@ describe('view fetching', () => {
     expect(t.fetchView).toHaveBeenCalledTimes(fetched)
   })
 
+  test('polls fast while a choice is open without a channel', async () => {
+    const t = setup()
+    const played = { seat: 'fox', card: { id: 'c1', kind: 'torch' }, target: 'owl' }
+    const choices = [{ seat: 'owl', count: 3, answered: false }]
+    t.fetchView.mockImplementation(async () => ({
+      ...t.viewOf(),
+      game: { phase: { kind: 'choice', played, choices, deadline: Date.now() + 10_000 } },
+    }))
+    t.room.start()
+    await advance(0)
+    await advance(WINDOW_POLL_MS * 3)
+    expect(t.fetchView).toHaveBeenCalledTimes(4)
+  })
+
+  test('a channel that drops during a window goes back to the fast poll at once', async () => {
+    const t = setup()
+    const played = { seat: 'fox', card: { id: 'c1', kind: 'snatch' } }
+    t.fetchView.mockImplementation(async () => ({
+      ...t.viewOf(),
+      game: { phase: { kind: 'window', played, alibis: [], deadline: Date.now() + 20_000 } },
+    }))
+    t.room.start()
+    t.channel().onStatus('SUBSCRIBED')
+    await advance(REFETCH_DEBOUNCE_MS)
+    const fetched = t.fetchView.mock.calls.length
+    await advance(WINDOW_POLL_MS * 2)
+    expect(t.fetchView).toHaveBeenCalledTimes(fetched)
+
+    t.channel().onStatus('CHANNEL_ERROR')
+    await advance(WINDOW_POLL_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(fetched + 1)
+    await advance(WINDOW_POLL_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(fetched + 2)
+  })
+
+  test('a channel that drops outside a countdown keeps the normal poll', async () => {
+    const t = setup()
+    t.room.start()
+    t.channel().onStatus('SUBSCRIBED')
+    await advance(REFETCH_DEBOUNCE_MS)
+    const fetched = t.fetchView.mock.calls.length
+    t.channel().onStatus('CLOSED')
+    await advance(WINDOW_POLL_MS * 3)
+    expect(t.fetchView).toHaveBeenCalledTimes(fetched)
+  })
+
   test('tells listeners about a new view', async () => {
     const t = setup()
     const listener = vi.fn()

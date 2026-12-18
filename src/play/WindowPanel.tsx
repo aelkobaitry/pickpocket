@@ -83,8 +83,9 @@ export function WindowPanel({ game, names, now, alibi }: WindowPanelProps) {
           onClick={alibi.play}
           onFocus={() => (focused.current = true)}
           onBlur={(event) => {
-            // Removing the focused button may fire blur; that focus must still move to the panel.
-            if (event.currentTarget.isConnected) focused.current = false
+            // Disabling or removing the focused button blurs it to nowhere; focus must then still
+            // move to the panel.
+            if (event.relatedTarget !== null) focused.current = false
           }}
         >
           {alibi.sending ? 'Playing…' : `Play ${CANCEL_NAME}`}

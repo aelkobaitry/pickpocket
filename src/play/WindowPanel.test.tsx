@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { CARD_DEFS } from '../game/index.js'
 import { fakeGame } from '../test/fakeRoom'
 import type { AlibiControls } from './useAlibi'
@@ -52,6 +52,45 @@ test('focus moves to the panel when the focused Alibi button goes away', () => {
   rerender(<WindowPanel game={game()} names={NAMES} now={() => 0} alibi={controls(0)} />)
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
   expect(screen.getByRole('region')).toHaveFocus()
+})
+
+test('focus still moves to the panel when the focused button is disabled, then goes away', () => {
+  const { rerender } = render(
+    <WindowPanel game={game()} names={NAMES} now={() => 0} alibi={controls(1)} />,
+  )
+  const button = screen.getByRole('button')
+  act(() => button.focus())
+  rerender(
+    <WindowPanel
+      game={game()}
+      names={NAMES}
+      now={() => 0}
+      alibi={{ ...controls(1), ready: false }}
+    />,
+  )
+  expect(button).toBeDisabled()
+  // A browser blurs a button as it is disabled, with nothing taking focus.
+  fireEvent.blur(button, { relatedTarget: null })
+  rerender(<WindowPanel game={game()} names={NAMES} now={() => 0} alibi={controls(0)} />)
+  expect(screen.getByRole('region')).toHaveFocus()
+})
+
+test('focus that moved on elsewhere is left there when the button goes away', () => {
+  const { rerender } = render(
+    <>
+      <WindowPanel game={game()} names={NAMES} now={() => 0} alibi={controls(1)} />
+      <input aria-label="Elsewhere" />
+    </>,
+  )
+  act(() => screen.getByRole('button').focus())
+  act(() => screen.getByRole('textbox').focus())
+  rerender(
+    <>
+      <WindowPanel game={game()} names={NAMES} now={() => 0} alibi={controls(0)} />
+      <input aria-label="Elsewhere" />
+    </>,
+  )
+  expect(screen.getByRole('textbox')).toHaveFocus()
 })
 
 test('a button that never had focus leaves focus alone when it goes away', () => {
