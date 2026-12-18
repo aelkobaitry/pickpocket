@@ -1,4 +1,4 @@
--- The browser roles must be refused outright, not just shown zero rows.
+-- The API roles must be refused outright, not just shown zero rows.
 begin;
 
 create function pg_temp.expect_error(stmt text, expected text, as_role text default null)
@@ -29,7 +29,7 @@ declare
   r text;
   stmt text;
 begin
-  foreach r in array array['anon', 'authenticated'] loop
+  foreach r in array array['anon', 'authenticated', 'service_role'] loop
     foreach stmt in array array[
       'select * from public.rooms',
       'insert into public.rooms (id) values (''other'')',

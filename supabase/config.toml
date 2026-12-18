@@ -1,0 +1,5 @@
+# Read by the Supabase CLI and GitHub integration. Production takes only the migrations from this folder.
+project_id = "pickpocket"
+
+[db]
+major_version = 17

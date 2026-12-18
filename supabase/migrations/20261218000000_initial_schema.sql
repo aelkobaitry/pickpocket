@@ -8,8 +8,13 @@ create table public.rooms (
   -- The current or last finished game (engine GameState); null until the first start.
   game jsonb,
   game_number integer not null default 0 check (game_number >= 0),
+  -- Seat id to nickname for every seat of `game`, so the results screen survives people leaving.
+  seat_names jsonb,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint rooms_seat_names_with_game check (
+    (game is null) = (seat_names is null) and coalesce(jsonb_typeof(seat_names), 'object') = 'object'
+  )
 );
 
 create sequence public.people_seat_order_seq as bigint;
@@ -38,12 +43,13 @@ create table public.people (
 create unique index people_nickname_unique on public.people (room_id, lower(nickname));
 create index people_room_joined_at on public.people (room_id, joined_at);
 
--- The server also enforces this; it is race-free because every write first locks the room row.
+-- The server checks first; the room lock makes this backstop race-free even for a writer that skipped it.
 create function public.people_at_most_8_seated() returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
+  perform from public.rooms where id = new.room_id for update;
   if (select count(*) from public.people where room_id = new.room_id and status = 'seated') > 8 then
     raise exception 'a room seats at most 8 players' using errcode = 'check_violation';
   end if;
@@ -61,7 +67,7 @@ insert into public.rooms (id) values ('main') on conflict (id) do nothing;
 alter table public.rooms enable row level security;
 alter table public.people enable row level security;
 
--- Supabase grants new public tables to these API roles by default.
-revoke all on table public.rooms, public.people from anon, authenticated;
-revoke all on sequence public.people_seat_order_seq from anon, authenticated;
-revoke all on function public.people_at_most_8_seated() from public, anon, authenticated;
+-- Supabase grants new public objects to its API roles by default. The server connects as postgres.
+revoke all on table public.rooms, public.people from anon, authenticated, service_role;
+revoke all on sequence public.people_seat_order_seq from anon, authenticated, service_role;
+revoke all on function public.people_at_most_8_seated() from public, anon, authenticated, service_role;
