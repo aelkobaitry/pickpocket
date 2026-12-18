@@ -27,7 +27,7 @@ async function join(page: Page, nickname: string): Promise<void> {
   await box.press('Enter')
 }
 
-// Effects rather than card names, since names change. Cards that need no choice come first.
+// Effects rather than card names, since names change.
 const TARGETED = ['take-random', 'take-chosen', 'burn-chosen']
 const PREFERRED = [...TARGETED, 'shield', 'extra-plays', 'cancel', 'collect']
 

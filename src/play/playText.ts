@@ -1,4 +1,4 @@
-import { legalTargetsAmong, needsTarget } from '../game/index.js'
+import { CARD_DEFS, isCancelCard, legalTargetsAmong, needsTarget } from '../game/index.js'
 import type { LogEntry, PhaseView, PlayerView } from '../game/index.js'
 import { ApiError } from '../live/index.js'
 import type { ClientAction } from '../live/index.js'
@@ -11,7 +11,6 @@ export type PlayStart =
   | { kind: 'pick'; cardId: string; cardKind: string; targets: string[] }
   | { kind: 'no-target'; cardId: string; cardKind: string }
 
-// The engine takes a play only in the play phase, from the turn seat, for a card in its hand.
 export function canPlay(game: PlayerView): boolean {
   const me = game.seats.find((seat) => seat.id === game.you)
   return (
@@ -112,6 +111,12 @@ function seatList(game: PlayerView, names: Names, ids: readonly string[]): strin
 
 const cardName = (kind: string) => cardLook(kind).name
 
+const CANCEL_NAME = CARD_DEFS.find((def) => isCancelCard(def.kind))?.name ?? 'cancel card'
+
+function article(name: string): string {
+  return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`
+}
+
 export function waitingText(game: PlayerView, names: Names): string {
   const phase = game.phase
   const who = (id: string) => nameOf(game, names, id)
@@ -125,7 +130,7 @@ export function waitingText(game: PlayerView, names: Names): string {
       const { played } = phase
       const at = played.target === undefined ? '' : ` at ${who(played.target)}`
       const by = nameOf(game, names, played.seat, true)
-      return `${by} played ${cardName(played.card.kind)}${at}. Waiting to see if anyone plays an Alibi…`
+      return `${by} played ${cardName(played.card.kind)}${at}. Waiting to see if anyone plays ${article(CANCEL_NAME)}…`
     }
     case 'choice': {
       const open = phase.choices.filter((c) => !c.answered)
@@ -164,8 +169,11 @@ export function logText(game: PlayerView, names: Names, entry: LogEntry): string
       return `${possessive(game, names, entry.seat)} ${cardName(entry.card.kind)} was cancelled.`
     case 'took':
       return `${who(entry.seat, true)} took ${plural(entry.count)} from ${who(entry.from)}.`
-    case 'burned':
-      return `${who(entry.seat, true)} burned ${plural(entry.cards.length)}.`
+    case 'burned': {
+      const n = entry.cards.length
+      const whose = entry.seat === game.you ? 'your' : `${names[entry.seat] ?? 'Player'}’s`
+      return `${n} of ${whose} cards ${n === 1 ? 'was' : 'were'} burned.`
+    }
     case 'out': {
       const one = entry.seats.length === 1
       if (one && entry.seats[0] === game.you) return 'You’re out of cards.'
@@ -179,7 +187,6 @@ export function logText(game: PlayerView, names: Names, entry: LogEntry): string
 
 export const LOG_LINES = 6
 
-// Newest first.
 export function logLines(game: PlayerView, names: Names, max = LOG_LINES): LogLine[] {
   const lines: LogLine[] = []
   for (let i = game.log.length - 1; i >= 0 && lines.length < max; i--) {

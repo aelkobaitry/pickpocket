@@ -89,7 +89,8 @@ export function isCancelCard(kind: string): boolean {
   return cardDef(kind).effect.type === 'cancel'
 }
 
-// False for a kind this build doesn't know, so a browser on an older build never throws on it.
+// Browser only: false for a kind this build doesn't know, so an older build never throws on it.
+// The engine stays strict and throws through cardDef.
 export function needsTarget(kind: string): boolean {
   return BY_KIND.get(kind)?.targeting === 'player'
 }

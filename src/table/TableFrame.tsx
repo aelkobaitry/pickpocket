@@ -19,7 +19,6 @@ interface TableFrameProps {
   // In play order, starting with the seat after yours.
   opponents: ReactNode[]
   center: ReactNode
-  // A full-width row just above your hand.
   status?: ReactNode
   hand: ReactNode
 }

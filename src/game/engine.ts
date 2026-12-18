@@ -1,4 +1,4 @@
-import { cardDef, isCancelCard, needsTarget } from './cards.js'
+import { cardDef, isCancelCard } from './cards.js'
 import type { Card } from './deck.js'
 import { dealGame } from './deck.js'
 import { nextInt, pickSome, seedFrom } from './rng.js'
@@ -108,7 +108,7 @@ function play(state: GameState, action: PlayAction, now: number): ActionResult {
   const card = seat.hand.find((c) => c.id === action.cardId)
   if (!card) return { ok: false, error: 'card-not-in-hand' }
 
-  if (needsTarget(card.kind)) {
+  if (cardDef(card.kind).targeting === 'player') {
     const legal = legalTargets(state, seat.id)
     if (action.target === undefined) {
       if (legal.length > 0) return { ok: false, error: 'target-required' }
@@ -202,7 +202,7 @@ function autoPlay(draft: GameState, openedAt: number): void {
   ;[index, draft.rng] = nextInt(draft.rng, seat.hand.length)
   const card = seat.hand[index]
   let target: string | undefined
-  if (needsTarget(card.kind)) {
+  if (cardDef(card.kind).targeting === 'player') {
     const legal = legalTargets(draft, seat.id)
     if (legal.length > 0) {
       let pick: number

@@ -16,6 +16,7 @@ function room(
   me: string,
   game: RoomView['game'],
   people = NAMES.slice(0, 3).map((n) => person(n)),
+  gameNumber = 2,
 ) {
   const you = people.find((p) => p.nickname === me)!
   return fakeView({
@@ -23,7 +24,7 @@ function room(
     room: {
       people: people.map((p) => ({ ...p, isHost: p.id === 'fox' })),
       hostId: 'fox',
-      gameNumber: 2,
+      gameNumber,
       seatNames: Object.fromEntries(
         people.filter((p) => p.status !== 'waiting').map((p) => [p.id, p.nickname]),
       ),
@@ -275,6 +276,25 @@ describe('playing a card', () => {
     // The old view still shows the card until the new one arrives.
     await user.click(card('Shakedown'))
     expect(sent(t)).toHaveLength(1)
+  })
+
+  test('nothing from one game carries into the next, even at the same point in the log', async () => {
+    let reply = () => json({ error: 'card-not-in-hand' }, 409)
+    const t = setup({ action: async () => reply() })
+    const user = userEvent.setup()
+    const game = (n: number) => room('Fox', fakeGame(['fox', 'owl', 'cat'], 'fox'), undefined, n)
+    act(() => t.room.push(game(2)))
+    await user.click(card('Watchdog'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('That card isn’t in your hand')
+    act(() => t.room.push(game(3)))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    reply = () => json({ version: 4 })
+    await user.click(card('Watchdog'))
+    expect(sent(t)).toHaveLength(2)
+    act(() => t.room.push(game(4)))
+    await user.click(card('Watchdog'))
+    expect(sent(t)).toHaveLength(3)
   })
 
   test('a Lie Low turn plays two cards, one after the other', async () => {

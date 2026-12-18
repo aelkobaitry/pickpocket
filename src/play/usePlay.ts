@@ -5,16 +5,13 @@ import { useRoom } from '../room/context.ts'
 import { canPlay, playErrorText, startPlay } from './playText.ts'
 import type { PlayStart } from './playText.ts'
 
-// Every play adds to the log, so its length tells one moment of the game from the next.
 interface Marked<T> {
   value: T
   at: number
 }
 
 export interface PlayControls {
-  // Set while your cards can be played: pass it to the hand.
   onPlay?: (cardId: string) => void
-  // A card waiting for a target, or for a yes when nobody can be targeted.
   prompt: Exclude<PlayStart, { kind: 'send' }> | null
   sending: boolean
   error: string | null
@@ -29,6 +26,7 @@ export function usePlay(game: PlayerView): PlayControls {
   const [sent, setSent] = useState<number | null>(null)
   const [sending, setSending] = useState(false)
   const busy = useRef(false)
+  // Every play adds to the log, so its length tells one moment of the game from the next.
   const at = game.log.length
   // After a play is accepted the old view still shows the card until the new one arrives.
   const ready = canPlay(game) && !sending && sent !== at

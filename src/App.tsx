@@ -15,7 +15,8 @@ function Screen() {
   // A saved token: the next view says whose it is, or a 401 clears it and the join screen returns.
   if (!view?.you) return <FindingSeat />
   if (describeTable(view).gameOn && view.game) {
-    return <TableScreen view={view} you={view.you} game={view.game} />
+    // A fresh screen each game, so nothing marked in one game carries into the next.
+    return <TableScreen key={view.room.gameNumber} view={view} you={view.you} game={view.game} />
   }
   return <Lobby view={view} you={view.you} />
 }

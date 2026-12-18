@@ -16,6 +16,7 @@ import {
 
 const NAMES = { fox: 'Fox', owl: 'Owl', cat: 'Cat', elk: 'Elk' }
 const name = (kind: string) => CARD_DEFS.find((d) => d.kind === kind)!.name
+const anOf = (word: string) => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`
 const cardOf = (game: PlayerView, kind: string) => game.hand!.find((c) => c.kind === kind)!
 
 // Fox has the turn and is the viewer unless a test says otherwise.
@@ -171,10 +172,11 @@ describe('waiting line', () => {
     expect(waitingText(game({}, 'owl'), NAMES)).toBe('Waiting for Fox to play a card…')
   })
 
-  test('names the card in an Alibi window', () => {
+  test('names the played card and the cancel card in a cancel window', () => {
+    const cancel = CARD_DEFS.find((d) => d.effect.type === 'cancel')!.name
     const g = game({ phase: { kind: 'window', played, alibis: [], deadline: 1 } })
     expect(waitingText(g, NAMES)).toBe(
-      `Owl played ${name('snatch')} at you. Waiting to see if anyone plays an Alibi…`,
+      `Owl played ${name('snatch')} at you. Waiting to see if anyone plays ${anOf(cancel)}…`,
     )
     const mine = game({
       phase: {
@@ -185,7 +187,7 @@ describe('waiting line', () => {
       },
     })
     expect(waitingText(mine, NAMES)).toBe(
-      `You played ${name('snatch')}. Waiting to see if anyone plays an Alibi…`,
+      `You played ${name('snatch')}. Waiting to see if anyone plays ${anOf(cancel)}…`,
     )
   })
 
@@ -251,8 +253,17 @@ describe('event log', () => {
     )
     const burned = [card('snatch'), card('alibi'), card('torch')]
     const text = line({ at: 0, type: 'burned', seat: 'owl', cards: burned })
-    expect(text).toBe('Owl burned 3 cards.')
+    expect(text).toBe('3 of Owl’s cards were burned.')
     for (const c of burned) expect(text).not.toContain(name(c.kind))
+    expect(line({ at: 0, type: 'burned', seat: 'fox', cards: burned.slice(0, 2) })).toBe(
+      '2 of your cards were burned.',
+    )
+    expect(line({ at: 0, type: 'burned', seat: 'owl', cards: burned.slice(0, 1) })).toBe(
+      '1 of Owl’s cards was burned.',
+    )
+    expect(line({ at: 0, type: 'burned', seat: 'fox', cards: burned.slice(0, 1) })).toBe(
+      '1 of your cards was burned.',
+    )
   })
 
   test('says who went out and who won', () => {
