@@ -1,7 +1,7 @@
-import { cardDef, isCancelCard } from './cards'
-import type { Card } from './deck'
-import { dealGame } from './deck'
-import { nextInt, pickSome, seedFrom } from './rng'
+import { cardDef, isCancelCard } from './cards.js'
+import type { Card } from './deck.js'
+import { dealGame } from './deck.js'
+import { nextInt, pickSome, seedFrom } from './rng.js'
 import type {
   Action,
   ActionResult,
@@ -15,8 +15,8 @@ import type {
   Played,
   Seat,
   SetAwayAction,
-} from './types'
-import { DEFAULT_GAME_CONFIG } from './types'
+} from './types.js'
+import { DEFAULT_GAME_CONFIG } from './types.js'
 
 export function newGame(
   seatIds: readonly string[],

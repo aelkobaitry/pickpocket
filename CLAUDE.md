@@ -20,6 +20,7 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 
 ## Conventions
 
+- Relative imports in `api/`, `server/` and `src/game/` end in `.js`: Vercel runs `api/` as Node ES modules.
 - Code comments: never explain what the code does. Only context the code can't show, one or two lines at most.
 - No personal names, emails, account ids or keys anywhere in the repo. The repo is public.
 

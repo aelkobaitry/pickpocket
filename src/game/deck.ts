@@ -1,7 +1,7 @@
-import type { CardDef } from './cards'
-import { CARD_DEFS } from './cards'
-import type { RngState } from './rng'
-import { shuffle } from './rng'
+import type { CardDef } from './cards.js'
+import { CARD_DEFS } from './cards.js'
+import type { RngState } from './rng.js'
+import { shuffle } from './rng.js'
 
 export interface Card {
   id: string

@@ -1,5 +1,5 @@
-import type { Card } from './deck'
-import type { Choice, GameState, LogEntry, Phase, Played, Seat } from './types'
+import type { Card } from './deck.js'
+import type { Choice, GameState, LogEntry, Phase, Played, Seat } from './types.js'
 
 export interface SeatView {
   id: string
