@@ -395,8 +395,8 @@
   justify-content: center;
   gap: calc(var(--card-w-small) * 0.3) 6px;
   padding-top: calc(var(--card-w) * 0.18);
-  /* About one row and a peek at the next on a short phone, so the seats beside the piles keep room. */
-  max-height: min(22dvh, 16rem);
+  /* One row and a peek at the next, so the seats beside the piles keep room on a short phone. */
+  max-height: min(calc(var(--card-w) * 1.58 + 20px), 16rem);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -432,7 +432,7 @@ button.card[aria-disabled='true'] {
   align-items: stretch;
   gap: 4px;
   width: min(100%, 26rem);
-  max-height: min(30dvh, 14rem);
+  max-height: min(26dvh, 14rem);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 6px 10px 8px;
