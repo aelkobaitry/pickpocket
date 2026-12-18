@@ -182,13 +182,13 @@ describe('reconnecting', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     act(() =>
       t.room.push(
-        withPeople([person('Fox', { status: 'waiting' })], {
-          you: { id: 'fox', nickname: 'Fox', status: 'waiting' },
+        withPeople([person('Fox', { status: 'seated' })], {
+          you: { id: 'fox', nickname: 'Fox', status: 'seated' },
         }),
       ),
     )
     expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
-    expect(screen.getByText('You’re Fox, in line for a seat.')).toBeInTheDocument()
+    expect(screen.getByText('You’re seated as Fox.')).toBeInTheDocument()
   })
 
   test('a token the server no longer knows is cleared and the join screen returns', async () => {

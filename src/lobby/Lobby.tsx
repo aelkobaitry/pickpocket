@@ -46,7 +46,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
         <SeatList lobby={lobby} />
         <p className="table-counts">{countsText(lobby)}</p>
       </section>
-      <section className="panel lobby-actions" aria-label="Start">
+      <section className="panel lobby-actions" aria-label="Game">
         {lobby.isHost ? (
           <>
             <p className="outcome">

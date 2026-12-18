@@ -10,7 +10,6 @@ export async function screenshot(page: Page, testInfo: TestInfo, name: string): 
   })
 }
 
-// Every request and socket must stay on the local server; collect any that doesn't.
 export function guard(page: Page, unexpected: string[]): void {
   page.on('request', (request) => {
     const url = new URL(request.url())
@@ -30,7 +29,6 @@ export async function resetRoom(request: APIRequestContext): Promise<void> {
   expect(new URL(reply.url()).hostname).toBe('127.0.0.1')
 }
 
-// A second browser with the same size and touch settings as the test's own page.
 export function newContextLike(
   browser: Browser,
   page: Page,

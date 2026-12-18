@@ -16,7 +16,6 @@ export interface LobbySummary {
   waiting: number
   watching: number
   canStart: boolean
-  // Why the game can't start yet, or null.
   blocker: string | null
 }
 
