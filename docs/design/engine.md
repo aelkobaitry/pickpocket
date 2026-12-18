@@ -108,4 +108,39 @@ The game always ends: once the pile is empty every resolved card lowers the numb
 
 ## Views (T-10)
 
-`viewFor(state, seatId | null)` is the only thing that leaves the server. It holds the seat's own hand, every other seat's card count, the discard pile (face up), the pile count, the phase without hidden card ids (a Rummage chooser also gets the target's hand), and the public log. It never includes `rng` or the draw pile's order, since either one gives away the whole deck. Log entries name cards that were played or burned (those land face up on the discard pile), but never a card that moved between hands.
+`viewFor(state, seatId | null)` in `view.ts` is the only thing that leaves the server. `null` is a watcher: someone in the room who is not seated. It is pure and reads the state as given, so the server calls `advance(state, now)` first. A seat id that is not at the table throws, since passing one is a server bug; send `null` for anyone not seated.
+
+```ts
+interface PlayerView {
+  you: string | null // the viewer's seat id, null for a watcher
+  hand: Card[] | null // the viewer's own hand, face up; null for a watcher
+  seats: { id; cardCount; out; shielded; away; extraPlays }[] // clockwise, same order as state.seats
+  discard: Card[] // face up, top = last
+  drawCount: number
+  turn: { seat: string; playsLeft: number } // seat id, not index
+  finishOrder: string[][]
+  phase: PhaseView
+  log: LogEntry[]
+  config: { turnMs; windowMs; choiceMs; botDelayMs } // full lengths for drawing countdowns
+}
+
+type PhaseView =
+  | { kind: 'play'; deadline }
+  | { kind: 'window'; played: { seat; card; target? }; alibis: { seat; card }[]; deadline }
+  | {
+      kind: 'choice'
+      played
+      choices: { seat; count; answered }[]
+      mine?: { count; from; cards }
+      deadline
+    }
+  | { kind: 'over'; winners; tie }
+```
+
+- `extraPlays` is public: Lie Low is played face up and its resolution (or cancellation) is in the log, so anyone could work it out.
+- A window shows the played card and every Alibi with its seat. All of them are already face up on the discard pile.
+- A choice shows, for every chooser, only the seat, the count and whether they have answered. Picked card ids never appear, not even to the receiver of a Shakedown: picked cards stay in the giver's hand until the effect finishes, and the receiver sees them in their own hand only after that.
+- `mine` is only in the viewer's own view, only while their pick is open. `from` is the seat whose hand they pick from and `cards` is exactly that hand: their own hand for a Shakedown giver or a Torch target, the target's hand for a Rummage chooser. Nobody else ever sees the target's cards.
+- `botDelayMs` is in `config` as well as the three lengths a seat that is here uses, since an away seat's phases run on it.
+- The view never includes `rng`, the draw pile's cards or order, or any other seat's cards, since any of these gives away hidden cards. Log entries are copied field by field; they name cards that were played or burned (those land face up on the discard pile) but never a card that moved between hands.
+- Every object in a view is new, so a view is plain JSON and editing it can never change the state.
