@@ -28,6 +28,11 @@ export function cardLook(kind: string): CardLook {
   return { name: def.name, text: def.text, effect: def.effect.type, glyph: GLYPHS[def.effect.type] }
 }
 
+// The name of the first card with this effect, so markers follow card renames.
+export function effectName(effect: Effect['type']): string | null {
+  return CARD_DEFS.find((d) => d.effect.type === effect)?.name ?? null
+}
+
 export function cardLabel(kind: string): string {
   const { name, text } = cardLook(kind)
   return text ? `${name}: ${text}` : name

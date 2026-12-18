@@ -1,0 +1,79 @@
+import { render, screen, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { fakeGame } from '../test/fakeRoom'
+import type { PlayerView } from '../game/index.js'
+import { Table } from './Table'
+import { seatingFor } from './seating'
+import type { SeatingInput } from './seating'
+
+const IDS = ['a', 'b', 'c', 'd']
+const NAMES = { a: 'Fox', b: 'Owl', c: 'Cat', d: 'Elk' }
+
+function renderTable(game: PlayerView, input: SeatingInput, note?: ReactNode) {
+  return render(<Table game={game} seating={seatingFor(game, input)} note={note} />)
+}
+
+const seatNames = () =>
+  [...document.querySelectorAll('.seat-slot .seat')].map((seat) => seat.getAttribute('aria-label'))
+
+test('a player sees the others around the table, the piles and their own hand', () => {
+  const game = fakeGame(IDS, 'c', {
+    discard: [
+      { id: 'c50', kind: 'torch' },
+      { id: 'c51', kind: 'watchdog' },
+    ],
+    drawCount: 17,
+  })
+  game.seats[0].shielded = true
+  game.seats[1] = { ...game.seats[1], away: true }
+  game.seats[3] = { ...game.seats[3], out: true, cardCount: 0 }
+  renderTable(game, { names: NAMES, hostId: 'b' })
+
+  expect(document.querySelectorAll('.seat-slot')).toHaveLength(3)
+  expect(seatNames().sort()).toEqual(
+    ['Elk, 0 cards, Out', 'Fox, 8 cards, Their turn, Watchdog', 'Owl, 7 cards, Host, Away'].sort(),
+  )
+  expect(screen.getByRole('img', { name: 'Draw pile, 17 cards' })).toBeInTheDocument()
+  expect(
+    screen.getByRole('img', { name: 'Discard pile, 2 cards, Watchdog on top' }),
+  ).toBeInTheDocument()
+
+  const hand = screen.getByRole('group', { name: 'Your hand' })
+  expect(within(hand).getAllByRole('button')).toHaveLength(7)
+  expect(screen.getByRole('group', { name: 'Cat, 7 cards, You' })).toHaveTextContent('Cat7 cards')
+})
+
+test('the seats run clockwise from the one after yours', () => {
+  renderTable(fakeGame(IDS, 'c'), { names: NAMES })
+  const order = [...document.querySelectorAll<HTMLElement>('.seat-slot')]
+    .sort((x, y) => Number(x.dataset.seatIndex) - Number(y.dataset.seatIndex))
+    .map((slot) => slot.querySelector('.seat-name')!.textContent)
+  expect(order).toEqual(['Elk', 'Fox', 'Owl'])
+})
+
+test('your turn is marked on your own seat line', () => {
+  renderTable(fakeGame(IDS, 'a'), { names: NAMES })
+  const mine = screen.getByRole('group', { name: 'Fox, 8 cards, Your turn, You' })
+  expect(mine).toHaveAttribute('data-turn', 'true')
+})
+
+test('a player who is out has no cards to show', () => {
+  const game = fakeGame(IDS, 'b', { hand: [] })
+  game.seats[1] = { ...game.seats[1], out: true, cardCount: 0 }
+  renderTable(game, { names: NAMES })
+  expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
+  expect(screen.getByText('You’re out of cards.')).toBeInTheDocument()
+})
+
+test('someone not playing sees every seat with card backs and no hand', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+  renderTable(fakeGame(ids, null), { names: {}, left: ['h'] }, <p>You’re watching.</p>)
+  expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
+  expect(screen.queryAllByRole('button')).toHaveLength(0)
+  expect(document.querySelectorAll('.seat-slot')).toHaveLength(7)
+  expect(document.querySelectorAll('.seat')).toHaveLength(8)
+  expect(document.querySelectorAll('.card-face')).toHaveLength(0)
+  expect(screen.getByRole('group', { name: 'Player, 8 cards, Their turn' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Player, 7 cards, Left' })).toBeInTheDocument()
+  expect(screen.getByText('You’re watching.')).toBeInTheDocument()
+})

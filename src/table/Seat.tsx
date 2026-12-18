@@ -1,38 +1,34 @@
 import { CardStack } from './CardStack.tsx'
 import { plural } from './cardLook.ts'
+import { seatTags } from './seating.ts'
+import type { SeatMarks } from './seating.ts'
 
-interface SeatProps {
+interface SeatProps extends Partial<SeatMarks> {
+  id?: string
   name: string
   count: number
-  turn?: boolean
-  host?: boolean
-  away?: boolean
-  out?: boolean
-  shielded?: boolean
 }
 
-export function Seat({ name, count, turn, host, away, out, shielded }: SeatProps) {
-  const tags = [
-    turn && 'Their turn',
-    host && 'Host',
-    shielded && 'Shielded',
-    away && 'Away',
-    out && 'Out',
-  ].filter((tag): tag is string => !!tag)
+export function Seat({ id, name, count, ...marks }: SeatProps) {
+  const tags = seatTags(marks)
+  const shown = tags.filter((tag) => tag !== 'Their turn' && tag !== 'Your turn')
   return (
     <div
       className="seat"
       role="group"
       aria-label={[name, plural(count), ...tags].join(', ')}
-      data-turn={turn || undefined}
-      data-away={away || undefined}
-      data-out={out || undefined}
+      data-seat-id={id}
+      data-turn={marks.turn || undefined}
+      data-away={marks.away || marks.left || undefined}
+      data-out={marks.out || undefined}
+      data-shielded={marks.shielded || undefined}
+      data-you={marks.you || undefined}
     >
       <CardStack count={count} size="small" />
       <span className="seat-name">{name}</span>
-      {tags.length > 0 && (
+      {shown.length > 0 && (
         <span className="seat-tags" aria-hidden="true">
-          {tags.filter((tag) => tag !== 'Their turn').join(' · ')}
+          {shown.join(' · ')}
         </span>
       )}
     </div>

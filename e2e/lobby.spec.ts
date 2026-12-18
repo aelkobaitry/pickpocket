@@ -72,9 +72,7 @@ test('the host starts once three are seated and every browser leaves the lobby',
 
     await start.click()
     for (const browserPage of [host, second, third]) {
-      await expect(browserPage.getByRole('heading', { name: 'The game has started' })).toBeVisible(
-        SOON,
-      )
+      await expect(browserPage.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
     }
     await screenshot(host, testInfo, 'lobby-game-started')
   } finally {
