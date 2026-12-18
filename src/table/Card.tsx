@@ -9,6 +9,8 @@ interface CardProps {
   size?: CardSize
   onClick?: (event: MouseEvent<HTMLButtonElement>) => void
   disabled?: boolean
+  // Still focusable and pressable, but pressing does nothing for now.
+  unavailable?: boolean
   selected?: boolean
   label?: string
   className?: string
@@ -23,6 +25,7 @@ export function Card({
   size = 'normal',
   onClick,
   disabled = false,
+  unavailable = false,
   selected,
   label,
   className,
@@ -63,6 +66,7 @@ export function Card({
         aria-label={ariaLabel}
         aria-pressed={selected}
         disabled={disabled}
+        aria-disabled={unavailable || undefined}
         onClick={onClick}
         style={style}
         {...data}

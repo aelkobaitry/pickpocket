@@ -501,6 +501,10 @@ button.card:focus-visible {
   overflow: hidden;
 }
 
+.seats-ring {
+  display: contents;
+}
+
 .seats {
   display: flex;
   gap: var(--gap);
@@ -530,7 +534,7 @@ button.card:focus-visible {
   --pile-gap: clamp(8px, calc(var(--card-w) * 0.45), 4vw);
   --pile-w: var(--card-w);
   grid-area: center;
-  container-type: inline-size;
+  container-type: size;
   display: flex;
   align-items: center;
   justify-content: safe center;
@@ -538,9 +542,17 @@ button.card:focus-visible {
   min-height: 0;
 }
 
-/* Side seats leave the two piles about 110px on a 320px phone; 4px is a stack's offset layers. */
+/* Side seats leave the two piles about 110px on a 320px phone; 4px is a stack's offset layers and
+   30px the caption and the count badge below a pile. */
 .table-center > * {
-  --card-w: min(var(--pile-w), calc((100cqi - var(--pile-gap)) / 2 - 4px));
+  --card-w: max(
+    20px,
+    min(
+      var(--pile-w),
+      calc((100cqi - var(--pile-gap)) / 2 - 4px),
+      calc((100cqb - 30px) / var(--card-ratio) - 4px)
+    )
+  );
 }
 
 .table-status {
@@ -551,4 +563,82 @@ button.card:focus-visible {
 .table-hand {
   grid-area: hand;
   min-width: 0;
+}
+
+@media (max-width: 379px) {
+  .table-frame {
+    padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
+      max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+  }
+}
+
+/* On a phone the hand reaches into the felt's padding, so overlapped cards keep a 44px strip. */
+@media (max-width: 599px) {
+  .table-hand {
+    margin-inline: calc(var(--gap) * -1);
+  }
+}
+
+/* A phone on its side: every seat in one row along the top, the status beside the piles and hand. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .table-frame {
+    gap: 4px;
+  }
+
+  .table-surface {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'seats seats'
+      'center status'
+      'hand status';
+  }
+
+  .seats-ring {
+    grid-area: seats;
+    display: flex;
+    justify-content: space-evenly;
+    gap: var(--gap);
+    min-width: 0;
+  }
+
+  .seats-left {
+    flex-direction: row-reverse;
+  }
+
+  .seats-right {
+    flex-direction: row;
+  }
+
+  .seat-slot {
+    min-width: 0;
+  }
+
+  .seat {
+    width: auto;
+    max-width: 8.5rem;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0 6px;
+    padding: 3px 6px 3px 3px;
+    text-align: left;
+  }
+
+  .seat > .stack {
+    grid-row: span 2;
+  }
+
+  .seat-tags {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .table-status {
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+    min-height: 0;
+  }
 }

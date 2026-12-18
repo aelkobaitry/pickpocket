@@ -20,7 +20,7 @@ export interface ChoiceControls {
 }
 
 // A pick adds nothing to the log, so the deadline tells one choice from the next as well.
-function keyOf(game: PlayerView): string {
+export function keyOf(game: PlayerView): string {
   const deadline = game.phase.kind === 'choice' ? game.phase.deadline : ''
   return `${game.log.length}:${deadline}`
 }

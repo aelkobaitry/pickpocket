@@ -227,7 +227,16 @@
 
 @media (pointer: coarse) {
   .event-more {
+    position: relative;
+    min-width: 44px;
     min-height: 36px;
+  }
+
+  /* A 44px touch target that doesn't make the log row taller. */
+  .event-more::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
   }
 }
 
@@ -391,6 +400,17 @@
   overscroll-behavior: contain;
 }
 
+@media (pointer: coarse) {
+  .choice-cards > .card[data-size='small'] {
+    --w: max(44px, var(--card-w-small));
+  }
+}
+
+button.card[aria-disabled='true'] {
+  cursor: not-allowed;
+  filter: saturate(0.6) brightness(0.9);
+}
+
 .choice-actions {
   display: flex;
   flex-wrap: wrap;
@@ -477,4 +497,30 @@
 .over-seated,
 .over-wait {
   color: var(--on-felt-soft);
+}
+
+/* Beside the piles on a phone on its side, a panel shrinks to the column and its list scrolls. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .play-status {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+
+  .play-status > *,
+  .table-status > .event-log {
+    flex: none;
+  }
+
+  .play-status > .choice-panel,
+  .play-status > .over-panel {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .choice-cards {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
 }
