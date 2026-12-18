@@ -1,8 +1,19 @@
 import { cardDef } from './cards'
 import type { Card } from './deck'
 import { dealGame } from './deck'
-import { nextInt, seedFrom } from './rng'
-import type { Action, ActionResult, GameConfig, GameState, PlayAction, Played, Seat } from './types'
+import { nextInt, pickSome, seedFrom } from './rng'
+import type {
+  Action,
+  ActionResult,
+  Choice,
+  ChooseAction,
+  GameConfig,
+  GameState,
+  Phase,
+  PlayAction,
+  Played,
+  Seat,
+} from './types'
 import { DEFAULT_GAME_CONFIG } from './types'
 
 export function newGame(
@@ -48,18 +59,29 @@ export function applyAction(state: GameState, action: Action, now: number): Acti
   switch (action.type) {
     case 'play':
       return play(current, action, now)
+    case 'choose':
+      return choose(current, action, now)
     default:
       return { ok: false, error: 'unknown-action' }
   }
 }
 
 export function advance(state: GameState, now: number): GameState {
-  if (state.phase.kind !== 'play' || state.phase.deadline > now) return state
+  if (!isDue(state.phase, now)) return state
   const draft = draftOf(state)
-  while (draft.phase.kind === 'play' && draft.phase.deadline <= now) {
-    autoPlay(draft, draft.phase.deadline)
+  while (isDue(draft.phase, now)) {
+    const phase = draft.phase
+    if (phase.kind === 'play') autoPlay(draft, phase.deadline)
+    else if (phase.kind === 'choice') finishChoice(draft, phase, phase.deadline)
   }
   return draft
+}
+
+type ChoicePhase = Extract<Phase, { kind: 'choice' }>
+
+// The Alibi window settles here once T-08 adds it.
+function isDue(phase: Phase, now: number): phase is Extract<Phase, { kind: 'play' | 'choice' }> {
+  return (phase.kind === 'play' || phase.kind === 'choice') && phase.deadline <= now
 }
 
 function play(state: GameState, action: PlayAction, now: number): ActionResult {
@@ -84,6 +106,31 @@ function play(state: GameState, action: PlayAction, now: number): ActionResult {
 
   const draft = draftOf(state)
   playCard(draft, toPlayed(seat.id, card, action.target), now, false)
+  return { ok: true, state: draft }
+}
+
+function choose(state: GameState, action: ChooseAction, now: number): ActionResult {
+  if (state.phase.kind === 'over') return { ok: false, error: 'game-over' }
+  if (state.phase.kind !== 'choice') return { ok: false, error: 'wrong-phase' }
+  if (!state.seats.some((s) => s.id === action.seat)) return { ok: false, error: 'unknown-seat' }
+  const index = state.phase.choices.findIndex((c) => c.seat === action.seat && !c.picked)
+  if (index < 0) return { ok: false, error: 'not-your-choice' }
+  const choice = state.phase.choices[index]
+  const cardIds = action.cardIds
+  if (!Array.isArray(cardIds) || cardIds.length !== choice.count) {
+    return { ok: false, error: 'wrong-count' }
+  }
+  if (new Set(cardIds).size !== cardIds.length) return { ok: false, error: 'duplicate-card' }
+  const from = sourceOf(state, choice).hand
+  if (!cardIds.every((id) => from.some((c) => c.id === id))) {
+    return { ok: false, error: 'card-not-in-hand' }
+  }
+
+  const draft = draftOf(state)
+  const phase = draft.phase as ChoicePhase
+  phase.choices[index].picked = cardIds.slice()
+  const waiting = phase.choices.filter((c) => !c.picked)
+  if (waiting.every((c) => seatById(draft, c.seat).away)) finishChoice(draft, phase, now)
   return { ok: true, state: draft }
 }
 
@@ -121,22 +168,96 @@ function playCard(draft: GameState, played: Played, openedAt: number, auto: bool
 }
 
 function resolvePlayed(draft: GameState, played: Played, openedAt: number): void {
-  resolveEffect(draft, played)
-  afterResolution(draft, openedAt)
+  const choices = resolveEffect(draft, played, openedAt)
+  if (choices.length === 0) {
+    afterResolution(draft, openedAt)
+    return
+  }
+  const allAway = choices.every((c) => seatById(draft, c.seat).away)
+  const length = allAway ? draft.config.botDelayMs : draft.config.choiceMs
+  draft.phase = { kind: 'choice', played, choices, deadline: openedAt + length }
 }
 
-// Card effects arrive in T-07; until then every card resolves with no effect.
-function resolveEffect(_draft: GameState, played: Played): void {
-  switch (cardDef(played.card.kind).effect.type) {
-    case 'take-chosen':
-    case 'take-random':
+function resolveEffect(draft: GameState, played: Played, at: number): Choice[] {
+  const effect = cardDef(played.card.kind).effect
+  const player = seatById(draft, played.seat)
+  const target = played.target === undefined ? undefined : seatById(draft, played.target)
+  switch (effect.type) {
+    case 'take-chosen': {
+      const count = Math.min(effect.count, target?.hand.length ?? 0)
+      if (!target || count === 0) return []
+      return [{ seat: player.id, pickFrom: { seat: target.id }, count }]
+    }
+    case 'take-random': {
+      if (!target || target.hand.length === 0) return []
+      let taken: Card[]
+      ;[taken, draft.rng] = pickSome(target.hand, effect.count, draft.rng)
+      moveCards(draft, target, player, taken, at)
+      return []
+    }
     case 'collect':
-    case 'burn-chosen':
+      return draft.seats
+        .filter((s) => s !== player && !s.out && !s.shielded && s.hand.length > 0)
+        .map((s) => ({
+          seat: s.id,
+          pickFrom: 'own-hand',
+          count: Math.min(effect.each, s.hand.length),
+        }))
+    case 'burn-chosen': {
+      if (!target || target.hand.length === 0) return []
+      if (target.hand.length <= effect.count) {
+        burnCards(draft, target, target.hand, at)
+        return []
+      }
+      return [{ seat: target.id, pickFrom: 'own-hand', count: effect.count }]
+    }
     case 'shield':
+      player.shielded = true
+      return []
     case 'extra-plays':
+      player.extraPlays = effect.plays
+      return []
     case 'cancel':
-      return
+      return []
   }
+}
+
+function finishChoice(draft: GameState, phase: ChoicePhase, at: number): void {
+  for (const choice of phase.choices) {
+    if (choice.picked) continue
+    let cards: Card[]
+    ;[cards, draft.rng] = pickSome(sourceOf(draft, choice).hand, choice.count, draft.rng)
+    choice.picked = cards.map((c) => c.id)
+  }
+
+  const { played } = phase
+  const player = seatById(draft, played.seat)
+  const effect = cardDef(played.card.kind).effect.type
+  for (const choice of phase.choices) {
+    const from = sourceOf(draft, choice)
+    const picked = (choice.picked ?? []).map((id) => from.hand.find((c) => c.id === id)!)
+    if (effect === 'burn-chosen') burnCards(draft, from, picked, at)
+    else moveCards(draft, from, player, picked, at)
+  }
+  afterResolution(draft, at)
+}
+
+function sourceOf(state: GameState, choice: Choice): Seat {
+  return seatById(state, choice.pickFrom === 'own-hand' ? choice.seat : choice.pickFrom.seat)
+}
+
+function moveCards(draft: GameState, from: Seat, to: Seat, cards: Card[], at: number): void {
+  const ids = new Set(cards.map((c) => c.id))
+  from.hand = from.hand.filter((c) => !ids.has(c.id))
+  to.hand = [...to.hand, ...cards]
+  draft.log.push({ at, type: 'took', seat: to.id, from: from.id, count: cards.length })
+}
+
+function burnCards(draft: GameState, seat: Seat, cards: Card[], at: number): void {
+  const ids = new Set(cards.map((c) => c.id))
+  seat.hand = seat.hand.filter((c) => !ids.has(c.id))
+  draft.discard = [...draft.discard, ...cards]
+  draft.log.push({ at, type: 'burned', seat: seat.id, cards: cards.slice() })
 }
 
 function afterResolution(draft: GameState, openedAt: number): void {

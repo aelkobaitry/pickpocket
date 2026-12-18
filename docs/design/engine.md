@@ -86,13 +86,17 @@ When a window closes, the card is cancelled if `alibis.length` is odd. Otherwise
 
 - `take-chosen` (Rummage): choice for the player, `pickFrom` the target, count `min(effect.count, target hand)`.
 - `take-random` (Snatch): `min(effect.count, target hand)` random cards move to the player.
-- `collect` (Shakedown): one choice per giver for `min(effect.each, their hand)` cards from their own hand, all at once. Picked cards move to the player.
-- `burn-chosen` (Torch): if the target holds `effect.count` or fewer, all are burned; otherwise a choice for the target. Burned cards go to discard.
+- `collect` (Shakedown): one choice per giver for `min(effect.each, their hand)` cards from their own hand, all at once. Picked cards move to the player. A shielded player can still play it and collect.
+- `burn-chosen` (Torch): if the target holds `effect.count` or fewer, all are burned; otherwise a choice for the target to pick `effect.count` of their own cards. Burned cards go to discard.
 - `shield`: player's `shielded = true`.
 - `extra-plays`: player's `extraPlays = effect.plays`, not added to any extra plays already waiting.
 - `cancel`: nothing.
 
-A choice phase only opens when someone has something to pick; its deadline is `openedAt + choiceMs` (or `openedAt + botDelayMs` when every chooser is away).
+A target with no cards when its card resolves gives nothing (it can play its last card as an Alibi during the window); it then goes out with everyone else who is empty.
+
+A choice phase only opens when someone has something to pick; its deadline is `openedAt + choiceMs` (or `openedAt + botDelayMs` when every chooser is away). `choose` must name exactly `count` distinct ids from the hand that choice picks from. The effect finishes, and the next turn's `openedAt` is set, at the moment the last pick arrives, the moment only away choosers are left unanswered, or at the deadline; missing picks are filled at random with the state's RNG. Picked cards move in seat order.
+
+Moved cards are logged as `took` with the receiver, the giver and a count only. Burned cards are logged as `burned` with the cards, since they land face up.
 
 ## After each card resolves
 
