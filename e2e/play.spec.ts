@@ -99,7 +99,8 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
       await expect(picker).toBeVisible()
       const choices = picker.locator('button[data-target-id]')
       await expect(choices).toHaveCount(2)
-      // The enlarged card is gone, so nothing covers the picker.
+      // Once the pointer leaves the hand, no enlarged card covers the picker.
+      if (!testInfo.project.use.hasTouch) await picker.hover()
       await expect(mover.locator('.hand-detail')).toHaveCount(0)
       await screenshot(mover, testInfo, 'table-target-picker')
       await choices.first().click()
