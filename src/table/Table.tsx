@@ -55,7 +55,7 @@ function YourPlace({
   onPlay?: (cardId: string) => void
 }) {
   const tags = seatTags(seat)
-  const shown = tags.filter((tag) => tag !== 'You')
+  const shown = tags.filter((tag) => tag !== 'You' && tag !== 'Your turn')
   return (
     <div className="your-place">
       {hand.length > 0 ? (
