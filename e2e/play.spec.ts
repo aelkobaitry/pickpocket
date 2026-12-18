@@ -1,0 +1,130 @@
+import { expect, test } from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
+
+// Three browsers start a game on the local server and whoever has the turn plays a card.
+let unexpected: string[] = []
+
+// Without Realtime, other browsers hear of a change on the 5 s heartbeat; a play also waits out
+// the 7 s Alibi window and maybe a choice, which the browsers' ticks settle.
+const SOON = { timeout: 30_000 }
+const LATER = { timeout: 45_000 }
+
+test.beforeEach(async ({ page, request }) => {
+  unexpected = []
+  guard(page, unexpected)
+  await resetRoom(request)
+})
+
+test.afterEach(() => {
+  expect(unexpected).toEqual([])
+})
+
+async function join(page: Page, nickname: string): Promise<void> {
+  await page.goto('/')
+  const box = page.getByRole('textbox', { name: 'Your nickname' })
+  await box.fill(nickname)
+  await box.press('Enter')
+}
+
+// Effects rather than card names, since names change. Cards that need no choice come first.
+const TARGETED = ['take-random', 'take-chosen', 'burn-chosen']
+const PREFERRED = [...TARGETED, 'shield', 'extra-plays', 'cancel', 'collect']
+
+async function pickCard(hand: Locator): Promise<{ card: Locator; targeted: boolean }> {
+  for (const effect of PREFERRED) {
+    const card = hand.locator(`button.card[data-effect="${effect}"]`).first()
+    if ((await card.count()) > 0) return { card, targeted: TARGETED.includes(effect) }
+  }
+  return { card: hand.locator('button.card').first(), targeted: false }
+}
+
+test('the player whose turn it is plays a card, and everyone sees it', async ({
+  page,
+  browser,
+  baseURL,
+  request,
+}, testInfo) => {
+  test.setTimeout(150_000)
+  const names = ['Host', 'Second', 'Third'].map((name) =>
+    `${name} ${testInfo.project.name}`.slice(0, 16),
+  )
+  const contexts: BrowserContext[] = []
+  async function another(): Promise<Page> {
+    const context = await newContextLike(browser, page, testInfo, baseURL!)
+    contexts.push(context)
+    const other = await context.newPage()
+    guard(other, unexpected)
+    return other
+  }
+
+  try {
+    const players = [page, await another(), await another()]
+    for (const [i, player] of players.entries()) {
+      await join(player, names[i])
+      await expect(player.getByText(`You’re seated as ${names[i]}.`)).toBeVisible()
+    }
+    const start = page.getByRole('button', { name: 'Start the game' })
+    await expect(start).toBeEnabled(SOON)
+    await start.click()
+
+    let turn = -1
+    for (const [i, player] of players.entries()) {
+      await expect(player.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
+      await expect(player.getByRole('img', { name: 'Discard pile, 0 cards' })).toBeVisible()
+      if ((await player.locator('.your-seat').getAttribute('data-turn')) !== null) turn = i
+    }
+    expect(turn).toBeGreaterThanOrEqual(0)
+    const mover = players[turn]
+    const others = players.filter((_, i) => i !== turn)
+    await expect(mover.getByText('Your turn: play a card.')).toBeVisible()
+    await expect(mover.getByRole('timer')).toHaveText(/^[01]:\d\d$/)
+    for (const other of others) {
+      await expect(other.getByText(`Waiting for ${names[turn]} to play a card…`)).toBeVisible(SOON)
+    }
+    await screenshot(mover, testInfo, 'table-your-turn')
+
+    const hand = mover.getByRole('group', { name: 'Your hand' })
+    const { card, targeted } = await pickCard(hand)
+    if (testInfo.project.use.hasTouch) {
+      await card.tap()
+      await expect(card).toHaveAttribute('aria-pressed', 'true')
+      await card.tap()
+    } else {
+      await card.click()
+    }
+
+    if (targeted) {
+      const picker = mover.getByRole('group', { name: /: pick a player\.$/ })
+      await expect(picker).toBeVisible()
+      const choices = picker.locator('button[data-target-id]')
+      await expect(choices).toHaveCount(2)
+      // The enlarged card is gone, so nothing covers the picker.
+      await expect(mover.locator('.hand-detail')).toHaveCount(0)
+      await screenshot(mover, testInfo, 'table-target-picker')
+      await choices.first().click()
+      await expect(picker).toHaveCount(0)
+    }
+
+    // A Torch burns more cards onto the pile, so count at least the one played.
+    for (const [i, player] of players.entries()) {
+      await expect(
+        player.getByRole('img', { name: /^Discard pile, [1-9]\d* cards?, / }),
+      ).toBeVisible(SOON)
+      const who = i === turn ? 'You' : names[turn]
+      await expect(player.getByRole('log')).toContainText(`${who} played `, SOON)
+    }
+
+    // The turn passes once the Alibi window, and any choice, has run out.
+    await expect(mover.locator('.your-seat')).not.toHaveAttribute('data-turn', /.*/, LATER)
+    await expect(mover.locator('.table-turn')).toContainText(/’s turn$/)
+    for (const other of others) {
+      const seat = other.locator('.seat-slot .seat').filter({ hasText: names[turn] })
+      await expect(seat).not.toHaveAttribute('data-turn', /.*/, LATER)
+    }
+    await screenshot(mover, testInfo, 'table-after-play')
+  } finally {
+    for (const context of contexts) await context.close()
+    await resetRoom(request)
+  }
+})

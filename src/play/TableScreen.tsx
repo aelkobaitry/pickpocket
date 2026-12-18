@@ -5,7 +5,12 @@ import { useLeave } from '../lobby/useLeave.ts'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
 import { useRoom } from '../room/context.ts'
 import { Table, seatingFor, turnText } from '../table/index.ts'
+import { EventLog } from './EventLog.tsx'
+import { PlayStatus } from './PlayStatus.tsx'
+import { TurnTimer } from './TurnTimer.tsx'
+import { logLines } from './playText.ts'
 import { namesOf, watchText } from './tableText.ts'
+import { usePlay } from './usePlay.ts'
 
 type You = NonNullable<RoomView['you']>
 
@@ -15,21 +20,31 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const hostId = view.room.hostId
   const playing = game.you !== null
   const seating = seatingFor(game, { names, hostId, left })
+  const play = usePlay(game)
+  const { serverNow } = useRoom()
   return (
     <Table
       game={game}
       seating={seating}
+      onPlay={play.onPlay}
       header={
         <>
           <p className="table-turn">
             <span className="table-game">Game {view.room.gameNumber}</span>{' '}
             {turnText(game, seating)}
           </p>
+          <TurnTimer phase={game.phase} yourTurn={seating.turn?.you ?? false} now={serverNow} />
           <TableConnection />
           <LeaveControl confirm={playing} />
         </>
       }
       note={playing ? undefined : <p className="watch-note">{watchText(you)}</p>}
+      status={
+        <>
+          <PlayStatus game={game} names={names} play={play} />
+          <EventLog lines={logLines(game, names)} />
+        </>
+      }
     />
   )
 }

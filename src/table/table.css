@@ -480,10 +480,11 @@ button.card:focus-visible {
   height: 100%;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   grid-template-areas:
     'top top top'
     'left center right'
+    'status status status'
     'hand hand hand';
   gap: var(--gap);
   padding: var(--gap);
@@ -540,6 +541,11 @@ button.card:focus-visible {
 /* Side seats leave the two piles about 110px on a 320px phone; 4px is a stack's offset layers. */
 .table-center > * {
   --card-w: min(var(--pile-w), calc((100cqi - var(--pile-gap)) / 2 - 4px));
+}
+
+.table-status {
+  grid-area: status;
+  min-width: 0;
 }
 
 .table-hand {

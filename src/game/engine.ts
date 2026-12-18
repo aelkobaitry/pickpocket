@@ -1,4 +1,4 @@
-import { cardDef, isCancelCard } from './cards.js'
+import { cardDef, isCancelCard, needsTarget } from './cards.js'
 import type { Card } from './deck.js'
 import { dealGame } from './deck.js'
 import { nextInt, pickSome, seedFrom } from './rng.js'
@@ -53,7 +53,15 @@ export function newGame(
 }
 
 export function legalTargets(state: GameState, seatId: string): string[] {
-  return state.seats.filter((s) => s.id !== seatId && !s.out && !s.shielded).map((s) => s.id)
+  return legalTargetsAmong(state.seats, seatId)
+}
+
+// Takes a view's seats as well as the state's, so the table offers the targets the engine accepts.
+export function legalTargetsAmong(
+  seats: readonly Pick<Seat, 'id' | 'out' | 'shielded'>[],
+  seatId: string,
+): string[] {
+  return seats.filter((s) => s.id !== seatId && !s.out && !s.shielded).map((s) => s.id)
 }
 
 export function applyAction(state: GameState, action: Action, now: number): ActionResult {
@@ -100,7 +108,7 @@ function play(state: GameState, action: PlayAction, now: number): ActionResult {
   const card = seat.hand.find((c) => c.id === action.cardId)
   if (!card) return { ok: false, error: 'card-not-in-hand' }
 
-  if (cardDef(card.kind).targeting === 'player') {
+  if (needsTarget(card.kind)) {
     const legal = legalTargets(state, seat.id)
     if (action.target === undefined) {
       if (legal.length > 0) return { ok: false, error: 'target-required' }
@@ -194,7 +202,7 @@ function autoPlay(draft: GameState, openedAt: number): void {
   ;[index, draft.rng] = nextInt(draft.rng, seat.hand.length)
   const card = seat.hand[index]
   let target: string | undefined
-  if (cardDef(card.kind).targeting === 'player') {
+  if (needsTarget(card.kind)) {
     const legal = legalTargets(draft, seat.id)
     if (legal.length > 0) {
       let pick: number

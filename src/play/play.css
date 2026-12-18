@@ -61,3 +61,172 @@
   text-align: center;
   color: var(--on-felt-soft);
 }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.turn-timer {
+  flex: none;
+  min-width: 3.4em;
+  padding: 0.1em 0.55em;
+  border-radius: 999px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--on-felt);
+  background: rgb(0 0 0 / 0.25);
+}
+
+.turn-timer[data-state='paused'] {
+  font-weight: 400;
+  color: var(--on-felt-soft);
+}
+
+.turn-timer[data-urgent] {
+  color: var(--card);
+  background: var(--red);
+}
+
+.turn-timer[data-urgent][data-yours] {
+  box-shadow: 0 0 0 2px var(--gold);
+}
+
+/* The status row sits between the piles and your hand, so it stays short. */
+.play-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.play-waiting {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--on-felt-soft);
+}
+
+.play-waiting[data-your-turn] {
+  font-weight: 600;
+  color: var(--on-felt);
+}
+
+.play-hint {
+  font-weight: 400;
+  color: var(--on-felt-soft);
+}
+
+.play-hint-mouse {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .play-hint-touch {
+    display: none;
+  }
+
+  .play-hint-mouse {
+    display: inline;
+  }
+}
+
+.play-error {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.play-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.28);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+
+.play-prompt-heading {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.play-prompt-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.play-target-count {
+  margin-left: 0.5em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--ink);
+  background: var(--gold);
+}
+
+.event-log {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--on-felt-soft);
+}
+
+.event-lines {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-lines > li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-lines > li:first-child {
+  color: var(--on-felt);
+}
+
+.event-log:not([data-open]) .event-lines > li + li {
+  display: none;
+}
+
+.event-log[data-open] .event-lines > li {
+  white-space: normal;
+}
+
+.event-more {
+  flex: none;
+  min-height: 28px;
+  padding: 0 0.6em;
+  border: 1px solid rgb(247 240 222 / 0.35);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .event-more {
+    min-height: 36px;
+  }
+}

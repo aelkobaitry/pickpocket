@@ -14,10 +14,11 @@ interface TableProps {
   header?: ReactNode
   // Shown under the bottom seat for someone who isn't playing.
   note?: ReactNode
+  status?: ReactNode
   onPlay?: (cardId: string) => void
 }
 
-export function Table({ game, seating, header, note, onPlay }: TableProps) {
+export function Table({ game, seating, header, note, status, onPlay }: TableProps) {
   const top = game.discard.at(-1)
   const bottom =
     seating.you && game.hand ? (
@@ -40,6 +41,7 @@ export function Table({ game, seating, header, note, onPlay }: TableProps) {
           <Pile kind="discard" count={game.discard.length} top={top?.kind} />
         </>
       }
+      status={status}
       hand={bottom}
     />
   )
