@@ -9,7 +9,6 @@ interface CardProps {
   size?: CardSize
   onClick?: (event: MouseEvent<HTMLButtonElement>) => void
   disabled?: boolean
-  // Still focusable and pressable, but pressing does nothing for now.
   unavailable?: boolean
   selected?: boolean
   label?: string

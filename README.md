@@ -1,5 +1,7 @@
 # Pickpocket
 
+Play: https://pickpocket-seven.vercel.app
+
 An online card game for 3 to 8 friends. Everyone starts with 7 cards. On your turn you draw one and play one, and most cards take cards from other players. Run out of cards and you're out. The last player holding cards wins.
 
 This is v1: one table that friends join from a link with a nickname. It's being built task by task; the game isn't playable yet.

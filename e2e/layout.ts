@@ -13,19 +13,36 @@ export const PHONE_SIZES: Size[] = [
   { name: 'landscape 844x390', width: 844, height: 390 },
 ]
 
+export const DESKTOP: Size = { name: 'desktop 1280x800', width: 1280, height: 800 }
+
 export interface AuditArgs {
   width: number
   height: number
   // Each must match at least one visible element.
   required: string[]
+  // Each must match exactly this many visible elements.
+  counts?: Record<string, number>
   // Every visible match must sit inside the viewport and every box that clips it.
   inView: string[]
   // Boxes that must not cover one another.
   apart: string[]
+  // The table fits the screen; only the join screen and lobby may scroll the page.
+  pageScrolls: boolean
+  // Touch targets matter only under a coarse pointer, which the phone project emulates.
+  touch: boolean
 }
 
 // Runs in the page, so it can't use anything from this module.
-function auditPage({ width, height, required, inView, apart }: AuditArgs): string[] {
+function auditPage({
+  width,
+  height,
+  required,
+  counts = {},
+  inView,
+  apart,
+  pageScrolls,
+  touch,
+}: AuditArgs): string[] {
   const problems: string[] = []
   const doc = document.documentElement
 
@@ -44,16 +61,47 @@ function auditPage({ width, height, required, inView, apart }: AuditArgs): strin
     `at ${round(box.left)},${round(box.top)} ${round(box.width)}x${round(box.height)}`
 
   if (doc.scrollWidth > width) problems.push(`scrolls sideways: ${doc.scrollWidth}px > ${width}px`)
+  if (!pageScrolls && doc.scrollHeight > window.innerHeight) {
+    problems.push(`scrolls down: ${doc.scrollHeight}px > ${window.innerHeight}px`)
+  }
 
   for (const selector of required) {
     if (![...document.querySelectorAll(selector)].some(shown)) problems.push(`missing ${selector}`)
+  }
+  for (const [selector, want] of Object.entries(counts)) {
+    const found = [...document.querySelectorAll(selector)].filter(shown).length
+    if (found !== want) problems.push(`${found} visible ${selector}, expected ${want}`)
+  }
+
+  const nudge = (start: number, end: number, from: number, to: number) => {
+    if (start < from) return start - from
+    if (end > to) return Math.min(end - to, start - from)
+    return 0
+  }
+  const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scroll'
+  // Unlike scrollIntoView, never scrolls an overflow:hidden box, which a person can't scroll either.
+  const reveal = (el: Element) => {
+    for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+      const style = getComputedStyle(up)
+      const y = scrolls(style.overflowY)
+      const x = scrolls(style.overflowX)
+      if (!x && !y) continue
+      const box = el.getBoundingClientRect()
+      const outer = up.getBoundingClientRect()
+      const top = outer.top + up.clientTop
+      const left = outer.left + up.clientLeft
+      if (y) up.scrollTop += nudge(box.top, box.bottom, top, top + up.clientHeight)
+      if (x) up.scrollLeft += nudge(box.left, box.right, left, left + up.clientWidth)
+    }
+    if (!pageScrolls) return
+    const box = el.getBoundingClientRect()
+    window.scrollBy(nudge(box.left, box.right, 0, width), nudge(box.top, box.bottom, 0, height))
   }
 
   for (const selector of inView) {
     for (const el of [...document.querySelectorAll(selector)].filter(shown)) {
       let box = el.getBoundingClientRect()
-      // Only the join screen and lobby scroll the page, and scrolling to something is fine there.
-      if (box.top < 0 || box.bottom > height) {
+      if (pageScrolls && (box.top < 0 || box.bottom > height)) {
         window.scrollBy(0, box.top - Math.max(0, (height - box.height) / 2))
         box = el.getBoundingClientRect()
       }
@@ -95,7 +143,6 @@ function auditPage({ width, height, required, inView, apart }: AuditArgs): strin
     }
   }
 
-  // The longest run of points along a line where a press lands on the control.
   const run = (el: Element, fixed: number, from: number, to: number, across: boolean) => {
     let best = 0
     let mid = Number.NaN
@@ -122,11 +169,11 @@ function auditPage({ width, height, required, inView, apart }: AuditArgs): strin
   const controls = document.querySelectorAll(
     'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"]',
   )
-  for (const el of [...controls].filter(shown)) {
+  for (const el of touch ? [...controls].filter(shown) : []) {
     // The preview's own links never appear in the game.
     if (el.closest('.preview-nav')) continue
     // A control in a scrolling list counts once scrolled to; whether the list fits is checked above.
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    reveal(el)
     const box = el.getBoundingClientRect()
     // Room around the box catches a touch target drawn bigger than the control.
     const pad = 24
@@ -142,15 +189,26 @@ function auditPage({ width, height, required, inView, apart }: AuditArgs): strin
     if (hand && el.parentElement === hand) {
       const cards = hand.children.length
       // An 8-card hand (yours, on your turn) leaves each overlapped card about 40px on a 360px
-      // phone, and bigger hands overlap further still.
-      if (cards === 8) needWidth = 40
-      else if (cards > 8) needWidth = 0
+      // phone held upright. Bigger hands keep the 28% strip that table.css promises.
+      if (cards === 8 && width <= 360 && height > width) needWidth = 40
+      else if (cards > 8) needWidth = Math.min(44, Math.floor(box.width * 0.28) - 1)
     }
     if (across.length < needWidth || down.length < 44) {
       const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
       const over = middle && !el.contains(middle) ? `, ${describe(middle)} on top` : ''
       problems.push(
         `small touch target ${describe(el)}: ${across.length}x${down.length} ${place(box)}${over}`,
+      )
+    }
+  }
+
+  for (const el of document.querySelectorAll('*')) {
+    const style = getComputedStyle(el)
+    const stuckY = style.overflowY === 'hidden' && el.scrollTop > 0
+    const stuckX = style.overflowX === 'hidden' && el.scrollLeft > 0
+    if (stuckY || stuckX) {
+      problems.push(
+        `${describe(el)} is scrolled by ${el.scrollLeft},${el.scrollTop} with overflow hidden`,
       )
     }
   }
@@ -180,8 +238,14 @@ const TABLE_PARTS = [
   '.button',
 ]
 
-export const TABLE_CHECKS = {
-  required: ['.table-header', '.pile', '.table-hand > *'],
-  inView: TABLE_PARTS,
-  apart: ['.table-header', '.seat', '.pile', '.table-status', '.table-hand'],
+// Seats are counted, since a seat hidden by the layout would otherwise pass every other check.
+export function tableChecks(seats: number, touch = true) {
+  return {
+    required: ['.table-header', '.pile', '.table-hand > *'],
+    counts: { '.seat': seats },
+    inView: TABLE_PARTS,
+    apart: ['.table-header', '.seat', '.pile', '.table-status', '.table-hand'],
+    pageScrolls: false,
+    touch,
+  }
 }
