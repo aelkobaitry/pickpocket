@@ -43,6 +43,15 @@ test('each seat carries its count and marks', () => {
   expect(seatTags({ ...seating.you!, turn: true })).toEqual(['Your turn', 'You'])
 })
 
+test('a seat is marked away from the room as well as from the game', () => {
+  const game = fakeGame(['a', 'b', 'c'], 'a')
+  game.seats[1].away = true
+  const [b, c] = seatingFor(game, { names: NAMES, away: ['c'] }).opponents
+  expect(b.away).toBe(true)
+  expect(c.away).toBe(true)
+  expect(seatingFor(game, { names: NAMES }).opponents[1].away).toBe(false)
+})
+
 test('the turn line names whose turn it is', () => {
   const game = fakeGame(['a', 'b', 'c'], 'a')
   expect(turnText(game, seatingFor(game, { names: NAMES }))).toBe('Your turn')

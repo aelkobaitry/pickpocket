@@ -10,6 +10,7 @@ import {
 } from 'vitest'
 import { cardDef } from '../../src/game/index.js'
 import type { PlayerView } from '../../src/game/index.js'
+import type { RoomView } from '../../src/live/protocol.js'
 import { clock } from '../cycle.js'
 import { call, createTestDatabase, DATABASE_URL, joinAs } from './harness.js'
 import type { Reply, TestDatabase } from './harness.js'
@@ -51,6 +52,11 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
   const expectOk = (reply: Reply) => {
     expect(reply.status, JSON.stringify(reply.body)).toBe(200)
     return reply
+  }
+  // Asked by someone else, since any request marks its caller as seen.
+  const awayOf = async (asker: Player, id: string) => {
+    const view = expectOk(await call(db.sql, 'view', asker.token)).body as RoomView
+    return view.room.people.find((p) => p.id === id)!.away
   }
   const markSeen = (id: string, ago: string) =>
     db.sql`update people set last_seen = statement_timestamp() - ${ago}::interval where id = ${id}`
@@ -238,58 +244,57 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     expect(await call(db.sql, 'tick', 'x'.repeat(43))).toMatchObject({ status: 401 })
   })
 
-  it('marks a seat away after 20 s and lets it play as a bot at its short deadline', async () => {
+  it('keeps a stale player their full turn, marks them away and plays for them only at its deadline', async () => {
     const players = await startWith('ace', 'bea', 'cy')
     const first = await gameOf(players[0])
+    if (first.phase.kind !== 'play') throw new Error('Expected a play phase')
     const sleeper = byId(players, first.turn.seat)
     const awake = players.find((p) => p !== sleeper)!
     await markSeen(sleeper.id, '30 seconds')
 
     const before = await version()
-    const seen = await gameOf(awake)
-    expect(await version()).toBe(before + 1)
-    expect(seen.seats.find((s) => s.id === sleeper.id)!.away).toBe(true)
-    expect(seen.phase).toEqual({ kind: 'play', deadline: t + seen.config.botDelayMs })
+    const seen = expectOk(await call(db.sql, 'view', awake.token)).body as RoomView
+    expect(await version()).toBe(before)
+    expect(seen.room.people.find((p) => p.id === sleeper.id)!.away).toBe(true)
+    expect(seen.game!.seats.find((s) => s.id === sleeper.id)!.away).toBe(false)
+    expect(seen.game!.phase).toEqual(first.phase)
 
-    t += seen.config.botDelayMs - 1
-    expect((await call(db.sql, 'tick', awake.token)).body).toEqual({ version: before + 1 })
+    t = first.phase.deadline - 1
+    expect((await call(db.sql, 'tick', awake.token)).body).toEqual({ version: before })
     t += 1
-    expect((await call(db.sql, 'tick', awake.token)).body).toEqual({ version: before + 2 })
-    const botted = await gameOf(awake)
-    expect(botted.phase.kind).toBe('window')
-    expect(botted.log.at(-1)).toMatchObject({ type: 'play', seat: sleeper.id, auto: true })
-    expect(botted.seats.find((s) => s.id === sleeper.id)!.away).toBe(true)
+    expect((await call(db.sql, 'tick', awake.token)).body).toEqual({ version: before + 1 })
+    const played = await gameOf(awake)
+    expect(played.phase).toMatchObject({ kind: 'window', played: { seat: sleeper.id } })
+    expect(played.log.at(-1)).toMatchObject({ type: 'play', seat: sleeper.id, auto: true })
 
-    expect((await call(db.sql, 'heartbeat', sleeper.token)).body).toEqual({ version: before + 3 })
-    const back = await gameOf(awake)
-    expect(back.seats.find((s) => s.id === sleeper.id)!.away).toBe(false)
+    expect((await call(db.sql, 'heartbeat', sleeper.token)).body).toEqual({ version: before + 1 })
+    expect(await awayOf(awake, sleeper.id)).toBe(false)
   })
 
-  it('marks a sleeping player back when their action arrives, before judging it', async () => {
+  it("takes a stale player's own action as theirs, and any request clears the away mark", async () => {
     const players = await startWith('ace', 'bea', 'cy')
     const first = await gameOf(players[0])
     const turn = byId(players, first.turn.seat)
     const watcher = players.find((p) => p !== turn)!
     const play = playFor(await gameOf(turn))
     await markSeen(turn.id, '30 seconds')
-    expect((await gameOf(watcher)).seats.find((s) => s.id === turn.id)!.away).toBe(true)
+    expect(await awayOf(watcher, turn.id)).toBe(true)
 
     const before = await version()
     expect(await act(turn, play)).toEqual({ status: 200, body: { version: before + 1 } })
     const after = await gameOf(watcher)
-    expect(after.seats.find((s) => s.id === turn.id)!.away).toBe(false)
     expect(after.phase).toMatchObject({ kind: 'window', played: { seat: turn.id } })
     expect(after.log.at(-1)).not.toHaveProperty('auto')
+    expect(await awayOf(watcher, turn.id)).toBe(false)
 
     await markSeen(watcher.id, '30 seconds')
-    await call(db.sql, 'view', turn.token)
-    const marked = await version()
+    expect(await awayOf(turn, watcher.id)).toBe(true)
     expect(await act(watcher, { type: 'choose', cardIds: [] })).toEqual({
       status: 409,
       body: { error: 'wrong-phase' },
     })
-    expect(await version()).toBe(marked + 1)
-    expect((await gameOf(turn)).seats.find((s) => s.id === watcher.id)!.away).toBe(false)
+    expect(await version()).toBe(before + 1)
+    expect(await awayOf(turn, watcher.id)).toBe(false)
   })
 
   it('lets a player leave mid-game; their seat plays as a bot and the game goes on', async () => {

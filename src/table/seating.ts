@@ -31,10 +31,16 @@ export interface SeatingInput {
   names: Readonly<Record<string, string>>
   hostId?: string | null
   left?: Iterable<string>
+  // From the room: also covers heartbeat-stale players, whose seats the engine doesn't mark.
+  away?: Iterable<string>
 }
 
-export function seatingFor(game: PlayerView, { names, hostId, left = [] }: SeatingInput): Seating {
+export function seatingFor(
+  game: PlayerView,
+  { names, hostId, left = [], away = [] }: SeatingInput,
+): Seating {
   const leftIds = new Set(left)
+  const awayIds = new Set(away)
   const over = game.phase.kind === 'over'
   const seats: SeatInfo[] = game.seats.map((seat) => ({
     id: seat.id,
@@ -43,7 +49,7 @@ export function seatingFor(game: PlayerView, { names, hostId, left = [] }: Seati
     turn: !over && seat.id === game.turn.seat,
     host: seat.id === hostId,
     shielded: seat.shielded,
-    away: seat.away,
+    away: seat.away || awayIds.has(seat.id),
     left: leftIds.has(seat.id),
     out: seat.out,
     you: seat.id === game.you,

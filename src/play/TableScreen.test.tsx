@@ -82,6 +82,13 @@ test('a player who left is marked on the table', () => {
   expect(screen.getByRole('group', { name: 'Cat, 7 cards, Left' })).toBeInTheDocument()
 })
 
+test('a player whose phone went quiet is marked away while their seat keeps its turn', () => {
+  const t = setup()
+  const people = [person('Fox'), person('Owl'), { ...person('Cat'), away: true }]
+  act(() => t.room.push(room('Owl', fakeGame(['fox', 'owl', 'cat'], 'owl'), people)))
+  expect(screen.getByRole('group', { name: 'Cat, 7 cards, Away' })).toBeInTheDocument()
+})
+
 test('leaving mid-game asks first, and Stay keeps you at the table', async () => {
   const t = setup({ leave: async () => json({ version: 4 }) })
   const user = userEvent.setup()

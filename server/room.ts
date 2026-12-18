@@ -16,7 +16,7 @@ export interface Person {
   status: Status
   seatOrder: number | null
   tokenHash: Uint8Array | null
-  // last_seen more than 20 seconds ago, by the database clock
+  // last_seen more than 20 seconds ago, by the database clock; only shown, never speeds up play
   away: boolean
   // last_seen more than 2 minutes ago
   stale: boolean
@@ -101,7 +101,8 @@ export function applyPresence(d: Draft, now: number): void {
     if (id === d.meId) continue
     const seat = game.seats.find((s) => s.id === id)!
     const person = d.people.find((p) => p.id === id)
-    if (!seat.away && (!person || person.away)) setAway(d, id, true, now)
+    // A stale heartbeat (often just an app switch) keeps the full turn; only someone who left gets the fast bot.
+    if (!seat.away && (!person || person.status === 'left')) setAway(d, id, true, now)
   }
   remove(d, (p) => (p.status === 'waiting' || p.status === 'watching') && p.stale)
   settle(d)
@@ -206,7 +207,7 @@ export function roomView(d: Draft, version: number, now: number): RoomView {
         nickname: p.nickname,
         status: p.status,
         isHost: p.id === host,
-        away: isRunning(game) ? (game.seats.find((s) => s.id === p.id)?.away ?? p.away) : p.away,
+        away: p.away || (isRunning(game) && !!game.seats.find((s) => s.id === p.id)?.away),
       })),
       hostId: host,
       gameNumber: d.room.gameNumber,
