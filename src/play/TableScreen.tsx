@@ -10,6 +10,7 @@ import { PlayStatus } from './PlayStatus.tsx'
 import { TurnTimer } from './TurnTimer.tsx'
 import { logLines } from './playText.ts'
 import { namesOf, watchText } from './tableText.ts'
+import { useAlibi } from './useAlibi.ts'
 import { usePlay } from './usePlay.ts'
 
 type You = NonNullable<RoomView['you']>
@@ -21,12 +22,15 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const playing = game.you !== null
   const seating = seatingFor(game, { names, hostId, left })
   const play = usePlay(game)
+  const alibi = useAlibi(game)
   const { serverNow } = useRoom()
+  // During a window a press on a cancel card in your hand plays it; other cards do nothing.
+  const onCard = play.onPlay ?? (alibi.ready ? alibi.onCard : undefined)
   return (
     <Table
       game={game}
       seating={seating}
-      onPlay={play.onPlay}
+      onPlay={onCard}
       header={
         <>
           <p className="table-turn">
@@ -41,7 +45,13 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
       note={playing ? undefined : <p className="watch-note">{watchText(you)}</p>}
       status={
         <>
-          <PlayStatus game={game} names={names} play={play} />
+          <PlayStatus
+            game={game}
+            names={names}
+            play={play}
+            alibi={playing ? alibi : undefined}
+            now={serverNow}
+          />
           <EventLog lines={logLines(game, names)} />
         </>
       }

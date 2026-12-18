@@ -1,21 +1,28 @@
 import { useEffect, useRef } from 'react'
 import type { PlayerView } from '../game/index.js'
 import { cardLook, plural } from '../table/index.ts'
+import type { AlibiControls } from './useAlibi.ts'
 import type { PlayControls } from './usePlay.ts'
+import { WindowPanel } from './WindowPanel.tsx'
 import { waitingText } from './playText.ts'
 
 interface PlayStatusProps {
   game: PlayerView
   names: Readonly<Record<string, string>>
   play: PlayControls
+  alibi?: AlibiControls
+  now: () => number
 }
 
-export function PlayStatus({ game, names, play }: PlayStatusProps) {
-  const { prompt, sending, error } = play
+export function PlayStatus({ game, names, play, alibi, now }: PlayStatusProps) {
+  const { prompt, sending } = play
+  const error = play.error ?? alibi?.error ?? null
   return (
     <div className="play-status">
       {prompt ? (
-        <PlayPrompt game={game} names={names} play={play} prompt={prompt} />
+        <PlayPrompt game={game} names={names} play={play} prompt={prompt} now={now} />
+      ) : game.phase.kind === 'window' ? (
+        <WindowPanel game={game} names={names} now={now} alibi={alibi} />
       ) : (
         <p className="play-waiting" data-your-turn={game.turn.seat === game.you || undefined}>
           {sending ? 'Playing…' : waitingText(game, names)}

@@ -122,9 +122,46 @@ async function resetRoom(response: ServerResponse): Promise<void> {
   response.writeHead(204, { 'cache-control': 'no-store' }).end()
 }
 
+const { CARD_DEFS } = await import('../src/game/index.js')
+type GameState = import('../src/game/index.js').GameState
+
+interface Rig {
+  give?: { nickname: string; effect: string }[]
+  windowMs?: number
+}
+
+// Test-only: dealing is random, so a test that needs someone to hold a certain card changes one
+// card's kind in that seat's hand. The windowMs option outlasts the 5 s heartbeat without Realtime.
+async function rigGame(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const rig = JSON.parse((await readBody(request)).toString('utf8') || '{}') as Rig
+  const refused = await database.sql.begin(async (sql) => {
+    const [room] = await sql`select game from rooms where id = 'main' for update`
+    const game = room?.game as GameState | null
+    if (!game || game.phase.kind === 'over') return 'no game running'
+    const changed = new Set<string>()
+    for (const { nickname, effect } of rig.give ?? []) {
+      const kind = CARD_DEFS.find((def) => def.effect.type === effect)?.kind
+      const [person] = await sql`select id from people where nickname = ${nickname}`
+      const seat = person && game.seats.find((s) => s.id === person.id)
+      if (!kind || !seat || seat.out) return `can't give ${effect} to ${nickname}`
+      if (seat.hand.some((card) => card.kind === kind)) continue
+      const card = seat.hand.findLast((c) => !changed.has(c.id))
+      if (!card) return `no card left to change in ${nickname}'s hand`
+      card.kind = kind
+      changed.add(card.id)
+    }
+    if (rig.windowMs !== undefined) game.config.windowMs = rig.windowMs
+    await sql`update rooms set game = ${sql.json(game as unknown as Parameters<typeof sql.json>[0])}, version = version + 1 where id = 'main'`
+    return null
+  })
+  if (refused) return void response.writeHead(409, { 'content-type': 'text/plain' }).end(refused)
+  response.writeHead(204, { 'cache-control': 'no-store' }).end()
+}
+
 async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const { pathname } = new URL(request.url ?? '/', 'http://localhost')
   if (pathname === '/__e2e/reset' && request.method === 'POST') return resetRoom(response)
+  if (pathname === '/__e2e/rig' && request.method === 'POST') return rigGame(request, response)
   const api = pathname.match(/^\/api\/([^/]+)$/)
   if (!api) return serveStatic(pathname, response)
   const handler = apiHandler(api[1])

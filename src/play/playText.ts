@@ -1,5 +1,5 @@
 import { CARD_DEFS, isCancelCard, legalTargetsAmong, needsTarget } from '../game/index.js'
-import type { LogEntry, PhaseView, PlayerView } from '../game/index.js'
+import type { Card, LogEntry, PhaseView, PlayerView } from '../game/index.js'
 import { ApiError } from '../live/index.js'
 import type { ClientAction } from '../live/index.js'
 import { cardLook, plural } from '../table/index.ts'
@@ -111,9 +111,9 @@ function seatList(game: PlayerView, names: Names, ids: readonly string[]): strin
 
 const cardName = (kind: string) => cardLook(kind).name
 
-const CANCEL_NAME = CARD_DEFS.find((def) => isCancelCard(def.kind))?.name ?? 'cancel card'
+export const CANCEL_NAME = CARD_DEFS.find((def) => isCancelCard(def.kind))?.name ?? 'cancel card'
 
-function article(name: string): string {
+export function article(name: string): string {
   return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`
 }
 
@@ -150,7 +150,12 @@ export interface LogLine {
   text: string
 }
 
-export function logText(game: PlayerView, names: Names, entry: LogEntry): string | null {
+export function logText(
+  game: PlayerView,
+  names: Names,
+  entry: LogEntry,
+  index = game.log.indexOf(entry),
+): string | null {
   const who = (id: string, start = false) => nameOf(game, names, id, start)
   switch (entry.type) {
     case 'turn':
@@ -163,8 +168,12 @@ export function logText(game: PlayerView, names: Names, entry: LogEntry): string
       const text = `${who(entry.seat, true)} played ${card}${at}${auto}.`
       return none ? `${text} Nobody could be targeted.` : text
     }
-    case 'alibi':
-      return `${who(entry.seat, true)} played ${cardName(entry.card.kind)}.`
+    case 'alibi': {
+      const text = `${who(entry.seat, true)} played ${cardName(entry.card.kind)}`
+      const before = cancelledBy(game.log, index)
+      if (!before) return `${text}.`
+      return `${text} to cancel ${whose(game, names, before.seat)} ${cardName(before.card.kind)}.`
+    }
     case 'cancelled':
       return `${possessive(game, names, entry.seat)} ${cardName(entry.card.kind)} was cancelled.`
     case 'took':
@@ -190,8 +199,108 @@ export const LOG_LINES = 6
 export function logLines(game: PlayerView, names: Names, max = LOG_LINES): LogLine[] {
   const lines: LogLine[] = []
   for (let i = game.log.length - 1; i >= 0 && lines.length < max; i--) {
-    const text = logText(game, names, game.log[i])
+    const text = logText(game, names, game.log[i], i)
     if (text !== null) lines.push({ key: String(i), text })
   }
   return lines
+}
+
+// An Alibi cancels the card or Alibi logged just before it in the same window.
+function cancelledBy(log: readonly LogEntry[], index: number) {
+  const entry = log[index - 1]
+  return entry?.type === 'play' || entry?.type === 'alibi' ? entry : undefined
+}
+
+function whose(game: PlayerView, names: Names, id: string, start = false): string {
+  if (id === game.you) return start ? 'Your' : 'your'
+  return `${names[id] ?? 'Player'}’s`
+}
+
+export function isCancelKind(kind: string): boolean {
+  return cardLook(kind).effect === 'cancel'
+}
+
+// The cancel cards you could play right now: only in a window, only while you're still in.
+export function cancelCards(game: PlayerView): Card[] {
+  if (game.phase.kind !== 'window') return []
+  const me = game.seats.find((seat) => seat.id === game.you)
+  if (!me || me.out) return []
+  return (game.hand ?? []).filter((card) => isCancelKind(card.kind))
+}
+
+export interface WindowSummary {
+  played: string
+  stack: string
+  stands: boolean
+  alibis: number
+  count: string
+  // What one more cancel card would cancel, such as "Fox’s Snatch".
+  aim: string
+}
+
+export function windowSummary(game: PlayerView, names: Names): WindowSummary | null {
+  const phase = game.phase
+  if (phase.kind !== 'window') return null
+  const { played, alibis } = phase
+  const card = cardName(played.card.kind)
+  const at = played.target === undefined ? '' : ` at ${nameOf(game, names, played.target)}`
+  const none =
+    played.target === undefined && needsTarget(played.card.kind) ? ' Nobody could be targeted.' : ''
+  const any = `Anyone holding ${article(CANCEL_NAME)}`
+  const n = alibis.length
+  const last = alibis.at(-1)
+  const stands = n % 2 === 0
+  let stack: string
+  if (!last) stack = `No ${CANCEL_NAME} yet. ${any} can cancel it.`
+  else if (!stands) {
+    stack = `Cancelled by ${whose(game, names, last.seat)} ${CANCEL_NAME}. ${any} can cancel the cancel.`
+  } else {
+    stack = `${whose(game, names, last.seat, true)} ${CANCEL_NAME} cancelled the cancel, so ${card} stands again. ${any} can cancel it.`
+  }
+  return {
+    played: `${nameOf(game, names, played.seat, true)} played ${card}${at}.${none}`,
+    stack,
+    stands,
+    alibis: n,
+    count: n === 0 ? '' : `${n} ${CANCEL_NAME}${n === 1 ? '' : 's'}`,
+    aim: last
+      ? `${whose(game, names, last.seat)} ${CANCEL_NAME}`
+      : `${whose(game, names, played.seat)} ${card}`,
+  }
+}
+
+export interface WindowClock {
+  seconds: number
+  // Share of the full window still to run, 0 to 1.
+  left: number
+}
+
+export function windowClock(phase: PhaseView, now: number, windowMs: number): WindowClock | null {
+  if (phase.kind !== 'window') return null
+  const ms = Math.max(0, phase.deadline - now)
+  return {
+    seconds: Math.ceil(ms / 1000),
+    left: windowMs > 0 ? Math.min(1, ms / windowMs) : 0,
+  }
+}
+
+const ALIBI_ERRORS: Record<string, string> = {
+  'wrong-phase': `Too late: the countdown ran out before your ${CANCEL_NAME} arrived.`,
+  'card-not-in-hand': `That ${CANCEL_NAME} isn’t in your hand any more.`,
+  'not-a-cancel-card': 'That card can’t cancel anything.',
+  'seat-out': 'You’re out of this game.',
+  'game-over': 'The game is over.',
+}
+
+export function alibiErrorText(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 409) {
+      return ALIBI_ERRORS[error.code] ?? `Your ${CANCEL_NAME} isn’t allowed right now.`
+    }
+    if (error.status === 403) return 'You’re not playing in this game.'
+    if (error.status === 401) return 'The table no longer knows this browser.'
+    if (error.status === 503) return `The table is busy. Try your ${CANCEL_NAME} again.`
+    return `Something went wrong at the table. Try your ${CANCEL_NAME} again.`
+  }
+  return `Couldn’t play your ${CANCEL_NAME}: the table can’t be reached. Check your connection and try again.`
 }
