@@ -127,13 +127,16 @@ type GameState = import('../src/game/index.js').GameState
 
 interface Rig {
   give?: { nickname: string; effect: string }[]
+  deal?: { nickname: string; effects: string[] }[]
+  emptyDraw?: boolean
   windowMs?: number
   choiceMs?: number
 }
 
 // Test-only: dealing is random, so a test that needs someone to hold a certain card changes one
 // card's kind in that seat's hand. The windowMs and choiceMs options can outlast the 5 s heartbeat
-// that is all a browser without Realtime hears of a new phase by.
+// that is all a browser without Realtime hears of a new phase by. deal and emptyDraw shrink hands
+// and the draw pile so a game can be played to its end; the cards taken go to the discard pile.
 async function rigGame(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const rig = JSON.parse((await readBody(request)).toString('utf8') || '{}') as Rig
   const refused = await database.sql.begin(async (sql) => {
@@ -151,6 +154,23 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
       if (!card) return `no card left to change in ${nickname}'s hand`
       card.kind = kind
       changed.add(card.id)
+    }
+    for (const { nickname, effects } of rig.deal ?? []) {
+      const kinds = effects.map(
+        (effect) => CARD_DEFS.find((def) => def.effect.type === effect)?.kind,
+      )
+      const [person] = await sql`select id from people where nickname = ${nickname}`
+      const seat = person && game.seats.find((s) => s.id === person.id)
+      if (!seat || seat.out || kinds.some((kind) => !kind)) return `can't deal to ${nickname}`
+      if (kinds.length === 0 || kinds.length > seat.hand.length) {
+        return `${nickname} holds ${seat.hand.length} cards`
+      }
+      game.discard = [...game.discard, ...seat.hand.slice(kinds.length)]
+      seat.hand = seat.hand.slice(0, kinds.length).map((card, i) => ({ ...card, kind: kinds[i]! }))
+    }
+    if (rig.emptyDraw) {
+      game.discard = [...game.discard, ...game.drawPile]
+      game.drawPile = []
     }
     if (rig.windowMs !== undefined) game.config.windowMs = rig.windowMs
     if (rig.choiceMs !== undefined) game.config.choiceMs = rig.choiceMs

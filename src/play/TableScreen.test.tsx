@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../App'
 import { CARD_DEFS } from '../game/index.js'
@@ -883,4 +883,174 @@ test('the event log shows the newest line and opens for more', async () => {
   expect(more).toHaveAttribute('aria-expanded', 'false')
   await user.click(more)
   expect(screen.getByRole('button', { name: 'Less' })).toHaveAttribute('aria-expanded', 'true')
+})
+
+describe('game over', () => {
+  const ids = ['fox', 'owl', 'cat']
+  const ended = (you: string | null, overrides: Parameters<typeof fakeGame>[2] = {}) => {
+    const game = fakeGame(ids, you, {
+      phase: { kind: 'over', winners: ['cat'], tie: false },
+      finishOrder: [['owl'], ['fox']],
+      log: [
+        { at: 1, type: 'out', seats: ['owl'] },
+        { at: 2, type: 'out', seats: ['fox'] },
+        { at: 2, type: 'over', winners: ['cat'], tie: false },
+      ],
+      ...overrides,
+    })
+    game.seats.forEach((seat) => {
+      seat.out = seat.id !== 'cat'
+      seat.cardCount = seat.id === 'cat' ? 2 : 0
+    })
+    if (game.hand) game.hand = game.you === 'cat' ? game.hand.slice(0, 2) : []
+    return game
+  }
+  const playAgain = () => screen.getByRole('button', { name: /^(Play again|Starting…)$/ })
+
+  test('shows the final table with who won, the finishing order and your own place', () => {
+    const t = setup()
+    act(() => t.room.push(room('Owl', ended('owl'))))
+    expect(screen.getByText('Game over')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Cat won the game.' })).toBeInTheDocument()
+    expect(screen.getByText('You finished 3rd.')).toBeInTheDocument()
+    const order = screen.getByRole('list', { name: 'Finishing order' })
+    expect(
+      within(order)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['1st Cat', '2nd Fox', '3rd You'])
+    expect(screen.getByRole('group', { name: 'Cat, 2 cards' })).toBeInTheDocument()
+    expect(screen.getByRole('log')).toHaveTextContent('Cat won the game.')
+    expect(screen.getByText('Seated for the next game: Fox, you and Cat.')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for Fox to start the next game.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Play again' })).not.toBeInTheDocument()
+  })
+
+  test('a tie names everyone in it', () => {
+    const t = setup()
+    const game = ended('fox', {
+      phase: { kind: 'over', winners: ['fox', 'cat'], tie: true },
+      finishOrder: [['owl'], ['fox', 'cat']],
+    })
+    act(() => t.room.push(room('Fox', game)))
+    expect(
+      screen.getByRole('heading', { name: 'You and Cat tied for the win.' }),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('list', { name: 'Finishing order' }))
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Tied 1st You and Cat', '3rd Owl'])
+  })
+
+  test('the host’s Play again sends one start and stays pressed until the next game shows', async () => {
+    let answer!: (response: Response) => void
+    const t = setup({ start: () => new Promise((resolve) => (answer = resolve)) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Fox', ended('fox'))))
+    expect(screen.getByRole('heading', { name: 'Cat won the game.' })).toBeInTheDocument()
+    await user.click(playAgain())
+    expect(playAgain()).toHaveTextContent('Starting…')
+    expect(playAgain()).toBeDisabled()
+    await user.click(playAgain())
+    expect(t.fetchImpl).toHaveBeenCalledOnce()
+    expect(String(t.fetchImpl.mock.calls[0][0])).toBe('/api/start')
+
+    await act(async () => answer(json({ version: 4 })))
+    expect(playAgain()).toBeDisabled()
+
+    const next = room('Fox', fakeGame(ids, 'fox'), undefined, 3)
+    act(() => t.room.push({ ...next, version: 4 }))
+    expect(screen.getByText('Game 3')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Finishing order' })).not.toBeInTheDocument()
+    expect(
+      within(screen.getByRole('group', { name: 'Your hand' })).getAllByRole('button'),
+    ).toHaveLength(8)
+  })
+
+  test.each([
+    [409, 'not-enough-players', 'Needs 3 players to start. Someone may have just left.'],
+    [503, 'busy', 'The table is busy. Try starting again in a moment.'],
+  ])(
+    'a %i %s Play again is shown in plain words and can be tried again',
+    async (status, code, text) => {
+      const t = setup({ start: async () => json({ error: code }, status) })
+      const user = userEvent.setup()
+      act(() => t.room.push(room('Fox', ended('fox'))))
+      await user.click(playAgain())
+      expect(await screen.findByRole('alert')).toHaveTextContent(text)
+      expect(playAgain()).toHaveTextContent('Play again')
+      expect(playAgain()).toBeEnabled()
+    },
+  )
+
+  test('with too few seated for the next game, the host is told why Play again is off', () => {
+    const t = setup()
+    const people = [person('Fox'), person('Owl')]
+    act(() => t.room.push(room('Fox', ended('fox'), people)))
+    expect(playAgain()).toBeDisabled()
+    expect(playAgain()).toHaveAccessibleDescription('Needs 3 players to start, 2 seated.')
+  })
+
+  test('someone who joined after the end sees the result and has a seat in the next game', () => {
+    const t = setup()
+    const people = [...NAMES.map((n) => person(n))]
+    act(() => t.room.push(room('Elk', ended(null), people)))
+    expect(screen.getByRole('heading', { name: 'Cat won the game.' })).toBeInTheDocument()
+    expect(screen.getByText('You have a seat in the next game.')).toBeInTheDocument()
+    expect(screen.getByText('Seated for the next game: Fox, Owl, Cat and you.')).toBeInTheDocument()
+    expect(screen.queryByText(/A game is on/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
+  })
+
+  test('someone watching is told so', () => {
+    const t = setup()
+    const people = [...NAMES.slice(0, 3).map((n) => person(n)), person('Elk', 'watching')]
+    act(() => t.room.push(room('Elk', ended(null), people)))
+    expect(
+      screen.getByText('You’re watching. You’ll get a seat if one frees up.'),
+    ).toBeInTheDocument()
+  })
+
+  test('a leave question still open when the game ends closes, since nobody needs a bot now', async () => {
+    const t = setup()
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Owl', fakeGame(ids, 'owl'))))
+    await user.click(screen.getByRole('button', { name: 'Leave' }))
+    expect(screen.getByRole('group', { name: /A bot plays your seat/ })).toBeInTheDocument()
+    act(() => t.room.push(room('Owl', ended('owl'))))
+    expect(screen.queryByRole('group', { name: /A bot plays your seat/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Leave' })).toBeInTheDocument()
+  })
+
+  test('at the end, focus goes to Play again for the host and to the result for the others', () => {
+    const t = setup()
+    act(() => t.room.push(room('Fox', fakeGame(ids, 'fox'))))
+    act(() => t.room.push(room('Fox', ended('fox'))))
+    expect(playAgain()).toHaveFocus()
+    cleanup()
+
+    const u = setup()
+    act(() => u.room.push(room('Owl', fakeGame(ids, 'owl'))))
+    act(() => u.room.push(room('Owl', ended('owl'))))
+    expect(screen.getByRole('heading', { name: 'Cat won the game.' })).toHaveFocus()
+  })
+
+  test('at the end, focus outside the table stays where it is', () => {
+    const t = setup()
+    act(() => t.room.push(room('Owl', fakeGame(ids, 'owl'))))
+    const leave = screen.getByRole('button', { name: 'Leave' })
+    act(() => leave.focus())
+    act(() => t.room.push(room('Owl', ended('owl'))))
+    expect(leave).toHaveFocus()
+  })
+
+  test('a player can leave without being asked, since nobody needs a bot now', async () => {
+    const t = setup({ leave: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Owl', ended('owl'))))
+    await user.click(screen.getByRole('button', { name: 'Leave' }))
+    expect(String(t.fetchImpl.mock.calls[0][0])).toBe('/api/leave')
+    expect(await screen.findByRole('textbox', { name: 'Your nickname' })).toBeInTheDocument()
+  })
 })

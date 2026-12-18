@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import type { PlayerView } from '../game/index.js'
 import { cardLook, plural } from '../table/index.ts'
 import { ChoicePanel } from './ChoicePanel.tsx'
@@ -6,6 +7,7 @@ import type { AlibiControls } from './useAlibi.ts'
 import type { ChoiceControls } from './useChoice.ts'
 import type { PlayControls } from './usePlay.ts'
 import { WindowPanel } from './WindowPanel.tsx'
+import { resultSummary } from './overText.ts'
 import { CANCEL_NAME, choiceSummary, waitingText, windowSummary } from './playText.ts'
 
 interface PlayStatusProps {
@@ -15,10 +17,12 @@ interface PlayStatusProps {
   alibi?: AlibiControls
   // Left out for a watcher, who never has cards to pick.
   choice?: ChoiceControls
+  // What shows once the game is over, in place of the waiting line.
+  over?: ReactNode
   now: () => number
 }
 
-export function PlayStatus({ game, names, play, alibi, choice, now }: PlayStatusProps) {
+export function PlayStatus({ game, names, play, alibi, choice, over, now }: PlayStatusProps) {
   const { prompt, sending } = play
   const error = play.error ?? alibi?.error ?? choice?.error ?? null
   const aim = alibi && alibi.held > 0 && alibi.ready ? windowSummary(game, names)?.aim : undefined
@@ -29,6 +33,7 @@ export function PlayStatus({ game, names, play, alibi, choice, now }: PlayStatus
   let announce = ''
   if (aim) announce = `You can play your ${CANCEL_NAME} now to cancel ${aim}.`
   else if (ask) announce = `Your turn to pick. ${ask}`
+  else if (game.phase.kind === 'over') announce = resultSummary(game, names)?.headline ?? ''
   return (
     <div className="play-status">
       {prompt ? (
@@ -37,6 +42,8 @@ export function PlayStatus({ game, names, play, alibi, choice, now }: PlayStatus
         <WindowPanel game={game} names={names} now={now} alibi={alibi} />
       ) : game.phase.kind === 'choice' ? (
         <ChoicePanel game={game} names={names} now={now} choice={choice} />
+      ) : game.phase.kind === 'over' ? (
+        over
       ) : (
         <p className="play-waiting" data-your-turn={game.turn.seat === game.you || undefined}>
           {sending ? 'Playing…' : waitingText(game, names)}

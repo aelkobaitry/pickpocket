@@ -126,3 +126,97 @@ function previewLog(ids: string[], window: boolean): LogEntry[] {
     ...extra,
   ]
 }
+
+export type PreviewOver = 'lost' | 'tie' | 'host' | 'watch'
+
+interface OverSetup {
+  players: number
+  counts: number[]
+  finishOrder: string[][]
+  winners: string[]
+  tie: boolean
+  host: string
+  // Someone who joined after the game ended, seated for the next one.
+  newcomer: boolean
+}
+
+const OVER: Record<PreviewOver, OverSetup> = {
+  lost: {
+    players: 4,
+    counts: [0, 0, 3, 0],
+    finishOrder: [['p1', 'p3'], ['p0']],
+    winners: ['p2'],
+    tie: false,
+    host: 'p2',
+    newcomer: false,
+  },
+  tie: {
+    players: 4,
+    counts: [0, 0, 0, 0],
+    finishOrder: [['p3'], ['p1'], ['p0', 'p2']],
+    winners: ['p0', 'p2'],
+    tie: true,
+    host: 'p2',
+    newcomer: false,
+  },
+  host: {
+    players: 4,
+    counts: [2, 0, 0, 0],
+    finishOrder: [['p2'], ['p1', 'p3']],
+    winners: ['p0'],
+    tie: false,
+    host: 'p0',
+    newcomer: true,
+  },
+  watch: {
+    players: 8,
+    counts: [0, 0, 0, 4, 0, 0, 0, 0],
+    finishOrder: [['p0'], ['p5'], ['p1', 'p7'], ['p6'], ['p2'], ['p4']],
+    winners: ['p3'],
+    tie: false,
+    host: 'p0',
+    newcomer: false,
+  },
+}
+
+export interface PreviewOverGame extends PreviewGame {
+  people: { id: string; nickname: string; status: 'seated' | 'watching' }[]
+  you: { id: string; nickname: string; status: 'seated' | 'watching' }
+}
+
+export function previewOver(variant: PreviewOver): PreviewOverGame {
+  const setup = OVER[variant]
+  const watching = variant === 'watch'
+  const ids = Array.from({ length: setup.players }, (_, i) => `p${i}`)
+  const names = Object.fromEntries(ids.map((id, i) => [id, PREVIEW_NAMES[i]]))
+  const hand = Array.from({ length: setup.counts[0] }, (_, i) => card(`c${i + 1}`, KINDS[i]))
+  const log: LogEntry[] = [
+    ...setup.finishOrder.map((seats, i): LogEntry => ({ at: 20 + i, type: 'out', seats })),
+    { at: 30, type: 'over', winners: setup.winners, tie: setup.tie },
+  ]
+  const game: PlayerView = {
+    you: watching ? null : 'p0',
+    hand: watching ? null : hand,
+    seats: ids.map((id, i) => ({
+      id,
+      cardCount: setup.counts[i],
+      out: setup.counts[i] === 0,
+      shielded: false,
+      away: false,
+      extraPlays: 0,
+    })),
+    discard: [card('c90', 'torch'), card('c91', 'snatch'), card('c92', 'watchdog')],
+    drawCount: 0,
+    turn: { seat: ids[0], playsLeft: 1 },
+    finishOrder: setup.finishOrder,
+    phase: { kind: 'over', winners: setup.winners, tie: setup.tie },
+    log,
+    config: { turnMs: 60_000, windowMs: 7_000, choiceMs: 15_000, botDelayMs: 1_500 },
+  }
+  const people = ids.map((id) => ({ id, nickname: names[id], status: 'seated' as const }))
+  if (setup.newcomer) people.push({ id: 'p8', nickname: 'Stoat', status: 'seated' })
+  const you = watching
+    ? { id: 'p9', nickname: 'Stoat', status: 'watching' as const }
+    : { id: 'p0', nickname: names.p0, status: 'seated' as const }
+  return { game, names, hostId: setup.host, people: watching ? [...people, you] : people, you }
+}

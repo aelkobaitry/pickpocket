@@ -99,12 +99,12 @@ function possessive(game: PlayerView, names: Names, id: string): string {
   return id === game.you ? 'Your' : `${names[id] ?? 'Player'}’s`
 }
 
-function listOf(parts: string[]): string {
+export function listOf(parts: string[]): string {
   if (parts.length <= 1) return parts.join('')
   return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
 }
 
-function seatList(game: PlayerView, names: Names, ids: readonly string[]): string {
+export function seatList(game: PlayerView, names: Names, ids: readonly string[]): string {
   const ordered = [...ids].sort((a, b) => Number(b === game.you) - Number(a === game.you))
   return listOf(ordered.map((id, i) => nameOf(game, names, id, i === 0)))
 }
