@@ -5,6 +5,7 @@ export const HEARTBEAT_MS = 5_000
 export const TICK_DELAY_MS = 250
 export const TICK_RETRY_MS = 1_000
 export const REFETCH_DEBOUNCE_MS = 100
+export const HINT_GAP_MS = 1_000
 export const HIDDEN_PAUSE_MS = 30_000
 
 export interface LiveView {
@@ -131,14 +132,20 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
   let state: LiveState<V> = { view: null, channel: 'off' }
   let offset = 0
   let running = false
+  // React StrictMode starts, stops and starts again; replies from the first run must not count.
+  let generation = 0
   let fetching = false
   let paused = false
-  // The highest version some hint asked for while a fetch was in flight; Infinity forces a fetch.
+  // Infinity forces a fetch.
   let wantedDuringFetch = -Infinity
+  let replyWantedDuringFetch = false
+  let lastFetchAt = -Infinity
+  let debounceAt = Infinity
   let tickDeadline: number | null = null
   let cleanups: (() => void)[] = []
 
   const shown = () => state.view?.version ?? -Infinity
+  const current = (gen: number) => running && gen === generation
   const serverNow = () => now() + offset
 
   function emit(next: Partial<LiveState<V>>): void {
@@ -146,15 +153,21 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
     for (const listener of listeners) listener(state)
   }
 
-  // A broadcast is only a hint (anyone with the publishable key can send one), so it can cause
-  // a fetch but its number is never kept: only a view response sets the shown version.
-  function want(version = Infinity): void {
+  // Anyone with the publishable key can send a broadcast, so it is only a hint: its number is
+  // never kept (only a view response sets the shown version) and forged floods stay rate-limited.
+  function want(version = Infinity, hint = false): void {
     if (!running || paused || version <= shown()) return
     if (fetching) {
       wantedDuringFetch = Math.max(wantedDuringFetch, version)
+      if (!hint) replyWantedDuringFetch = true
       return
     }
-    if (!debounce.pending) debounce.set(REFETCH_DEBOUNCE_MS, load)
+    const delay = hint
+      ? Math.max(REFETCH_DEBOUNCE_MS, lastFetchAt + HINT_GAP_MS - now())
+      : REFETCH_DEBOUNCE_MS
+    if (debounce.pending && debounceAt <= now() + delay) return
+    debounceAt = now() + delay
+    debounce.set(delay, load)
   }
 
   function load(): void {
@@ -163,21 +176,24 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
     poll.clear()
     fetching = true
     wantedDuringFetch = -Infinity
+    replyWantedDuringFetch = false
+    const gen = generation
     const sentAt = now()
+    lastFetchAt = sentAt
     options
       .fetchView()
       .then((view) => {
-        if (!running || view.version < shown()) return
+        if (!current(gen) || view.version < shown()) return
         offset = view.serverNow - (sentAt + now()) / 2
         emit({ view })
         scheduleTick()
       })
       .catch(onError)
       .finally(() => {
+        if (!current(gen)) return
         fetching = false
-        if (!running) return
         if (!paused) poll.set(POLL_MS, load)
-        want(wantedDuringFetch)
+        want(wantedDuringFetch, !replyWantedDuringFetch)
       })
   }
 
@@ -198,6 +214,7 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
   // clock was slightly behind, so advance didn't see the deadline as passed yet.
   function sendTick(deadline: number, retries: number): void {
     const before = shown()
+    const gen = generation
     const retry = () => {
       if (retries > 0 || tickDeadline !== deadline || serverNow() < deadline) return
       tickTimer.set(TICK_RETRY_MS, () => sendTick(deadline, retries + 1))
@@ -205,25 +222,26 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
     options
       .tick()
       .then((reply) => {
-        if (!running) return
+        if (!current(gen)) return
         if (reply.version > before) noteVersion(reply.version)
         else retry()
       })
       .catch((error) => {
         onError(error)
-        if (running) retry()
+        if (current(gen)) retry()
       })
   }
 
   function heartbeat(): void {
+    const gen = generation
     options
       .heartbeat()
       .then((reply) => {
-        if (reply && running) noteVersion(reply.version)
+        if (reply && current(gen)) noteVersion(reply.version)
       })
       .catch(onError)
       .finally(() => {
-        if (running) beat.set(HEARTBEAT_MS, heartbeat)
+        if (current(gen)) beat.set(HEARTBEAT_MS, heartbeat)
       })
   }
 
@@ -242,26 +260,27 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
     want()
   }
 
-  function onStatus(status: Exclude<ChannelStatus, 'off' | 'connecting'>): void {
-    if (!running) return
-    emit({ channel: status })
-    // Broadcasts sent while the channel was down are lost.
-    if (status === 'SUBSCRIBED') want()
-  }
-
   return {
     start() {
       if (running) return
       running = true
+      const gen = ++generation
       if (options.subscribe) {
         emit({ channel: 'connecting' })
         cleanups.push(
           options.subscribe({
             onVersion: (payload) => {
               const version = (payload as { version?: unknown } | null)?.version
-              if (running && typeof version === 'number') noteVersion(version)
+              if (current(gen) && typeof version === 'number' && Number.isFinite(version)) {
+                want(version, true)
+              }
             },
-            onStatus,
+            onStatus: (status) => {
+              if (!current(gen)) return
+              emit({ channel: status })
+              // Broadcasts sent while the channel was down are lost.
+              if (status === 'SUBSCRIBED') want()
+            },
           }),
         )
       }
@@ -275,6 +294,8 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
     stop() {
       if (!running) return
       running = false
+      generation++
+      fetching = false
       for (const timer of [debounce, poll, beat, tickTimer, hideTimer]) timer.clear()
       for (const cleanup of cleanups) cleanup()
       cleanups = []

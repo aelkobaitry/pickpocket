@@ -1,4 +1,3 @@
-import { createClient } from '@supabase/supabase-js'
 import type { Subscribe } from './liveRoom.js'
 
 export const ROOM_TOPIC = 'room:main'
@@ -8,22 +7,49 @@ type Env = Record<string, unknown>
 
 const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null)
 
+export function realtimeEndpoint(projectUrl: string): string {
+  const base = projectUrl.endsWith('/') ? projectUrl : `${projectUrl}/`
+  const endpoint = new URL('realtime/v1', base)
+  endpoint.protocol = endpoint.protocol.replace('http', 'ws')
+  return endpoint.href
+}
+
 // The publishable (or legacy anon) key is public by design; the bundler inlines it at build time.
 export function supabaseSubscribe(env: Env = import.meta.env): Subscribe | null {
   const url = text(env.VITE_SUPABASE_URL)
   const key = text(env.VITE_SUPABASE_PUBLISHABLE_KEY) ?? text(env.VITE_SUPABASE_ANON_KEY)
   if (!url || !key) return null
   return ({ onVersion, onStatus }) => {
-    const client = createClient(url, key, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    })
-    // No private config: room:main is a public channel that needs no signed-in user.
-    const channel = client
-      .channel(ROOM_TOPIC)
-      .on('broadcast', { event: VERSION_EVENT }, (message) => onVersion(message.payload))
-      .subscribe((status) => onStatus(status))
+    // removeChannel is async, so the old channel's CLOSED can arrive after a restart.
+    let active = true
+    let leave = () => {}
+    import('@supabase/realtime-js')
+      .then(({ RealtimeClient }) => {
+        if (!active) return
+        // The key also goes as the access token, as supabase-js sends it with no signed-in user.
+        const client = new RealtimeClient(realtimeEndpoint(url), {
+          params: { apikey: key },
+          accessToken: async () => key,
+        })
+        // No private config: room:main is a public channel that needs no signed-in user.
+        const channel = client
+          .channel(ROOM_TOPIC)
+          .on('broadcast', { event: VERSION_EVENT }, (message) => {
+            if (active) onVersion(message.payload)
+          })
+          .subscribe((status) => {
+            if (active) onStatus(status)
+          })
+        leave = () => {
+          void client.removeChannel(channel)
+        }
+      })
+      .catch(() => {
+        if (active) onStatus('CHANNEL_ERROR')
+      })
     return () => {
-      void client.removeChannel(channel)
+      active = false
+      leave()
     }
   }
 }

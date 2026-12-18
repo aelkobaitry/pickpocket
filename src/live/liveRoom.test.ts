@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   HEARTBEAT_MS,
   HIDDEN_PAUSE_MS,
+  HINT_GAP_MS,
   POLL_MS,
   REFETCH_DEBOUNCE_MS,
   TICK_DELAY_MS,
@@ -30,10 +31,10 @@ function setup(initial: Partial<Fake> = {}) {
   const heartbeat = vi.fn(async (): Promise<VersionReply | null> =>
     server.token ? { version: server.version } : null,
   )
-  let channel: ChannelHandlers | null = null
+  const channels: ChannelHandlers[] = []
   const unsubscribe = vi.fn()
   const subscribe = vi.fn((handlers: ChannelHandlers) => {
-    channel = handlers
+    channels.push(handlers)
     return unsubscribe
   })
   let hidden = false
@@ -57,7 +58,8 @@ function setup(initial: Partial<Fake> = {}) {
     unsubscribe,
     onError,
     viewOf,
-    channel: () => channel!,
+    channel: () => channels.at(-1)!,
+    channels,
     setHidden(value: boolean) {
       hidden = value
       visibilityListener()
@@ -127,7 +129,7 @@ describe('broadcast hints', () => {
   test('a burst of higher versions causes one debounced fetch', async () => {
     const t = setup()
     t.room.start()
-    await advance(0)
+    await advance(HINT_GAP_MS)
     t.server.version = 4
     for (const version of [2, 3, 4]) t.channel().onVersion({ version })
     await advance(REFETCH_DEBOUNCE_MS - 1)
@@ -135,6 +137,43 @@ describe('broadcast hints', () => {
     await advance(1)
     expect(t.fetchView).toHaveBeenCalledTimes(2)
     expect(t.room.getState().view?.version).toBe(4)
+  })
+
+  test('a hint fetch starts at least 1 s after the last fetch began', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    let version = 1
+    const fetchTimes = [Date.now()]
+    t.fetchView.mockImplementation(async () => {
+      fetchTimes.push(Date.now())
+      return t.viewOf()
+    })
+    for (let step = 0; step < 50; step++) {
+      t.server.version = ++version
+      t.channel().onVersion({ version })
+      await advance(100)
+    }
+    expect(fetchTimes.length).toBeGreaterThan(2)
+    for (let i = 1; i < fetchTimes.length; i++) {
+      expect(fetchTimes[i] - fetchTimes[i - 1]).toBeGreaterThanOrEqual(HINT_GAP_MS)
+    }
+  })
+
+  test('replies from heartbeat, tick or actions are not held back by the hint gap', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    t.server.version = 2
+    t.channel().onVersion({ version: 2 })
+    t.room.noteVersion(2)
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+    t.server.version = 3
+    await advance(HEARTBEAT_MS - REFETCH_DEBOUNCE_MS)
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(3)
+    expect(t.room.getState().view?.version).toBe(3)
   })
 
   test('a version that is not newer, or a malformed payload, fetches nothing', async () => {
@@ -153,12 +192,12 @@ describe('broadcast hints', () => {
     t.room.start()
     await advance(0)
     t.channel().onVersion({ version: 1e9 })
-    await advance(1000)
+    await advance(HINT_GAP_MS)
     expect(t.fetchView).toHaveBeenCalledTimes(2)
     expect(t.room.getState().view?.version).toBe(3)
     t.server.version = 4
     t.channel().onVersion({ version: 4 })
-    await advance(REFETCH_DEBOUNCE_MS)
+    await advance(HINT_GAP_MS)
     expect(t.fetchView).toHaveBeenCalledTimes(3)
     expect(t.room.getState().view?.version).toBe(4)
   })
@@ -172,15 +211,15 @@ describe('broadcast hints', () => {
       () => new Promise<LiveView>((resolve) => (release = () => resolve(t.viewOf()))),
     )
     t.channel().onVersion({ version: 2 })
-    await advance(REFETCH_DEBOUNCE_MS)
+    await advance(HINT_GAP_MS)
     expect(t.fetchView).toHaveBeenCalledTimes(2)
     t.channel().onVersion({ version: 3 })
     t.channel().onVersion({ version: 4 })
     t.server.version = 3
     release()
-    await advance(REFETCH_DEBOUNCE_MS)
+    await advance(HINT_GAP_MS)
     expect(t.fetchView).toHaveBeenCalledTimes(3)
-    await advance(1000)
+    await advance(HINT_GAP_MS)
     expect(t.fetchView).toHaveBeenCalledTimes(3)
   })
 
@@ -292,6 +331,20 @@ describe('ticks and the clock', () => {
     expect(t.room.serverNow()).toBe(Date.now() + 10_000)
   })
 
+  test('takes the clock offset at the midpoint of a slow fetch', async () => {
+    const t = setup()
+    const skew = 10_000
+    t.fetchView.mockImplementation(async () => {
+      const midpoint = Date.now() + 200
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      return { version: 1, serverNow: midpoint + skew, game: null }
+    })
+    t.room.start()
+    await advance(400)
+    expect(t.room.getState().view).not.toBeNull()
+    expect(t.room.serverNow()).toBe(Date.now() + skew)
+  })
+
   test('ticks 250 ms after the deadline by the server clock, then refetches', async () => {
     const t = setup({ skew: 10_000 })
     t.server.deadline = Date.now() + 10_000 + 3_000
@@ -347,6 +400,29 @@ describe('ticks and the clock', () => {
     expect(t.tick).toHaveBeenCalledTimes(2)
   })
 
+  test('a tick in flight does not retry once a new view brings another deadline', async () => {
+    const t = setup()
+    t.server.deadline = Date.now() + 1_000
+    let release = () => {}
+    t.tick.mockImplementationOnce(
+      () => new Promise<VersionReply>((resolve) => (release = () => resolve({ version: 1 }))),
+    )
+    t.room.start()
+    await advance(1_000 + TICK_DELAY_MS)
+    expect(t.tick).toHaveBeenCalledTimes(1)
+    const second = Date.now() + 10_000
+    t.server.deadline = second
+    t.room.refresh()
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(deadlineOf(t.room.getState().view)).toBe(t.server.deadline)
+    expect(t.room.getState().view?.version).toBe(1)
+    release()
+    await advance(TICK_RETRY_MS)
+    expect(t.tick).toHaveBeenCalledTimes(1)
+    await advance(second - Date.now() + TICK_DELAY_MS)
+    expect(t.tick).toHaveBeenCalledTimes(2)
+  })
+
   test('a new deadline replaces the pending tick', async () => {
     const t = setup()
     t.server.deadline = Date.now() + 10_000
@@ -397,6 +473,17 @@ describe('hidden tab', () => {
     expect(t.fetchView).toHaveBeenCalledTimes(fetches + 2)
   })
 
+  test('starting while already hidden pauses the poll after 30 s', async () => {
+    const t = setup()
+    t.setHidden(true)
+    t.room.start()
+    await advance(HIDDEN_PAUSE_MS + 1)
+    const fetches = t.fetchView.mock.calls.length
+    await advance(POLL_MS * 4)
+    expect(t.fetchView).toHaveBeenCalledTimes(fetches)
+    expect(t.heartbeat.mock.calls.length).toBeGreaterThanOrEqual(18)
+  })
+
   test('a short hide keeps polling', async () => {
     const t = setup()
     t.room.start()
@@ -425,4 +512,49 @@ test('stop clears every timer and leaves the channel', async () => {
   t.channel().onVersion({ version: 5 })
   await advance(1000)
   expect(t.fetchView).toHaveBeenCalledTimes(1)
+})
+
+describe('restart', () => {
+  test('events from the first subscription are ignored after stop and start', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    t.room.stop()
+    t.room.start()
+    await advance(0)
+    const [first, second] = t.channels
+    second.onStatus('SUBSCRIBED')
+    expect(t.room.getState().channel).toBe('SUBSCRIBED')
+    first.onStatus('CLOSED')
+    expect(t.room.getState().channel).toBe('SUBSCRIBED')
+    await advance(HINT_GAP_MS)
+    const fetches = t.fetchView.mock.calls.length
+    t.server.version = 5
+    first.onVersion({ version: 5 })
+    await advance(HINT_GAP_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(fetches)
+  })
+
+  test('a fetch in flight across stop and start is dropped, and the new start fetches', async () => {
+    const t = setup({ version: 1 })
+    const releases: (() => void)[] = []
+    const hang = (version: number) => () =>
+      new Promise<LiveView>((resolve) => releases.push(() => resolve({ ...t.viewOf(), version })))
+    t.fetchView.mockImplementationOnce(hang(7)).mockImplementationOnce(hang(1))
+    t.room.start()
+    await advance(0)
+    t.room.stop()
+    t.room.start()
+    await advance(0)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+    releases[0]()
+    await advance(0)
+    expect(t.room.getState().view).toBeNull()
+    t.room.refresh()
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+    releases[1]()
+    await advance(0)
+    expect(t.room.getState().view?.version).toBe(1)
+  })
 })
