@@ -113,7 +113,14 @@ function phaseView(state: GameState, me: Seat | undefined): PhaseView {
 function myChoice(state: GameState, choice: Choice): MyChoiceView {
   const from = choice.pickFrom === 'own-hand' ? choice.seat : choice.pickFrom.seat
   const source = state.seats.find((s) => s.id === from)!
-  return { count: choice.count, from, cards: cardsOf(source.hand) }
+  const cards = cardsOf(source.hand)
+  // Another seat's hand is in arrival order, which would reveal its draws and earlier picks.
+  if (from !== choice.seat) cards.sort((a, b) => byId(a.id, b.id))
+  return { count: choice.count, from, cards }
+}
+
+function byId(a: string, b: string): number {
+  return Number(a.slice(1)) - Number(b.slice(1)) || a.localeCompare(b)
 }
 
 function playedView(played: Played): PlayedView {

@@ -140,7 +140,7 @@ type PhaseView =
 - `extraPlays` is public: Lie Low is played face up and its resolution (or cancellation) is in the log, so anyone could work it out.
 - A window shows the played card and every Alibi with its seat. All of them are already face up on the discard pile.
 - A choice shows, for every chooser, only the seat, the count and whether they have answered. Picked card ids never appear, not even to the receiver of a Shakedown: picked cards stay in the giver's hand until the effect finishes, and the receiver sees them in their own hand only after that.
-- `mine` is only in the viewer's own view, only while their pick is open. `from` is the seat whose hand they pick from and `cards` is exactly that hand: their own hand for a Shakedown giver or a Torch target, the target's hand for a Rummage chooser. Nobody else ever sees the target's cards.
+- `mine` is only in the viewer's own view, only while their pick is open. `from` is the seat whose hand they pick from and `cards` is exactly that hand: their own hand for a Shakedown giver or a Torch target, the target's hand for a Rummage chooser. Nobody else ever sees the target's cards. The target's cards are sent sorted by id, so their order says nothing about when or how they arrived.
 - `botDelayMs` is in `config` as well as the three lengths a seat that is here uses, since an away seat's phases run on it.
 - The view never includes `rng`, the draw pile's cards or order, or any other seat's cards, since any of these gives away hidden cards. Log entries are copied field by field; they name cards that were played or burned (those land face up on the discard pile) but never a card that moved between hands.
 - Every object in a view is new, so a view is plain JSON and editing it can never change the state.

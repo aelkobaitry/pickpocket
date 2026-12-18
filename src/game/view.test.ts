@@ -242,6 +242,20 @@ describe('viewFor', () => {
     expect(() => viewFor(state, 'nobody')).toThrow()
   })
 
+  test('the Rummage chooser sees the target hand in id order, not arrival order', () => {
+    const state = findState((s) => s.phase.kind === 'choice' && effectOf(s.phase) === 'take-chosen')
+    const phase = state.phase as ChoicePhase
+    const target = phase.played.target!
+    const seats = state.seats.map((s) =>
+      s.id === target ? { ...s, hand: s.hand.slice().reverse() } : s,
+    )
+    const reversed = { ...state, seats }
+    const a = viewFor(state, phase.choices[0].seat)
+    const b = viewFor(reversed, phase.choices[0].seat)
+    if (a.phase.kind !== 'choice' || b.phase.kind !== 'choice') throw new Error('Expected a choice')
+    expect(b.phase.mine).toEqual(a.phase.mine)
+  })
+
   test('only the Rummage chooser sees the target hand', () => {
     const state = findState((s) => s.phase.kind === 'choice' && effectOf(s.phase) === 'take-chosen')
     const phase = state.phase as ChoicePhase
@@ -251,7 +265,8 @@ describe('viewFor', () => {
 
     const mine = viewFor(state, chooser)
     if (mine.phase.kind !== 'choice') throw new Error('Expected a choice view')
-    expect(mine.phase.mine).toEqual({ count: 1, from: target, cards: targetHand })
+    const sorted = targetHand.slice().sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))
+    expect(mine.phase.mine).toEqual({ count: 1, from: target, cards: sorted })
     expect(mine.phase.choices).toEqual([{ seat: chooser, count: 1, answered: false }])
 
     for (const seat of viewers(state).filter((v) => v !== chooser)) {
@@ -387,4 +402,39 @@ describe('views are plain data', () => {
       expect(state).toEqual(snapshot)
     }
   })
+})
+
+test('a view holds only the agreed fields', () => {
+  const state = findState((s) => s.phase.kind === 'choice')
+  for (const seat of viewers(state)) {
+    const view = viewFor(state, seat)
+    expect(Object.keys(view).sort()).toEqual([
+      'config',
+      'discard',
+      'drawCount',
+      'finishOrder',
+      'hand',
+      'log',
+      'phase',
+      'seats',
+      'turn',
+      'you',
+    ])
+    expect(Object.keys(view.config).sort()).toEqual([
+      'botDelayMs',
+      'choiceMs',
+      'turnMs',
+      'windowMs',
+    ])
+    for (const s of view.seats) {
+      expect(Object.keys(s).sort()).toEqual([
+        'away',
+        'cardCount',
+        'extraPlays',
+        'id',
+        'out',
+        'shielded',
+      ])
+    }
+  }
 })
