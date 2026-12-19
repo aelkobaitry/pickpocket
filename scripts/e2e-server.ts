@@ -131,12 +131,19 @@ interface Rig {
   emptyDraw?: boolean
   windowMs?: number
   choiceMs?: number
+  ownChoiceMs?: number
 }
 
 // Test-only: dealing is random, so a test that needs someone to hold a certain card changes one
 // card's kind in that seat's hand. The windowMs and choiceMs options can outlast the 5 s heartbeat
 // that is all a browser without Realtime hears of a new phase by. deal and emptyDraw shrink hands
 // and the draw pile so a game can be played to its end; the cards taken go to the discard pile.
+// A card with an optional extra play would hold the turn open for its End turn.
+function kindFor(effect: string): string | undefined {
+  const fits = CARD_DEFS.filter((def) => def.effect.type === effect)
+  return (fits.find((def) => !def.mayPlay) ?? fits[0])?.kind
+}
+
 async function rigGame(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const rig = JSON.parse((await readBody(request)).toString('utf8') || '{}') as Rig
   const refused = await database.sql.begin(async (sql) => {
@@ -145,7 +152,7 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
     if (!game || game.phase.kind === 'over') return 'no game running'
     const changed = new Set<string>()
     for (const { nickname, effect } of rig.give ?? []) {
-      const kind = CARD_DEFS.find((def) => def.effect.type === effect)?.kind
+      const kind = kindFor(effect)
       const [person] = await sql`select id from people where nickname = ${nickname}`
       const seat = person && game.seats.find((s) => s.id === person.id)
       if (!kind || !seat || seat.out) return `can't give ${effect} to ${nickname}`
@@ -153,12 +160,11 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
       const card = seat.hand.findLast((c) => !changed.has(c.id))
       if (!card) return `no card left to change in ${nickname}'s hand`
       card.kind = kind
+      delete card.art
       changed.add(card.id)
     }
     for (const { nickname, effects } of rig.deal ?? []) {
-      const kinds = effects.map(
-        (effect) => CARD_DEFS.find((def) => def.effect.type === effect)?.kind,
-      )
+      const kinds = effects.map(kindFor)
       const [person] = await sql`select id from people where nickname = ${nickname}`
       const seat = person && game.seats.find((s) => s.id === person.id)
       if (!seat || seat.out || kinds.some((kind) => !kind)) return `can't deal to ${nickname}`
@@ -166,7 +172,9 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
         return `${nickname} holds ${seat.hand.length} cards`
       }
       game.discard = [...game.discard, ...seat.hand.slice(kinds.length)]
-      seat.hand = seat.hand.slice(0, kinds.length).map((card, i) => ({ ...card, kind: kinds[i]! }))
+      seat.hand = seat.hand
+        .slice(0, kinds.length)
+        .map(({ art: _art, ...card }, i) => ({ ...card, kind: kinds[i]! }))
     }
     if (rig.emptyDraw) {
       game.discard = [...game.discard, ...game.drawPile]
@@ -174,6 +182,7 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
     }
     if (rig.windowMs !== undefined) game.config.windowMs = rig.windowMs
     if (rig.choiceMs !== undefined) game.config.choiceMs = rig.choiceMs
+    if (rig.ownChoiceMs !== undefined) game.config.ownChoiceMs = rig.ownChoiceMs
     await sql`update rooms set game = ${sql.json(game as unknown as Parameters<typeof sql.json>[0])}, version = version + 1 where id = 'main'`
     return null
   })

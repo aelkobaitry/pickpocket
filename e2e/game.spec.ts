@@ -2,8 +2,6 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwright/test'
 import { guard, newContextLike, resetRoom, rigGame, screenshot } from './support.ts'
 
-// Three players play a whole game, from the lobby to the result, on dealt-down hands that bring up
-// a pick from another hand, gives, a cancel, a Counterattack and a card with nobody to target.
 let unexpected: string[] = []
 
 const SOON = { timeout: 30_000 }
@@ -101,7 +99,7 @@ test('three players play a game from the lobby to the result', async ({
   baseURL,
   request,
 }, testInfo) => {
-  test.setTimeout(240_000)
+  test.setTimeout(150_000)
   const touch = !!testInfo.project.use.hasTouch
   const names = ['Host', 'Second', 'Third'].map((name) =>
     `${name} ${testInfo.project.name}`.slice(0, 16),
@@ -145,6 +143,7 @@ test('three players play a game from the lobby to the result', async ({
       emptyDraw: true,
       windowMs: QUICK_MS,
       choiceMs: CHOICE_MS,
+      ownChoiceMs: CHOICE_MS,
     })
     for (const player of players) await expect(hand(player)).toHaveCount(4, SOON)
 
