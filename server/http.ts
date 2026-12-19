@@ -1,9 +1,11 @@
+import { HIDDEN_HEADER } from '../src/live/protocol.js'
 import { ApiError } from './errors.js'
 import { bearerToken } from './token.js'
 
 export interface ApiInput {
   token: string | null
   body: Record<string, unknown>
+  hidden: boolean
 }
 
 export interface ApiResult {
@@ -24,7 +26,8 @@ export async function serve(
   try {
     const token = bearerToken(request.headers.get('authorization'))
     const body = method === 'POST' ? await readBody(request) : {}
-    const result = await endpoint({ token, body })
+    const hidden = request.headers.get(HIDDEN_HEADER) === '1'
+    const result = await endpoint({ token, body, hidden })
     return json(result.status, result.body)
   } catch (error) {
     if (error instanceof ApiError) return json(error.status, { error: error.code })

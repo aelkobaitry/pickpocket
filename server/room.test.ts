@@ -210,6 +210,13 @@ describe('applyPresence', () => {
       away: true,
     })
 
+    const hidden = draftOf(room(missed), seated(3), turn, true)
+    applyPresence(hidden, deadline + 1)
+    expect(hasChanges(hidden)).toBe(false)
+    expect(roomView(hidden, 8, deadline + 1).room.people.find((p) => p.id === turn)).toMatchObject({
+      away: true,
+    })
+
     const own = draftOf(room(missed), seated(3), turn)
     applyPresence(own, deadline + 1)
     expect(own.room.game!.seats.find((s) => s.id === turn)!.away).toBe(false)

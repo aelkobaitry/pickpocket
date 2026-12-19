@@ -1,4 +1,5 @@
 import type { PhaseView } from '../game/index.js'
+import { pageHidden } from './api.js'
 import type { VersionReply } from './protocol.js'
 
 export const POLL_MS = 15_000
@@ -13,7 +14,6 @@ export const HIDDEN_PAUSE_MS = 30_000
 export interface LiveView {
   version: number
   serverNow: number
-  you?: { status: string } | null
   game: { phase: PhaseView } | null
 }
 
@@ -84,7 +84,7 @@ const defaultTimers: Timers = {
 export function documentVisibility(): Visibility | null {
   if (typeof document === 'undefined') return null
   return {
-    hidden: () => document.visibilityState === 'hidden',
+    hidden: pageHidden,
     onChange(listener) {
       document.addEventListener('visibilitychange', listener)
       return () => document.removeEventListener('visibilitychange', listener)
@@ -139,7 +139,6 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
   let generation = 0
   let fetching = false
   let paused = false
-  let quiet = false
   // SUBSCRIBED, showing the tab and refresh() set Infinity to force a fetch.
   let wantedDuringFetch = -Infinity
   let replyWantedDuringFetch = false
@@ -203,8 +202,7 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
         }
         offset = view.serverNow - (sentAt + now()) / 2
         emit({ view, error: null })
-        if (shouldGoQuiet()) goQuiet()
-        else scheduleTick()
+        scheduleTick()
       })
       .catch((error: unknown) => {
         if (current(gen)) emit({ error })
@@ -223,7 +221,6 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
   }
 
   function scheduleTick(): void {
-    if (quiet) return
     const deadline = deadlineOf(state.view)
     if (deadline === tickDeadline) return
     tickDeadline = deadline
@@ -238,7 +235,7 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
     const before = shown()
     const gen = generation
     const retry = () => {
-      if (quiet || retries > 0 || tickDeadline !== deadline || serverNow() < deadline) return
+      if (retries > 0 || tickDeadline !== deadline || serverNow() < deadline) return
       tickTimer.set(TICK_RETRY_MS, () => sendTick(deadline, retries + 1))
     }
     options
@@ -259,42 +256,17 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
     options
       .heartbeat()
       .then((reply) => {
-        if (!reply || !current(gen)) return
-        // A paused tab still has to learn that a game started with it seated, to go quiet.
-        if (paused && !quiet && reply.version > shown()) load()
-        else noteVersion(reply.version)
+        if (reply && current(gen)) noteVersion(reply.version)
       })
       .catch(onError)
       .finally(() => {
-        if (current(gen) && !quiet) beat.set(HEARTBEAT_MS, heartbeat)
+        if (current(gen)) beat.set(HEARTBEAT_MS, heartbeat)
       })
   }
 
-  // Any request from a seated player marks their seat back on the server, so a background tab
-  // in a running game must send none, or it would keep a full turn while nobody is there.
-  function shouldGoQuiet(): boolean {
-    const view = state.view
-    const phase = view?.game?.phase
-    return (
-      !quiet &&
-      !!visibility?.hidden() &&
-      view?.you?.status === 'seated' &&
-      phase !== undefined &&
-      phase.kind !== 'over'
-    )
-  }
-
-  function goQuiet(): void {
-    quiet = true
-    paused = true
-    for (const timer of [debounce, poll, beat, tickTimer, hideTimer]) timer.clear()
-    tickDeadline = null
-  }
-
-  // Other hidden tabs keep their heartbeat so they don't lose their seat or place in the queue.
+  // A hidden tab keeps its heartbeat so it doesn't lose its seat, but stops polling the view.
   function onVisibility(): void {
     if (visibility!.hidden()) {
-      if (shouldGoQuiet()) return goQuiet()
       hideTimer.set(HIDDEN_PAUSE_MS, () => {
         paused = true
         poll.clear()
@@ -304,7 +276,7 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
     }
     hideTimer.clear()
     paused = false
-    quiet = false
+    // Requests from the hidden tab left an engine-away seat marked; this one, sent visible, clears it.
     beat.clear()
     heartbeat()
     want()
@@ -356,7 +328,6 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
       cleanups = []
       tickDeadline = null
       paused = false
-      quiet = false
       emit({ channel: 'off' })
     },
     getState: () => state,

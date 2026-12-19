@@ -33,12 +33,12 @@ export async function start(sql: Sql, input: ApiInput): Promise<ApiResult> {
 }
 
 export async function view(sql: Sql, input: ApiInput): Promise<ApiResult> {
-  const result = await readOrLock(sql, { kind: 'optional', token: input.token })
+  const result = await readOrLock(sql, { ...optional(input), hidden: input.hidden })
   return ok(roomView(result.draft, result.version, result.now))
 }
 
 export async function heartbeat(sql: Sql, input: ApiInput): Promise<ApiResult> {
-  const result = await readOrLock(sql, required(input))
+  const result = await readOrLock(sql, { ...required(input), hidden: input.hidden })
   return ok({ version: result.version })
 }
 
@@ -50,12 +50,17 @@ export async function action(sql: Sql, input: ApiInput): Promise<ApiResult> {
 }
 
 export async function tick(sql: Sql, input: ApiInput): Promise<ApiResult> {
-  const result = await readOrLock(sql, { kind: 'optional', token: input.token })
+  const result = await readOrLock(sql, { ...optional(input), hidden: input.hidden })
   return ok({ version: result.version })
 }
 
+// Writes never pass on the hidden flag: an action, leave or start is the player at the table.
 function required(input: ApiInput) {
   return { kind: 'required', token: input.token } as const
+}
+
+function optional(input: ApiInput) {
+  return { kind: 'optional', token: input.token } as const
 }
 
 function ok(body: unknown): ApiResult {

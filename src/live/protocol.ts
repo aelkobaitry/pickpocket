@@ -25,6 +25,9 @@ export interface RoomView {
   game: PlayerView | null
 }
 
+// Set to 1 on requests from a background tab: they keep the seat but don't mark it back.
+export const HIDDEN_HEADER = 'x-pickpocket-hidden'
+
 export interface VersionReply {
   version: number
 }

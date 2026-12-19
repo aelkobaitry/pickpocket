@@ -13,7 +13,6 @@ import type {
   SetAwayAction,
 } from './types'
 import { DEFAULT_GAME_CONFIG } from './types'
-import { HEARTBEAT_MS } from '../live/liveRoom'
 
 const T0 = 1_000_000
 const SEED = [1, 2, 3, 4]
@@ -381,8 +380,7 @@ describe('advance', () => {
     const windowEnd = opened + botDelayMs + windowMs
     expect(played.phase).toMatchObject({ kind: 'window', deadline: windowEnd })
 
-    expect(HEARTBEAT_MS).toBeLessThan(windowMs)
-    const beat = ok(applyAction(played, away('p0', false), opened + botDelayMs + HEARTBEAT_MS))
+    const beat = ok(applyAction(played, away('p0', false), windowEnd - 1))
     expect(beat.seats[0].away).toBe(false)
     let s = advance(beat, windowEnd)
     let at = windowEnd

@@ -14,8 +14,8 @@ export const clock = { now: (): number => Date.now() }
 
 export type Auth =
   | { kind: 'none' }
-  | { kind: 'required'; token: string | null }
-  | { kind: 'optional'; token: string | null }
+  | { kind: 'required'; token: string | null; hidden?: boolean }
+  | { kind: 'optional'; token: string | null; hidden?: boolean }
 
 export interface CycleResult<T> {
   version: number
@@ -54,7 +54,7 @@ export async function readOrLock(sql: Sql, auth: Auth): Promise<CycleResult<unde
   }))
   const now = clock.now()
   const me = authenticate(loaded.people, auth)
-  const draft = draftOf(loaded.room, loaded.people, me?.id ?? null)
+  const draft = draftOf(loaded.room, loaded.people, me?.id ?? null, hiddenOf(auth))
   applyPresence(draft, now)
   if (hasChanges(draft)) return runLocked(sql, auth, () => undefined)
   if (me) {
@@ -76,7 +76,7 @@ async function lockedAttempt<T>(
   const me = authenticate(people, auth)
   if (me) await tx`update people set last_seen = statement_timestamp() where id = ${me.id}`
 
-  const draft = draftOf(room, people, me?.id ?? null)
+  const draft = draftOf(room, people, me?.id ?? null, hiddenOf(auth))
   applyPresence(draft, now)
   const value = change(draft, now)
   settle(draft)
@@ -157,6 +157,10 @@ function authenticate(people: readonly Person[], auth: Auth): Person | null {
     if (me) return me
   }
   throw new ApiError(401, 'unknown-token')
+}
+
+function hiddenOf(auth: Auth): boolean {
+  return auth.kind !== 'none' && auth.hidden === true
 }
 
 function json(tx: TransactionSql, value: object | null) {

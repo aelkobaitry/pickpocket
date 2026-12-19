@@ -12,28 +12,22 @@ import {
   deadlineOf,
 } from './liveRoom.js'
 import type { ChannelHandlers, LiveView, VersionReply, Visibility } from './liveRoom.js'
+import { DEFAULT_GAME_CONFIG } from '../game/index.js'
+import { createApi } from './api.js'
+import { HIDDEN_HEADER } from './protocol.js'
 
 interface Fake {
   version: number
   deadline: number | null
   skew: number
   token: boolean
-  you: string | null
 }
 
 function setup(initial: Partial<Fake> = {}) {
-  const server: Fake = {
-    version: 1,
-    deadline: null,
-    skew: 0,
-    token: true,
-    you: null,
-    ...initial,
-  }
+  const server: Fake = { version: 1, deadline: null, skew: 0, token: true, ...initial }
   const viewOf = (): LiveView => ({
     version: server.version,
     serverNow: Date.now() + server.skew,
-    you: server.you === null ? null : { status: server.you },
     game: server.deadline === null ? null : { phase: { kind: 'play', deadline: server.deadline } },
   })
   const fetchView = vi.fn(async () => viewOf())
@@ -563,25 +557,11 @@ describe('hidden tab', () => {
     await advance(HIDDEN_PAUSE_MS)
     const fetches = t.fetchView.mock.calls.length
     const beats = t.heartbeat.mock.calls.length
+    t.server.version = 2
     t.channel().onVersion({ version: 2 })
     await advance(POLL_MS * 4)
     expect(t.fetchView).toHaveBeenCalledTimes(fetches)
     expect(t.heartbeat.mock.calls.length).toBeGreaterThanOrEqual(beats + 12)
-  })
-
-  test('a paused tab fetches the view once when its heartbeat reports a newer version', async () => {
-    const t = setup()
-    t.room.start()
-    await advance(0)
-    t.setHidden(true)
-    await advance(HIDDEN_PAUSE_MS)
-    const fetches = t.fetchView.mock.calls.length
-    t.server.version = 2
-    await advance(HEARTBEAT_MS)
-    expect(t.fetchView).toHaveBeenCalledTimes(fetches + 1)
-    expect(t.room.getState().view?.version).toBe(2)
-    await advance(POLL_MS * 2)
-    expect(t.fetchView).toHaveBeenCalledTimes(fetches + 1)
   })
 
   test('fetches the view at once when shown again, and polls again', async () => {
@@ -611,6 +591,21 @@ describe('hidden tab', () => {
     expect(t.heartbeat.mock.calls.length).toBeGreaterThanOrEqual(18)
   })
 
+  test('showing the tab sends a heartbeat at once, then every 5 s again', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    t.setHidden(true)
+    await advance(HIDDEN_PAUSE_MS + 2_000)
+    const beats = t.heartbeat.mock.calls.length
+    t.setHidden(false)
+    expect(t.heartbeat).toHaveBeenCalledTimes(beats + 1)
+    await advance(HEARTBEAT_MS - 1)
+    expect(t.heartbeat).toHaveBeenCalledTimes(beats + 1)
+    await advance(1)
+    expect(t.heartbeat).toHaveBeenCalledTimes(beats + 2)
+  })
+
   test('a short hide keeps polling', async () => {
     const t = setup()
     t.room.start()
@@ -624,93 +619,82 @@ describe('hidden tab', () => {
   })
 })
 
-describe('hidden tab in a running game', () => {
-  const sent = (t: ReturnType<typeof setup>) =>
-    t.fetchView.mock.calls.length + t.heartbeat.mock.calls.length + t.tick.mock.calls.length
+describe('hidden flag on requests', () => {
+  function wired() {
+    let hidden = false
+    let listener = () => {}
+    const sent: { path: string; hidden: boolean }[] = []
+    const fetchImpl = vi.fn<typeof fetch>(async (url, init) => {
+      const headers = (init?.headers ?? {}) as Record<string, string>
+      sent.push({ path: String(url), hidden: headers[HIDDEN_HEADER] === '1' })
+      const body = String(url).endsWith('/view')
+        ? { version: 1, serverNow: Date.now(), game: null }
+        : { version: 1 }
+      return new Response(JSON.stringify(body), { status: 200 })
+    })
+    const api = createApi({ token: () => 'tok', hidden: () => hidden, fetchImpl })
+    const room = createLiveRoom<LiveView>({
+      fetchView: () => api.view<LiveView>(),
+      tick: api.tick,
+      heartbeat: api.heartbeat,
+      subscribe: null,
+      visibility: {
+        hidden: () => hidden,
+        onChange(next) {
+          listener = next
+          return () => {}
+        },
+      },
+    })
+    return {
+      api,
+      room,
+      sent,
+      beats: () => sent.filter((s) => s.path === '/api/heartbeat'),
+      setHidden(value: boolean) {
+        hidden = value
+        listener()
+      },
+    }
+  }
 
-  test('a seated player sends nothing while hidden, even past a deadline', async () => {
-    const t = setup({ you: 'seated', deadline: Date.now() + 10_000 })
-    t.room.start()
-    await advance(0)
-    const before = sent(t)
-    t.setHidden(true)
-    t.server.version = 2
-    t.channel().onVersion({ version: 2 })
-    t.room.refresh()
-    t.room.noteVersion(3)
-    await advance(HIDDEN_PAUSE_MS + POLL_MS * 4)
-    expect(sent(t)).toBe(before)
-  })
-
-  test('showing the tab sends a heartbeat at once, refetches and ticks again', async () => {
-    const t = setup({ you: 'seated', deadline: Date.now() + 10_000 })
-    t.room.start()
-    await advance(0)
-    t.setHidden(true)
-    await advance(60_000)
-    const beats = t.heartbeat.mock.calls.length
-    const fetches = t.fetchView.mock.calls.length
-    t.server.version = 4
-    t.server.deadline = Date.now() + 2_000
-    t.setHidden(false)
-    expect(t.heartbeat).toHaveBeenCalledTimes(beats + 1)
-    await advance(REFETCH_DEBOUNCE_MS)
-    expect(t.fetchView).toHaveBeenCalledTimes(fetches + 1)
-    expect(t.room.getState().view?.version).toBe(4)
-    await advance(2_000 + TICK_DELAY_MS)
-    expect(t.tick).toHaveBeenCalledOnce()
+  test('marks requests sent while hidden, and not those sent while shown', async () => {
+    const w = wired()
+    w.room.start()
     await advance(HEARTBEAT_MS)
-    expect(t.heartbeat).toHaveBeenCalledTimes(beats + 2)
+    expect(w.sent.length).toBeGreaterThanOrEqual(2)
+    expect(w.sent.every((s) => !s.hidden)).toBe(true)
+
+    w.setHidden(true)
+    const from = w.sent.length
+    await advance(HEARTBEAT_MS * 3)
+    await w.api.action({ type: 'play', cardId: 'c1' })
+    const hidden = w.sent.slice(from)
+    expect(hidden.filter((s) => s.path === '/api/heartbeat')).toHaveLength(3)
+    expect(hidden.every((s) => s.hidden)).toBe(true)
   })
 
-  test('starting while hidden goes quiet once the first view shows a running game', async () => {
-    const t = setup({ you: 'seated', deadline: Date.now() + 1_000 })
-    t.setHidden(true)
-    t.room.start()
-    await advance(60_000)
-    expect(t.fetchView).toHaveBeenCalledOnce()
-    expect(t.heartbeat).not.toHaveBeenCalled()
-    expect(t.tick).not.toHaveBeenCalled()
-  })
-
-  test('a hidden lobby tab learns from its heartbeat that the game started, then goes quiet', async () => {
-    const t = setup({ you: 'seated' })
-    t.room.start()
+  test('hidden, shown, hidden: the shown heartbeat goes at once and unmarked', async () => {
+    const w = wired()
+    w.room.start()
     await advance(0)
-    t.setHidden(true)
-    await advance(HIDDEN_PAUSE_MS)
-    t.server.version = 2
-    t.server.deadline = Date.now() + 60_000
-    await advance(HEARTBEAT_MS)
-    expect(t.room.getState().view?.version).toBe(2)
-    const before = sent(t)
-    await advance(120_000)
-    expect(sent(t)).toBe(before)
-  })
-
-  test('a watcher keeps its heartbeat while hidden', async () => {
-    const t = setup({ you: 'watching', deadline: Date.now() + 60_000 })
-    t.room.start()
-    await advance(0)
-    t.setHidden(true)
-    const beats = t.heartbeat.mock.calls.length
-    await advance(HEARTBEAT_MS * 4)
-    expect(t.heartbeat).toHaveBeenCalledTimes(beats + 4)
-  })
-
-  test('a finished game does not count as running', async () => {
-    const t = setup({ you: 'seated' })
-    t.fetchView.mockImplementation(async () => ({
-      ...t.viewOf(),
-      game: { phase: { kind: 'over', winners: ['fox'], tie: false } },
-    }))
-    t.room.start()
-    await advance(0)
-    t.setHidden(true)
-    const beats = t.heartbeat.mock.calls.length
+    w.setHidden(true)
     await advance(HEARTBEAT_MS * 2)
-    expect(t.heartbeat).toHaveBeenCalledTimes(beats + 2)
+    expect(w.beats().map((b) => b.hidden)).toEqual([true, true])
+
+    w.setHidden(false)
+    await advance(0)
+    expect(w.beats().map((b) => b.hidden)).toEqual([true, true, false])
+
+    w.setHidden(true)
+    await advance(HEARTBEAT_MS * 2)
+    expect(w.beats().map((b) => b.hidden)).toEqual([true, true, false, true, true])
+    w.room.stop()
   })
+})
+
+test('the heartbeat marks a player back before a window closes', () => {
+  expect(HEARTBEAT_MS).toBeLessThan(DEFAULT_GAME_CONFIG.windowMs)
 })
 
 test('stop clears every timer and leaves the channel', async () => {
