@@ -8,6 +8,7 @@ import {
   cancelCards,
   choiceClock,
   choiceErrorText,
+  choiceLength,
   choiceSummary,
   clockAnnouncement,
   counterCards,
@@ -15,7 +16,9 @@ import {
   clockText,
   logLines,
   logText,
+  partnerErrorText,
   playErrorText,
+  secondsLeftText,
   startPlay,
   turnClock,
   waitingText,
@@ -100,7 +103,7 @@ describe('starting a play', () => {
   })
 
   test('a second play of a two-play turn is a play like any other', () => {
-    const g = game({ turn: { seat: 'fox', playsLeft: 2 } })
+    const g = game({ turn: { seat: 'fox', playsLeft: 1, bonusPlays: 1 } })
     expect(canPlay(g)).toBe(true)
     expect(startPlay(g, cardOf(g, 'giant-shield').id)?.kind).toBe('send')
   })
@@ -188,7 +191,10 @@ describe('waiting line', () => {
 
   test('says whose card is awaited', () => {
     expect(waitingText(game(), NAMES)).toBe('Your turn: play a card.')
-    expect(waitingText(game({ turn: { seat: 'fox', playsLeft: 2 } }), NAMES)).toBe(
+    expect(waitingText(game({ turn: { seat: 'fox', playsLeft: 1, bonusPlays: 1 } }), NAMES)).toBe(
+      'Your turn: play a card. You may play 1 more after it.',
+    )
+    expect(waitingText(game({ turn: { seat: 'fox', playsLeft: 2, bonusPlays: 0 } }), NAMES)).toBe(
       'Your turn: play a card. 2 plays left.',
     )
     expect(waitingText(game({}, 'owl'), NAMES)).toBe('Waiting for Fox to play a card…')
@@ -207,29 +213,29 @@ describe('waiting line', () => {
       game({ phase: { kind: 'choice', played, strike: strikeOf(played), choices, deadline: 1 } })
     expect(
       waitingText(
-        choice([{ seat: 'owl', kind: 'cards' as const, count: 1, answered: false }]),
+        choice([{ seat: 'owl', kind: 'cards' as const, count: 1, own: false, answered: false }]),
         NAMES,
       ),
     ).toBe('Waiting for Owl to pick 1 card…')
     expect(
       waitingText(
-        choice([{ seat: 'fox', kind: 'cards' as const, count: 3, answered: false }]),
+        choice([{ seat: 'fox', kind: 'cards' as const, count: 3, own: false, answered: false }]),
         NAMES,
       ),
     ).toBe('Waiting for you to pick 3 cards…')
     expect(
       waitingText(
         choice([
-          { seat: 'cat', kind: 'cards' as const, count: 1, answered: false },
-          { seat: 'elk', kind: 'cards' as const, count: 1, answered: true },
-          { seat: 'fox', kind: 'cards' as const, count: 1, answered: false },
+          { seat: 'cat', kind: 'cards' as const, count: 1, own: false, answered: false },
+          { seat: 'elk', kind: 'cards' as const, count: 1, own: false, answered: true },
+          { seat: 'fox', kind: 'cards' as const, count: 1, own: false, answered: false },
         ]),
         NAMES,
       ),
     ).toBe('Waiting for Cat and you to each pick 1 card…')
     expect(
       waitingText(
-        choice([{ seat: 'cat', kind: 'cards' as const, count: 1, answered: true }]),
+        choice([{ seat: 'cat', kind: 'cards' as const, count: 1, own: false, answered: true }]),
         NAMES,
       ),
     ).toBe('Waiting for the cards to move…')
@@ -267,7 +273,7 @@ describe('a choice', () => {
   test('the picker of a take is asked to pick from the other hand; the rest wait', () => {
     const picker = choiceOf(
       pickpocket,
-      [{ seat: 'fox', kind: 'cards' as const, count: 1, answered: false }],
+      [{ seat: 'fox', kind: 'cards' as const, count: 1, own: false, answered: false }],
       'fox',
       { kind: 'cards', count: 1, from: 'owl', cards: hidden },
     )
@@ -277,7 +283,7 @@ describe('a choice', () => {
       waiting: 'Waiting for you to pick 1 card to take from Owl’s hand…',
       answered: '',
     })
-    const choices = [{ seat: 'fox', kind: 'cards' as const, count: 1, answered: false }]
+    const choices = [{ seat: 'fox', kind: 'cards' as const, count: 1, own: false, answered: false }]
     expect(choiceSummary(choiceOf(pickpocket, choices, 'owl'), NAMES)).toMatchObject({
       played: `Fox played ${name('pickpocket')} at you.`,
       ask: null,
@@ -290,9 +296,9 @@ describe('a choice', () => {
 
   test('givers are asked to give to the player, and everyone sees who has picked', () => {
     const choices = [
-      { seat: 'fox', kind: 'cards' as const, count: 1, answered: false },
-      { seat: 'cat', kind: 'cards' as const, count: 1, answered: true },
-      { seat: 'elk', kind: 'cards' as const, count: 1, answered: false },
+      { seat: 'fox', kind: 'cards' as const, count: 1, own: false, answered: false },
+      { seat: 'cat', kind: 'cards' as const, count: 1, own: false, answered: true },
+      { seat: 'elk', kind: 'cards' as const, count: 1, own: false, answered: false },
     ]
     const giver = choiceOf(cityTax, choices, 'fox', {
       kind: 'cards',
@@ -318,7 +324,9 @@ describe('a choice', () => {
 
   test('the Looting Spree player is asked for a rarity; the rest wait without seeing it', () => {
     const loot = { seat: 'fox', card: { id: 'c90', kind: 'looting-spree' }, target: 'cat' }
-    const choices = [{ seat: 'fox', kind: 'rarity' as const, count: 1, answered: false }]
+    const choices = [
+      { seat: 'fox', kind: 'rarity' as const, count: 1, own: false, answered: false },
+    ]
     const options = ['common', 'rare', 'legendary'] as const
     const thief = choiceOf(loot, choices, 'fox', {
       kind: 'rarity',
@@ -338,12 +346,29 @@ describe('a choice', () => {
   })
 
   test('nothing in the summary names a card the view keeps from the viewer', () => {
-    const choices = [{ seat: 'fox', kind: 'cards' as const, count: 1, answered: false }]
+    const choices = [{ seat: 'fox', kind: 'cards' as const, count: 1, own: false, answered: false }]
     for (const you of ['owl', 'cat', null]) {
       const text = JSON.stringify(choiceSummary(choiceOf(pickpocket, choices, you), NAMES))
       for (const kind of ['burn', 'decoy-trap']) expect(text).not.toContain(name(kind))
     }
     expect(choiceSummary(game(), NAMES)).toBeNull()
+  })
+
+  test('a pick from your own hand runs on the longer own-choice length', () => {
+    const config = game().config
+    const phase = (own: boolean) =>
+      choiceOf(
+        cityTax,
+        [{ seat: 'fox', kind: 'cards' as const, count: 1, own, answered: false }],
+        'fox',
+      ).phase
+    expect(choiceLength(phase(true), config)).toBe(config.ownChoiceMs)
+    expect(choiceLength(phase(false), config)).toBe(config.choiceMs)
+    expect(secondsLeftText(1)).toBe('1 second left')
+    expect(secondsLeftText(59)).toBe('59 seconds left')
+    expect(secondsLeftText(60)).toBe('1 minute left')
+    expect(secondsLeftText(299)).toBe('4 minutes 59 seconds left')
+    expect(secondsLeftText(300)).toBe('5 minutes left')
   })
 
   test('the countdown runs on the given clock against the full choice', () => {
@@ -738,6 +763,17 @@ describe('the new legendaries', () => {
       kind: 'send',
       action: { type: 'play', cardId: 'h0' },
     })
+    const unpaired = game({ hand: withCards(['dual-wield', 'decoy-trap', 'counterattack']) })
+    expect(startPlay(unpaired, 'h0')).toEqual({
+      kind: 'send',
+      action: { type: 'play', cardId: 'h0' },
+    })
+    expect(startPlay(unpaired, 'h1', 'h0')).toBeNull()
+    expect(startPlay(unpaired, 'h2', 'h0')).toBeNull()
+    expect(partnerErrorText('counterattack')).toBe(`${DW} can’t be played with a ${CA}.`)
+    expect(playErrorText(new ApiError(409, 'bad-partner'))).toBe(
+      `${DW} can’t be played with that card.`,
+    )
   })
 
   test('log lines for each new card', () => {
@@ -786,7 +822,28 @@ describe('the new legendaries', () => {
       'You will take an extra turn.',
       'You take an extra turn.',
       null,
-      'Cat can’t draw for the rest of the game, but plays 2 cards a turn.',
+      'Cat can’t draw for the rest of the game, but may play 2 cards a turn.',
+    ])
+  })
+
+  test('a Counterattack sent back names the player whose card it has become', () => {
+    const burgle = { id: 'c1', kind: 'burgle' }
+    const log: LogEntry[] = [
+      { at: 1, type: 'play', seat: 'owl', card: burgle, target: 'fox' },
+      { at: 2, type: 'counter', seat: 'fox', card: { id: 'c2', kind: 'counterattack' } },
+      { at: 3, type: 'counter', seat: 'owl', card: { id: 'c3', kind: 'counterattack' } },
+      { at: 4, type: 'alibi', seat: 'cat', card: { id: 'c4', kind: 'decoy-trap' } },
+      { at: 5, type: 'counter', seat: 'owl', card: { id: 'c5', kind: 'counterattack' } },
+      { at: 6, type: 'turned', seat: 'owl', target: 'fox', card: burgle },
+    ]
+    const g = game({ log })
+    expect(log.map((entry, i) => logText(g, NAMES, entry, i))).toEqual([
+      `Owl played ${name('burgle')} at you.`,
+      `You played ${CA} against Owl’s ${name('burgle')}.`,
+      `Owl played ${CA} against your ${name('burgle')}.`,
+      `Cat played ${C} to cancel Owl’s ${CA}.`,
+      `Owl played ${CA} against your ${name('burgle')}.`,
+      `${name('burgle')} was turned back on you, as if Owl played it.`,
     ])
   })
 
@@ -807,7 +864,7 @@ describe('the new legendaries', () => {
         kind: 'choice',
         played,
         strike: { seat: 'fox', target: 'owl' },
-        choices: [{ seat: 'fox', kind: 'cards', count: 1, answered: false }],
+        choices: [{ seat: 'fox', kind: 'cards', count: 1, own: false, answered: false }],
         mine: { kind: 'cards', count: 1, from: 'owl', cards: [] },
         deadline: 1,
       },

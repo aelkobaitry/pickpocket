@@ -88,13 +88,12 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
   })
 
   describe('start', () => {
-    it('lets the host start with 3 seated, and later joiners wait or watch', async () => {
+    it('lets the host start with 2 seated, and later joiners wait or watch', async () => {
       const host = await joinAs(db.sql, 'host')
-      const second = await joinAs(db.sql, 'second')
       expect((await call(db.sql, 'start', host.token)).body).toEqual({
         error: 'not-enough-players',
       })
-      await joinAs(db.sql, 'third')
+      const second = await joinAs(db.sql, 'second')
 
       expect(await call(db.sql, 'start', second.token)).toEqual({
         status: 403,
@@ -110,26 +109,19 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
 
       const view = await call(db.sql, 'view', second.token)
       expect(view.body.room.gameNumber).toBe(1)
-      expect(Object.values(view.body.room.seatNames).sort()).toEqual(['host', 'second', 'third'])
+      expect(Object.values(view.body.room.seatNames).sort()).toEqual(['host', 'second'])
       expect(view.body.game.you).toBe(second.id)
       expect(view.body.game.seats.map((s: { id: string }) => s.id)).toEqual(
-        view.body.room.people.slice(0, 3).map((p: { id: string }) => p.id),
+        view.body.room.people.slice(0, 2).map((p: { id: string }) => p.id),
       )
       const [room] = await db.sql`select game from rooms`
-      expect(room.game.seats.map((s: { id: string }) => s.id)).toHaveLength(3)
+      expect(room.game.seats.map((s: { id: string }) => s.id)).toHaveLength(2)
 
       const statuses = []
       for (let i = 0; i < 6; i++) {
         statuses.push((await call(db.sql, 'join', null, { nickname: `late${i}` })).body.you.status)
       }
-      expect(statuses).toEqual([
-        'waiting',
-        'waiting',
-        'waiting',
-        'watching',
-        'watching',
-        'watching',
-      ])
+      expect(statuses).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'watching', 'watching'])
 
       const late = await call(db.sql, 'view', (await joinAs(db.sql, 'watcher')).token)
       expect(late.body.game).toMatchObject({ you: null, hand: null })

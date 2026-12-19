@@ -251,7 +251,7 @@ describe('applyPresence', () => {
     const d = draftOf(room(game), people, 's2')
     applyPresence(d, NOW)
     const phase = d.room.game!.phase
-    expect(phase).toMatchObject({ kind: 'choice', deadline: NOW + game.config.choiceMs })
+    expect(phase).toMatchObject({ kind: 'choice', deadline: NOW + game.config.ownChoiceMs })
     if (phase.kind !== 'choice') return
     expect(phase.choices.map((c) => [c.seat, !!c.picked])).toEqual([
       ['s0', false],
@@ -259,7 +259,7 @@ describe('applyPresence', () => {
     ])
 
     const later = draftOf(room(d.room.game!), people, 's2')
-    applyPresence(later, NOW + game.config.choiceMs - 1)
+    applyPresence(later, NOW + game.config.ownChoiceMs - 1)
     expect(hasChanges(later)).toBe(false)
     const back = draftOf(room(d.room.game!), people, 's0')
     applyPresence(back, NOW + 1)
@@ -541,7 +541,7 @@ describe('startGame', () => {
     expect(errorOf(() => startGame(d, NOW, SEED))).toBe('403 not-host')
   })
 
-  it('needs no game running and 3 seats', () => {
+  it('needs no game running and 2 seats', () => {
     const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const people = seated(3)
     expect(errorOf(() => startGame(draftOf(room(game), people, 's0'), NOW, SEED))).toBe(
@@ -550,10 +550,14 @@ describe('startGame', () => {
     expect(errorOf(() => startGame(draftOf(room(), seated(2), null), NOW, SEED))).toBe(
       '401 unknown-token',
     )
-    const two = seated(2)
-    expect(errorOf(() => startGame(draftOf(room(), two, two[0].id), NOW, SEED))).toBe(
+    const one = seated(1)
+    expect(errorOf(() => startGame(draftOf(room(), one, one[0].id), NOW, SEED))).toBe(
       '409 not-enough-players',
     )
+    const two = seated(2)
+    const d = draftOf(room(), two, two[0].id)
+    startGame(d, NOW, SEED)
+    expect(d.room.game?.seats.map((s) => s.id)).toEqual(two.map((p) => p.id))
   })
 
   it('refuses to start with a readable error when the deck file is wrong or too small', () => {

@@ -19,6 +19,7 @@ test.afterEach(() => {
 })
 
 const PREVIEWS = [
+  '2',
   '3',
   '4',
   '5',
@@ -34,6 +35,8 @@ const PREVIEWS = [
   'give',
   'rarity',
   'more',
+  'retreat',
+  'shield',
   'pick-wait',
   'over',
   'over-tie',
@@ -46,6 +49,10 @@ function seatsIn(mode: string): number {
   const game = previewView(mode)
   if (!game) throw new Error(`preview ${mode} has no table`)
   return game.seats.length - (game.you === null ? 0 : 1)
+}
+
+function inFrontOf(mode: string): number {
+  return previewView(mode)?.seats.reduce((sum, seat) => sum + seat.inFront.length, 0) ?? 0
 }
 
 // Turn entries print no line, so a log of only those shows nothing.
@@ -64,7 +71,9 @@ test.describe('on a phone', () => {
         await page.setViewportSize(size)
         await page.goto(`/?preview=${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
-        problems.push(...(await audit(page, size, tableChecks(seatsIn(mode)))))
+        problems.push(
+          ...(await audit(page, size, tableChecks(seatsIn(mode), true, inFrontOf(mode)))),
+        )
         problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
         await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
       }
@@ -79,7 +88,7 @@ test.describe('on a phone', () => {
       await page.goto('/?preview=6')
       await page.locator('.hand > .card').nth(3).tap()
       await expect(page.locator('.hand-detail > .card')).toBeVisible()
-      problems.push(...(await audit(page, size, tableChecks(seatsIn('6')))))
+      problems.push(...(await audit(page, size, tableChecks(seatsIn('6'), true, inFrontOf('6')))))
     }
     expect(problems).toEqual([])
   })
@@ -216,7 +225,9 @@ test.describe('on a desktop', () => {
         await page.setViewportSize(size)
         await page.goto(`/?preview=${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
-        problems.push(...(await audit(page, size, tableChecks(seatsIn(mode), false))))
+        problems.push(
+          ...(await audit(page, size, tableChecks(seatsIn(mode), false, inFrontOf(mode)))),
+        )
         problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
       }
       expect(problems).toEqual([])

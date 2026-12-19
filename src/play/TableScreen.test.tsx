@@ -306,23 +306,29 @@ describe('playing a card', () => {
     expect(sent(t)).toHaveLength(3)
   })
 
-  test('a two-play turn plays two cards, one after the other', async () => {
+  test('a No Retreat turn plays one card, then may play another or end the turn', async () => {
     const t = setup({ action: async () => json({ version: 4 }) })
     const user = userEvent.setup()
-    const log = [{ at: 0, type: 'turn' as const, seat: 'fox', drew: true }]
-    act(() => t.room.push(myTurn({ turn: { seat: 'fox', playsLeft: 2 }, log })))
-    expect(screen.getByText('Your turn · 2 plays left')).toBeInTheDocument()
-    expect(screen.getByText('Your turn: play a card. 2 plays left.')).toBeInTheDocument()
+    const log = [{ at: 0, type: 'turn' as const, seat: 'fox', drew: false }]
+    act(() => t.room.push(myTurn({ turn: { seat: 'fox', playsLeft: 1, bonusPlays: 1 }, log })))
+    expect(screen.getByText('Your turn · up to 2 plays')).toBeInTheDocument()
+    expect(
+      screen.getByText('Your turn: play a card. You may play 1 more after it.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'End turn' })).not.toBeInTheDocument()
     await user.click(card('Giant Shield'))
     expect(sent(t)).toHaveLength(1)
 
     const after = fakeGame(['fox', 'owl', 'cat'], 'fox', {
-      turn: { seat: 'fox', playsLeft: 1 },
+      turn: { seat: 'fox', playsLeft: 1, bonusPlays: 0 },
+      phase: { kind: 'play', deadline: 60_000, optional: true },
       log: [...log, { at: 1, type: 'play', seat: 'fox', card: { id: 'c5', kind: 'giant-shield' } }],
     })
     after.hand = after.hand!.filter((c) => c.id !== 'c5')
     act(() => t.room.push(room('Fox', after)))
-    expect(screen.getByText('Your turn: play a card.')).toBeInTheDocument()
+    expect(screen.getByText('Your turn · one more play')).toBeInTheDocument()
+    expect(screen.getByText('You may play another card, or end your turn.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'End turn' })).toBeInTheDocument()
     await user.click(card('City Tax'))
     expect(sent(t)).toEqual([
       { action: { type: 'play', cardId: 'c5' } },
@@ -353,7 +359,7 @@ describe('playing a card', () => {
               kind: 'choice',
               played,
               strike: strikeOf(played),
-              choices: [{ seat: 'owl', kind: 'cards', count: 1, answered: false }],
+              choices: [{ seat: 'owl', kind: 'cards', count: 1, own: false, answered: false }],
               deadline: 9_000,
             },
           }),
@@ -581,7 +587,7 @@ describe('the cancel window', () => {
     act(() => t.room.push(room('Owl', game)))
     await user.click(alibiButton()!)
     const closed = fakeGame(['fox', 'owl', 'cat'], 'owl', {
-      turn: { seat: 'owl', playsLeft: 1 },
+      turn: { seat: 'owl', playsLeft: 1, bonusPlays: 0 },
       log: [...game.log, { at: 9, type: 'turn', seat: 'owl', drew: true }],
     })
     act(() => t.room.push(room('Owl', closed)))
@@ -669,7 +675,9 @@ describe('choices', () => {
         kind: 'choice',
         played,
         strike: strikeOf(played),
-        choices: [{ seat: chooser, kind: rarity ? 'rarity' : 'cards', count: 1, answered }],
+        choices: [
+          { seat: chooser, kind: rarity ? 'rarity' : 'cards', count: 1, own: give, answered },
+        ],
         deadline,
         ...(mine ? { mine } : {}),
       },
@@ -850,7 +858,7 @@ describe('choices', () => {
     await user.click(pick('Burn'))
     await user.click(confirm())
     const closed = fakeGame(['fox', 'owl', 'cat'], 'fox', {
-      turn: { seat: 'owl', playsLeft: 1 },
+      turn: { seat: 'owl', playsLeft: 1, bonusPlays: 0 },
       log: [
         ...game.log,
         { at: 9, type: 'took', seat: 'fox', from: 'owl', count: 1 },
@@ -953,7 +961,10 @@ test('the event log shows the newest line and opens for more', async () => {
     t.room.push(
       room(
         'Owl',
-        fakeGame(['fox', 'owl', 'cat'], 'owl', { turn: { seat: 'owl', playsLeft: 1 }, log }),
+        fakeGame(['fox', 'owl', 'cat'], 'owl', {
+          turn: { seat: 'owl', playsLeft: 1, bonusPlays: 0 },
+          log,
+        }),
       ),
     ),
   )
@@ -1052,7 +1063,7 @@ describe('game over', () => {
   })
 
   test.each([
-    [409, 'not-enough-players', 'Needs 3 players to start. Someone may have just left.'],
+    [409, 'not-enough-players', 'Needs 2 players to start. Someone may have just left.'],
     [503, 'busy', 'The table is busy. Try starting again in a moment.'],
   ])(
     'a %i %s Play again is shown in plain words and can be tried again',
@@ -1069,10 +1080,10 @@ describe('game over', () => {
 
   test('with too few seated for the next game, the host is told why Play again is off', () => {
     const t = setup()
-    const people = [person('Fox'), person('Owl')]
+    const people = [person('Fox'), person('Owl', 'left'), person('Cat', 'left')]
     act(() => t.room.push(room('Fox', ended('fox'), people)))
     expect(playAgain()).toBeDisabled()
-    expect(playAgain()).toHaveAccessibleDescription('Needs 3 players to start, 2 seated.')
+    expect(playAgain()).toHaveAccessibleDescription('Needs 2 players to start, 1 seated.')
   })
 
   test('someone who joined after the end sees the result and has a seat in the next game', () => {
@@ -1179,6 +1190,37 @@ describe('the new legendaries at the table', () => {
     expect(sent(t)).toEqual([])
     await user.click(card('Giant Shield'))
     expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'h2', with: 'h0' } }])
+  })
+
+  test('a Decoy Trap, a Counterattack or another Dual Wield is never its partner', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const game = fakeGame(['fox', 'owl', 'cat'], 'fox', {
+      hand: hand(['dual-wield', 'decoy-trap', 'counterattack', 'dual-wield', 'burgle']),
+    })
+    act(() => t.room.push(room('Fox', game)))
+    await user.click(screen.getAllByRole('button', { name: new RegExp(`^${DW},`) })[0])
+    for (const name of [nameOf('cancel'), CA]) {
+      await user.click(card(name))
+      expect(screen.getByRole('alert')).toHaveTextContent(`${DW} can’t be played with a ${name}.`)
+    }
+    await user.click(screen.getAllByRole('button', { name: new RegExp(`^${DW},`) })[1])
+    expect(screen.getByRole('alert')).toHaveTextContent(`${DW} can’t be played with a ${DW}.`)
+    expect(sent(t)).toEqual([])
+    await user.click(card('Burgle'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('group', { name: `Burgle with ${DW}: pick a player.` })).toBeVisible()
+  })
+
+  test('a Dual Wield with no card it can double is played alone', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const game = fakeGame(['fox', 'owl', 'cat'], 'fox', {
+      hand: hand(['dual-wield', 'decoy-trap', 'counterattack']),
+    })
+    act(() => t.room.push(room('Fox', game)))
+    await user.click(card(DW))
+    expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'h0' } }])
   })
 
   test('the seat a card hits gets a Counterattack button that sends a counter', async () => {

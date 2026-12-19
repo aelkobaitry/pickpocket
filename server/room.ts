@@ -7,7 +7,7 @@ import type { DeckSource } from './deck.js'
 import { ApiError } from './errors.js'
 
 export const MAX_SEATS = 6
-export const MIN_PLAYERS = 3
+export const MIN_PLAYERS = 2
 export const MAX_PEOPLE = 50
 
 export type { PersonView, RoomView, Status }

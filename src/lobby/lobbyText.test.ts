@@ -16,14 +16,14 @@ function lobbyFor(people: PersonView[], meId = 'p0', hostId: string | null = 'p0
 const seated = (count: number) => Array.from({ length: count }, (_, i) => person(i))
 
 describe('describeLobby', () => {
-  test('the host with 2 seated cannot start yet', () => {
-    const lobby = lobbyFor(seated(2))
+  test('the host alone cannot start yet', () => {
+    const lobby = lobbyFor(seated(1))
     expect(lobby.isHost).toBe(true)
     expect(lobby.canStart).toBe(false)
-    expect(lobby.blocker).toBe('Needs 3 players to start, 2 seated.')
+    expect(lobby.blocker).toBe('Needs 2 players to start, 1 seated.')
   })
 
-  test.each([3, 8])('the host with %i seated can start', (count) => {
+  test.each([2, 8])('the host with %i seated can start', (count) => {
     const lobby = lobbyFor(seated(count))
     expect(lobby.canStart).toBe(true)
     expect(lobby.blocker).toBeNull()
@@ -70,7 +70,7 @@ test.each([
   [new ApiError(403, 'not-host'), 'Only the host can start the game.'],
   [
     new ApiError(409, 'not-enough-players'),
-    'Needs 3 players to start. Someone may have just left.',
+    'Needs 2 players to start. Someone may have just left.',
   ],
   [new ApiError(409, 'game-running'), 'A game has already started.'],
   [new ApiError(503, 'busy'), 'The table is busy. Try starting again in a moment.'],

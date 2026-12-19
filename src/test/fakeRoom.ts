@@ -46,6 +46,7 @@ export function fakeGame(
       cardCount: counts[i],
       out: false,
       shielded: false,
+      inFront: [],
       away: false,
       skipNext: false,
       extraTurns: 0,
@@ -55,11 +56,17 @@ export function fakeGame(
     discardTop: null,
     discardCount: 0,
     drawCount: 11,
-    turn: { seat: seatIds[0], playsLeft: 1 },
+    turn: { seat: seatIds[0], playsLeft: 1, bonusPlays: 0 },
     finishOrder: [],
     phase: { kind: 'play', deadline: 60_000 },
     log: [],
-    config: { turnMs: 60_000, windowMs: 7_000, choiceMs: 15_000, botDelayMs: 1_500 },
+    config: {
+      turnMs: 60_000,
+      windowMs: 7_000,
+      choiceMs: 15_000,
+      ownChoiceMs: 300_000,
+      botDelayMs: 1_500,
+    },
     ...overrides,
   }
 }

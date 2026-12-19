@@ -1,4 +1,4 @@
-import type { PlayerView } from '../game/index.js'
+import type { Card, PlayerView } from '../game/index.js'
 import { effectName } from './cardLook.ts'
 
 export interface SeatMarks {
@@ -11,7 +11,7 @@ export interface SeatMarks {
   out: boolean
   you: boolean
   skipNext: boolean
-  // No Retreat: no draws, and this many plays each turn.
+  // No Retreat: no draws for the rest of the game.
   noDraw: boolean
   extraTurns: number
 }
@@ -20,6 +20,7 @@ export interface SeatInfo extends SeatMarks {
   id: string
   name: string
   count: number
+  inFront: readonly Card[]
 }
 
 export interface Seating {
@@ -50,6 +51,7 @@ export function seatingFor(
     id: seat.id,
     name: names[seat.id] ?? 'Player',
     count: seat.cardCount,
+    inFront: seat.inFront,
     turn: !over && seat.id === game.turn.seat,
     host: seat.id === hostId,
     shielded: seat.shielded,
@@ -79,9 +81,15 @@ export function turnText(game: PlayerView, seating: Seating): string {
   const turn = seating.turn
   if (!turn) return ''
   if (!turn.you) return `${turn.name}’s turn`
-  if (game.phase.kind === 'play' && game.phase.optional) return 'Your turn · one more play'
-  const left = game.turn.playsLeft
-  return left > 1 ? `Your turn · ${left} plays left` : 'Your turn'
+  const { playsLeft, bonusPlays } = game.turn
+  if (game.phase.kind === 'play' && game.phase.optional) {
+    return bonusPlays > 0
+      ? `Your turn · up to ${bonusPlays + 1} more plays`
+      : 'Your turn · one more play'
+  }
+  const most = playsLeft + bonusPlays
+  if (bonusPlays > 0) return `Your turn · up to ${most} plays`
+  return most > 1 ? `Your turn · ${most} plays left` : 'Your turn'
 }
 
 export function seatTags(marks: Partial<SeatMarks>): string[] {

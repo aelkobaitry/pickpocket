@@ -36,6 +36,10 @@ export interface PreviewOptions {
   pair?: boolean
   // Your optional play after an Adrenaline Rush, with End turn.
   more?: boolean
+  // Your optional second play of a No Retreat turn, with End turn.
+  retreat?: boolean
+  // Your Giant Shield lies in front of you while the others play.
+  shield?: boolean
   choice?: PreviewChoice
   // Cards held by the player after you, to show how a big hand fans out.
   nextCount?: number
@@ -51,6 +55,8 @@ export function previewGame(
     marks = false,
     pair = false,
     more = false,
+    retreat = false,
+    shield = false,
     choice,
     nextCount,
   }: PreviewOptions = {},
@@ -65,33 +71,41 @@ export function previewGame(
   const game: PlayerView = {
     you: watching ? null : 'p0',
     hand: watching ? null : hand,
-    seats: ids.map((id, i) => ({
-      id,
-      cardCount:
-        i === 0 ? hand.length : i === 1 && nextCount !== undefined ? nextCount : COUNTS[i - 1],
-      out: i === 5,
-      shielded: i === 3,
-      away: i === 4,
-      ...NO_MARKS,
-      ...(marks ? PREVIEW_MARKS[i] : {}),
-    })),
+    seats: ids.map((id, i) => {
+      const shielded = i === 3 || (shield && i === 0)
+      return {
+        id,
+        cardCount:
+          i === 0 ? hand.length : i === 1 && nextCount !== undefined ? nextCount : COUNTS[i - 1],
+        out: i === 5,
+        shielded,
+        inFront: shielded ? [card(`c7${i}`, SHIELD_KIND)] : [],
+        away: i === 4,
+        ...NO_MARKS,
+        ...(marks ? PREVIEW_MARKS[i] : {}),
+        ...(retreat && i === 0 ? { noDraw: true, turnPlays: 2 } : {}),
+      }
+    }),
     discardTop: window
       ? card('c94', CANCEL_KIND)
       : choice
         ? CHOICE_PLAYS[choice](ids).card
         : more
           ? card('c96', 'adrenaline-rush')
-          : card('c91', 'burgle'),
-    discardCount: 3 + (window ? 2 : 0) + (choice || more ? 1 : 0),
+          : retreat
+            ? card('c62', 'burgle')
+            : card('c91', 'burgle'),
+    discardCount: 3 + (window ? 2 : 0) + (choice || more ? 1 : 0) + (retreat ? 4 : 0),
     drawCount: 9,
     turn: {
-      seat: choice === 'pickpocket' || choice === 'rarity' || more || pair ? 'p0' : 'p1',
+      seat: choice === 'pickpocket' || choice === 'rarity' || more || pair || retreat ? 'p0' : 'p1',
       playsLeft: 1,
+      bonusPlays: 0,
     },
     finishOrder: [],
     phase: { kind: 'play', deadline: 0 },
-    log: players < 3 ? [] : previewLog(ids, window),
-    config: { turnMs: 60_000, windowMs: 7_000, choiceMs: 15_000, botDelayMs: 1_500 },
+    log: players < 3 ? twoPlayerLog(ids) : previewLog(ids, window),
+    config: PREVIEW_CONFIG,
   }
   if (window) game.phase = previewWindow(ids)
   if (counter) {
@@ -101,6 +115,22 @@ export function previewGame(
   }
   if (marks) game.log.push(...marksLog(ids))
   if (pair) game.phase = { kind: 'play', deadline: PREVIEW_NOW + 38_000 }
+  if (retreat) {
+    game.phase = { kind: 'play', deadline: PREVIEW_NOW + 51_000, optional: true }
+    game.log.push(
+      { at: 9, type: 'turn', seat: ids[0], drew: false },
+      { at: 10, type: 'play', seat: ids[0], card: card('c98', 'burn'), target: ids[1] },
+      {
+        at: 11,
+        type: 'burned',
+        seat: ids[1],
+        cards: [card('c60', 'scavenge'), card('c61', 'purify'), card('c62', 'burgle')],
+      },
+    )
+  }
+  if (shield) {
+    game.log.splice(4, 2, { at: 4, type: 'play', seat: ids[0], card: game.seats[0].inFront[0] })
+  }
   if (more) {
     game.phase = { kind: 'play', deadline: PREVIEW_NOW + 42_000, optional: true }
     game.log.push(
@@ -123,7 +153,15 @@ const kindFor = (effect: string) => CARD_DEFS.find((def) => def.effect.type === 
 const CANCEL_KIND = kindFor('cancel')
 const COUNTER_KIND = kindFor('reflect')
 const DOUBLE_KIND = kindFor('double')
+const SHIELD_KIND = kindFor('shield')
 const NO_MARKS = { skipNext: false, extraTurns: 0, noDraw: false, turnPlays: 1 }
+const PREVIEW_CONFIG = {
+  turnMs: 60_000,
+  windowMs: 7_000,
+  choiceMs: 15_000,
+  ownChoiceMs: 300_000,
+  botDelayMs: 1_500,
+}
 // Magpie is under No Retreat, Fox skips their next turn and Raven has an extra turn coming.
 const PREVIEW_MARKS: Partial<typeof NO_MARKS>[] = [
   {},
@@ -175,13 +213,14 @@ const CHOICE_PLAYS: Record<PreviewChoice, (ids: string[]) => PlayedView> = {
 
 function previewChoice(ids: string[], choice: PreviewChoice, hand: Card[]) {
   const played = CHOICE_PLAYS[choice](ids)
-  const deadline = PREVIEW_NOW + 11_000
+  const deadline = PREVIEW_NOW + (choice === 'give' ? 252_000 : 11_000)
   const strike = { seat: played.seat, ...(played.target ? { target: played.target } : {}) }
   const phase = { kind: 'choice' as const, played, strike, deadline }
   const one = (seat: string, count: number, answered = false) => ({
     seat,
     kind: 'cards' as const,
     count,
+    own: choice === 'give',
     answered,
   })
   switch (choice) {
@@ -203,13 +242,31 @@ function previewChoice(ids: string[], choice: PreviewChoice, hand: Card[]) {
       }
     }
     case 'rarity': {
-      const choices = [{ seat: ids[0], kind: 'rarity' as const, count: 1, answered: false }]
+      const choices = [
+        { seat: ids[0], kind: 'rarity' as const, count: 1, own: false, answered: false },
+      ]
       const mine = { kind: 'rarity' as const, from: ids[2], options: RARITIES.slice() }
       return { ...phase, choices, mine }
     }
     case 'wait':
       return { ...phase, choices: [one(ids[2], 1)] }
   }
+}
+
+function twoPlayerLog([you, other]: string[]): LogEntry[] {
+  return [
+    { at: 0, type: 'turn', seat: you, drew: true },
+    { at: 1, type: 'play', seat: you, card: card('c91', 'burgle'), target: other },
+    {
+      at: 2,
+      type: 'took',
+      seat: you,
+      from: other,
+      count: 2,
+      cards: [card('c3', 'city-tax'), card('c7', 'raise-dead')],
+    },
+    { at: 3, type: 'turn', seat: other, drew: true },
+  ]
 }
 
 function previewLog(ids: string[], window: boolean): LogEntry[] {
@@ -314,17 +371,18 @@ export function previewOver(variant: PreviewOver): PreviewOverGame {
       cardCount: setup.counts[i],
       out: setup.counts[i] === 0,
       shielded: false,
+      inFront: [],
       away: false,
       ...NO_MARKS,
     })),
     discardTop: card('c92', 'giant-shield'),
     discardCount: 40,
     drawCount: 0,
-    turn: { seat: ids[0], playsLeft: 1 },
+    turn: { seat: ids[0], playsLeft: 1, bonusPlays: 0 },
     finishOrder: setup.finishOrder,
     phase: { kind: 'over', winners: setup.winners, tie: setup.tie },
     log,
-    config: { turnMs: 60_000, windowMs: 7_000, choiceMs: 15_000, botDelayMs: 1_500 },
+    config: PREVIEW_CONFIG,
   }
   const people = ids.map((id) => ({ id, nickname: names[id], status: 'seated' as const }))
   if (setup.newcomer) people.push({ id: 'p8', nickname: 'Stoat', status: 'seated' })
@@ -369,11 +427,13 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'marks') return table(6, { marks: true })
   if (mode === 'pair') return table(4, { pair: true })
   if (mode === 'more') return table(4, { more: true })
+  if (mode === 'retreat') return table(4, { retreat: true })
+  if (mode === 'shield') return table(4, { shield: true })
   const over = OVER_MODES[mode]
   if (over) return { kind: 'over', variant: over }
   const choice = CHOICE_MODES[mode]
   if (choice) return table(4, { choice })
-  return table(Math.min(6, Math.max(3, Number.parseInt(mode, 10) || 6)))
+  return table(Math.min(6, Math.max(2, Number.parseInt(mode, 10) || 6)))
 }
 
 export function previewView(mode: string): PlayerView | null {

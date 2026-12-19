@@ -1,4 +1,4 @@
-import { CARD_DEFS } from './cards'
+import { CARD_DEFS, cardDef } from './cards'
 import type { Effect } from './cards'
 import type { Card, DeckList } from './deck'
 import { advance, applyAction, newGame } from './engine'
@@ -9,7 +9,7 @@ import { canCounterAmong, windowOutcome } from './window'
 
 const T0 = 1_000_000
 const SEED = [1, 2, 3, 4]
-const { turnMs, windowMs, choiceMs } = DEFAULT_GAME_CONFIG
+const { turnMs, windowMs, choiceMs, botDelayMs } = DEFAULT_GAME_CONFIG
 const DECK: DeckList = Object.fromEntries(CARD_DEFS.map((d) => [d.kind, 4]))
 
 const kindOf = (type: Effect['type']) => CARD_DEFS.find((d) => d.effect.type === type)!.kind
@@ -289,6 +289,53 @@ describe('Counterattack', () => {
     expect(after.seats[3].hand).toHaveLength(3)
   })
 
+  test.each(
+    CARD_DEFS.filter((d) => d.targeting === 'player' || d.targeting === 'everyone-else').map(
+      (d) => d.kind,
+    ),
+  )('a Counterattack on %s spares everyone else and hits only its player', (kind) => {
+    const mine = [...cards(kind), ...cards(BURGLE, 6)]
+    const theirs = [...cards(COUNTER), ...cards(BURGLE, 4)]
+    const others = [
+      [...cards(COUNTER), ...cards(BURGLE, 4)],
+      [...cards(COUNTER), ...cards(BURGLE, 4)],
+    ]
+    const state = table([mine, theirs, ...others], 0, [])
+    const target = cardDef(kind).targeting === 'player' ? 'p1' : undefined
+    const opened = ok(applyAction(state, play('p0', mine[0].id, target), T0))
+    const countered = ok(applyAction(opened, counter('p1', theirs[0].id), T0 + 1))
+    for (const [i, seat] of ['p2', 'p3'].entries()) {
+      const tried = applyAction(countered, counter(seat, others[i][0].id), T0 + 2)
+      expect(errorOf(tried)).toBe('not-targeted')
+    }
+    let after = close(countered)
+    if (after.phase.kind === 'choice') after = advance(after, after.phase.deadline)
+    expect(since(countered, after)[0]).toMatchObject({ type: 'turned', seat: 'p1', target: 'p0' })
+    expect(hand(after, 2)).toEqual(others[0].map((c) => c.id))
+    expect(hand(after, 3)).toEqual(others[1].map((c) => c.id))
+    expect(after.seats.slice(1).every((s) => !s.skipNext)).toBe(true)
+    expect(hand(after, 1)).toEqual(expect.arrayContaining(theirs.slice(1).map((c) => c.id)))
+    const hit = after.seats[0].hand.length < mine.length - 1 || after.seats[0].skipNext
+    expect(hit).toBe(true)
+  })
+
+  test('a group card sent back by its player hits only the first Counterattacker', () => {
+    const mine = [...cards(CITY_TAX), ...cards(COUNTER), ...cards(BURGLE, 3)]
+    const theirs = [...cards(COUNTER), ...cards(BURGLE, 3)]
+    const others = [cards(BURGLE, 3), cards(BURGLE, 3)]
+    const state = table([mine, theirs, ...others], 0, [])
+    let s = ok(applyAction(state, play('p0', mine[0].id), T0))
+    s = ok(applyAction(s, counter('p1', theirs[0].id), T0 + 1))
+    s = ok(applyAction(s, counter('p0', mine[1].id), T0 + 2))
+    const asked = close(s)
+    expect(choiceOf(asked)).toMatchObject({
+      strike: { player: 'p0', target: 'p1', turned: true },
+      choices: [{ kind: 'cards', seat: 'p1', pickFrom: 'own-hand', count: 1 }],
+    })
+    const after = advance(asked, choiceOf(asked).deadline)
+    expect(after.seats.map((x) => x.hand.length)).toEqual([4, 2, 3, 3])
+  })
+
   test('turned Corpse Explosion takes a card from its player only', () => {
     const mine = [...cards(EXPLODE), ...cards(SHIELD, 2)]
     const theirs = [...cards(COUNTER), ...cards(SHIELD, 2)]
@@ -499,15 +546,13 @@ describe('Dual Wield', () => {
     expect(s.turn.seat).toBe(0)
   })
 
-  test('with a Decoy Trap or a Counterattack as the turn card, nothing happens', () => {
-    for (const kind of [DECOY, COUNTER]) {
+  test('refuses a Decoy Trap, a Counterattack or another Dual Wield as its partner', () => {
+    for (const kind of [DECOY, COUNTER, WIELD]) {
       const mine = [...cards(WIELD), ...cards(kind), ...cards(SHIELD)]
       const state = table([mine, cards(SHIELD, 2), cards(SHIELD, 2)], 0, [])
-      const after = close(ok(applyAction(state, play('p0', mine[1].id, undefined, mine[0].id), T0)))
-      expect(hand(after, 0)).toEqual([mine[2].id])
-      expect(after.discard).toEqual([mine[0], mine[1]])
-      expect(after.seats.slice(1).map((x) => x.hand.length)).toEqual([2, 2])
-      expect(after.turn.seat).toBe(1)
+      const tried = applyAction(state, play('p0', mine[1].id, undefined, mine[0].id), T0)
+      expect(errorOf(tried)).toBe('bad-partner')
+      expect(ok(applyAction(state, play('p0', mine[1].id), T0)).phase.kind).toBe('window')
     }
   })
 
@@ -657,7 +702,7 @@ describe('No Retreat', () => {
     return { mine, state, after }
   }
 
-  test('counts as the first of two required plays this turn', () => {
+  test("counts as the turn's first play, and the second may be played or skipped", () => {
     const { after } = retreated()
     expect(after.seats[0]).toMatchObject({ noDraw: true, turnPlays: 2 })
     expect(after.log.at(-1)).toEqual({
@@ -667,32 +712,61 @@ describe('No Retreat', () => {
       mark: 'no-retreat',
     })
     expect(after.turn).toEqual({ seat: 0, playsLeft: 1, bonusPlays: 0 })
-    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + windowMs + turnMs })
-    expect(errorOf(applyAction(after, { type: 'endTurn', seat: 'p0' }, T0 + windowMs))).toBe(
-      'must-play',
-    )
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + windowMs + turnMs, optional: true })
+    const ended = ok(applyAction(after, { type: 'endTurn', seat: 'p0' }, T0 + windowMs + 5))
+    expect(since(after, ended)[0]).toEqual({ at: T0 + windowMs + 5, type: 'pass', seat: 'p0' })
+    expect(ended.turn.seat).toBe(1)
   })
 
-  test('later turns start with two required plays and no draw', () => {
+  test('later turns start with no draw, one play due and a second one optional', () => {
     const { mine, after } = retreated()
     let s = close(ok(applyAction(after, play('p0', mine[1].id), T0 + windowMs)))
     s = close(ok(applyAction(s, play('p1', hand(s, 1)[0]), T0 + 2 * windowMs)))
     s = close(ok(applyAction(s, play('p2', hand(s, 2)[0]), T0 + 3 * windowMs)))
-    expect(s.turn).toEqual({ seat: 0, playsLeft: 2, bonusPlays: 0 })
+    expect(s.turn).toEqual({ seat: 0, playsLeft: 1, bonusPlays: 1 })
+    expect(s.phase).not.toHaveProperty('optional')
+    expect(errorOf(applyAction(s, { type: 'endTurn', seat: 'p0' }, T0 + 3 * windowMs))).toBe(
+      'must-play',
+    )
     expect(s.log.at(-1)).toMatchObject({ type: 'turn', seat: 'p0', drew: false })
     expect(hand(s, 0)).toEqual([mine[2].id, mine[3].id, mine[4].id])
     s = close(ok(applyAction(s, play('p0', mine[2].id), T0 + 4 * windowMs)))
-    expect(s.phase).toMatchObject({ kind: 'play' })
-    expect(s.phase).not.toHaveProperty('optional')
-    expect(s.turn.seat).toBe(0)
+    expect(s.phase).toMatchObject({ kind: 'play', optional: true })
+    expect(s.turn).toEqual({ seat: 0, playsLeft: 1, bonusPlays: 0 })
     s = close(ok(applyAction(s, play('p0', mine[3].id), T0 + 5 * windowMs)))
     expect(s.turn.seat).toBe(1)
   })
 
-  test('the second play is made at random when time runs out', () => {
+  test('a second play left to run out ends the turn, playing nothing and marking nobody away', () => {
     const { after } = retreated()
     const timed = advance(after, T0 + windowMs + turnMs)
-    expect(timed.log.at(-1)).toMatchObject({ type: 'play', seat: 'p0', auto: true })
+    expect(since(after, timed)[0]).toEqual({
+      at: T0 + windowMs + turnMs,
+      type: 'pass',
+      seat: 'p0',
+      auto: true,
+    })
+    expect(since(after, timed).some((e) => e.type === 'play')).toBe(false)
+    expect(timed.seats[0].away).toBe(false)
+    expect(timed.turn.seat).toBe(1)
+  })
+
+  test('an away seat plays its one card and ends its turn after the bot delay', () => {
+    const mine = [...cards(RETREAT), ...cards(SHIELD, 4)]
+    const state = patch(table([mine, cards(SHIELD, 2), cards(SHIELD, 2)], 0), {
+      p0: { away: true, noDraw: true, turnPlays: 2 },
+    })
+    const ready = { ...state, turn: { seat: 0, playsLeft: 1, bonusPlays: 1 } }
+    const timed = advance(ready, T0 + turnMs)
+    const optional = advance(timed, T0 + turnMs + windowMs)
+    expect(optional.phase).toEqual({
+      kind: 'play',
+      deadline: T0 + turnMs + windowMs + botDelayMs,
+      optional: true,
+    })
+    const after = advance(optional, T0 + turnMs + windowMs + botDelayMs)
+    expect(since(optional, after)[0]).toMatchObject({ type: 'pass', seat: 'p0', auto: true })
+    expect(after.log.filter((e) => e.type === 'play')).toHaveLength(1)
   })
 
   test('a second No Retreat adds nothing', () => {
@@ -712,7 +786,7 @@ describe('No Retreat', () => {
       ...patch(table([mine, cards(SHIELD, 2), cards(SHIELD, 2)], 0), {
         p0: { noDraw: true, turnPlays: 2 },
       }),
-      turn: { seat: 0, playsLeft: 2, bonusPlays: 0 },
+      turn: { seat: 0, playsLeft: 1, bonusPlays: 1 },
       discard,
     }
     const after = close(ok(applyAction(state, play('p0', mine[0].id), T0)))
