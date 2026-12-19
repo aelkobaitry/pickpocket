@@ -217,10 +217,10 @@
     z-index: 1;
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
+    -webkit-line-clamp: 4;
     overflow: hidden;
     margin: 0;
-    padding: 18cqi 4cqi 5cqi;
+    padding: 14cqi 4cqi 5cqi;
     background: linear-gradient(rgb(18 11 4 / 0), rgb(18 11 4 / 0.85) 17cqi);
     color: var(--card);
     font-size: max(9px, 13.5cqi);
