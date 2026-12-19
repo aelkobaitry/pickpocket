@@ -1,10 +1,11 @@
-import { advance, applyAction, newGame, viewFor } from '../src/game/index.js'
+import { advance, applyAction, isCurrentGame, newGame, viewFor } from '../src/game/index.js'
 import type { GameState } from '../src/game/index.js'
 import type { PersonView, RoomView, Status } from '../src/live/protocol.js'
 import type { PlayerAction } from './action.js'
+import { DECK_FILE, deckError, deckFrom } from './deck.js'
 import { ApiError } from './errors.js'
 
-export const MAX_SEATS = 8
+export const MAX_SEATS = 6
 export const MIN_PLAYERS = 3
 export const MAX_PEOPLE = 50
 
@@ -46,6 +47,7 @@ export interface Draft {
   roomChanged: boolean
   deletes: string[]
   departures: string[]
+  demotions: string[]
   promotions: string[]
   inserts: NewPerson[]
 }
@@ -64,6 +66,7 @@ export function draftOf(
     roomChanged: false,
     deletes: [],
     departures: [],
+    demotions: [],
     promotions: [],
     inserts: [],
   }
@@ -74,6 +77,7 @@ export function hasChanges(d: Draft): boolean {
     d.roomChanged ||
     d.deletes.length > 0 ||
     d.departures.length > 0 ||
+    d.demotions.length > 0 ||
     d.promotions.length > 0 ||
     d.inserts.length > 0
   )
@@ -97,6 +101,7 @@ export function promotionOrder(people: readonly Person[]): Person[] {
 }
 
 export function applyPresence(d: Draft, now: number): void {
+  if (d.room.game && !isCurrentGame(d.room.game)) clearGame(d)
   if (d.room.game) setGame(d, advance(d.room.game, now))
   const ids = d.room.game ? d.room.game.seats.map((s) => s.id) : []
   // The caller comes back first, so a choice can't finish on the others' marks with the caller's pick still open.
@@ -121,13 +126,20 @@ export function settle(d: Draft): void {
   if (isRunning(d.room.game)) return
   remove(d, (p) => p.status === 'left' || (p.status === 'seated' && p.stale))
   clearAbandonedGame(d)
-  let seated = d.people.filter((p) => p.status === 'seated').length
+  const seated = bySeatOrder(d.people.filter((p) => p.status === 'seated'))
+  // Seats from when the table took more players wait for a seat like anyone else.
+  for (const person of seated.slice(MAX_SEATS)) {
+    person.status = 'waiting'
+    person.seatOrder = null
+    d.demotions.push(person.id)
+  }
+  let count = Math.min(seated.length, MAX_SEATS)
   for (const person of promotionOrder(d.people)) {
-    if (seated >= MAX_SEATS) break
+    if (count >= MAX_SEATS) break
     person.status = 'seated'
     person.seatOrder = nextSeatOrder(d)
     d.promotions.push(person.id)
-    seated++
+    count++
   }
 }
 
@@ -169,7 +181,12 @@ export function removePerson(d: Draft, now: number): void {
   }
 }
 
-export function startGame(d: Draft, now: number, seed: readonly number[]): void {
+export function startGame(
+  d: Draft,
+  now: number,
+  seed: readonly number[],
+  deckFile: unknown = DECK_FILE,
+): void {
   const me = requireMe(d)
   if (hostId(d.people) !== me.id) throw new ApiError(403, 'not-host')
   if (isRunning(d.room.game)) throw new ApiError(409, 'game-running')
@@ -178,14 +195,19 @@ export function startGame(d: Draft, now: number, seed: readonly number[]): void 
   if (seated.length < MIN_PLAYERS || seated.length > MAX_SEATS) {
     throw new ApiError(409, 'not-enough-players')
   }
-  setGame(
-    d,
-    newGame(
+  const deck = deckFrom(deckFile)
+  let game: GameState
+  try {
+    game = newGame(
       seated.map((p) => p.id),
       seed,
       now,
-    ),
-  )
+      deck,
+    )
+  } catch (error) {
+    throw deckError(error)
+  }
+  setGame(d, game)
   d.room.seatNames = Object.fromEntries(seated.map((p) => [p.id, p.nickname]))
   d.room.gameNumber += 1
 }
@@ -246,6 +268,10 @@ function clearAbandonedGame(d: Draft): void {
   if (!game) return
   const here = new Set(d.people.filter((p) => p.status !== 'left').map((p) => p.id))
   if (game.seats.some((s) => here.has(s.id))) return
+  clearGame(d)
+}
+
+function clearGame(d: Draft): void {
   d.room.game = null
   d.room.seatNames = null
   d.roomChanged = true

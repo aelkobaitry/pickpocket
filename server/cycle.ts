@@ -103,6 +103,9 @@ async function writePeople(tx: TransactionSql, d: Draft): Promise<void> {
       update people set status = 'left', token_hash = null, seat_order = null
       where id = ${id}`
   }
+  for (const id of d.demotions) {
+    await tx`update people set status = 'waiting', seat_order = null where id = ${id}`
+  }
   // One row at a time, so seat_order follows join order.
   for (const id of d.promotions) {
     await tx`

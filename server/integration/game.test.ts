@@ -76,7 +76,7 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
 
   function playFor(view: PlayerView, avoidAlibi = true): object {
     const hand = view.hand!
-    const card = (avoidAlibi && hand.find((c) => c.kind !== 'alibi')) || hand[0]
+    const card = (avoidAlibi && hand.find((c) => c.kind !== 'decoy-trap')) || hand[0]
     if (cardDef(card.kind).targeting !== 'player') return { type: 'play', cardId: card.id }
     const target = view.seats.find((s) => s.id !== view.you && !s.out && !s.shielded)
     return target
@@ -110,10 +110,10 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
           (v) =>
             alibis === 0 &&
             !v.seats.find((s) => s.id === v.you)!.out &&
-            v.hand!.some((c) => c.kind === 'alibi'),
+            v.hand!.some((c) => c.kind === 'decoy-trap'),
         )
         if (holder) {
-          const cardId = holder.hand!.find((c) => c.kind === 'alibi')!.id
+          const cardId = holder.hand!.find((c) => c.kind === 'decoy-trap')!.id
           reply = expectOk(await act(byId(players, holder.you!), { type: 'alibi', cardId }))
           alibis++
         } else {
@@ -122,9 +122,14 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
         }
       } else if (phase.kind === 'choice') {
         const chooser = views.find((v) => v.phase.kind === 'choice' && v.phase.mine)
-        if (chooser && chooser.phase.kind === 'choice') {
-          const { count, cards } = chooser.phase.mine!
-          const cardIds = cards.slice(0, count).map((c) => c.id)
+        const mine = chooser?.phase.kind === 'choice' ? chooser.phase.mine : undefined
+        if (chooser && mine?.kind === 'rarity') {
+          reply = expectOk(
+            await act(byId(players, chooser.you!), { type: 'pickRarity', rarity: 'common' }),
+          )
+          actions++
+        } else if (chooser && mine?.kind === 'cards') {
+          const cardIds = mine.cards.slice(0, mine.count).map((c) => c.id)
           reply = expectOk(await act(byId(players, chooser.you!), { type: 'choose', cardIds }))
           actions++
         } else {
@@ -383,12 +388,14 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     t = played.phase.deadline
     let now = played as PlayerView
     for (let i = 0; i < 5 && now.phase.kind !== 'play'; i++) {
-      if (now.phase.kind === 'choice' && now.phase.mine) {
-        const { count, cards } = now.phase.mine
+      const mine = now.phase.kind === 'choice' ? now.phase.mine : undefined
+      if (mine?.kind === 'rarity') {
+        expectOk(await act(byId(players, now.you!), { type: 'pickRarity', rarity: 'rare' }))
+      } else if (mine?.kind === 'cards') {
         expectOk(
           await act(byId(players, now.you!), {
             type: 'choose',
-            cardIds: cards.slice(0, count).map((c) => c.id),
+            cardIds: mine.cards.slice(0, mine.count).map((c) => c.id),
           }),
         )
       } else if (now.phase.kind !== 'over') {
@@ -411,8 +418,8 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     for (let i = 0; i < 6; i++) late.push(await joinAs(db.sql, `late${i}`))
     expect(await Promise.all(late.map((p) => statusOf(p.id)))).toEqual([
       'waiting',
-      'waiting',
-      'waiting',
+      'watching',
+      'watching',
       'watching',
       'watching',
       'watching',
@@ -432,11 +439,11 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     expect(await statusOf(players[3].id)).toBeUndefined()
     expect(await statusOf(players[4].id)).toBeUndefined()
     const statuses = await Promise.all([...players.slice(0, 3), ...late].map((p) => statusOf(p.id)))
-    expect(statuses).toEqual([...Array(8).fill('seated'), 'watching'])
+    expect(statuses).toEqual([...Array(6).fill('seated'), 'watching', 'watching', 'watching'])
     const order = await db.sql`
       select id from people where status = 'seated' order by seat_order`
     expect(order.map((r) => r.id)).toEqual(
-      [...players.slice(0, 3), ...late.slice(0, 5)].map((p) => p.id),
+      [...players.slice(0, 3), ...late.slice(0, 3)].map((p) => p.id),
     )
 
     const view = await call(db.sql, 'view', late[0].token)
@@ -490,5 +497,29 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     expect(cleared.room).toMatchObject({ seatNames: null, gameNumber: 1 })
     expect(await storedRoom()).toMatchObject({ game: null, seat_names: null })
     expect(await statusOf(watcher.id)).toBe('seated')
+  })
+
+  it('clears a game saved under the old card set instead of crashing on it', async () => {
+    const players = await startWith('ace', 'bea', 'cy')
+    const [{ game }] = await db.sql`select game from rooms`
+    const { rules: _, ...older } = game as Record<string, unknown> & { seats: object[] }
+    const old = {
+      ...older,
+      seats: older.seats.map((s) => ({
+        ...s,
+        hand: [{ id: 'c1', kind: 'rummage' }],
+        extraPlays: 0,
+      })),
+    }
+    await db.sql`update rooms set game = ${db.sql.json(old)}`
+    const before = await version()
+    const view = expectOk(await call(db.sql, 'view', players[1].token)).body as RoomView
+    expect(view.version).toBe(before + 1)
+    expect(view.game).toBeNull()
+    expect(view.room.seatNames).toBeNull()
+    expect(await storedRoom()).toMatchObject({ game: null, seat_names: null, game_number: 1 })
+    for (const p of players) expect(await statusOf(p.id)).toBe('seated')
+    expectOk(await call(db.sql, 'start', players[0].token))
+    expect((await gameOf(players[1])).phase.kind).toBe('play')
   })
 })

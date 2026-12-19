@@ -122,7 +122,14 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       for (let i = 0; i < 6; i++) {
         statuses.push((await call(db.sql, 'join', null, { nickname: `late${i}` })).body.you.status)
       }
-      expect(statuses).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'watching'])
+      expect(statuses).toEqual([
+        'waiting',
+        'waiting',
+        'waiting',
+        'watching',
+        'watching',
+        'watching',
+      ])
 
       const late = await call(db.sql, 'view', (await joinAs(db.sql, 'watcher')).token)
       expect(late.body.game).toMatchObject({ you: null, hand: null })
@@ -132,7 +139,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
   describe('leave', () => {
     it('deletes the row and promotes the next in join order with no game running', async () => {
       const people = []
-      for (let i = 0; i < 8; i++) people.push(await joinAs(db.sql, `p${i}`))
+      for (let i = 0; i < 6; i++) people.push(await joinAs(db.sql, `p${i}`))
       const watcher = await joinAs(db.sql, 'watcher')
       const queued = await joinAs(db.sql, 'queued')
       expect(await statusOf(watcher.id)).toBe('watching')
@@ -200,7 +207,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
 
     it('deletes stale seats with no game running and promotes', async () => {
       const people = []
-      for (let i = 0; i < 8; i++) people.push(await joinAs(db.sql, `p${i}`))
+      for (let i = 0; i < 6; i++) people.push(await joinAs(db.sql, `p${i}`))
       const watcher = await joinAs(db.sql, 'watcher')
       await db.sql`update people set last_seen = statement_timestamp() - interval '3 minutes' where id = ${people[0].id}`
       await call(db.sql, 'heartbeat', watcher.token)
@@ -245,8 +252,8 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
   })
 
   describe('concurrency', () => {
-    it('seats exactly 8 when joins race at 7 seated', async () => {
-      for (let i = 0; i < 7; i++) await joinAs(db.sql, `p${i}`)
+    it('seats exactly 6 when joins race at 5 seated', async () => {
+      for (let i = 0; i < 5; i++) await joinAs(db.sql, `p${i}`)
       const replies = await Promise.all(
         Array.from({ length: 6 }, (_, i) => call(db.sql, 'join', null, { nickname: `race${i}` })),
       )
@@ -254,8 +261,8 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       expect(replies.filter((r) => r.body.you.status === 'seated')).toHaveLength(1)
       expect(replies.filter((r) => r.body.you.status === 'watching')).toHaveLength(5)
       expect(new Set(replies.map((r) => r.body.version)).size).toBe(6)
-      expect(await seatedCount()).toBe(8)
-      expect(await version()).toBe(13)
+      expect(await seatedCount()).toBe(6)
+      expect(await version()).toBe(11)
     })
 
     it('starts one game when two starts race', async () => {

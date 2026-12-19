@@ -35,6 +35,13 @@ describe('parsePlayerAction', () => {
       type: 'choose',
       cardIds: [],
     })
+    expect(parsePlayerAction({ type: 'endTurn', seat: 'x', cardId: 'c1' })).toEqual({
+      type: 'endTurn',
+    })
+    expect(parsePlayerAction({ type: 'pickRarity', rarity: 'rare', seat: 'x' })).toEqual({
+      type: 'pickRarity',
+      rarity: 'rare',
+    })
   })
 
   it('refuses anything else as a bad request', () => {
@@ -55,6 +62,9 @@ describe('parsePlayerAction', () => {
       { type: 'play', cardId: 'c1', target: '' },
       { type: 'alibi', cardId: ['c1'] },
       { type: 'choose', cardIds: 'c1' },
+      { type: 'pickRarity' },
+      { type: 'pickRarity', rarity: 'epic' },
+      { type: 'pickRarity', rarity: ['rare'] },
       { type: 'choose', cardIds: ['c1', 2] },
       { type: 'choose', cardIds: Array.from({ length: MAX_PICKS + 1 }, (_, i) => `c${i}`) },
     ]

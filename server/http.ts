@@ -30,7 +30,12 @@ export async function serve(
     const result = await endpoint({ token, body, hidden })
     return json(result.status, result.body)
   } catch (error) {
-    if (error instanceof ApiError) return json(error.status, { error: error.code })
+    if (error instanceof ApiError) {
+      const body = error.detail
+        ? { error: error.code, detail: error.detail }
+        : { error: error.code }
+      return json(error.status, body)
+    }
     console.error(error)
     return json(500, { error: 'server-error' })
   }
