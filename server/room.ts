@@ -41,6 +41,8 @@ export interface Draft {
   // In join order; rows planned for deletion are already gone.
   people: Person[]
   meId: string | null
+  // The caller's tab is in the background: it keeps their row fresh but doesn't mark their seat back.
+  meHidden: boolean
   roomChanged: boolean
   deletes: string[]
   departures: string[]
@@ -48,11 +50,17 @@ export interface Draft {
   inserts: NewPerson[]
 }
 
-export function draftOf(room: Room, people: readonly Person[], meId: string | null): Draft {
+export function draftOf(
+  room: Room,
+  people: readonly Person[],
+  meId: string | null,
+  meHidden = false,
+): Draft {
   return {
     room: { ...room },
     people: people.map((p) => (p.id === meId ? { ...p, away: false, stale: false } : { ...p })),
     meId,
+    meHidden,
     roomChanged: false,
     deletes: [],
     departures: [],
@@ -92,7 +100,8 @@ export function applyPresence(d: Draft, now: number): void {
   if (d.room.game) setGame(d, advance(d.room.game, now))
   const ids = d.room.game ? d.room.game.seats.map((s) => s.id) : []
   // The caller comes back first, so a choice can't finish on the others' marks with the caller's pick still open.
-  if (isRunning(d.room.game) && d.room.game.seats.find((s) => s.id === d.meId)?.away) {
+  const meAway = isRunning(d.room.game) && d.room.game.seats.find((s) => s.id === d.meId)?.away
+  if (meAway && !d.meHidden) {
     setAway(d, d.meId!, false, now)
   }
   for (const id of ids) {

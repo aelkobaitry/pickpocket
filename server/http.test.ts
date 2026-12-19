@@ -20,7 +20,7 @@ describe('serve', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('no-store')
     expect(await res.json()).toEqual({ ok: true })
-    expect(seen).toEqual({ token: 'tok', body: { nickname: 'Ace' } })
+    expect(seen).toEqual({ token: 'tok', body: { nickname: 'Ace' }, hidden: false })
   })
 
   it('treats an empty body as {}', async () => {
@@ -29,7 +29,22 @@ describe('serve', () => {
       seen = input
       return { status: 200, body: {} }
     })
-    expect(seen).toEqual({ token: null, body: {} })
+    expect(seen).toEqual({ token: null, body: {}, hidden: false })
+  })
+
+  it('reads the hidden-tab header', async () => {
+    const seen: boolean[] = []
+    for (const value of ['1', '0', null]) {
+      await serve(
+        post('', value === null ? {} : { 'x-pickpocket-hidden': value }),
+        'POST',
+        async (input) => {
+          seen.push(input.hidden)
+          return { status: 200, body: {} }
+        },
+      )
+    }
+    expect(seen).toEqual([true, false, false])
   })
 
   it('refuses bodies that are not JSON objects', async () => {
