@@ -14,6 +14,7 @@ export const PHONE_SIZES: Size[] = [
 ]
 
 export const DESKTOP_SIZES: Size[] = [
+  { name: 'desktop 900x700', width: 900, height: 700 },
   { name: 'desktop 1024x768', width: 1024, height: 768 },
   { name: 'desktop 1280x800', width: 1280, height: 800 },
   { name: 'desktop 1920x1080', width: 1920, height: 1080 },
@@ -254,7 +255,7 @@ export function tableChecks(seats: number, touch = true) {
 }
 
 // Runs in the page, so it can't use anything from this module.
-function shapePage({ ring }: { ring: boolean }): string[] {
+function shapePage({ ring, log: wantLog }: { ring: boolean; log: boolean }): string[] {
   const problems: string[] = []
   const shown = (el: Element) => {
     const box = el.getBoundingClientRect()
@@ -287,24 +288,47 @@ function shapePage({ ring }: { ring: boolean }): string[] {
       .filter(shown)
       .sort((a, b) => Number(a.dataset.seatIndex) - Number(b.dataset.seatIndex))
       .map((slot) => {
-        const { x, y } = middle(slot.querySelector('.seat')!.getBoundingClientRect())
+        const box = slot.querySelector('.seat')!.getBoundingClientRect()
+        const { x, y } = middle(box)
         const turn = (Math.atan2(piles.x - x, y - piles.y) * 180) / Math.PI
-        return { name: slot.textContent, dx: x - piles.x, angle: (turn + 360) % 360 }
+        return { box, dx: x - piles.x, angle: (turn + 360) % 360 }
       })
+    const angles = seats.map((s) => Math.round(s.angle)).join(', ')
     for (const [i, seat] of seats.entries()) {
       if (i > 0 && seat.angle <= seats[i - 1].angle) {
-        problems.push(
-          `seats not clockwise around the piles: ${seats.map((s) => Math.round(s.angle))}`,
-        )
+        problems.push(`seats not clockwise around the piles: ${angles}`)
+        break
+      }
+    }
+    // The table is a rectangle, so angles stretch; a seat a whole step off has taken a neighbour's place.
+    const step = 360 / (seats.length + 1)
+    for (const [i, seat] of seats.entries()) {
+      if (Math.abs(seat.angle - step * (i + 1)) >= step) {
+        problems.push(`seats not evenly around the piles: ${angles}, ${Math.round(step)}° apart`)
         break
       }
     }
     const lefts = seats.filter((s) => s.dx < -10).length
     const rights = seats.filter((s) => s.dx > 10).length
     if (lefts !== rights) problems.push(`${lefts} seats left of the piles but ${rights} right`)
+    if (seats.length === 2) {
+      const c = center.getBoundingClientRect()
+      const level = (b: DOMRect) => b.bottom > c.top && b.top < c.bottom
+      const beside = (side: 'left' | 'right') =>
+        seats.filter(
+          ({ box }) =>
+            level(box) && (side === 'left' ? box.right <= c.left + 1 : box.left >= c.right - 1),
+        ).length
+      if (beside('left') !== 1 || beside('right') !== 1) {
+        problems.push(
+          `the two opponents sit ${beside('left')} beside the piles on the left and ${beside('right')} on the right`,
+        )
+      }
+    }
   }
 
   const log = document.querySelector('.event-log')
+  if (wantLog && !(log && shown(log))) problems.push('the log has lines but shows none')
   if (log && shown(log) && surface) {
     const l = log.getBoundingClientRect()
     const felt = surface.getBoundingClientRect()
@@ -325,8 +349,8 @@ function shapePage({ ring }: { ring: boolean }): string[] {
 
 // Where things sit, which the box checks above can't see: a fan per seat, seats evenly around the
 // piles, the log at the bottom right. A phone on its side lines the seats up in a row instead.
-export async function tableShape(page: Page, size: Size): Promise<string[]> {
+export async function tableShape(page: Page, size: Size, { log = false } = {}): Promise<string[]> {
   const ring = !(size.width > size.height && size.height <= 500)
-  const problems = await page.evaluate(shapePage, { ring })
+  const problems = await page.evaluate(shapePage, { ring, log })
   return problems.map((problem) => `${size.name}: ${problem}`)
 }

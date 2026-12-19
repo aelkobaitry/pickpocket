@@ -95,8 +95,7 @@ export interface RingPlace {
   at: number
 }
 
-// Everyone sits evenly around a circle with you at the bottom; each seat then goes to the side of
-// the table nearest its spot. Opponents come in play order, clockwise from your left.
+// Spots evenly around a circle with you at the bottom, in play order clockwise from your left.
 export function ringPlaces(opponents: number): RingPlace[] {
   return Array.from({ length: opponents }, (_, i) => {
     const angle = (2 * Math.PI * (i + 1)) / (opponents + 1)

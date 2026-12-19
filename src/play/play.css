@@ -179,7 +179,6 @@
   background: var(--gold);
 }
 
-/* Bottom right: the right-hand column's foot on a wide screen, else the corner above your hand. */
 .event-log {
   display: flex;
   align-items: flex-start;

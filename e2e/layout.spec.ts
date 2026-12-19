@@ -46,6 +46,11 @@ function seatsIn(mode: string): number {
   return game.seats.length - (game.you === null ? 0 : 1)
 }
 
+// Turn entries print no line, so a log of only those shows nothing.
+function logShown(mode: string): boolean {
+  return !!previewView(mode)?.log.some((entry) => entry.type !== 'turn')
+}
+
 test.describe('on a phone', () => {
   // Touch targets only grow under a coarse pointer, which the phone project emulates.
   test.skip(({ isMobile }) => !isMobile, 'Phone layout checks run in the phone project.')
@@ -58,7 +63,7 @@ test.describe('on a phone', () => {
         await page.goto(`/?preview=${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
         problems.push(...(await audit(page, size, tableChecks(seatsIn(mode)))))
-        problems.push(...(await tableShape(page, size)))
+        problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
         await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
       }
       expect(problems).toEqual([])
@@ -210,7 +215,7 @@ test.describe('on a desktop', () => {
         await page.goto(`/?preview=${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
         problems.push(...(await audit(page, size, tableChecks(seatsIn(mode), false))))
-        problems.push(...(await tableShape(page, size)))
+        problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
       }
       expect(problems).toEqual([])
     })

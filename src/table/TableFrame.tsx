@@ -57,7 +57,6 @@ export function TableFrame({ header, opponents, center, status, hand }: TableFra
   )
 }
 
-// Spacers share out a side's free room, so each seat sits near its spot on the circle.
 function Gap({ grow }: { grow: number }) {
   return <span className="seat-gap" aria-hidden="true" style={{ flexGrow: grow }} />
 }

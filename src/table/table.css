@@ -217,7 +217,7 @@ button.card:focus-visible {
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
 }
 
-/* Another player's hand. Backs overlap less as the hand grows, so the fan never outgrows its seat. */
+/* Another player's hand. A big hand bunches its backs up so the fan stays inside its seat. */
 .fan {
   --w: var(--card-w-small);
   position: relative;
@@ -587,6 +587,21 @@ button.card:focus-visible {
   min-width: 0;
 }
 
+/* With three players nobody sits across from you; an empty top row would still leave its gap. */
+.seats-top:not(:has(.seat-slot)) {
+  display: none;
+}
+
+@media not ((orientation: landscape) and (max-height: 500px)) {
+  .table-surface:not(:has(.seats-top .seat-slot)) {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'left center right'
+      'status status status'
+      'hand hand hand';
+  }
+}
+
 @media (max-width: 379px) {
   .table-frame {
     padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
@@ -669,7 +684,6 @@ button.card:focus-visible {
     min-height: 0;
   }
 
-  /* The log sits at the bottom of the column, under the centred status. */
   .table-status > .play-status {
     margin-block: auto;
   }
@@ -683,6 +697,13 @@ button.card:focus-visible {
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'top top top status'
+      'left center right status'
+      'hand hand hand status';
+  }
+
+  .table-surface:not(:has(.seats-top .seat-slot)) {
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
       'left center right status'
       'hand hand hand status';
   }
