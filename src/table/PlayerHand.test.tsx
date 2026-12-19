@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CARD_DEFS } from '../game/index.js'
 import type { Card } from '../game/index.js'
@@ -209,5 +209,53 @@ test('the row scrolls only when even the smallest cards can’t fit', () => {
   } finally {
     width.mockRestore()
     style.mockRestore()
+  }
+})
+
+test('the row checks its fit again when it changes size, not only when the window does', () => {
+  const observers: { callback: () => void; target?: Element; disconnected: boolean }[] = []
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      entry: (typeof observers)[number]
+      constructor(callback: () => void) {
+        this.entry = { callback, disconnected: false }
+        observers.push(this.entry)
+      }
+      observe(target: Element) {
+        this.entry.target = target
+      }
+      disconnect() {
+        this.entry.disconnected = true
+      }
+    },
+  )
+  const big = Array.from({ length: 40 }, (_, i) => ({ id: `c${i}`, kind: 'snatch' }))
+  let rowWidth = 2000
+  const width = vi
+    .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+    .mockImplementation(() => rowWidth)
+  const style = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+    (el) =>
+      ({
+        width: '36px',
+        getPropertyValue: (name: string) =>
+          name === '--peek' && (el as HTMLElement).classList.contains('hand') ? '0.28' : '',
+      }) as CSSStyleDeclaration,
+  )
+  try {
+    const { unmount } = render(<PlayerHand cards={big} />)
+    const hand = screen.getByRole('group', { name: 'Your hand' })
+    expect(hand).not.toHaveAttribute('data-scroll')
+    const observer = observers.find((o) => o.target === hand)!
+    rowWidth = 340
+    act(() => observer.callback())
+    expect(hand).toHaveAttribute('data-scroll')
+    unmount()
+    expect(observer.disconnected).toBe(true)
+  } finally {
+    width.mockRestore()
+    style.mockRestore()
+    vi.unstubAllGlobals()
   }
 })

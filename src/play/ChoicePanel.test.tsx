@@ -88,6 +88,46 @@ test('cards are toggle buttons that show the pick and hand presses to the contro
   expect(confirm()).toBeDisabled()
 })
 
+test('a full pick marks the other cards as unavailable but leaves them pressable', () => {
+  const { rerender } = render(
+    <ChoicePanel
+      game={burnGame()}
+      names={NAMES}
+      now={() => 0}
+      choice={controls({ picked: ['c1', 'c2'] })}
+    />,
+  )
+  for (const button of picks()) expect(button).not.toHaveAttribute('aria-disabled')
+
+  rerender(
+    <ChoicePanel
+      game={burnGame()}
+      names={NAMES}
+      now={() => 0}
+      choice={controls({ ready: true, picked: ['c1', 'c2', 'c3'] })}
+    />,
+  )
+  expect(picks().map((b) => b.getAttribute('aria-disabled'))).toEqual([
+    null,
+    null,
+    null,
+    'true',
+    'true',
+    'true',
+    'true',
+  ])
+  for (const button of picks()) expect(button).toBeEnabled()
+})
+
+test('a one-card pick is never full, since a press swaps the card', () => {
+  const game = burnGame()
+  if (game.phase.kind === 'choice' && game.phase.mine) game.phase.mine.count = 1
+  render(
+    <ChoicePanel game={game} names={NAMES} now={() => 0} choice={controls({ picked: ['c1'] })} />,
+  )
+  for (const button of picks()) expect(button).not.toHaveAttribute('aria-disabled')
+})
+
 test('Confirm calls through only when the controls are ready', () => {
   const choice = controls({ ready: true, picked: ['c1', 'c2', 'c3'] })
   render(<ChoicePanel game={burnGame()} names={NAMES} now={() => 0} choice={choice} />)

@@ -1,8 +1,13 @@
+/* One scrolling line, so the preview's table gets about the height the game's header leaves it. */
 .preview-nav {
+  flex: 1 1 100%;
+  min-width: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 14px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
   font-size: 0.85rem;
 }
 

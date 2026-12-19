@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import type { Card as CardData, PlayerView } from '../game/index.js'
 import { Card } from '../table/index.ts'
 import { choiceClock, choiceSummary, clockText } from './playText.ts'
+import { keyOf } from './useChoice.ts'
 import type { ChoiceControls } from './useChoice.ts'
 
 interface ChoicePanelProps {
@@ -26,7 +27,7 @@ export function ChoicePanel({ game, names, now, choice }: ChoicePanelProps) {
   }, [running])
 
   const mine = choice ? phase?.mine : undefined
-  const asking = mine && phase ? `${game.log.length}:${phase.deadline}` : null
+  const asking = mine && phase ? keyOf(game) : null
   const panel = useRef<HTMLElement>(null)
   const inside = useRef(false)
   useEffect(() => {
@@ -109,6 +110,8 @@ function MyPick({
   over: boolean
 }) {
   const locked = choice.sending || choice.sent || over
+  // A one-card pick swaps on a press, so only a bigger pick can be full.
+  const full = count > 1 && choice.picked.length >= count
   const size = cards.length >= SMALL_FROM ? 'small' : 'normal'
   let state = `${choice.picked.length} of ${count} picked`
   if (choice.sent) state = 'Sent. Waiting for the cards to move…'
@@ -124,6 +127,7 @@ function MyPick({
             size={size}
             selected={choice.picked.includes(card.id)}
             disabled={locked}
+            unavailable={full && !choice.picked.includes(card.id)}
             onClick={() => choice.toggle(card.id)}
           />
         ))}

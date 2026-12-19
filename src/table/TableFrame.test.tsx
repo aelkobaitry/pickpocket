@@ -34,6 +34,16 @@ test('eight players: seats run clockwise from your left', () => {
   expect(screen.getByText('hand')).toBeInTheDocument()
 })
 
+test('the seat groups run left, top, right, so one row can line them up clockwise', () => {
+  const { container } = renderTable(7)
+  const ring = container.querySelector('.seats-ring')!
+  expect([...ring.children].map((group) => group.className)).toEqual([
+    'seats seats-left',
+    'seats seats-top',
+    'seats seats-right',
+  ])
+})
+
 test('a seat names the player, their card count and their state', () => {
   render(<Seat name="Fox" count={1} turn host away />)
   expect(screen.getByRole('group')).toHaveAccessibleName('Fox, 1 card, Their turn, Host, Away')

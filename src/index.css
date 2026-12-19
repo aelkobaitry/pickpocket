@@ -42,6 +42,26 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Narrow phones: a thinner rail and slightly smaller cards keep 44px of each card in a 7-card hand,
+   and shorter seats leave the piles room. */
+@media (max-width: 379px) {
+  :root {
+    --card-w-small: 32px;
+    --card-w: 58px;
+    --rail: 6px;
+    --gap: 6px;
+  }
+}
+
+/* A phone on its side runs short of height, not width. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root {
+    --card-w-small: 28px;
+    --rail: 6px;
+    --gap: 6px;
+  }
+}
+
 @media (min-width: 768px) and (min-height: 600px) {
   :root {
     --card-w-small: 48px;
