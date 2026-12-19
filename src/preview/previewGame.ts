@@ -99,7 +99,6 @@ export function previewGame(
     drawCount: 9,
     turn: {
       seat: choice === 'pickpocket' || choice === 'rarity' || more || pair || retreat ? 'p0' : 'p1',
-      playsLeft: 1,
       bonusPlays: 0,
     },
     finishOrder: [],
@@ -378,7 +377,7 @@ export function previewOver(variant: PreviewOver): PreviewOverGame {
     discardTop: card('c92', 'giant-shield'),
     discardCount: 40,
     drawCount: 0,
-    turn: { seat: ids[0], playsLeft: 1, bonusPlays: 0 },
+    turn: { seat: ids[0], bonusPlays: 0 },
     finishOrder: setup.finishOrder,
     phase: { kind: 'over', winners: setup.winners, tie: setup.tie },
     log,

@@ -9,7 +9,7 @@ import { canCounterAmong, windowOutcome } from './window'
 
 const T0 = 1_000_000
 const SEED = [1, 2, 3, 4]
-const { turnMs, windowMs, choiceMs, botDelayMs } = DEFAULT_GAME_CONFIG
+const { turnMs, windowMs, choiceMs, ownChoiceMs, botDelayMs } = DEFAULT_GAME_CONFIG
 const DECK: DeckList = Object.fromEntries(CARD_DEFS.map((d) => [d.kind, 4]))
 
 const kindOf = (type: Effect['type']) => CARD_DEFS.find((d) => d.effect.type === type)!.kind
@@ -46,7 +46,7 @@ function table(hands: Card[][], turn = 0, drawPile: Card[] = cards(SHIELD, 5)): 
     ...base,
     seats: base.seats.map((s, i) => ({ ...s, hand: hands[i], out: hands[i].length === 0 })),
     drawPile,
-    turn: { seat: turn, playsLeft: 1, bonusPlays: 0 },
+    turn: { seat: turn, bonusPlays: 0 },
     phase: { kind: 'play', deadline: T0 + turnMs },
     log: [],
   }
@@ -535,6 +535,17 @@ describe('Dual Wield', () => {
     expect(after.seats.map((s) => s.hand.length)).toEqual([2, 0, 0])
   })
 
+  test('with City Tax, a giver whose first pick ran out is not waited on for the second', () => {
+    const mine = [...cards(WIELD), ...cards(CITY_TAX)]
+    const state = table([mine, cards(SHIELD, 3), cards(SHIELD, 3)], 0, [])
+    const first = close(ok(applyAction(state, play('p0', mine[1].id, undefined, mine[0].id), T0)))
+    const missedAt = T0 + windowMs + ownChoiceMs
+    expect(choiceOf(first)).toMatchObject({ repeats: 1, deadline: missedAt })
+    const second = advance(first, missedAt)
+    expect(second.seats.map((s) => s.away)).toEqual([false, true, true])
+    expect(choiceOf(second)).toMatchObject({ repeats: 0, deadline: missedAt + botDelayMs })
+  })
+
   test('with Adrenaline Rush, two extra plays', () => {
     const mine = [...cards(WIELD), ...cards(RUSH), ...cards(SHIELD, 3)]
     const state = table([mine, cards(SHIELD, 4), cards(SHIELD, 4)], 0, [])
@@ -711,7 +722,7 @@ describe('No Retreat', () => {
       seat: 'p0',
       mark: 'no-retreat',
     })
-    expect(after.turn).toEqual({ seat: 0, playsLeft: 1, bonusPlays: 0 })
+    expect(after.turn).toEqual({ seat: 0, bonusPlays: 0 })
     expect(after.phase).toEqual({ kind: 'play', deadline: T0 + windowMs + turnMs, optional: true })
     const ended = ok(applyAction(after, { type: 'endTurn', seat: 'p0' }, T0 + windowMs + 5))
     expect(since(after, ended)[0]).toEqual({ at: T0 + windowMs + 5, type: 'pass', seat: 'p0' })
@@ -723,7 +734,7 @@ describe('No Retreat', () => {
     let s = close(ok(applyAction(after, play('p0', mine[1].id), T0 + windowMs)))
     s = close(ok(applyAction(s, play('p1', hand(s, 1)[0]), T0 + 2 * windowMs)))
     s = close(ok(applyAction(s, play('p2', hand(s, 2)[0]), T0 + 3 * windowMs)))
-    expect(s.turn).toEqual({ seat: 0, playsLeft: 1, bonusPlays: 1 })
+    expect(s.turn).toEqual({ seat: 0, bonusPlays: 1 })
     expect(s.phase).not.toHaveProperty('optional')
     expect(errorOf(applyAction(s, { type: 'endTurn', seat: 'p0' }, T0 + 3 * windowMs))).toBe(
       'must-play',
@@ -732,7 +743,7 @@ describe('No Retreat', () => {
     expect(hand(s, 0)).toEqual([mine[2].id, mine[3].id, mine[4].id])
     s = close(ok(applyAction(s, play('p0', mine[2].id), T0 + 4 * windowMs)))
     expect(s.phase).toMatchObject({ kind: 'play', optional: true })
-    expect(s.turn).toEqual({ seat: 0, playsLeft: 1, bonusPlays: 0 })
+    expect(s.turn).toEqual({ seat: 0, bonusPlays: 0 })
     s = close(ok(applyAction(s, play('p0', mine[3].id), T0 + 5 * windowMs)))
     expect(s.turn.seat).toBe(1)
   })
@@ -756,7 +767,7 @@ describe('No Retreat', () => {
     const state = patch(table([mine, cards(SHIELD, 2), cards(SHIELD, 2)], 0), {
       p0: { away: true, noDraw: true, turnPlays: 2 },
     })
-    const ready = { ...state, turn: { seat: 0, playsLeft: 1, bonusPlays: 1 } }
+    const ready = { ...state, turn: { seat: 0, bonusPlays: 1 } }
     const timed = advance(ready, T0 + turnMs)
     const optional = advance(timed, T0 + turnMs + windowMs)
     expect(optional.phase).toEqual({
@@ -786,7 +797,7 @@ describe('No Retreat', () => {
       ...patch(table([mine, cards(SHIELD, 2), cards(SHIELD, 2)], 0), {
         p0: { noDraw: true, turnPlays: 2 },
       }),
-      turn: { seat: 0, playsLeft: 1, bonusPlays: 1 },
+      turn: { seat: 0, bonusPlays: 1 },
       discard,
     }
     const after = close(ok(applyAction(state, play('p0', mine[0].id), T0)))

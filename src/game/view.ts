@@ -32,7 +32,6 @@ export interface ChoiceView {
   seat: string
   kind: 'cards' | 'rarity'
   count: number
-  // Picking from their own hand, such as a card to give up.
   own: boolean
   answered: boolean
 }
@@ -64,7 +63,7 @@ export interface PlayerView {
   discardCount: number
   drawCount: number
   // bonusPlays: optional plays still to come after the one now due.
-  turn: { seat: string; playsLeft: number; bonusPlays: number }
+  turn: { seat: string; bonusPlays: number }
   finishOrder: string[][]
   phase: PhaseView
   log: LogEntry[]
@@ -89,11 +88,7 @@ export function viewFor(state: GameState, seatId: string | null): PlayerView {
     discardTop: top ? cardOf(top) : null,
     discardCount: state.discard.length,
     drawCount: state.drawPile.length,
-    turn: {
-      seat: state.seats[state.turn.seat].id,
-      playsLeft: state.turn.playsLeft,
-      bonusPlays: state.turn.bonusPlays,
-    },
+    turn: { seat: state.seats[state.turn.seat].id, bonusPlays: state.turn.bonusPlays },
     finishOrder: state.finishOrder.map((group) => group.slice()),
     phase: phaseView(state, me),
     log: state.log.map((entry) => logView(entry, me?.id ?? null)),

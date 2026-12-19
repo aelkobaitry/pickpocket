@@ -56,7 +56,7 @@ export function fakeGame(
     discardTop: null,
     discardCount: 0,
     drawCount: 11,
-    turn: { seat: seatIds[0], playsLeft: 1, bonusPlays: 0 },
+    turn: { seat: seatIds[0], bonusPlays: 0 },
     finishOrder: [],
     phase: { kind: 'play', deadline: 60_000 },
     log: [],

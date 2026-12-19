@@ -63,7 +63,7 @@ export function newGame(
     })),
     drawPile: deal.drawPile,
     discard: [],
-    turn: { seat: first, playsLeft: 1, bonusPlays: 0 },
+    turn: { seat: first, bonusPlays: 0 },
     phase: { kind: 'play', deadline: now },
     rng,
     log: [],
@@ -133,13 +133,26 @@ export function advance(state: GameState, now: number): GameState {
       draft.seats[draft.turn.seat].away = true
       autoPlay(draft, phase.deadline)
     } else if (phase.kind === 'window') closeWindow(draft, phase, phase.deadline)
-    else finishChoice(draft, phase, phase.deadline)
+    else {
+      markMissedOwnPicks(draft, phase)
+      finishChoice(draft, phase, phase.deadline)
+    }
   }
   return draft
 }
 
 type WindowPhase = Extract<Phase, { kind: 'window' }>
 type ChoicePhase = Extract<Phase, { kind: 'choice' }>
+
+// The owner's away rule: letting an own-hand pick run out counts as a missed turn, so a player
+// who walked off doesn't hold up each later pick for its full 5 minutes.
+function markMissedOwnPicks(draft: GameState, phase: ChoicePhase): void {
+  for (const choice of phase.choices) {
+    if (choice.picked === undefined && choice.kind === 'cards' && choice.pickFrom === 'own-hand') {
+      seatById(draft, choice.seat).away = true
+    }
+  }
+}
 
 function isDue(phase: Phase, now: number): phase is Exclude<Phase, { kind: 'over' }> {
   return phase.kind !== 'over' && phase.deadline <= now
@@ -636,13 +649,8 @@ function discardCards(draft: GameState, seat: Seat, cards: Card[], at: number): 
 
 function continueTurn(draft: GameState, openedAt: number): void {
   const current = draft.seats[draft.turn.seat]
-  if (current.hand.length > 0 && draft.turn.playsLeft > 1) {
-    draft.turn = { ...draft.turn, playsLeft: draft.turn.playsLeft - 1 }
-    draft.phase = { kind: 'play', deadline: openedAt + playLength(draft, current) }
-    return
-  }
   if (current.hand.length > 0 && draft.turn.bonusPlays > 0) {
-    draft.turn = { ...draft.turn, playsLeft: 1, bonusPlays: draft.turn.bonusPlays - 1 }
+    draft.turn = { ...draft.turn, bonusPlays: draft.turn.bonusPlays - 1 }
     const deadline = openedAt + playLength(draft, current)
     draft.phase = { kind: 'play', deadline, optional: true }
     return
@@ -702,7 +710,7 @@ function endOfTurn(draft: GameState, openedAt: number): void {
 function startTurn(draft: GameState, index: number, openedAt: number, extra = false): void {
   const seat = draft.seats[index]
   dropShield(draft, seat)
-  draft.turn = { seat: index, playsLeft: 1, bonusPlays: seat.turnPlays - 1 }
+  draft.turn = { seat: index, bonusPlays: seat.turnPlays - 1 }
   const drawn: Card | undefined = seat.noDraw ? undefined : draft.drawPile[0]
   if (drawn) {
     draft.drawPile = draft.drawPile.slice(1)

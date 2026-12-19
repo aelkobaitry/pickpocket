@@ -81,15 +81,13 @@ export function turnText(game: PlayerView, seating: Seating): string {
   const turn = seating.turn
   if (!turn) return ''
   if (!turn.you) return `${turn.name}’s turn`
-  const { playsLeft, bonusPlays } = game.turn
+  const { bonusPlays } = game.turn
   if (game.phase.kind === 'play' && game.phase.optional) {
     return bonusPlays > 0
       ? `Your turn · up to ${bonusPlays + 1} more plays`
       : 'Your turn · one more play'
   }
-  const most = playsLeft + bonusPlays
-  if (bonusPlays > 0) return `Your turn · up to ${most} plays`
-  return most > 1 ? `Your turn · ${most} plays left` : 'Your turn'
+  return bonusPlays > 0 ? `Your turn · up to ${bonusPlays + 1} plays` : 'Your turn'
 }
 
 export function seatTags(marks: Partial<SeatMarks>): string[] {

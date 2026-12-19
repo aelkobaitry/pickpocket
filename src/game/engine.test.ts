@@ -44,7 +44,7 @@ function table(hands: Card[][], turn = 0, drawPile: Card[] = cards(SELF, 5)): Ga
     ...base,
     seats: base.seats.map((s, i) => ({ ...s, hand: hands[i], out: hands[i].length === 0 })),
     drawPile,
-    turn: { seat: turn, playsLeft: 1, bonusPlays: 0 },
+    turn: { seat: turn, bonusPlays: 0 },
     phase: { kind: 'play', deadline: T0 + turnMs },
     log: [],
   }
@@ -87,7 +87,7 @@ describe('newGame', () => {
     expect(state.drawPile).toHaveLength(12 - 1)
     expect(state.rules).toBe(4)
     expect(state.discard).toEqual([])
-    expect(state.turn.playsLeft).toBe(1)
+    expect(state.turn.bonusPlays).toBe(0)
     expect(state.phase).toEqual({ kind: 'play', deadline: T0 + turnMs })
     expect(state.log).toEqual([{ at: T0, type: 'turn', seat: `p${first}`, drew: true }])
   })
@@ -240,7 +240,7 @@ describe('turns', () => {
     expect(hand(after, 0)).toEqual([state.seats[0].hand[1].id])
     expect(hand(after, 1)).toEqual([...hand(state, 1), pile[0].id])
     expect(after.drawPile).toEqual(pile.slice(1))
-    expect(after.turn).toEqual({ seat: 1, playsLeft: 1, bonusPlays: 0 })
+    expect(after.turn).toEqual({ seat: 1, bonusPlays: 0 })
     expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 10 + windowMs + turnMs })
     expect(after.log).toEqual([
       { at: T0 + 10, type: 'play', seat: 'p0', card: played },
@@ -265,15 +265,6 @@ describe('turns', () => {
     expect(after.log[1]).toEqual({ at: T0 + windowMs, type: 'turn', seat: 'p1', drew: false })
   })
 
-  test('a seat with plays left plays again with a fresh deadline', () => {
-    const base = table([cards(SELF, 3), cards(SELF, 2), cards(SELF, 2)], 0)
-    const state: GameState = { ...base, turn: { seat: 0, playsLeft: 2, bonusPlays: 0 } }
-    const after = resolved(state, play('p0', state.seats[0].hand[0].id), T0 + 5)
-    expect(after.turn).toEqual({ seat: 0, playsLeft: 1, bonusPlays: 0 })
-    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 5 + windowMs + turnMs })
-    expect(after.seats[0].hand).toHaveLength(2)
-  })
-
   test('a turn start clears the shield and any extra plays', () => {
     const base = table([cards(SELF, 2), cards(SELF, 2), cards(SELF, 2)], 0)
     const state: GameState = {
@@ -281,7 +272,7 @@ describe('turns', () => {
       seats: base.seats.map((s) => (s.id === 'p1' ? { ...s, shielded: true } : s)),
     }
     const after = resolved(state, play('p0', state.seats[0].hand[0].id), T0)
-    expect(after.turn).toEqual({ seat: 1, playsLeft: 1, bonusPlays: 0 })
+    expect(after.turn).toEqual({ seat: 1, bonusPlays: 0 })
     expect(after.seats[1]).toMatchObject({ shielded: false })
   })
 
@@ -306,11 +297,12 @@ describe('going out and winning', () => {
     expect(after.log).toContainEqual({ at: T0 + windowMs, type: 'out', seats: ['p0'] })
   })
 
-  test('a seat with plays left but no cards ends its turn and goes out', () => {
+  test('a seat with an optional play left but no cards ends its turn and goes out', () => {
     const base = table([cards(SELF, 1), cards(SELF, 2), cards(SELF, 2)], 0)
-    const state: GameState = { ...base, turn: { seat: 0, playsLeft: 2, bonusPlays: 0 } }
+    const state: GameState = { ...base, turn: { seat: 0, bonusPlays: 1 } }
     const after = resolved(state, play('p0', state.seats[0].hand[0].id), T0)
-    expect(after.turn).toEqual({ seat: 1, playsLeft: 1, bonusPlays: 0 })
+    expect(after.turn).toEqual({ seat: 1, bonusPlays: 0 })
+    expect(after.seats[0].out).toBe(true)
   })
 
   test('the last seat still in wins', () => {
@@ -330,7 +322,7 @@ describe('going out and winning', () => {
   test('a seat at 0 cards mid-turn stays in, can be targeted, and goes out when the turn ends', () => {
     const mine = cards(BURGLE.kind, 3)
     const base = table([mine, cards(SELF, BURGLE.effect.count), cards(SELF, 2)], 0, [])
-    const state: GameState = { ...base, turn: { seat: 0, playsLeft: 1, bonusPlays: 1 } }
+    const state: GameState = { ...base, turn: { seat: 0, bonusPlays: 1 } }
     const emptied = settled(state, play('p0', mine[0].id, 'p1'), T0)
     expect(emptied.seats[1]).toMatchObject({ hand: [], out: false })
     expect(emptied.phase).toEqual({ kind: 'play', deadline: T0 + turnMs, optional: true })
@@ -465,18 +457,29 @@ describe('advance', () => {
     expect(s.phase).toEqual({ kind: 'play', deadline: at + turnMs })
   })
 
-  test('a second play in the turn that timed out runs on the bot delay', () => {
+  test('an optional play in the turn that timed out ends the turn after the bot delay', () => {
     const state: GameState = {
       ...table([cards(SELF, 4), cards(SELF, 3), cards(SELF, 3)], 0),
-      turn: { seat: 0, playsLeft: 2, bonusPlays: 0 },
+      turn: { seat: 0, bonusPlays: 1 },
     }
     const first = advance(state, T0 + turnMs)
     expect(first.log.at(-1)).toMatchObject({ type: 'play', seat: 'p0', auto: true })
     const second = advance(first, T0 + turnMs + windowMs)
-    expect(second.turn).toEqual({ seat: 0, playsLeft: 1, bonusPlays: 0 })
-    expect(second.phase).toEqual({ kind: 'play', deadline: T0 + turnMs + windowMs + botDelayMs })
+    expect(second.turn).toEqual({ seat: 0, bonusPlays: 0 })
+    expect(second.phase).toEqual({
+      kind: 'play',
+      deadline: T0 + turnMs + windowMs + botDelayMs,
+      optional: true,
+    })
     const done = advance(second, T0 + turnMs + windowMs + botDelayMs)
-    expect(done.log.filter((e) => e.type === 'play' && e.seat === 'p0')).toHaveLength(2)
+    expect(done.log.filter((e) => e.type === 'play' && e.seat === 'p0')).toHaveLength(1)
+    expect(done.log).toContainEqual({
+      at: T0 + turnMs + windowMs + botDelayMs,
+      type: 'pass',
+      seat: 'p0',
+      auto: true,
+    })
+    expect(done.turn.seat).toBe(1)
     expect(done.seats[0].away).toBe(true)
   })
 
@@ -1020,7 +1023,7 @@ describe('optional plays', () => {
     const { mine, after } = rushed()
     expect(hand(after, 0)).toHaveLength(mine.length - 1 + 1)
     expect(hand(after, 1)).toHaveLength(2)
-    expect(after.turn).toEqual({ seat: 0, playsLeft: 1, bonusPlays: 0 })
+    expect(after.turn).toEqual({ seat: 0, bonusPlays: 0 })
     expect(after.phase).toEqual({ kind: 'play', deadline: T0 + turnMs, optional: true })
   })
 
@@ -1300,21 +1303,56 @@ describe('choice deadlines', () => {
     const answered = ok(applyAction(opened, choose('p2', hand(opened, 2).slice(0, 1)), T0 + 10))
     const deadline = T0 + ownChoiceMs
     expect(advance(answered, deadline - 1)).toBe(answered)
-    const after = advance(answered, deadline + 3 * turnMs + 5)
+    const after = advance(answered, deadline)
     const took = after.log.filter((e) => e.type === 'took')
     expect(took.map((e) => e.at)).toEqual([deadline, deadline, deadline])
     expect(hand(after, 0)).toContain(hand(opened, 2)[0])
-    expect(after.log.find((e) => e.type === 'turn' && e.at === deadline)).toMatchObject({
-      seat: 'p1',
-    })
-    expect(advance(answered, deadline + 3 * turnMs + 5)).toEqual(after)
+    expect(after.log.at(-1)).toEqual({ at: deadline, type: 'turn', seat: 'p1', drew: true })
+    const later = advance(answered, deadline + 3 * turnMs + 5)
+    expect(later.log.slice(0, after.log.length)).toEqual(after.log)
+    expect(advance(answered, deadline + 3 * turnMs + 5)).toEqual(later)
   })
 
-  test('a choice that runs out never marks its choosers away', () => {
+  test('a pick from your own hand that runs out marks its chooser away, like a missed turn', () => {
     const opened = cityTaxTable()
-    const after = advance(opened, T0 + ownChoiceMs)
-    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + ownChoiceMs + turnMs })
-    expect(after.seats.map((s) => s.away)).toEqual([false, false, false, false])
+    const answered = ok(applyAction(opened, choose('p2', hand(opened, 2).slice(0, 1)), T0 + 10))
+    const after = advance(answered, T0 + ownChoiceMs)
+    expect(after.seats.map((s) => s.away)).toEqual([false, true, false, true])
+    expect(after.turn.seat).toBe(1)
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + ownChoiceMs + botDelayMs })
+  })
+
+  test('after a missed pick, later picks wait only the bot delay until the player is back', () => {
+    const at = T0 + ownChoiceMs
+    const missed = advance(cityTaxTable(['p2', 'p3']), at)
+    expect(missed.seats.map((s) => s.away)).toEqual([false, true, true, true])
+    const again: GameState = {
+      ...missed,
+      turn: { seat: 0, bonusPlays: 0 },
+      phase: { kind: 'play', deadline: at + turnMs },
+    }
+    const tax = again.seats[0].hand.find((c) => c.kind === CITY_TAX.kind)!
+    expect(settled(again, play('p0', tax.id), at + windowMs).phase).toMatchObject({
+      kind: 'choice',
+      deadline: at + windowMs + botDelayMs,
+    })
+    const back = ok(applyAction(again, away('p1', false), at))
+    expect(settled(back, play('p0', tax.id), at + windowMs).phase).toMatchObject({
+      kind: 'choice',
+      deadline: at + windowMs + ownChoiceMs,
+    })
+  })
+
+  test('a pick from another hand or a rarity that runs out marks nobody away', () => {
+    for (const kind of [PICKPOCKET.kind, LOOT.kind]) {
+      const mine = cards(kind, 2)
+      const state = table([mine, cards(SELF, 4), cards(SELF, 4)], 0)
+      const opened = settled(state, play('p0', mine[0].id, 'p1'), T0)
+      expect(opened.phase).toMatchObject({ kind: 'choice', deadline: T0 + choiceMs })
+      const after = advance(opened, T0 + choiceMs)
+      expect(after.phase.kind).toBe('play')
+      expect(after.seats.map((s) => s.away)).toEqual([false, false, false])
+    }
   })
 
   test('random picks differ across seeds', () => {
@@ -1881,15 +1919,19 @@ describe('setAway', () => {
   })
 
   test('a seat that comes back mid-turn gets full lengths from the next phase', () => {
-    const lieLow: GameState = { ...base, turn: { seat: 0, playsLeft: 2, bonusPlays: 0 } }
+    const lieLow: GameState = { ...base, turn: { seat: 0, bonusPlays: 1 } }
     const shortened = ok(applyAction(lieLow, away('p0'), T0))
     const played = advance(shortened, T0 + botDelayMs)
     expect(played.log.at(-1)).toMatchObject({ type: 'play', seat: 'p0', auto: true })
     const back = ok(applyAction(played, away('p0', false), T0 + botDelayMs + 10))
     expect(back.phase).toEqual(played.phase)
     const second = advance(back, T0 + botDelayMs + windowMs)
-    expect(second.turn).toEqual({ seat: 0, playsLeft: 1, bonusPlays: 0 })
-    expect(second.phase).toEqual({ kind: 'play', deadline: T0 + botDelayMs + windowMs + turnMs })
+    expect(second.turn).toEqual({ seat: 0, bonusPlays: 0 })
+    expect(second.phase).toEqual({
+      kind: 'play',
+      deadline: T0 + botDelayMs + windowMs + turnMs,
+      optional: true,
+    })
   })
 
   test('a present player who times out auto-plays at exactly turnMs', () => {

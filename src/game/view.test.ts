@@ -317,11 +317,7 @@ describe('viewFor', () => {
     expect(view.drawCount).toBe(state.drawPile.length)
     expect(view.discardTop).toBeNull()
     expect(view.discardCount).toBe(0)
-    expect(view.turn).toEqual({
-      seat: state.seats[state.turn.seat].id,
-      playsLeft: 1,
-      bonusPlays: 0,
-    })
+    expect(view.turn).toEqual({ seat: state.seats[state.turn.seat].id, bonusPlays: 0 })
     expect(view.phase).toEqual({ kind: 'play', deadline: T0 + 60_000 })
     expect(view.config).toEqual({
       turnMs: 60_000,

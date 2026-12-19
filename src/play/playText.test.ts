@@ -103,7 +103,7 @@ describe('starting a play', () => {
   })
 
   test('a second play of a two-play turn is a play like any other', () => {
-    const g = game({ turn: { seat: 'fox', playsLeft: 1, bonusPlays: 1 } })
+    const g = game({ turn: { seat: 'fox', bonusPlays: 1 } })
     expect(canPlay(g)).toBe(true)
     expect(startPlay(g, cardOf(g, 'giant-shield').id)?.kind).toBe('send')
   })
@@ -191,11 +191,8 @@ describe('waiting line', () => {
 
   test('says whose card is awaited', () => {
     expect(waitingText(game(), NAMES)).toBe('Your turn: play a card.')
-    expect(waitingText(game({ turn: { seat: 'fox', playsLeft: 1, bonusPlays: 1 } }), NAMES)).toBe(
+    expect(waitingText(game({ turn: { seat: 'fox', bonusPlays: 1 } }), NAMES)).toBe(
       'Your turn: play a card. You may play 1 more after it.',
-    )
-    expect(waitingText(game({ turn: { seat: 'fox', playsLeft: 2, bonusPlays: 0 } }), NAMES)).toBe(
-      'Your turn: play a card. 2 plays left.',
     )
     expect(waitingText(game({}, 'owl'), NAMES)).toBe('Waiting for Fox to play a card…')
   })
@@ -356,19 +353,41 @@ describe('a choice', () => {
 
   test('a pick from your own hand runs on the longer own-choice length', () => {
     const config = game().config
-    const phase = (own: boolean) =>
+    const choosing = (own: boolean) =>
       choiceOf(
         cityTax,
         [{ seat: 'fox', kind: 'cards' as const, count: 1, own, answered: false }],
         'fox',
-      ).phase
-    expect(choiceLength(phase(true), config)).toBe(config.ownChoiceMs)
-    expect(choiceLength(phase(false), config)).toBe(config.choiceMs)
+      )
+    expect(choiceLength(choosing(true))).toBe(config.ownChoiceMs)
+    expect(choiceLength(choosing(false))).toBe(config.choiceMs)
+    expect(choiceLength(game())).toBe(config.choiceMs)
     expect(secondsLeftText(1)).toBe('1 second left')
     expect(secondsLeftText(59)).toBe('59 seconds left')
     expect(secondsLeftText(60)).toBe('1 minute left')
     expect(secondsLeftText(299)).toBe('4 minutes 59 seconds left')
     expect(secondsLeftText(300)).toBe('5 minutes left')
+  })
+
+  test('a choice left only to away players runs on the bot delay', () => {
+    const config = game().config
+    const givers = (answered: boolean) => [
+      { seat: 'fox', kind: 'cards' as const, count: 1, own: true, answered },
+      { seat: 'cat', kind: 'cards' as const, count: 1, own: true, answered: false },
+    ]
+    const awayAt = (g: PlayerView, ids: string[]) => ({
+      ...g,
+      seats: g.seats.map((s) => (ids.includes(s.id) ? { ...s, away: true } : s)),
+    })
+    expect(choiceLength(awayAt(choiceOf(cityTax, givers(false), 'elk'), ['fox', 'cat']))).toBe(
+      config.botDelayMs,
+    )
+    expect(choiceLength(awayAt(choiceOf(cityTax, givers(true), 'elk'), ['cat']))).toBe(
+      config.botDelayMs,
+    )
+    expect(choiceLength(awayAt(choiceOf(cityTax, givers(false), 'elk'), ['cat']))).toBe(
+      config.ownChoiceMs,
+    )
   })
 
   test('the countdown runs on the given clock against the full choice', () => {

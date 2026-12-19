@@ -310,7 +310,7 @@ describe('playing a card', () => {
     const t = setup({ action: async () => json({ version: 4 }) })
     const user = userEvent.setup()
     const log = [{ at: 0, type: 'turn' as const, seat: 'fox', drew: false }]
-    act(() => t.room.push(myTurn({ turn: { seat: 'fox', playsLeft: 1, bonusPlays: 1 }, log })))
+    act(() => t.room.push(myTurn({ turn: { seat: 'fox', bonusPlays: 1 }, log })))
     expect(screen.getByText('Your turn · up to 2 plays')).toBeInTheDocument()
     expect(
       screen.getByText('Your turn: play a card. You may play 1 more after it.'),
@@ -320,7 +320,7 @@ describe('playing a card', () => {
     expect(sent(t)).toHaveLength(1)
 
     const after = fakeGame(['fox', 'owl', 'cat'], 'fox', {
-      turn: { seat: 'fox', playsLeft: 1, bonusPlays: 0 },
+      turn: { seat: 'fox', bonusPlays: 0 },
       phase: { kind: 'play', deadline: 60_000, optional: true },
       log: [...log, { at: 1, type: 'play', seat: 'fox', card: { id: 'c5', kind: 'giant-shield' } }],
     })
@@ -587,7 +587,7 @@ describe('the cancel window', () => {
     act(() => t.room.push(room('Owl', game)))
     await user.click(alibiButton()!)
     const closed = fakeGame(['fox', 'owl', 'cat'], 'owl', {
-      turn: { seat: 'owl', playsLeft: 1, bonusPlays: 0 },
+      turn: { seat: 'owl', bonusPlays: 0 },
       log: [...game.log, { at: 9, type: 'turn', seat: 'owl', drew: true }],
     })
     act(() => t.room.push(room('Owl', closed)))
@@ -858,7 +858,7 @@ describe('choices', () => {
     await user.click(pick('Burn'))
     await user.click(confirm())
     const closed = fakeGame(['fox', 'owl', 'cat'], 'fox', {
-      turn: { seat: 'owl', playsLeft: 1, bonusPlays: 0 },
+      turn: { seat: 'owl', bonusPlays: 0 },
       log: [
         ...game.log,
         { at: 9, type: 'took', seat: 'fox', from: 'owl', count: 1 },
@@ -962,7 +962,7 @@ test('the event log shows the newest line and opens for more', async () => {
       room(
         'Owl',
         fakeGame(['fox', 'owl', 'cat'], 'owl', {
-          turn: { seat: 'owl', playsLeft: 1, bonusPlays: 0 },
+          turn: { seat: 'owl', bonusPlays: 0 },
           log,
         }),
       ),

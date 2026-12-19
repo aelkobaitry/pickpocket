@@ -42,7 +42,7 @@ export function ChoicePanel({ game, names, now, choice }: ChoicePanelProps) {
   }, [asking])
 
   const summary = choiceSummary(game, names)
-  const fullMs = choiceLength(game.phase, game.config)
+  const fullMs = choiceLength(game)
   const clock = phase && choiceClock(phase, now(), fullMs)
   if (!summary || !clock) return null
   const over = clock.seconds === 0

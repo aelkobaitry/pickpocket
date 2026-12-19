@@ -159,12 +159,9 @@ export function waitingText(game: PlayerView, names: Names): string {
         return 'You may play another card, or end your turn.'
       }
       if (game.turn.seat !== game.you) return `Waiting for ${who(game.turn.seat)} to play a card…`
-      const { playsLeft, bonusPlays } = game.turn
-      if (bonusPlays > 0) {
-        return `Your turn: play a card. You may play ${bonusPlays} more after it.`
-      }
-      return playsLeft > 1
-        ? `Your turn: play a card. ${playsLeft} plays left.`
+      const { bonusPlays } = game.turn
+      return bonusPlays > 0
+        ? `Your turn: play a card. You may play ${bonusPlays} more after it.`
         : 'Your turn: play a card.'
     }
     case 'choice':
@@ -436,8 +433,13 @@ export function choiceClock(phase: PhaseView, now: number, choiceMs: number) {
   return phase.kind === 'choice' ? countdown(phase.deadline, now, choiceMs) : null
 }
 
-export function choiceLength(phase: PhaseView, config: PlayerView['config']): number {
+export function choiceLength(game: PlayerView): number {
+  const { phase, config } = game
   if (phase.kind !== 'choice') return config.choiceMs
+  const open = phase.choices.filter((c) => !c.answered)
+  const away = (id: string) => game.seats.find((s) => s.id === id)?.away === true
+  // The engine gives a choice left only to away seats the bot delay, not the full length.
+  if (open.length > 0 && open.every((c) => away(c.seat))) return config.botDelayMs
   return phase.choices.some((c) => c.own) ? config.ownChoiceMs : config.choiceMs
 }
 

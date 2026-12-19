@@ -110,8 +110,8 @@ export interface GameState {
   seats: Seat[]
   drawPile: Card[]
   discard: Card[]
-  // playsLeft are required, counting the one due; bonusPlays may be skipped with endTurn.
-  turn: { seat: number; playsLeft: number; bonusPlays: number }
+  // bonusPlays: optional plays still to come after the one now due; endTurn skips them.
+  turn: { seat: number; bonusPlays: number }
   phase: Phase
   rng: RngState
   log: LogEntry[]

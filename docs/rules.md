@@ -21,6 +21,7 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 - Picking a card from another player's hand (Pickpocket) or a rarity (Looting Spree): 15 seconds.
 - Picking a card from your own hand to give up (City Tax): 5 minutes, so it can be a tactical choice.
 - When a pick runs out, it is made at random.
+- Letting a pick from your own hand run out counts as a missed turn, the same as letting your turn run out: you are marked away, and your turns and picks are made at random after a moment until you are back at the table.
 
 ## Card rulings
 
@@ -29,6 +30,7 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 - Counterattack: played when a card hits you. The card's own player becomes its only target, as if you had played it, so nobody else is hit, even by a group card such as City Tax or Corpse Explosion. You make the card's choices (Pickpocket's pick, Looting Spree's rarity); random stays random. Its player may Counterattack back.
 - Dual Wield: another card's effect runs twice, at the same player if it can. It can't be paired with a Decoy Trap, a Counterattack or another Dual Wield.
 - No Retreat: for the rest of the game you draw from neither pile, and you may play two cards a turn, this one counting as the first. The second play is optional: you may end your turn after one.
+- No Retreat played as an extra play (after Adrenaline Rush, say) still gives its own extra play that turn, so that turn can have three plays. Open point for the owner: this is how the game plays today, not a ruling.
 - Tactical Planning: you take an extra turn straight after this one, with its own draw.
 - Apprehend: the player's next turn is skipped, draw included.
 - Scavenge and Raise Dead: if the discard pile holds fewer cards than they draw, take what is there.

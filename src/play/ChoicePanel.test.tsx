@@ -97,6 +97,32 @@ test('a card to give up from your own hand gets five minutes, shown as minutes a
   expect(timer).toHaveAccessibleName('Pick countdown, 4 minutes 13 seconds left')
 })
 
+test('a choice left only to away givers starts its bar full on the bot delay', () => {
+  const tax = { seat: 'fox', card: { id: 'c91', kind: 'city-tax' } }
+  const base = fakeGame(['fox', 'owl', 'cat'], 'fox')
+  const game = {
+    ...base,
+    seats: base.seats.map((s) => (s.id === 'fox' ? s : { ...s, away: true })),
+    phase: {
+      kind: 'choice' as const,
+      played: tax,
+      strike: strikeOf(tax),
+      choices: ['owl', 'cat'].map((seat) => ({
+        seat,
+        kind: 'cards' as const,
+        count: 1,
+        own: true,
+        answered: false,
+      })),
+      deadline: 1_500,
+    },
+  }
+  const { container } = render(<ChoicePanel game={game} names={NAMES} now={() => 0} />)
+  const drain = container.querySelector<HTMLElement>('.window-bar > span')!
+  expect(drain.style.getPropertyValue('--left')).toBe('1')
+  expect(screen.getByRole('timer')).toHaveTextContent('0:02')
+})
+
 test('cards are toggle buttons that show the pick and hand presses to the controls', () => {
   const choice = controls({ picked: ['c2'] })
   render(<ChoicePanel game={burnGame()} names={NAMES} now={() => 0} choice={choice} />)
