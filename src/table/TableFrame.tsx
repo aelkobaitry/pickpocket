@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ringPlaces } from './seating.ts'
 import type { RingSide } from './seating.ts'
 
-export const MAX_OPPONENTS = 7
+export const MAX_OPPONENTS = 5
 
 interface TableFrameProps {
   header?: ReactNode

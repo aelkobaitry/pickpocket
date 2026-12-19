@@ -3,7 +3,8 @@ import type { PersonView, RoomView, Status } from '../live/index.js'
 
 // Matches server/nickname.ts, which has the final say.
 export const NICKNAME_MAX = 16
-export const MAX_SEATS = 8
+// Matches server/room.ts.
+export const MAX_SEATS = 6
 
 export function cleanNickname(raw: string): string {
   return raw.normalize('NFC').trim()

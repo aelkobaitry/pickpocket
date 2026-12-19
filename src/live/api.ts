@@ -4,11 +4,14 @@ import type { ClientAction, JoinReply, VersionReply } from './protocol.js'
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  // A sentence from the server saying what to fix, sent with some codes.
+  readonly detail?: string
 
-  constructor(status: number, code: string) {
+  constructor(status: number, code: string, detail?: string) {
     super(`${status} ${code}`)
     this.status = status
     this.code = code
+    if (detail !== undefined) this.detail = detail
   }
 }
 
@@ -55,11 +58,15 @@ export function createApi({
       body: body ? JSON.stringify(body) : undefined,
       cache: 'no-store',
     })
-    const data = (await response.json().catch(() => null)) as { error?: unknown } | null
+    const data = (await response.json().catch(() => null)) as {
+      error?: unknown
+      detail?: unknown
+    } | null
     if (!response.ok) {
       const code = typeof data?.error === 'string' ? data.error : 'unknown'
       if (response.status === 401 && code === 'unknown-token' && sent) clearToken(sent)
-      throw new ApiError(response.status, code)
+      const detail = typeof data?.detail === 'string' ? data.detail : undefined
+      throw new ApiError(response.status, code, detail)
     }
     return data as T
   }

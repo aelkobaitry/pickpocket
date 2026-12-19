@@ -85,7 +85,7 @@ export interface NextGameSummary {
   wait: string | null
 }
 
-// Past this many, the seated list is a count, so eight players still leave the piles room on a phone.
+// Past this many, the seated list is a count, so six players still leave the piles room on a phone.
 const MAX_SEATED_NAMES = 4
 
 export function nextGameSummary(lobby: LobbySummary, you: You, game: PlayerView): NextGameSummary {

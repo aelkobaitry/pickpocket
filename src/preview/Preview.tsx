@@ -42,7 +42,17 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
             ) : game.phase.kind === 'choice' ? (
               <PreviewChoicePanel game={game} names={names} />
             ) : (
-              <p className="play-waiting">{waitingText(game, names)}</p>
+              <p className="play-waiting" data-your-turn={game.turn.seat === game.you || undefined}>
+                {waitingText(game, names)}
+                {game.phase.kind === 'play' && game.phase.optional && (
+                  <>
+                    {' '}
+                    <button type="button" className="button button-small play-end-turn">
+                      End turn
+                    </button>
+                  </>
+                )}
+              </p>
             )}
           </div>
           <EventLog lines={logLines(game, names)} />
@@ -99,7 +109,8 @@ function PreviewChoicePanel({
   names: Readonly<Record<string, string>>
 }) {
   const [picked, setPicked] = useState<string[]>([])
-  const count = game.phase.kind === 'choice' ? (game.phase.mine?.count ?? 0) : 0
+  const mine = game.phase.kind === 'choice' ? game.phase.mine : undefined
+  const count = mine?.kind === 'cards' ? mine.count : 0
   return (
     <ChoicePanel
       game={game}
@@ -119,6 +130,7 @@ function PreviewChoicePanel({
           })
         },
         confirm() {},
+        pickRarity() {},
       }}
     />
   )
@@ -152,14 +164,15 @@ function PreviewHeader() {
     <nav className="preview-nav" aria-label="Previews">
       <strong>Pickpocket preview</strong>
       <a href="?preview=3">3 players</a>
-      <a href="?preview=8">8 players</a>
+      <a href="?preview=6">6 players</a>
       <a href="?preview=hand">Big hand</a>
       <a href="?preview=huge">Huge hand</a>
       <a href="?preview=watch">Watching</a>
       <a href="?preview=window">Cancel window</a>
       <a href="?preview=choice">Take a card</a>
       <a href="?preview=give">Give a card</a>
-      <a href="?preview=burn">Burn cards</a>
+      <a href="?preview=rarity">Pick a rarity</a>
+      <a href="?preview=more">Play another</a>
       <a href="?preview=pick-wait">Someone picking</a>
       <a href="?preview=over">Game over</a>
       <a href="?preview=over-tie">Tie</a>

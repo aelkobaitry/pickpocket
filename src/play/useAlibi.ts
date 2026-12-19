@@ -27,7 +27,7 @@ export function useAlibi(game: PlayerView): AlibiControls {
   const [sent, setSent] = useState<number | null>(null)
   const [sending, setSending] = useState(false)
   const busy = useRef(false)
-  // Every Alibi and every play adds to the log, so its length tells one window from the next.
+  // Every cancel and every play adds to the log, so its length tells one window from the next.
   const at = game.log.length
   const latest = useRef(at)
   useEffect(() => {

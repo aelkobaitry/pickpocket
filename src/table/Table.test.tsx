@@ -18,10 +18,8 @@ const seatNames = () =>
 
 test('a player sees the others around the table, the piles and their own hand', () => {
   const game = fakeGame(IDS, 'c', {
-    discard: [
-      { id: 'c50', kind: 'torch' },
-      { id: 'c51', kind: 'watchdog' },
-    ],
+    discardTop: { id: 'c51', kind: 'giant-shield' },
+    discardCount: 2,
     drawCount: 17,
   })
   game.seats[0].shielded = true
@@ -31,11 +29,15 @@ test('a player sees the others around the table, the piles and their own hand', 
 
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(3)
   expect(seatNames().sort()).toEqual(
-    ['Elk, 0 cards, Out', 'Fox, 8 cards, Their turn, Watchdog', 'Owl, 7 cards, Host, Away'].sort(),
+    [
+      'Elk, 0 cards, Out',
+      'Fox, 8 cards, Their turn, Giant Shield',
+      'Owl, 7 cards, Host, Away',
+    ].sort(),
   )
   expect(screen.getByRole('img', { name: 'Draw pile, 17 cards' })).toBeInTheDocument()
   expect(
-    screen.getByRole('img', { name: 'Discard pile, 2 cards, Watchdog on top' }),
+    screen.getByRole('img', { name: 'Discard pile, 2 cards, Giant Shield on top' }),
   ).toBeInTheDocument()
 
   const hand = screen.getByRole('group', { name: 'Your hand' })
@@ -66,12 +68,12 @@ test('a player who is out has no cards to show', () => {
 })
 
 test('someone not playing sees every seat with card backs and no hand', () => {
-  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
-  renderTable(fakeGame(ids, null), { names: {}, left: ['h'] }, <p>You’re watching.</p>)
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f']
+  renderTable(fakeGame(ids, null), { names: {}, left: ['f'] }, <p>You’re watching.</p>)
   expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
   expect(screen.queryAllByRole('button')).toHaveLength(0)
-  expect(document.querySelectorAll('.seat-slot')).toHaveLength(7)
-  expect(document.querySelectorAll('.seat')).toHaveLength(8)
+  expect(document.querySelectorAll('.seat-slot')).toHaveLength(5)
+  expect(document.querySelectorAll('.seat')).toHaveLength(6)
   expect(document.querySelectorAll('.card-face')).toHaveLength(0)
   expect(screen.getByRole('group', { name: 'Player, 8 cards, Their turn' })).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'Player, 7 cards, Left' })).toBeInTheDocument()

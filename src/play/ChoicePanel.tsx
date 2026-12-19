@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { Card as CardData, PlayerView } from '../game/index.js'
-import { Card } from '../table/index.ts'
+import type { Card as CardData, PlayerView, Rarity } from '../game/index.js'
+import { Card, RARITY_NAMES } from '../table/index.ts'
 import { choiceClock, choiceSummary, clockText } from './playText.ts'
 import { keyOf } from './useChoice.ts'
 import type { ChoiceControls } from './useChoice.ts'
@@ -80,7 +80,7 @@ export function ChoicePanel({ game, names, now, choice }: ChoicePanelProps) {
         {timer}
       </div>
       {bar}
-      {mine && choice ? (
+      {mine?.kind === 'cards' && choice ? (
         <MyPick
           cards={mine.cards}
           count={mine.count}
@@ -88,6 +88,8 @@ export function ChoicePanel({ game, names, now, choice }: ChoicePanelProps) {
           choice={choice}
           over={over}
         />
+      ) : mine?.kind === 'rarity' && choice ? (
+        <RarityPick options={mine.options} played={summary.played} choice={choice} over={over} />
       ) : (
         <p className="choice-waiting">{summary.waiting}</p>
       )}
@@ -143,6 +145,47 @@ function MyPick({
           {choice.sending ? 'Sending…' : 'Confirm'}
         </button>
       </div>
+    </>
+  )
+}
+
+function RarityPick({
+  options,
+  played,
+  choice,
+  over,
+}: {
+  options: readonly Rarity[]
+  played: string
+  choice: ChoiceControls
+  over: boolean
+}) {
+  const locked = choice.sending || choice.sent || over
+  return (
+    <>
+      <p className="choice-played">
+        {played} You keep stealing while the card matches. At 0:00 a random rarity is picked for
+        you.
+      </p>
+      <div className="choice-rarities" role="group" aria-label="Rarities">
+        {options.map((rarity) => (
+          <button
+            key={rarity}
+            type="button"
+            className="button button-small button-primary"
+            data-rarity={rarity}
+            disabled={locked}
+            onClick={() => choice.pickRarity(rarity)}
+          >
+            {RARITY_NAMES[rarity]}
+          </button>
+        ))}
+      </div>
+      {(choice.sending || choice.sent) && (
+        <p className="choice-count">
+          {choice.sent ? 'Sent. Waiting for the cards to move…' : 'Sending…'}
+        </p>
+      )}
     </>
   )
 }

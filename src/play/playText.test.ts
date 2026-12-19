@@ -1,5 +1,5 @@
 import { CARD_DEFS } from '../game/index.js'
-import type { LogEntry, PhaseView, PlayerView } from '../game/index.js'
+import type { ChoiceView, LogEntry, MyChoiceView, PhaseView, PlayerView } from '../game/index.js'
 import { ApiError } from '../live/index.js'
 import { fakeGame } from '../test/fakeRoom'
 import {
@@ -34,7 +34,7 @@ function game(overrides: Partial<PlayerView> = {}, you: string | null = 'fox') {
 describe('starting a play', () => {
   test('a card with no target is sent as it is', () => {
     const g = game()
-    for (const kind of ['shakedown', 'watchdog', 'lie-low', 'alibi']) {
+    for (const kind of ['city-tax', 'giant-shield', 'scavenge', 'decoy-trap']) {
       const card = cardOf(g, kind)
       expect(startPlay(g, card.id)).toEqual({
         kind: 'send',
@@ -47,7 +47,7 @@ describe('starting a play', () => {
     const g = game()
     g.seats[2].shielded = true
     g.seats[3] = { ...g.seats[3], out: true, cardCount: 0 }
-    for (const kind of ['rummage', 'snatch', 'torch']) {
+    for (const kind of ['pickpocket', 'burgle', 'burn']) {
       const card = cardOf(g, kind)
       expect(startPlay(g, card.id)).toEqual({
         kind: 'pick',
@@ -61,11 +61,11 @@ describe('starting a play', () => {
   test('with nobody to target, the card can still be played', () => {
     const g = game()
     for (const seat of g.seats.slice(1)) seat.shielded = true
-    const card = cardOf(g, 'snatch')
+    const card = cardOf(g, 'burgle')
     expect(startPlay(g, card.id)).toEqual({
       kind: 'no-target',
       cardId: card.id,
-      cardKind: 'snatch',
+      cardKind: 'burgle',
     })
   })
 
@@ -91,10 +91,16 @@ describe('starting a play', () => {
     expect(canPlay(game({}, null))).toBe(false)
   })
 
-  test('a second play of a Lie Low turn is a play like any other', () => {
+  test('a second play and an optional play are plays like any other', () => {
+    const optional = game({ phase: { kind: 'play', deadline: 1, optional: true } })
+    expect(canPlay(optional)).toBe(true)
+    expect(startPlay(optional, cardOf(optional, 'giant-shield').id)?.kind).toBe('send')
+  })
+
+  test('a second play of a two-play turn is a play like any other', () => {
     const g = game({ turn: { seat: 'fox', playsLeft: 2 } })
     expect(canPlay(g)).toBe(true)
-    expect(startPlay(g, cardOf(g, 'watchdog').id)?.kind).toBe('send')
+    expect(startPlay(g, cardOf(g, 'giant-shield').id)?.kind).toBe('send')
   })
 })
 
@@ -105,6 +111,7 @@ describe('play errors', () => {
     [409, 'card-not-in-hand', 'That card isn’t in your hand any more.'],
     [409, 'illegal-target', 'That player can’t be targeted now. Pick someone else.'],
     [409, 'target-required', 'That card needs a player. Pick one.'],
+    [409, 'must-play', 'You still have to play a card this turn.'],
     [409, 'game-over', 'The game is over.'],
     [409, 'something-new', 'That move isn’t allowed right now.'],
     [403, 'not-playing', 'You’re not playing in this game.'],
@@ -145,7 +152,7 @@ describe('turn timer', () => {
   })
 
   test('pauses during windows and choices, and stops when the game is over', () => {
-    const played = { seat: 'fox', card: { id: 'c1', kind: 'snatch' } }
+    const played = { seat: 'fox', card: { id: 'c1', kind: 'burgle' } }
     const window = { kind: 'window' as const, played, alibis: [], deadline: 7_000 }
     const choice = { kind: 'choice' as const, played, choices: [], deadline: 15_000 }
     expect(turnClock(window, 0)).toEqual({ state: 'paused', seconds: 0, urgent: false })
@@ -169,7 +176,7 @@ describe('turn timer', () => {
 })
 
 describe('waiting line', () => {
-  const played = { seat: 'owl', card: { id: 'c50', kind: 'snatch' }, target: 'fox' }
+  const played = { seat: 'owl', card: { id: 'c50', kind: 'burgle' }, target: 'fox' }
 
   test('says whose card is awaited', () => {
     expect(waitingText(game(), NAMES)).toBe('Your turn: play a card.')
@@ -179,65 +186,83 @@ describe('waiting line', () => {
     expect(waitingText(game({}, 'owl'), NAMES)).toBe('Waiting for Fox to play a card…')
   })
 
+  test('says an optional play may be used or ended', () => {
+    const phase = { kind: 'play' as const, deadline: 1, optional: true as const }
+    expect(waitingText(game({ phase }), NAMES)).toBe('You may play another card, or end your turn.')
+    expect(waitingText(game({ phase }, 'owl'), NAMES)).toBe(
+      'Waiting for Fox to play another card or end their turn…',
+    )
+  })
+
   test('names who still has to pick in a choice', () => {
-    const choice = (choices: { seat: string; count: number; answered: boolean }[]) =>
+    const choice = (choices: ChoiceView[]) =>
       game({ phase: { kind: 'choice', played, choices, deadline: 1 } })
-    expect(waitingText(choice([{ seat: 'owl', count: 1, answered: false }]), NAMES)).toBe(
-      'Waiting for Owl to pick 1 card…',
-    )
-    expect(waitingText(choice([{ seat: 'fox', count: 3, answered: false }]), NAMES)).toBe(
-      'Waiting for you to pick 3 cards…',
-    )
+    expect(
+      waitingText(
+        choice([{ seat: 'owl', kind: 'cards' as const, count: 1, answered: false }]),
+        NAMES,
+      ),
+    ).toBe('Waiting for Owl to pick 1 card…')
+    expect(
+      waitingText(
+        choice([{ seat: 'fox', kind: 'cards' as const, count: 3, answered: false }]),
+        NAMES,
+      ),
+    ).toBe('Waiting for you to pick 3 cards…')
     expect(
       waitingText(
         choice([
-          { seat: 'cat', count: 1, answered: false },
-          { seat: 'elk', count: 1, answered: true },
-          { seat: 'fox', count: 1, answered: false },
+          { seat: 'cat', kind: 'cards' as const, count: 1, answered: false },
+          { seat: 'elk', kind: 'cards' as const, count: 1, answered: true },
+          { seat: 'fox', kind: 'cards' as const, count: 1, answered: false },
         ]),
         NAMES,
       ),
     ).toBe('Waiting for Cat and you to each pick 1 card…')
-    expect(waitingText(choice([{ seat: 'cat', count: 1, answered: true }]), NAMES)).toBe(
-      'Waiting for the cards to move…',
-    )
+    expect(
+      waitingText(
+        choice([{ seat: 'cat', kind: 'cards' as const, count: 1, answered: true }]),
+        NAMES,
+      ),
+    ).toBe('Waiting for the cards to move…')
   })
 })
 
 describe('a choice', () => {
   const choiceOf = (
     played: { seat: string; card: { id: string; kind: string }; target?: string },
-    choices: { seat: string; count: number; answered: boolean }[],
+    choices: ChoiceView[],
     you: string | null,
-    mine?: { count: number; from: string; cards: { id: string; kind: string }[] },
+    mine?: MyChoiceView,
   ) =>
     game(
       { phase: { kind: 'choice', played, choices, deadline: 15_000, ...(mine ? { mine } : {}) } },
       you,
     )
-  const rummage = { seat: 'fox', card: { id: 'c90', kind: 'rummage' }, target: 'owl' }
-  const shakedown = { seat: 'owl', card: { id: 'c90', kind: 'shakedown' } }
-  const torch = { seat: 'owl', card: { id: 'c90', kind: 'torch' }, target: 'cat' }
+  const rummage = { seat: 'fox', card: { id: 'c90', kind: 'pickpocket' }, target: 'owl' }
+  const shakedown = { seat: 'owl', card: { id: 'c90', kind: 'city-tax' } }
+  const torch = { seat: 'owl', card: { id: 'c90', kind: 'burn' }, target: 'cat' }
   const hidden = [
-    { id: 'c3', kind: 'torch' },
-    { id: 'c8', kind: 'alibi' },
+    { id: 'c3', kind: 'burn' },
+    { id: 'c8', kind: 'decoy-trap' },
   ]
 
   test('the picker of a take is asked to pick from the other hand; the rest wait', () => {
-    const picker = choiceOf(rummage, [{ seat: 'fox', count: 1, answered: false }], 'fox', {
-      count: 1,
-      from: 'owl',
-      cards: hidden,
-    })
+    const picker = choiceOf(
+      rummage,
+      [{ seat: 'fox', kind: 'cards' as const, count: 1, answered: false }],
+      'fox',
+      { kind: 'cards', count: 1, from: 'owl', cards: hidden },
+    )
     expect(choiceSummary(picker, NAMES)).toEqual({
-      played: `You played ${name('rummage')} at Owl.`,
+      played: `You played ${name('pickpocket')} at Owl.`,
       ask: 'Pick 1 card to take from Owl’s hand.',
       waiting: 'Waiting for you to pick 1 card to take from Owl’s hand…',
       answered: '',
     })
-    const choices = [{ seat: 'fox', count: 1, answered: false }]
+    const choices = [{ seat: 'fox', kind: 'cards' as const, count: 1, answered: false }]
     expect(choiceSummary(choiceOf(rummage, choices, 'owl'), NAMES)).toMatchObject({
-      played: `Fox played ${name('rummage')} at you.`,
+      played: `Fox played ${name('pickpocket')} at you.`,
       ask: null,
       waiting: 'Waiting for Fox to pick 1 card to take from your hand…',
     })
@@ -248,13 +273,18 @@ describe('a choice', () => {
 
   test('givers are asked to give to the player, and everyone sees who has picked', () => {
     const choices = [
-      { seat: 'fox', count: 1, answered: false },
-      { seat: 'cat', count: 1, answered: true },
-      { seat: 'elk', count: 1, answered: false },
+      { seat: 'fox', kind: 'cards' as const, count: 1, answered: false },
+      { seat: 'cat', kind: 'cards' as const, count: 1, answered: true },
+      { seat: 'elk', kind: 'cards' as const, count: 1, answered: false },
     ]
-    const giver = choiceOf(shakedown, choices, 'fox', { count: 1, from: 'fox', cards: hidden })
+    const giver = choiceOf(shakedown, choices, 'fox', {
+      kind: 'cards',
+      count: 1,
+      from: 'fox',
+      cards: hidden,
+    })
     expect(choiceSummary(giver, NAMES)).toEqual({
-      played: `Owl played ${name('shakedown')}.`,
+      played: `Owl played ${name('city-tax')}.`,
       ask: 'Pick 1 card to give to Owl.',
       waiting: 'Waiting for you and Elk to each pick 1 card to give to Owl…',
       answered: 'Cat has picked.',
@@ -269,23 +299,32 @@ describe('a choice', () => {
     )
   })
 
-  test('the target of a burn is asked to burn their own cards', () => {
-    const choices = [{ seat: 'cat', count: 3, answered: false }]
-    const target = choiceOf(torch, choices, 'cat', { count: 3, from: 'cat', cards: hidden })
-    expect(choiceSummary(target, NAMES)).toMatchObject({
-      played: `Owl played ${name('torch')} at you.`,
-      ask: 'Pick 3 cards to burn.',
+  test('the Looting Spree player is asked for a rarity; the rest wait without seeing it', () => {
+    const loot = { seat: 'fox', card: { id: 'c90', kind: 'looting-spree' }, target: 'cat' }
+    const choices = [{ seat: 'fox', kind: 'rarity' as const, count: 1, answered: false }]
+    const options = ['common', 'rare', 'legendary'] as const
+    const thief = choiceOf(loot, choices, 'fox', {
+      kind: 'rarity',
+      from: 'cat',
+      options: [...options],
     })
-    expect(choiceSummary(choiceOf(torch, choices, 'fox'), NAMES)?.waiting).toBe(
-      'Waiting for Cat to pick 3 cards to burn…',
-    )
+    expect(choiceSummary(thief, NAMES)).toEqual({
+      played: `You played ${name('looting-spree')} at Cat.`,
+      ask: 'Pick a rarity to loot from Cat’s hand.',
+      waiting: 'Waiting for you to pick a rarity to loot from Cat’s hand…',
+      answered: '',
+    })
+    expect(choiceSummary(choiceOf(loot, choices, 'cat'), NAMES)).toMatchObject({
+      ask: null,
+      waiting: 'Waiting for Fox to pick a rarity to loot from your hand…',
+    })
   })
 
   test('nothing in the summary names a card the view keeps from the viewer', () => {
-    const choices = [{ seat: 'fox', count: 1, answered: false }]
+    const choices = [{ seat: 'fox', kind: 'cards' as const, count: 1, answered: false }]
     for (const you of ['owl', 'cat', null]) {
       const text = JSON.stringify(choiceSummary(choiceOf(rummage, choices, you), NAMES))
-      for (const kind of ['torch', 'alibi']) expect(text).not.toContain(name(kind))
+      for (const kind of ['burn', 'decoy-trap']) expect(text).not.toContain(name(kind))
     }
     expect(choiceSummary(game(), NAMES)).toBeNull()
   })
@@ -306,6 +345,7 @@ describe('a choice', () => {
     [new ApiError(409, 'not-your-choice'), 'There’s nothing for you to pick now.'],
     [new ApiError(409, 'wrong-count'), 'Pick exactly the number of cards asked for.'],
     [new ApiError(409, 'duplicate-card'), 'Pick each card only once.'],
+    [new ApiError(409, 'bad-rarity'), 'Pick one of the three rarities.'],
     [new ApiError(409, 'card-not-in-hand'), 'Those cards aren’t there any more.'],
     [new ApiError(409, 'something-new'), 'Your pick isn’t allowed right now.'],
     [new ApiError(503, 'busy'), 'The table is busy. Confirm your pick again.'],
@@ -327,32 +367,39 @@ describe('event log', () => {
   const line = (entry: LogEntry, you: string | null = 'fox') => logText(game({}, you), NAMES, entry)
 
   test('says who played what at whom, with "you" for yourself', () => {
-    expect(line({ at: 0, type: 'play', seat: 'owl', card: card('snatch'), target: 'cat' })).toBe(
-      `Owl played ${name('snatch')} at Cat.`,
+    expect(line({ at: 0, type: 'play', seat: 'owl', card: card('burgle'), target: 'cat' })).toBe(
+      `Owl played ${name('burgle')} at Cat.`,
     )
-    expect(line({ at: 0, type: 'play', seat: 'owl', card: card('torch'), target: 'fox' })).toBe(
-      `Owl played ${name('torch')} at you.`,
+    expect(line({ at: 0, type: 'play', seat: 'owl', card: card('burn'), target: 'fox' })).toBe(
+      `Owl played ${name('burn')} at you.`,
     )
-    expect(line({ at: 0, type: 'play', seat: 'fox', card: card('lie-low') })).toBe(
-      `You played ${name('lie-low')}.`,
+    expect(line({ at: 0, type: 'play', seat: 'fox', card: card('scavenge') })).toBe(
+      `You played ${name('scavenge')}.`,
     )
     expect(
-      line({ at: 0, type: 'play', seat: 'cat', card: card('rummage'), target: 'owl', auto: true }),
-    ).toBe(`Cat played ${name('rummage')} at Owl when time ran out.`)
-    expect(line({ at: 0, type: 'play', seat: 'cat', card: card('snatch') })).toBe(
-      `Cat played ${name('snatch')}. Nobody could be targeted.`,
+      line({
+        at: 0,
+        type: 'play',
+        seat: 'cat',
+        card: card('pickpocket'),
+        target: 'owl',
+        auto: true,
+      }),
+    ).toBe(`Cat played ${name('pickpocket')} at Owl when time ran out.`)
+    expect(line({ at: 0, type: 'play', seat: 'cat', card: card('burgle') })).toBe(
+      `Cat played ${name('burgle')}. Nobody could be targeted.`,
     )
   })
 
   test('says what was cancelled, how many cards moved and which burned', () => {
-    expect(line({ at: 0, type: 'alibi', seat: 'elk', card: card('alibi') })).toBe(
-      `Elk played ${name('alibi')}.`,
+    expect(line({ at: 0, type: 'alibi', seat: 'elk', card: card('decoy-trap') })).toBe(
+      `Elk played ${name('decoy-trap')}.`,
     )
-    expect(line({ at: 0, type: 'cancelled', seat: 'owl', card: card('torch') })).toBe(
-      `Owl’s ${name('torch')} was cancelled.`,
+    expect(line({ at: 0, type: 'cancelled', seat: 'owl', card: card('burn') })).toBe(
+      `Owl’s ${name('burn')} was cancelled.`,
     )
-    expect(line({ at: 0, type: 'cancelled', seat: 'fox', card: card('torch') })).toBe(
-      `Your ${name('torch')} was cancelled.`,
+    expect(line({ at: 0, type: 'cancelled', seat: 'fox', card: card('burn') })).toBe(
+      `Your ${name('burn')} was cancelled.`,
     )
     expect(line({ at: 0, type: 'took', seat: 'fox', from: 'owl', count: 2 })).toBe(
       'You took 2 cards from Owl.',
@@ -363,32 +410,56 @@ describe('event log', () => {
     expect(line({ at: 0, type: 'took', seat: 'fox', from: 'cat', count: 1 })).toBe(
       'You took a card from Cat.',
     )
-    const burned = [card('snatch'), card('alibi'), card('torch')]
+    const burned = [card('burgle'), card('decoy-trap'), card('burn')]
     expect(line({ at: 0, type: 'burned', seat: 'owl', cards: burned })).toBe(
-      `Owl burned 3 cards: ${name('snatch')}, ${name('alibi')} and ${name('torch')}.`,
+      `Owl lost 3 cards to the discard pile: ${name('burgle')}, ${name('decoy-trap')} and ${name('burn')}.`,
     )
     expect(line({ at: 0, type: 'burned', seat: 'fox', cards: burned.slice(0, 2) })).toBe(
-      `You burned 2 cards: ${name('snatch')} and ${name('alibi')}.`,
+      `You lost 2 cards to the discard pile: ${name('burgle')} and ${name('decoy-trap')}.`,
     )
     expect(line({ at: 0, type: 'burned', seat: 'owl', cards: burned.slice(0, 1) })).toBe(
-      `Owl burned 1 card: ${name('snatch')}.`,
+      `Owl lost 1 card to the discard pile: ${name('burgle')}.`,
+    )
+  })
+
+  test('names the cards you took or drew, which only your view carries', () => {
+    const got = [card('purify'), card('raise-dead')]
+    expect(line({ at: 0, type: 'took', seat: 'fox', from: 'owl', count: 2, cards: got })).toBe(
+      `You took 2 cards from Owl: ${name('purify')} and ${name('raise-dead')}.`,
+    )
+    expect(line({ at: 0, type: 'drew', seat: 'fox', count: 2, cards: got })).toBe(
+      `You drew 2 cards from the discard pile: ${name('purify')} and ${name('raise-dead')}.`,
+    )
+    expect(line({ at: 0, type: 'drew', seat: 'owl', count: 1 })).toBe(
+      'Owl drew a card from the discard pile.',
+    )
+  })
+
+  test('says who ended their turn, or whose ran out', () => {
+    expect(line({ at: 0, type: 'pass', seat: 'fox' })).toBe('You ended your turn.')
+    expect(line({ at: 0, type: 'pass', seat: 'owl' })).toBe('Owl ended their turn.')
+    expect(line({ at: 0, type: 'pass', seat: 'owl', auto: true })).toBe(
+      'Owl’s turn ended when time ran out.',
+    )
+    expect(line({ at: 0, type: 'pass', seat: 'fox', auto: true })).toBe(
+      'Your turn ended when time ran out.',
     )
   })
 
   test('cards a collect card brings in read as given, from every side', () => {
     const log: LogEntry[] = [
-      { at: 0, type: 'play', seat: 'owl', card: card('shakedown') },
-      { at: 1, type: 'alibi', seat: 'cat', card: card('alibi') },
-      { at: 2, type: 'alibi', seat: 'elk', card: card('alibi') },
+      { at: 0, type: 'play', seat: 'owl', card: card('city-tax') },
+      { at: 1, type: 'alibi', seat: 'cat', card: card('decoy-trap') },
+      { at: 2, type: 'alibi', seat: 'elk', card: card('decoy-trap') },
       { at: 3, type: 'took', seat: 'owl', from: 'fox', count: 1 },
       { at: 4, type: 'took', seat: 'owl', from: 'cat', count: 1 },
-      { at: 5, type: 'play', seat: 'fox', card: card('rummage'), target: 'owl' },
+      { at: 5, type: 'play', seat: 'fox', card: card('pickpocket'), target: 'owl' },
       { at: 6, type: 'took', seat: 'fox', from: 'owl', count: 1 },
     ]
     const lines = (you: string | null) => logLines(game({ log }, you), NAMES, 10).map((l) => l.text)
     expect(lines('fox').slice(0, 4)).toEqual([
       'You took a card from Owl.',
-      `You played ${name('rummage')} at Owl.`,
+      `You played ${name('pickpocket')} at Owl.`,
       'Cat gave Owl a card.',
       'You gave Owl a card.',
     ])
@@ -417,17 +488,17 @@ describe('event log', () => {
   test('lists the newest lines first, skipping turn starts, up to the limit', () => {
     const log: LogEntry[] = [
       { at: 0, type: 'turn', seat: 'fox', drew: true },
-      { at: 1, type: 'play', seat: 'fox', card: card('watchdog') },
+      { at: 1, type: 'play', seat: 'fox', card: card('giant-shield') },
       { at: 2, type: 'turn', seat: 'owl', drew: true },
-      { at: 3, type: 'play', seat: 'owl', card: card('snatch'), target: 'cat' },
+      { at: 3, type: 'play', seat: 'owl', card: card('burgle'), target: 'cat' },
       { at: 4, type: 'took', seat: 'owl', from: 'cat', count: 2 },
       { at: 5, type: 'turn', seat: 'cat', drew: false },
     ]
     const g = game({ log })
     expect(logLines(g, NAMES)).toEqual([
       { key: '4', text: 'Owl took 2 cards from Cat.' },
-      { key: '3', text: `Owl played ${name('snatch')} at Cat.` },
-      { key: '1', text: `You played ${name('watchdog')}.` },
+      { key: '3', text: `Owl played ${name('burgle')} at Cat.` },
+      { key: '1', text: `You played ${name('giant-shield')}.` },
     ])
     expect(logLines(g, NAMES, 2).map((l) => l.key)).toEqual(['4', '3'])
     expect(logLines(game(), NAMES)).toEqual([])
@@ -435,27 +506,27 @@ describe('event log', () => {
 })
 
 describe('the cancel window', () => {
-  const C = name('alibi')
-  const played = { seat: 'owl', card: { id: 'c90', kind: 'torch' }, target: 'fox' }
-  const alibi = (seat: string, id: string) => ({ seat, card: { id, kind: 'alibi' } })
+  const C = name('decoy-trap')
+  const played = { seat: 'owl', card: { id: 'c90', kind: 'burn' }, target: 'fox' }
+  const alibi = (seat: string, id: string) => ({ seat, card: { id, kind: 'decoy-trap' } })
   const windowOf = (alibis: { seat: string; card: { id: string; kind: string } }[] = []) =>
     game({ phase: { kind: 'window', played, alibis, deadline: 7_000 } })
 
   test('a fresh window: the card stands and anyone holding a cancel card may answer', () => {
     expect(windowSummary(windowOf(), NAMES)).toEqual({
-      played: `Owl played ${name('torch')} at you.`,
+      played: `Owl played ${name('burn')} at you.`,
       stack: `No ${C} yet.`,
       answer: `Anyone holding ${anOf(C)} can cancel it.`,
       stands: true,
       alibis: 0,
       count: '',
-      aim: `Owl’s ${name('torch')}`,
+      aim: `Owl’s ${name('burn')}`,
     })
   })
 
   test('one cancel: the card is cancelled, and the cancel can be cancelled', () => {
     expect(windowSummary(windowOf([alibi('fox', 'c91')]), NAMES)).toEqual({
-      played: `Owl played ${name('torch')} at you.`,
+      played: `Owl played ${name('burn')} at you.`,
       stack: `Cancelled by your ${C}.`,
       answer: `Anyone holding ${anOf(C)} can cancel the cancel.`,
       stands: false,
@@ -469,7 +540,7 @@ describe('the cancel window', () => {
     const two = windowSummary(windowOf([alibi('fox', 'c91'), alibi('cat', 'c92')]), NAMES)!
     expect(two.stands).toBe(true)
     expect(two.count).toBe(`2 ${C}s`)
-    expect(two.stack).toBe(`Cat’s ${C} cancelled the cancel, so ${name('torch')} stands again.`)
+    expect(two.stack).toBe(`Cat’s ${C} cancelled the cancel, so ${name('burn')} stands again.`)
     expect(two.answer).toBe(`Anyone holding ${anOf(C)} can cancel it.`)
     expect(two.aim).toBe(`Cat’s ${C}`)
     const three = windowSummary(
@@ -491,7 +562,7 @@ describe('the cancel window', () => {
       },
     })
     expect(windowSummary(g, NAMES)!.played).toBe(
-      `Cat played ${name('torch')}. Nobody could be targeted.`,
+      `Cat played ${name('burn')}. Nobody could be targeted.`,
     )
     expect(windowSummary(game(), NAMES)).toBeNull()
   })
@@ -508,13 +579,13 @@ describe('the cancel window', () => {
 
   test('only a seated player still in, holding a cancel card, during a window, can answer', () => {
     const g = windowOf()
-    expect(cancelCards(g)).toEqual([cardOf(g, 'alibi')])
+    expect(cancelCards(g)).toEqual([cardOf(g, 'decoy-trap')])
     expect(cancelCards(game())).toEqual([])
     const out = windowOf()
     out.seats[0].out = true
     expect(cancelCards(out)).toEqual([])
     const none = windowOf()
-    none.hand = none.hand!.filter((c) => c.kind !== 'alibi')
+    none.hand = none.hand!.filter((c) => c.kind !== 'decoy-trap')
     expect(cancelCards(none)).toEqual([])
     expect(cancelCards(game({ phase: windowOf().phase }, null))).toEqual([])
     const unknown = windowOf()
@@ -532,8 +603,8 @@ describe('the cancel window', () => {
     const g = game({ log })
     expect(logLines(g, NAMES).map((l) => l.text)).toEqual([
       `Cat played ${C} to cancel your ${C}.`,
-      `You played ${C} to cancel Owl’s ${name('torch')}.`,
-      `Owl played ${name('torch')} at you.`,
+      `You played ${C} to cancel Owl’s ${name('burn')}.`,
+      `Owl played ${name('burn')} at you.`,
     ])
   })
 

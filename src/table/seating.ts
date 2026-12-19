@@ -19,7 +19,7 @@ export interface SeatInfo extends SeatMarks {
 }
 
 export interface Seating {
-  // Your seat, or for someone not playing the first seat, so all eight players fit around the table.
+  // Your seat, or for someone not playing the first seat, so all six players fit around the table.
   bottom: SeatInfo | null
   // Clockwise from the seat after the bottom one.
   opponents: SeatInfo[]
@@ -72,6 +72,7 @@ export function turnText(game: PlayerView, seating: Seating): string {
   const turn = seating.turn
   if (!turn) return ''
   if (!turn.you) return `${turn.name}’s turn`
+  if (game.phase.kind === 'play' && game.phase.optional) return 'Your turn · one more play'
   const left = game.turn.playsLeft
   return left > 1 ? `Your turn · ${left} plays left` : 'Your turn'
 }
@@ -99,7 +100,7 @@ export interface RingPlace {
 export function ringPlaces(opponents: number): RingPlace[] {
   return Array.from({ length: opponents }, (_, i) => {
     const angle = (2 * Math.PI * (i + 1)) / (opponents + 1)
-    // Rounded so a seat exactly on a corner, like 135° at eight players, lands the same way everywhere.
+    // Rounded so a seat exactly on a corner (135° or 225°) lands the same way everywhere.
     const degrees = round((angle * 180) / Math.PI)
     if (degrees < 135) return { side: 'left', at: round((1 + Math.cos(angle)) / 2) }
     if (degrees > 225) return { side: 'right', at: round((1 + Math.cos(angle)) / 2) }

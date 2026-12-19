@@ -41,11 +41,13 @@
 }
 
 .card-face[data-effect='take-chosen'],
-.card-face[data-effect='burn-chosen'] {
+.card-face[data-effect='discard-random'],
+.card-face[data-effect='explode'] {
   --accent: var(--red);
 }
 
-.card-face[data-effect='take-random'] {
+.card-face[data-effect='take-random'],
+.card-face[data-effect='rough-up'] {
   --accent: var(--green);
 }
 
@@ -53,7 +55,8 @@
   --accent: var(--blue);
 }
 
-.card-face[data-effect='extra-plays'] {
+.card-face[data-effect='loot'],
+.card-face[data-effect='draw-discard'] {
   --accent: var(--purple);
 }
 
@@ -95,12 +98,32 @@
   color: var(--ink-soft);
 }
 
+.card-rarity {
+  position: absolute;
+  right: 7cqi;
+  bottom: 5cqi;
+  font-size: max(8px, 8cqi);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.card[data-rarity='rare'] .card-rarity {
+  color: var(--blue);
+}
+
+.card[data-rarity='legendary'] .card-rarity {
+  color: #8a6414;
+}
+
 .card[data-size='small'] .card-name {
   margin-top: 26cqi;
   font-size: max(9px, 17cqi);
 }
 
-.card[data-size='small'] .card-glyph {
+.card[data-size='small'] .card-glyph,
+.card[data-size='small'] .card-rarity {
   display: none;
 }
 

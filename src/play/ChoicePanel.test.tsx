@@ -4,7 +4,7 @@ import { ChoicePanel } from './ChoicePanel'
 import type { ChoiceControls } from './useChoice'
 
 const NAMES = { fox: 'Fox', owl: 'Owl', cat: 'Cat' }
-const played = { seat: 'fox', card: { id: 'c90', kind: 'torch' }, target: 'owl' }
+const played = { seat: 'fox', card: { id: 'c90', kind: 'burn' }, target: 'owl' }
 
 function controls(overrides: Partial<ChoiceControls> = {}): ChoiceControls {
   return {
@@ -15,19 +15,20 @@ function controls(overrides: Partial<ChoiceControls> = {}): ChoiceControls {
     error: null,
     toggle: vi.fn(),
     confirm: vi.fn(),
+    pickRarity: vi.fn(),
     ...overrides,
   }
 }
 
 function burnGame(handSize = 7) {
-  const cards = Array.from({ length: handSize }, (_, i) => ({ id: `c${i + 1}`, kind: 'snatch' }))
+  const cards = Array.from({ length: handSize }, (_, i) => ({ id: `c${i + 1}`, kind: 'burgle' }))
   return fakeGame(['fox', 'owl', 'cat'], 'owl', {
     hand: cards,
     phase: {
       kind: 'choice',
       played,
-      choices: [{ seat: 'owl', count: 3, answered: false }],
-      mine: { count: 3, from: 'owl', cards },
+      choices: [{ seat: 'owl', kind: 'cards', count: 3, answered: false }],
+      mine: { kind: 'cards', count: 3, from: 'owl', cards },
       deadline: 15_000,
     },
   })
@@ -72,7 +73,7 @@ test('the countdown runs on the given clock, and at zero nothing can be picked',
 test('cards are toggle buttons that show the pick and hand presses to the controls', () => {
   const choice = controls({ picked: ['c2'] })
   render(<ChoicePanel game={burnGame()} names={NAMES} now={() => 0} choice={choice} />)
-  expect(screen.getByRole('region')).toHaveAccessibleName('Pick 3 cards to burn.')
+  expect(screen.getByRole('region')).toHaveAccessibleName('Pick 3 cards.')
   expect(picks().map((b) => b.getAttribute('aria-pressed'))).toEqual([
     'false',
     'true',
@@ -121,7 +122,7 @@ test('a full pick marks the other cards as unavailable but leaves them pressable
 
 test('a one-card pick is never full, since a press swaps the card', () => {
   const game = burnGame()
-  if (game.phase.kind === 'choice' && game.phase.mine) game.phase.mine.count = 1
+  if (game.phase.kind === 'choice' && game.phase.mine?.kind === 'cards') game.phase.mine.count = 1
   render(
     <ChoicePanel game={game} names={NAMES} now={() => 0} choice={controls({ picked: ['c1'] })} />,
   )
@@ -143,8 +144,8 @@ test('a big hand is offered as small cards so it fits a phone', () => {
 
 test('without controls, as for a watcher, it only says who is picking', () => {
   render(<ChoicePanel game={burnGame()} names={NAMES} now={() => 0} />)
-  expect(screen.getByRole('region')).toHaveAccessibleName('Fox played Torch at you.')
-  expect(screen.getByRole('region')).toHaveTextContent('Waiting for you to pick 3 cards to burn…')
+  expect(screen.getByRole('region')).toHaveAccessibleName('Fox played Burn at you.')
+  expect(screen.getByRole('region')).toHaveTextContent('Waiting for you to pick 3 cards…')
   expect(screen.queryByRole('button')).toBeNull()
 })
 
@@ -158,4 +159,53 @@ test('nothing shows outside a choice', () => {
     />,
   )
   expect(container).toBeEmptyDOMElement()
+})
+
+function lootGame(you = 'fox') {
+  return fakeGame(['fox', 'owl', 'cat'], you, {
+    phase: {
+      kind: 'choice',
+      played: { seat: 'fox', card: { id: 'c90', kind: 'looting-spree' }, target: 'owl' },
+      choices: [{ seat: 'fox', kind: 'rarity', count: 1, answered: false }],
+      ...(you === 'fox'
+        ? {
+            mine: {
+              kind: 'rarity' as const,
+              from: 'owl',
+              options: ['common', 'rare', 'legendary'],
+            },
+          }
+        : {}),
+      deadline: 15_000,
+    },
+  })
+}
+
+test('a rarity pick offers the three rarities, and a press sends one', () => {
+  const choice = controls()
+  render(<ChoicePanel game={lootGame()} names={NAMES} now={() => 0} choice={choice} />)
+  expect(screen.getByRole('region')).toHaveAccessibleName('Pick a rarity to loot from Owl’s hand.')
+  const buttons = within(screen.getByRole('group', { name: 'Rarities' })).getAllByRole('button')
+  expect(buttons.map((b) => b.textContent)).toEqual(['Common', 'Rare', 'Legendary'])
+  act(() => buttons[2].click())
+  expect(choice.pickRarity).toHaveBeenCalledWith('legendary')
+  expect(screen.queryByRole('group', { name: 'Cards to pick from' })).toBeNull()
+})
+
+test('a sent or timed-out rarity pick turns the buttons off', () => {
+  const { rerender } = render(
+    <ChoicePanel game={lootGame()} names={NAMES} now={() => 0} choice={controls({ sent: true })} />,
+  )
+  expect(screen.getByText('Sent. Waiting for the cards to move…')).toBeInTheDocument()
+  for (const b of screen.getAllByRole('button')) expect(b).toBeDisabled()
+  rerender(<ChoicePanel game={lootGame()} names={NAMES} now={() => 20_000} choice={controls()} />)
+  for (const b of screen.getAllByRole('button')) expect(b).toBeDisabled()
+})
+
+test('everyone else only hears that a rarity is being picked', () => {
+  render(<ChoicePanel game={lootGame('owl')} names={NAMES} now={() => 0} choice={controls()} />)
+  expect(screen.getByRole('region')).toHaveTextContent(
+    'Waiting for Fox to pick a rarity to loot from your hand…',
+  )
+  expect(screen.queryByRole('button')).toBeNull()
 })

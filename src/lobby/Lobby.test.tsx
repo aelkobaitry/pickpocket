@@ -68,7 +68,7 @@ describe('lobby', () => {
     expect(screen.getByText('You’re seated as Cat.')).toBeInTheDocument()
     const rows = within(screen.getByRole('list', { name: 'Seated' })).getAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual(['Foxhost', 'Owlaway', 'Catyou'])
-    expect(screen.getByText('3 of 8 seats taken · 1 waiting · 1 watching')).toBeInTheDocument()
+    expect(screen.getByText('3 of 6 seats taken · 1 waiting · 1 watching')).toBeInTheDocument()
   })
 
   test('the host with 2 seated sees Start disabled and why', () => {

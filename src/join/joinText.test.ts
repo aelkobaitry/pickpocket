@@ -57,8 +57,9 @@ describe('describeTable', () => {
     expect(table.players.map((p) => p.id)).toEqual(['p1'])
   })
 
-  test('no game and 8 seated: watch', () => {
-    expect(describeTable(viewWith(seated(8))).outcome).toBe('watching')
+  test('no game and 6 seated: watch', () => {
+    expect(describeTable(viewWith(seated(5))).outcome).toBe('seated')
+    expect(describeTable(viewWith(seated(6))).outcome).toBe('watching')
   })
 
   test('a finished game counts as no game', () => {
@@ -77,9 +78,9 @@ describe('describeTable', () => {
     expect(table.players.map((p) => p.id)).toEqual(['p0', 'p1', 'p2', 'p9'])
   })
 
-  test('a game on and seated plus waiting at 8: watch', () => {
+  test('a game on and seated plus waiting at 6: watch', () => {
     const play: PhaseView = { kind: 'play', deadline: 1 }
-    const people = [...seated(6), person(20, 'waiting'), person(21, 'waiting')]
+    const people = [...seated(4), person(20, 'waiting'), person(21, 'waiting')]
     expect(describeTable(viewWith(people, play)).outcome).toBe('watching')
   })
 })

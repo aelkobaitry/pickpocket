@@ -1,4 +1,11 @@
-import type { AlibiAction, ChooseAction, PlayAction, PlayerView } from '../game/index.js'
+import type {
+  AlibiAction,
+  ChooseAction,
+  EndTurnAction,
+  PickRarityAction,
+  PlayAction,
+  PlayerView,
+} from '../game/index.js'
 
 // Shapes of the /api/* requests and replies; server/room.ts builds its replies from these types.
 
@@ -41,4 +48,6 @@ export interface JoinReply {
 type WithoutSeat<A> = A extends unknown ? Omit<A, 'seat'> : never
 
 // The server sets the seat from the token, so the browser never sends one.
-export type ClientAction = WithoutSeat<PlayAction | AlibiAction | ChooseAction>
+export type ClientAction = WithoutSeat<
+  PlayAction | EndTurnAction | AlibiAction | ChooseAction | PickRarityAction
+>

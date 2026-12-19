@@ -23,15 +23,14 @@ const PREVIEWS = [
   '4',
   '5',
   '6',
-  '7',
-  '8',
   'hand',
   'huge',
   'watch',
   'window',
   'choice',
   'give',
-  'burn',
+  'rarity',
+  'more',
   'pick-wait',
   'over',
   'over-tie',
@@ -74,10 +73,10 @@ test.describe('on a phone', () => {
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=8')
+      await page.goto('/?preview=6')
       await page.locator('.hand > .card').nth(3).tap()
       await expect(page.locator('.hand-detail > .card')).toBeVisible()
-      problems.push(...(await audit(page, size, tableChecks(seatsIn('8')))))
+      problems.push(...(await audit(page, size, tableChecks(seatsIn('6')))))
     }
     expect(problems).toEqual([])
   })

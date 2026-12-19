@@ -2,9 +2,13 @@
 
 Play: https://pickpocket-seven.vercel.app
 
-An online card game for 3 to 8 friends. Everyone starts with 7 cards. On your turn you draw one and play one, and most cards take cards from other players. Run out of cards and you're out. The last player holding cards wins.
+An online card game for 3 to 6 friends. Everyone starts with 7 cards, with 12 more in the draw pile. On your turn you draw one and play one, and most cards take cards from other players. Anyone with no cards when a turn ends is out. The last player holding cards wins.
 
 This is v1: one table that friends join from a link with a nickname. It's being built task by task; the game isn't playable yet.
+
+## The card pool
+
+[`config/deck.json`](config/deck.json) picks the cards in the deck: each card id with its number of copies, for example `"burgle": 4`. Set a card to 0, or leave it out, to take it out of the pool. Edit the file on GitHub and merge; the deploy that follows uses it from the next game on. Every start checks the file, and a mistake (an unknown id, a count that isn't a whole number from 0 to 20, or too few cards to deal 7 to everyone) stops the start with a message that says what to fix. CI checks it too. What each card does lives in `src/game/cards.ts`, along with the list of card ids.
 
 ## Run it locally
 

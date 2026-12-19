@@ -50,11 +50,11 @@ describe('describeLobby', () => {
       person(5, 'watching'),
     ])
     expect(lobby.seated.map((p) => p.id)).toEqual(['p0', 'p1', 'p2'])
-    expect(countsText(lobby)).toBe('3 of 8 seats taken · 1 waiting · 2 watching')
+    expect(countsText(lobby)).toBe('3 of 6 seats taken · 1 waiting · 2 watching')
   })
 
   test('nobody watching', () => {
-    expect(countsText(lobbyFor(seated(1)))).toBe('1 of 8 seats taken · nobody watching')
+    expect(countsText(lobbyFor(seated(1)))).toBe('1 of 6 seats taken · nobody watching')
   })
 })
 

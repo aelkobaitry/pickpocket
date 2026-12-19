@@ -6,7 +6,7 @@ import { WindowPanel } from './WindowPanel'
 
 const C = CARD_DEFS.find((d) => d.effect.type === 'cancel')!.name
 const NAMES = { fox: 'Fox', owl: 'Owl', cat: 'Cat' }
-const played = { seat: 'fox', card: { id: 'c90', kind: 'torch' }, target: 'cat' }
+const played = { seat: 'fox', card: { id: 'c90', kind: 'burn' }, target: 'cat' }
 
 function controls(held: number): AlibiControls {
   return { held, sending: false, ready: true, error: null, play: vi.fn(), onCard: vi.fn() }
@@ -44,7 +44,7 @@ test('the countdown runs on the given clock and stops the button at zero', () =>
   expect(screen.getByRole('button')).toBeDisabled()
 })
 
-test('focus moves to the panel when the focused Alibi button goes away', () => {
+test('focus moves to the panel when the focused Decoy Trap button goes away', () => {
   const { rerender } = render(
     <WindowPanel game={game()} names={NAMES} now={() => 0} alibi={controls(1)} />,
   )

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { PlayerView } from '../game/index.js'
+import type { PlayerView, Rarity } from '../game/index.js'
+import type { ClientAction } from '../live/index.js'
 import { useRoom } from '../room/context.ts'
 import { choiceErrorText } from './playText.ts'
 import { useRenderAt } from './useRenderAt.ts'
@@ -17,6 +18,8 @@ export interface ChoiceControls {
   error: string | null
   toggle(cardId: string): void
   confirm(): void
+  // For a rarity pick, which is sent on the press.
+  pickRarity(rarity: Rarity): void
 }
 
 // A pick adds nothing to the log, so the deadline tells one choice from the next as well.
@@ -38,8 +41,9 @@ export function useChoice(game: PlayerView): ChoiceControls {
     latest.current = at
   }, [at])
 
-  const mine = game.phase.kind === 'choice' ? game.phase.mine : undefined
-  const deadline = mine && game.phase.kind === 'choice' ? game.phase.deadline : null
+  const asked = game.phase.kind === 'choice' ? game.phase.mine : undefined
+  const mine = asked?.kind === 'cards' ? asked : undefined
+  const deadline = asked && game.phase.kind === 'choice' ? game.phase.deadline : null
   const open = () => deadline !== null && deadline > serverNow()
   useRenderAt(deadline, serverNow)
 
@@ -49,13 +53,13 @@ export function useChoice(game: PlayerView): ChoiceControls {
   const free = mine !== undefined && !sending && !done && open()
   const ready = free && chosen.length === mine.count
 
-  async function send(cardIds: string[]) {
+  async function send(action: ClientAction) {
     if (busy.current) return
     busy.current = true
     setSending(true)
     setError(null)
     try {
-      await api.action({ type: 'choose', cardIds })
+      await api.action(action)
       setSent(at)
     } catch (caught) {
       // Keyed to the view showing when the answer came, so "too late" outlives the closed choice.
@@ -83,7 +87,13 @@ export function useChoice(game: PlayerView): ChoiceControls {
       setError(null)
     },
     confirm() {
-      if (ready && open() && !busy.current && latest.current === at) void send(chosen)
+      if (ready && open() && !busy.current && latest.current === at) {
+        void send({ type: 'choose', cardIds: chosen })
+      }
+    },
+    pickRarity(rarity) {
+      if (asked?.kind !== 'rarity' || sending || done || !open() || busy.current) return
+      if (latest.current === at) void send({ type: 'pickRarity', rarity })
     },
   }
 }

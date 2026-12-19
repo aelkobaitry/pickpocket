@@ -151,7 +151,7 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
   const current = (gen: number) => running && gen === generation
   const serverNow = () => now() + offset
 
-  // Without broadcasts, an Alibi played elsewhere would show only on the next poll, after the 7 s
+  // Without broadcasts, a cancel card played elsewhere would show only on the next poll, after the 7 s
   // window may have closed; a choice has everyone waiting on the pickers the same way.
   function pollDelay(): number {
     const phase = state.view?.game?.phase
