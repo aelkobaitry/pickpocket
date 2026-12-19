@@ -353,6 +353,59 @@ describe('removePerson', () => {
   })
 })
 
+describe('clearing a finished game', () => {
+  function over(): GameState {
+    return {
+      ...newGame(['s0', 's1', 's2'], SEED, NOW),
+      phase: { kind: 'over', winners: ['s0'], tie: false },
+    }
+  }
+
+  it('clears the game and seat names when the last player leaves, keeping the game number', () => {
+    const d = draftOf({ ...room(over()), gameNumber: 4 }, [person('s2', 'seated')], 's2')
+    removePerson(d, NOW)
+    settle(d)
+    expect(d.deletes).toEqual(['s2'])
+    expect(d.room).toMatchObject({ game: null, seatNames: null, gameNumber: 4 })
+    expect(d.roomChanged).toBe(true)
+  })
+
+  it('keeps the game while one of its players is still in the room', () => {
+    const d = draftOf(room(over()), [person('s0', 'seated'), person('s1', 'seated')], 's1')
+    removePerson(d, NOW)
+    settle(d)
+    expect(d.room.game!.phase.kind).toBe('over')
+    expect(d.room.seatNames).not.toBeNull()
+  })
+
+  it('clears it with only people who were not in the game left, and seats them', () => {
+    const people = [person('s0', 'seated'), person('w', 'waiting'), person('x', 'watching')]
+    const d = draftOf(room(over()), people, 's0')
+    removePerson(d, NOW)
+    settle(d)
+    expect(d.room.game).toBeNull()
+    expect(d.promotions).toEqual(['w', 'x'])
+  })
+
+  it('clears it on a read that deletes the last stale player', () => {
+    const people = [person('s0', 'seated', { stale: true }), person('s1', 'left')]
+    const d = draftOf(room(over()), people, null)
+    applyPresence(d, NOW)
+    expect(d.deletes.sort()).toEqual(['s0', 's1'])
+    expect(d.room.game).toBeNull()
+    expect(hasChanges(d)).toBe(true)
+  })
+
+  it('keeps a running game nobody is at, and changes nothing with no game', () => {
+    const running = draftOf(room(newGame(['s0', 's1', 's2'], SEED, NOW)), [], null)
+    settle(running)
+    expect(running.room.game).not.toBeNull()
+    const empty = draftOf(room(), [], null)
+    applyPresence(empty, NOW)
+    expect(hasChanges(empty)).toBe(false)
+  })
+})
+
 describe('takeAction', () => {
   it('refuses anyone without a seat in the game', () => {
     const people = [...seated(3), person('w', 'waiting')]

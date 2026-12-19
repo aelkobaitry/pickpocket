@@ -444,4 +444,51 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     expect(Object.keys(view.body.room.seatNames)).toHaveLength(5)
     expect(view.body.game.phase.kind).toBe('over')
   })
+
+  async function finishGame(players: Player[]) {
+    t += 24 * 60 * 60 * 1000
+    expectOk(await call(db.sql, 'tick', players[0].token))
+    const [room] = await db.sql`select game->'phase'->>'kind' as kind from rooms`
+    expect(room.kind).toBe('over')
+  }
+  const storedRoom = async () =>
+    (await db.sql`select game, seat_names, game_number, version::int as version from rooms`)[0]
+
+  it('clears the finished game in the save where its last player leaves', async () => {
+    const players = await startWith('ace', 'bea', 'cy')
+    await finishGame(players)
+    for (const p of players.slice(0, 2)) expectOk(await call(db.sql, 'leave', p.token))
+    expect((await storedRoom()).game).not.toBeNull()
+
+    const before = await version()
+    const reply = expectOk(await call(db.sql, 'leave', players[2].token))
+    expect(reply.body.version).toBe(before + 1)
+    expect(await storedRoom()).toMatchObject({
+      game: null,
+      seat_names: null,
+      game_number: 1,
+      version: before + 1,
+    })
+    expect(await db.sql`select id from people`).toHaveLength(0)
+  })
+
+  it('keeps a finished game while a player stays, and clears it once presence deletes them', async () => {
+    const players = await startWith('ace', 'bea', 'cy')
+    const watcher = await joinAs(db.sql, 'late')
+    await finishGame(players)
+    expectOk(await call(db.sql, 'leave', players[0].token))
+    expectOk(await call(db.sql, 'leave', players[1].token))
+    const kept = expectOk(await call(db.sql, 'view', watcher.token)).body as RoomView
+    expect(kept.game!.phase.kind).toBe('over')
+    expect(kept.room.seatNames).not.toBeNull()
+
+    await markSeen(players[2].id, '3 minutes')
+    const before = await version()
+    const cleared = expectOk(await call(db.sql, 'view', watcher.token)).body as RoomView
+    expect(cleared.version).toBe(before + 1)
+    expect(cleared.game).toBeNull()
+    expect(cleared.room).toMatchObject({ seatNames: null, gameNumber: 1 })
+    expect(await storedRoom()).toMatchObject({ game: null, seat_names: null })
+    expect(await statusOf(watcher.id)).toBe('seated')
+  })
 })
