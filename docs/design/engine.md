@@ -6,7 +6,7 @@ Card behaviour comes from `CARD_DEFS` in `cards.ts`. Each card has a `kind` (its
 
 ## The card pool (T-29)
 
-Which cards are in the deck, and how many copies of each, comes from `config/deck.json`, not from the code:
+Which cards are in the deck, and how many copies of each, comes from the `deck_cards` table (see `docs/design/server.md`), not from the code. `config/deck.json` holds its starting values and is the fallback when the table is missing or empty, in the same shape `parseDeck` checks:
 
 ```json
 { "cards": { "pickpocket": 4, "burgle": 4, "raise-dead": 2 } }

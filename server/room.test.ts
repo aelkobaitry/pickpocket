@@ -559,7 +559,7 @@ describe('startGame', () => {
   it('refuses to start with a readable error when the deck file is wrong or too small', () => {
     const start = (file: unknown) => {
       try {
-        startGame(draftOf(room(), seated(3), 's0'), NOW, SEED, file)
+        startGame(draftOf(room(), seated(3), 's0'), NOW, SEED, { name: 'config/deck.json', file })
       } catch (error) {
         if (error instanceof ApiError)
           return { status: error.status, code: error.code, detail: error.detail }
@@ -571,13 +571,13 @@ describe('startGame', () => {
     expect(start({ cards: { rummage: 30 } })).toEqual({
       status: 500,
       code: 'bad-deck',
-      detail: expect.stringMatching(/^"rummage" is not a card id\./),
+      detail: expect.stringMatching(/^config\/deck.json: "rummage" is not a card id\./),
     })
     expect(start({ cards: { burgle: 'lots' } })).toMatchObject({ code: 'bad-deck' })
     expect(start({ cards: { burgle: 20 } })).toEqual({
       status: 500,
       code: 'bad-deck',
-      detail: 'The deck has 20 cards, but dealing 7 to 3 players needs 21.',
+      detail: 'config/deck.json: The deck has 20 cards, but dealing 7 to 3 players needs 21.',
     })
     expect(start({ cards: { burgle: 20, burn: 1 } })).toBeNull()
     expect(quiet).toHaveBeenCalledTimes(3)

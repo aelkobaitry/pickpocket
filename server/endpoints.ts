@@ -1,6 +1,7 @@
 import type { Sql } from 'postgres'
 import { parsePlayerAction } from './action.js'
 import { readOrLock, runLocked } from './cycle.js'
+import { readDeck } from './deck.js'
 import { ApiError } from './errors.js'
 import type { ApiInput, ApiResult } from './http.js'
 import { normalizeNickname } from './nickname.js'
@@ -28,7 +29,8 @@ export async function leave(sql: Sql, input: ApiInput): Promise<ApiResult> {
 
 export async function start(sql: Sql, input: ApiInput): Promise<ApiResult> {
   const seed = newSeed()
-  const result = await runLocked(sql, required(input), (d, now) => startGame(d, now, seed))
+  const deck = await readDeck(sql)
+  const result = await runLocked(sql, required(input), (d, now) => startGame(d, now, seed, deck))
   return ok({ version: result.version })
 }
 

@@ -25,7 +25,7 @@ export type DeckList = Readonly<Record<string, number>>
 
 export const MAX_COPIES = 20
 
-// Its message is shown to whoever edits config/deck.json, so it says what to fix.
+// Its message is shown to whoever edits the card pool, so it says what to fix.
 export class DeckError extends Error {
   constructor(message: string) {
     super(message)

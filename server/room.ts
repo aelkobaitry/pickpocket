@@ -2,7 +2,8 @@ import { advance, applyAction, isCurrentGame, newGame, viewFor } from '../src/ga
 import type { GameState } from '../src/game/index.js'
 import type { PersonView, RoomView, Status } from '../src/live/protocol.js'
 import type { PlayerAction } from './action.js'
-import { DECK_FILE, deckError, deckFrom } from './deck.js'
+import { FILE_DECK, deckError, deckFrom } from './deck.js'
+import type { DeckSource } from './deck.js'
 import { ApiError } from './errors.js'
 
 export const MAX_SEATS = 6
@@ -185,7 +186,7 @@ export function startGame(
   d: Draft,
   now: number,
   seed: readonly number[],
-  deckFile: unknown = DECK_FILE,
+  deckSource: DeckSource = FILE_DECK,
 ): void {
   const me = requireMe(d)
   if (hostId(d.people) !== me.id) throw new ApiError(403, 'not-host')
@@ -195,7 +196,7 @@ export function startGame(
   if (seated.length < MIN_PLAYERS || seated.length > MAX_SEATS) {
     throw new ApiError(409, 'not-enough-players')
   }
-  const deck = deckFrom(deckFile)
+  const deck = deckFrom(deckSource)
   let game: GameState
   try {
     game = newGame(
@@ -205,7 +206,7 @@ export function startGame(
       deck,
     )
   } catch (error) {
-    throw deckError(error)
+    throw deckError(error, deckSource)
   }
   setGame(d, game)
   d.room.seatNames = Object.fromEntries(seated.map((p) => [p.id, p.nickname]))

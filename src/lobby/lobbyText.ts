@@ -65,7 +65,7 @@ export function startErrorText(error: unknown): string {
     if (error.code === 'game-running') return 'A game has already started.'
     if (error.code === 'bad-deck') {
       const fix = error.detail ? ` ${error.detail}` : ''
-      return `The card list in config/deck.json can’t be dealt, so the game didn’t start.${fix}`
+      return `The card pool can’t be dealt, so the game didn’t start.${fix}`
     }
     if (error.status === 503) return 'The table is busy. Try starting again in a moment.'
     if (error.status <= 500) return 'Something went wrong at the table. Try again.'
