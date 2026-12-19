@@ -5,6 +5,7 @@ import { shuffle } from './rng.js'
 export interface Card {
   id: string
   kind: string
+  art?: 'full'
 }
 
 export interface DeckConfig {
@@ -93,17 +94,19 @@ export function dealGame(
   config: DeckConfig = DEFAULT_DECK_CONFIG,
 ): [Deal, RngState] {
   checkDeal(deck, players, config)
-  const kinds: string[] = []
+  const faces: Omit<Card, 'id'>[] = []
   for (const def of CARD_DEFS) {
-    for (let i = 0; i < (deck[def.kind] ?? 0); i++) kinds.push(def.kind)
+    for (let i = 0; i < (deck[def.kind] ?? 0); i++) {
+      faces.push(i < (def.fullArt ?? 0) ? { kind: def.kind, art: 'full' } : { kind: def.kind })
+    }
   }
-  const [mixed, afterKinds] = shuffle(kinds, rng)
+  const [mixed, afterKinds] = shuffle(faces, rng)
   // Ids come from their own shuffle so a face-up card's id reveals neither its kind nor where it was dealt.
   const [labels, after] = shuffle(
     mixed.map((_, i) => `c${i + 1}`),
     afterKinds,
   )
-  const shuffled: Card[] = mixed.map((kind, i) => ({ id: labels[i], kind }))
+  const shuffled: Card[] = mixed.map((face, i) => ({ id: labels[i], ...face }))
   const hands = Array.from({ length: players }, (_, seat) =>
     shuffled.slice(seat * config.handSize, (seat + 1) * config.handSize),
   )

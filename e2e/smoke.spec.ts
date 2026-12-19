@@ -52,6 +52,9 @@ for (const name of ['3', '6', 'cards']) {
   test(`preview ${name}`, async ({ page }, testInfo) => {
     await page.goto(`/?preview=${name}`)
     await expect(page.getByRole('navigation', { name: 'Previews' })).toBeVisible()
+    await expect
+      .poll(() => page.evaluate(() => [...document.images].every((img) => img.complete)))
+      .toBe(true)
     await screenshot(page, testInfo, `preview-${name}`)
   })
 }

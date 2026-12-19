@@ -118,4 +118,29 @@ describe('dealGame', () => {
   test('is repeatable from the seed', () => {
     expect(dealGame(4, deck, SEED)).toEqual(dealGame(4, deck, SEED))
   })
+
+  test('gives the full-art picture to as many copies as the card says', () => {
+    const [deal] = dealGame(3, { 'giant-shield': 4, burgle: 20 }, SEED)
+    const dealt = [...deal.hands.flat(), ...deal.drawPile]
+    expect(dealt).toHaveLength(24)
+    const full = dealt.filter((card) => card.art === 'full')
+    expect(full).toHaveLength(cardDef('giant-shield').fullArt!)
+    expect(full.every((card) => card.kind === 'giant-shield')).toBe(true)
+    expect(dealt.filter((card) => 'art' in card)).toEqual(full)
+  })
+
+  test('never gives more full-art copies than the deck holds', () => {
+    const [deal] = dealGame(3, { 'giant-shield': 1, burgle: 23 }, SEED)
+    const dealt = [...deal.hands.flat(), ...deal.drawPile]
+    expect(dealt.filter((card) => card.art === 'full')).toHaveLength(1)
+  })
+})
+
+test('full art goes on half the copies the owner chose', () => {
+  const fullArt = CARD_DEFS.filter((def) => def.fullArt).map((def) => [def.kind, def.fullArt])
+  expect(Object.fromEntries(fullArt)).toEqual({
+    'giant-shield': 2,
+    'adrenaline-rush': 1,
+    'dual-wield': 1,
+  })
 })

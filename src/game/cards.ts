@@ -30,6 +30,8 @@ export interface CardDef {
   effect: Effect
   // Optional extra plays this turn once the card resolves.
   mayPlay?: number
+  // Copies of a deal that get the full-art picture. Looks only: no rule reads it.
+  fullArt?: number
 }
 
 // Names and texts as the owner wrote them on the card templates.
@@ -89,6 +91,7 @@ export const CARD_DEFS: readonly CardDef[] = [
     rarity: 'common',
     targeting: 'self',
     effect: { type: 'shield' },
+    fullArt: 2,
   },
   {
     kind: 'adrenaline-rush',
@@ -98,6 +101,7 @@ export const CARD_DEFS: readonly CardDef[] = [
     targeting: 'player',
     effect: { type: 'take-random', count: 1 },
     mayPlay: 1,
+    fullArt: 1,
   },
   {
     kind: 'looting-spree',
@@ -170,6 +174,7 @@ export const CARD_DEFS: readonly CardDef[] = [
     rarity: 'legendary',
     targeting: 'self',
     effect: { type: 'double' },
+    fullArt: 1,
   },
   {
     kind: 'tactical-planning',

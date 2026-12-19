@@ -85,7 +85,7 @@ test('stacks and piles show their counts', () => {
     <>
       <CardStack count={12} />
       <Pile kind="draw" count={0} />
-      <Pile kind="discard" count={4} top="burgle" />
+      <Pile kind="discard" count={4} top={{ kind: 'burgle' }} />
     </>,
   )
   expect(screen.getByRole('img', { name: '12 cards' })).toHaveTextContent('12')
