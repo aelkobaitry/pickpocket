@@ -84,8 +84,8 @@ test('the Dual Wield preview asks for the card to play with it', () => {
 test('the seat marks preview shows each mark and its log line', () => {
   render(<Preview mode="marks" />)
   expect(screen.getByRole('group', { name: /^Magpie, .*No Retreat/ })).toBeInTheDocument()
-  expect(screen.getByRole('group', { name: /^Fox, .*Skips next turn/ })).toBeInTheDocument()
-  expect(screen.getByRole('group', { name: /^Raven, .*Extra turn next/ })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: /^Fox, .*Skips turn/ })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: /^Raven, .*Extra turn/ })).toBeInTheDocument()
   expect(screen.getByText('Raven will take an extra turn.')).toBeInTheDocument()
 })
 

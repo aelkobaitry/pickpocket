@@ -30,7 +30,7 @@ export function Seat({ id, name, count, ...marks }: SeatProps) {
       <CardFan count={count} />
       <span className="seat-name">{name}</span>
       {shown.length > 0 && (
-        <span className="seat-tags" aria-hidden="true">
+        <span className="seat-tags" aria-hidden="true" title={shown.join(' · ')}>
           {shown.join(' · ')}
         </span>
       )}

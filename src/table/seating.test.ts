@@ -115,8 +115,8 @@ test('eight players put the corner seats in the top row', () => {
 })
 
 test('seat tags name a skipped turn, No Retreat and extra turns', () => {
-  expect(seatTags({ skipNext: true })).toEqual(['Skips next turn'])
+  expect(seatTags({ skipNext: true })).toEqual(['Skips turn'])
   expect(seatTags({ noDraw: true })).toEqual(['No Retreat'])
-  expect(seatTags({ extraTurns: 1 })).toEqual(['Extra turn next'])
+  expect(seatTags({ extraTurns: 1 })).toEqual(['Extra turn'])
   expect(seatTags({ extraTurns: 2 })).toEqual(['2 extra turns'])
 })

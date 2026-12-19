@@ -91,9 +91,8 @@ export function seatTags(marks: Partial<SeatMarks>): string[] {
     marks.host && 'Host',
     marks.shielded && (effectName('shield') ?? 'Shielded'),
     marks.noDraw && (effectName('no-retreat') ?? 'No draws'),
-    marks.skipNext && 'Skips next turn',
-    !!marks.extraTurns &&
-      (marks.extraTurns > 1 ? `${marks.extraTurns} extra turns` : 'Extra turn next'),
+    marks.skipNext && 'Skips turn',
+    !!marks.extraTurns && (marks.extraTurns > 1 ? `${marks.extraTurns} extra turns` : 'Extra turn'),
     marks.left ? 'Left' : marks.away && 'Away',
     marks.out && 'Out',
   ].filter((tag): tag is string => !!tag)
