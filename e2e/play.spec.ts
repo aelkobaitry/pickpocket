@@ -27,16 +27,25 @@ async function join(page: Page, nickname: string): Promise<void> {
   await box.press('Enter')
 }
 
-// Any card but Adrenaline Rush, whose optional second play would hold the turn for a minute.
-const TARGETED = ['burgle', 'pickpocket', 'burn', 'purify', 'rough-em-up', 'looting-spree']
+// Not Adrenaline Rush, whose optional second play would hold the turn for a minute, nor City Tax,
+// whose givers get minutes to pick. A Giant Shield leaves the discard pile once it resolves.
+const TARGETED = [
+  'burgle',
+  'pickpocket',
+  'burn',
+  'purify',
+  'rough-em-up',
+  'looting-spree',
+  'apprehend',
+]
 const PREFERRED = [
   ...TARGETED,
-  'giant-shield',
   'decoy-trap',
-  'city-tax',
+  'counterattack',
   'scavenge',
   'corpse-explosion',
   'raise-dead',
+  'giant-shield',
 ]
 
 async function pickCard(hand: Locator): Promise<{ card: Locator; targeted: boolean }> {

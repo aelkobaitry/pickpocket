@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Card as CardData, PlayerView } from '../game/index.js'
 import { Pile } from './Pile.tsx'
 import { PlayerHand } from './PlayerHand.tsx'
-import { Seat } from './Seat.tsx'
+import { InFront, Seat } from './Seat.tsx'
 import { TableFrame } from './TableFrame.tsx'
 import { plural } from './cardLook.ts'
 import { seatTags } from './seating.ts'
@@ -37,7 +37,7 @@ export function Table({ game, seating, header, note, status, onPlay }: TableProp
       center={
         <>
           <Pile kind="draw" count={game.drawCount} />
-          <Pile kind="discard" count={game.discardCount} top={game.discardTop?.kind} />
+          <Pile kind="discard" count={game.discardCount} top={game.discardTop} />
         </>
       }
       status={status}
@@ -72,6 +72,7 @@ function YourPlace({
       >
         <span className="your-name">{seat.name}</span>
         <span aria-hidden="true">{[plural(seat.count), ...shown].join(' · ')}</span>
+        <InFront cards={seat.inFront} />
       </p>
     </div>
   )

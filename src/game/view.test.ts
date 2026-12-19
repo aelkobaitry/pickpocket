@@ -1,4 +1,12 @@
-import { CARD_DEFS, RARITIES, cardDef, isCancelCard, isCounterCard, isDoubleCard } from './cards'
+import {
+  CARD_DEFS,
+  RARITIES,
+  canDouble,
+  cardDef,
+  isCancelCard,
+  isCounterCard,
+  isDoubleCard,
+} from './cards'
 import type { DeckList } from './deck'
 import { advance, applyAction, legalTargets, legalTargetsAmong, newGame } from './engine'
 import type { ActionResult, CardChoice, Choice, GameState, LogEntry, Phase } from './types'
@@ -73,7 +81,9 @@ function step(s: GameState, r: (n: number) => number): GameState {
       cardDef(card.kind).targeting === 'player' && legal.length > 0
         ? legal[r(legal.length)]
         : undefined
-    const wield = seat.hand.find((c) => c.id !== card.id && isDoubleCard(c.kind))
+    const wield = canDouble(card.kind)
+      ? seat.hand.find((c) => c.id !== card.id && isDoubleCard(c.kind))
+      : undefined
     const action = {
       type: 'play' as const,
       seat: seat.id,
@@ -120,7 +130,7 @@ function step(s: GameState, r: (n: number) => number): GameState {
   return advance(s, phase.deadline)
 }
 
-const GAMES: [number, number][] = [3, 4, 5, 6].flatMap((players) =>
+const GAMES: [number, number][] = [2, 3, 4, 5, 6].flatMap((players) =>
   [0, 1, 2, 3].map((seed): [number, number] => [players, seed]),
 )
 
@@ -267,6 +277,18 @@ describe('viewFor never leaks hidden cards', () => {
 })
 
 describe('viewFor', () => {
+  test('a full-art copy shows as one only where the card is face up', () => {
+    const state = newGame(ids(3), [5, 6, 7, 8], T0, { 'giant-shield': 4, burgle: 20 })
+    const holder = state.seats.find((s) => s.hand.some((c) => c.art === 'full'))!
+    expect(viewFor(state, holder.id).hand).toEqual(holder.hand)
+    expect(JSON.stringify(viewFor(state, null))).not.toContain('"art"')
+    const top = { id: 'x1', kind: 'giant-shield', art: 'full' } as const
+    state.discard.push(top)
+    expect(viewFor(state, null).discardTop).toEqual(top)
+    state.discard.push({ id: 'x2', kind: 'burgle' })
+    expect(viewFor(state, null).discardTop).toStrictEqual({ id: 'x2', kind: 'burgle' })
+  })
+
   test("a view's seats give the same legal targets as the state, so the table offers what the engine accepts", () => {
     let checked = 0
     for (const [players, seed] of GAMES) {
@@ -293,6 +315,7 @@ describe('viewFor', () => {
           cardCount: s.hand.length,
           out: false,
           shielded: false,
+          inFront: [],
           away: false,
           skipNext: false,
           extraTurns: 0,
@@ -306,12 +329,13 @@ describe('viewFor', () => {
     expect(view.drawCount).toBe(state.drawPile.length)
     expect(view.discardTop).toBeNull()
     expect(view.discardCount).toBe(0)
-    expect(view.turn).toEqual({ seat: state.seats[state.turn.seat].id, playsLeft: 1 })
+    expect(view.turn).toEqual({ seat: state.seats[state.turn.seat].id, bonusPlays: 0 })
     expect(view.phase).toEqual({ kind: 'play', deadline: T0 + 60_000 })
     expect(view.config).toEqual({
       turnMs: 60_000,
       windowMs: 7_000,
       choiceMs: 15_000,
+      ownChoiceMs: 300_000,
       botDelayMs: 1_500,
     })
   })
@@ -359,7 +383,7 @@ describe('viewFor', () => {
     const sorted = targetHand.slice().sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))
     expect(mine.phase.mine).toEqual({ kind: 'cards', count: 1, from: target, cards: sorted })
     expect(mine.phase.choices).toEqual([
-      { seat: chooser, kind: 'cards', count: 1, answered: false },
+      { seat: chooser, kind: 'cards', count: 1, own: false, answered: false },
     ])
 
     for (const seat of viewers(state).filter((v) => v !== chooser)) {
@@ -392,6 +416,7 @@ describe('viewFor', () => {
       seat: c.seat,
       kind: 'cards',
       count: 1,
+      own: true,
       answered: c.seat === giver,
     }))
     for (const seat of viewers(after)) {
@@ -464,7 +489,7 @@ describe('viewFor', () => {
       const view = viewFor(state, viewer)
       if (view.phase.kind !== 'choice') throw new Error('Expected a choice view')
       expect(view.phase.choices).toEqual([
-        { seat: thief, kind: 'rarity', count: 1, answered: false },
+        { seat: thief, kind: 'rarity', count: 1, own: false, answered: false },
       ])
       if (viewer === thief) {
         expect(view.phase.mine).toEqual({
@@ -582,6 +607,7 @@ test('a view holds only the agreed fields', () => {
     expect(Object.keys(view.config).sort()).toEqual([
       'botDelayMs',
       'choiceMs',
+      'ownChoiceMs',
       'turnMs',
       'windowMs',
     ])
@@ -591,6 +617,7 @@ test('a view holds only the agreed fields', () => {
         'cardCount',
         'extraTurns',
         'id',
+        'inFront',
         'noDraw',
         'out',
         'shielded',

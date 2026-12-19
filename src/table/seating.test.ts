@@ -25,7 +25,7 @@ test('someone not playing looks from the first seat, so eight players still fit'
 
 test('each seat carries its count and marks', () => {
   const game = fakeGame(['a', 'b', 'c', 'd'], 'a', {
-    turn: { seat: 'b', playsLeft: 1 },
+    turn: { seat: 'b', bonusPlays: 0 },
   })
   game.seats[1].shielded = true
   game.seats[2].away = true
@@ -55,9 +55,13 @@ test('a seat is marked away from the room as well as from the game', () => {
 test('the turn line names whose turn it is', () => {
   const game = fakeGame(['a', 'b', 'c'], 'a')
   expect(turnText(game, seatingFor(game, { names: NAMES }))).toBe('Your turn')
-  const twice = { ...game, turn: { seat: 'a', playsLeft: 2 } }
-  expect(turnText(twice, seatingFor(twice, { names: NAMES }))).toBe('Your turn · 2 plays left')
-  const theirs = { ...game, turn: { seat: 'c', playsLeft: 2 } }
+  const twice = { ...game, turn: { seat: 'a', bonusPlays: 1 } }
+  expect(turnText(twice, seatingFor(twice, { names: NAMES }))).toBe('Your turn · up to 2 plays')
+  const more = { ...twice, phase: { kind: 'play' as const, deadline: 1, optional: true as const } }
+  expect(turnText(more, seatingFor(more, { names: NAMES }))).toBe('Your turn · up to 2 more plays')
+  const last = { ...more, turn: { seat: 'a', bonusPlays: 0 } }
+  expect(turnText(last, seatingFor(last, { names: NAMES }))).toBe('Your turn · one more play')
+  const theirs = { ...game, turn: { seat: 'c', bonusPlays: 1 } }
   expect(turnText(theirs, seatingFor(theirs, { names: NAMES }))).toBe('C’s turn')
 })
 
@@ -83,6 +87,10 @@ test('seats spread evenly around the table for every player count', () => {
   expect(sides(5)).toBe('LLTRR')
   expect(sides(6)).toBe('LLTTRR')
   expect(sides(7)).toBe('LLTTTRR')
+})
+
+test('with two players the other sits straight across', () => {
+  expect(ringPlaces(1)).toEqual([{ side: 'top', at: 0.5 }])
 })
 
 test('three players sit upper left and upper right', () => {

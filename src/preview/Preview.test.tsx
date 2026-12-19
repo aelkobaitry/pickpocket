@@ -30,9 +30,12 @@ test('a bigger player count shows the biggest real game', () => {
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(5)
 })
 
-test('fewer than three players shows the smallest real game', () => {
-  render(<Preview mode="2" />)
-  expect(document.querySelectorAll('.seat-slot')).toHaveLength(2)
+test('two players sit across from each other, and fewer shows the smallest real game', () => {
+  for (const mode of ['2', '1']) {
+    const { unmount } = render(<Preview mode={mode} />)
+    expect(document.querySelectorAll('.seat-slot')).toHaveLength(1)
+    unmount()
+  }
 })
 
 test('the big-hand table deals twenty cards', () => {
@@ -53,9 +56,14 @@ test('the watching table has every seat and no hand', () => {
   expect(document.querySelectorAll('.seat')).toHaveLength(6)
 })
 
-test('the cards page shows each card in every size', () => {
+test('the cards page shows each card, and each full-art copy, in every look', () => {
   render(<Preview mode="cards" />)
-  expect(document.querySelectorAll('.card-face')).toHaveLength(CARD_DEFS.length * 3)
+  const fullArt = CARD_DEFS.filter((def) => def.fullArt).length
+  expect(fullArt).toBeGreaterThan(0)
+  expect(document.querySelectorAll('.card-face')).toHaveLength((CARD_DEFS.length + fullArt) * 4)
+  expect(document.querySelectorAll('.card-face[data-art="full"]')).toHaveLength(fullArt * 4)
+  // A back in each row, then the stacks of one card and of twelve (drawn as three).
+  expect(document.querySelectorAll('.preview-cards .card-back')).toHaveLength(4 + 1 + 3)
 })
 
 test('the cancel window preview shows the panel, cancelled once, with a button for your card', () => {

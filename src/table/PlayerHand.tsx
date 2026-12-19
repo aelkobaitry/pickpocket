@@ -45,7 +45,7 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
   const idsKey = ids.join('\n')
   const shown = shownCard(focus, ids)
   const picked = pickedCard(focus, ids)
-  const shownKind = cards.find((card) => card.id === shown)?.kind
+  const enlarged = cards.find((card) => card.id === shown)
 
   function setFocus(next: (focus: HandFocus) => HandFocus) {
     current.current = next(current.current)
@@ -119,9 +119,9 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
       onBlur={() => setFocus((f) => focusCard(f, null))}
       onKeyDown={onKeyDown}
     >
-      {shownKind !== undefined && (
-        <div className="hand-detail" aria-hidden="true" data-card-kind={shownKind}>
-          <Card kind={shownKind} size="large" />
+      {enlarged && (
+        <div className="hand-detail" aria-hidden="true" data-card-kind={enlarged.kind}>
+          <Card kind={enlarged.kind} art={enlarged.art} size="large" named />
         </div>
       )}
       <Hand>
@@ -130,6 +130,7 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
             key={card.id}
             cardId={card.id}
             kind={card.kind}
+            art={card.art}
             selected={picked === card.id}
             style={{ '--i': i } as CSSProperties}
             onClick={(event) => onCardClick(card.id, event)}

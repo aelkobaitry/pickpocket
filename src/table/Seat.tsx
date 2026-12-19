@@ -1,5 +1,6 @@
+import type { Card } from '../game/index.js'
 import { CardFan } from './CardFan.tsx'
-import { plural } from './cardLook.ts'
+import { cardLook, plural } from './cardLook.ts'
 import { seatTags } from './seating.ts'
 import type { SeatMarks } from './seating.ts'
 
@@ -7,9 +8,10 @@ interface SeatProps extends Partial<SeatMarks> {
   id?: string
   name: string
   count: number
+  inFront?: readonly Card[]
 }
 
-export function Seat({ id, name, count, ...marks }: SeatProps) {
+export function Seat({ id, name, count, inFront, ...marks }: SeatProps) {
   const tags = seatTags(marks)
   const shown = tags.filter((tag) => tag !== 'Their turn' && tag !== 'Your turn')
   return (
@@ -34,6 +36,31 @@ export function Seat({ id, name, count, ...marks }: SeatProps) {
           {shown.join(' · ')}
         </span>
       )}
+      <InFront cards={inFront} />
     </div>
+  )
+}
+
+// The seat's label already names the shield, so this only shows the card. A view from a server
+// older than this bundle has no cards in front.
+export function InFront({ cards = [] }: { cards?: readonly Card[] }) {
+  if (cards.length === 0) return null
+  return (
+    <span className="seat-front" aria-hidden="true">
+      {cards.map((card) => {
+        const look = cardLook(card.kind)
+        return (
+          <span
+            key={card.id}
+            className="seat-front-card"
+            data-kind={card.kind}
+            data-effect={look.effect}
+            title={look.name}
+          >
+            {look.glyph}
+          </span>
+        )
+      })}
+    </span>
   )
 }

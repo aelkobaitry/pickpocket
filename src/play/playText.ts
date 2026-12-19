@@ -1,6 +1,7 @@
 import {
   CARD_DEFS,
   canCounterAmong,
+  canDouble,
   isCancelCard,
   legalTargetsAmong,
   needsTarget,
@@ -43,8 +44,9 @@ export function startPlay(game: PlayerView, cardId: string, withId?: string): Pl
   const card = hand.find((c) => c.id === cardId)
   if (!card || card.id === withId) return null
   const wield = withId === undefined ? undefined : hand.find((c) => c.id === withId)
-  if (withId !== undefined && !wield) return null
-  if (!wield && effectOf(card.kind) === 'double' && hand.length > 1) {
+  if (withId !== undefined && (!wield || !canDouble(card.kind))) return null
+  const partners = hand.filter((c) => c.id !== card.id && canDouble(c.kind))
+  if (!wield && effectOf(card.kind) === 'double' && partners.length > 0) {
     return { kind: 'pair', cardId, cardKind: card.kind }
   }
   const paired = wield ? { with: wield.id } : {}
@@ -63,9 +65,14 @@ const ENGINE_ERRORS: Record<string, string> = {
   'no-target-allowed': 'That card doesn’t take a player.',
   'must-play': 'You still have to play a card this turn.',
   'not-a-double-card': `Only ${article(DOUBLE_NAME)} can be played with another card.`,
+  'bad-partner': `${DOUBLE_NAME} can’t be played with that card.`,
   'duplicate-card': 'Pick a different card to play with it.',
   'game-over': 'The game is over.',
   'seat-out': 'You’re out of this game.',
+}
+
+export function partnerErrorText(kind: string): string {
+  return `${DOUBLE_NAME} can’t be played with ${article(cardName(kind))}.`
 }
 
 export function playErrorText(error: unknown): string {
@@ -152,8 +159,10 @@ export function waitingText(game: PlayerView, names: Names): string {
         return 'You may play another card, or end your turn.'
       }
       if (game.turn.seat !== game.you) return `Waiting for ${who(game.turn.seat)} to play a card…`
-      const left = game.turn.playsLeft
-      return left > 1 ? `Your turn: play a card. ${left} plays left.` : 'Your turn: play a card.'
+      const { bonusPlays } = game.turn
+      return bonusPlays > 0
+        ? `Your turn: play a card. You may play ${bonusPlays} more after it.`
+        : 'Your turn: play a card.'
     }
     case 'choice':
       return choiceSummary(game, names)?.waiting ?? ''
@@ -191,9 +200,10 @@ export function logText(
     }
     case 'counter': {
       const text = `${who(entry.seat, true)} played ${cardName(entry.card.kind)}`
-      const played = playedBefore(game.log, index)
-      if (!played) return `${text}.`
-      return `${text} against ${whose(game, names, played.seat)} ${cardName(played.card.kind)}.`
+      const stack = windowBefore(game.log, index)
+      if (!stack) return `${text}.`
+      const owner = windowOutcome(stack.played, stack.answers).player
+      return `${text} against ${whose(game, names, owner)} ${cardName(stack.played.card.kind)}.`
     }
     case 'turned': {
       const card = cardName(entry.card.kind)
@@ -208,8 +218,7 @@ export function logText(
         return `${who(entry.seat, true)} will take an extra turn.`
       }
       const plays = game.seats.find((s) => s.id === entry.seat)?.turnPlays ?? 2
-      const verb = entry.seat === game.you ? 'play' : 'plays'
-      return `${who(entry.seat, true)} can’t draw for the rest of the game, but ${verb} ${plays} cards a turn.`
+      return `${who(entry.seat, true)} can’t draw for the rest of the game, but may play ${plays} cards a turn.`
     }
     case 'skipped':
       return `${possessive(game, names, entry.seat)} turn was skipped.`
@@ -273,12 +282,14 @@ function gaveTo(log: readonly LogEntry[], index: number, seat: string): boolean 
   return false
 }
 
-// The window's own card: everything logged since it is an answer in that window.
-function playedBefore(log: readonly LogEntry[], index: number) {
+// A turned card is the last Counterattacker's, so a Counterattack sent back names them as its owner.
+function windowBefore(log: readonly LogEntry[], index: number) {
+  const answers: { seat: string; card: Card }[] = []
   for (let i = index - 1; i >= 0; i--) {
     const entry = log[i]
-    if (entry.type === 'play') return entry
+    if (entry.type === 'play') return { played: entry, answers: answers.reverse() }
     if (entry.type !== 'alibi' && entry.type !== 'counter') return undefined
+    answers.push({ seat: entry.seat, card: entry.card })
   }
   return undefined
 }
@@ -420,6 +431,24 @@ export function windowClock(phase: PhaseView, now: number, windowMs: number) {
 
 export function choiceClock(phase: PhaseView, now: number, choiceMs: number) {
   return phase.kind === 'choice' ? countdown(phase.deadline, now, choiceMs) : null
+}
+
+export function choiceLength(game: PlayerView): number {
+  const { phase, config } = game
+  if (phase.kind !== 'choice') return config.choiceMs
+  const open = phase.choices.filter((c) => !c.answered)
+  const away = (id: string) => game.seats.find((s) => s.id === id)?.away === true
+  // The engine gives a choice left only to away seats the bot delay, not the full length.
+  if (open.length > 0 && open.every((c) => away(c.seat))) return config.botDelayMs
+  return phase.choices.some((c) => c.own) ? config.ownChoiceMs : config.choiceMs
+}
+
+export function secondsLeftText(seconds: number): string {
+  const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+  if (seconds < 60) return `${unit(seconds, 'second')} left`
+  const rest = seconds % 60
+  const minutes = unit(Math.floor(seconds / 60), 'minute')
+  return `${rest === 0 ? minutes : `${minutes} ${unit(rest, 'second')}`} left`
 }
 
 export interface ChoiceSummary {

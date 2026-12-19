@@ -18,6 +18,13 @@ function namesIn(container: HTMLElement, selector: string) {
     .map((seat) => seat.getAttribute('aria-label')!.split(',')[0])
 }
 
+test('two players: the one opponent sits across the piles', () => {
+  const { container } = renderTable(1)
+  expect(namesIn(container, '.seats-left')).toEqual([])
+  expect(namesIn(container, '.seats-top')).toEqual(['Seat 0'])
+  expect(namesIn(container, '.seats-right')).toEqual([])
+})
+
 test('three players: one opponent on each side of the piles, none across', () => {
   const { container } = renderTable(2)
   expect(namesIn(container, '.seats-left')).toEqual(['Seat 0'])
@@ -85,7 +92,7 @@ test('stacks and piles show their counts', () => {
     <>
       <CardStack count={12} />
       <Pile kind="draw" count={0} />
-      <Pile kind="discard" count={4} top="burgle" />
+      <Pile kind="discard" count={4} top={{ kind: 'burgle' }} />
     </>,
   )
   expect(screen.getByRole('img', { name: '12 cards' })).toHaveTextContent('12')

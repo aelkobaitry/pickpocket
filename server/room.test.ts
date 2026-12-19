@@ -244,14 +244,14 @@ describe('applyPresence', () => {
     const cityTax = { id: 'k', kind: 'city-tax' }
     const game: GameState = {
       ...base,
-      turn: { seat: 2, playsLeft: 1, bonusPlays: 0 },
+      turn: { seat: 2, bonusPlays: 0 },
       phase: { kind: 'window', played: { seat: 's2', card: cityTax }, alibis: [], deadline: NOW },
     }
     const people = seated(3).map((p) => (p.id === 's2' ? p : { ...p, away: true }))
     const d = draftOf(room(game), people, 's2')
     applyPresence(d, NOW)
     const phase = d.room.game!.phase
-    expect(phase).toMatchObject({ kind: 'choice', deadline: NOW + game.config.choiceMs })
+    expect(phase).toMatchObject({ kind: 'choice', deadline: NOW + game.config.ownChoiceMs })
     if (phase.kind !== 'choice') return
     expect(phase.choices.map((c) => [c.seat, !!c.picked])).toEqual([
       ['s0', false],
@@ -259,7 +259,7 @@ describe('applyPresence', () => {
     ])
 
     const later = draftOf(room(d.room.game!), people, 's2')
-    applyPresence(later, NOW + game.config.choiceMs - 1)
+    applyPresence(later, NOW + game.config.ownChoiceMs - 1)
     expect(hasChanges(later)).toBe(false)
     const back = draftOf(room(d.room.game!), people, 's0')
     applyPresence(back, NOW + 1)
@@ -268,13 +268,38 @@ describe('applyPresence', () => {
     expect(back.room.game!.phase.kind).toBe('choice')
   })
 
+  it('marks givers away when their own-hand pick runs out, cleared only by their own request', () => {
+    const base = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
+    const cityTax = { id: 'k', kind: 'city-tax' }
+    const game: GameState = {
+      ...base,
+      turn: { seat: 2, bonusPlays: 0 },
+      phase: { kind: 'window', played: { seat: 's2', card: cityTax }, alibis: [], deadline: NOW },
+    }
+    const people = seated(3).map((p) => (p.id === 's2' ? p : { ...p, away: true }))
+    const deadline = NOW + game.config.ownChoiceMs
+    const timedOut = draftOf(room(game), people, 's2')
+    applyPresence(timedOut, deadline)
+    const missed = timedOut.room.game!
+    expect(missed.seats.map((s) => s.away)).toEqual([true, true, false])
+    expect(missed.phase).toEqual({ kind: 'play', deadline: deadline + game.config.botDelayMs })
+
+    const hidden = draftOf(room(missed), people, 's0', true)
+    applyPresence(hidden, deadline + 1)
+    expect(hasChanges(hidden)).toBe(false)
+
+    const own = draftOf(room(missed), people, 's0')
+    applyPresence(own, deadline + 1)
+    expect(own.room.game!.seats.map((s) => s.away)).toEqual([false, true, false])
+  })
+
   it('marks the caller back before marking a seat earlier in order away', () => {
     const base = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const cityTax = { id: 'k', kind: 'city-tax' }
     const game: GameState = {
       ...base,
       seats: base.seats.map((s) => (s.id === 's1' ? { ...s, away: true } : s)),
-      turn: { seat: 2, playsLeft: 1, bonusPlays: 0 },
+      turn: { seat: 2, bonusPlays: 0 },
       phase: {
         kind: 'choice',
         played: { seat: 's2', card: cityTax },
@@ -508,7 +533,7 @@ describe('takeAction', () => {
         { ...base.seats[1], hand },
         { ...base.seats[2], hand: [], out: true },
       ],
-      turn: { seat: 0, playsLeft: 1, bonusPlays: 0 },
+      turn: { seat: 0, bonusPlays: 0 },
       phase: {
         kind: 'choice',
         played: { seat: 's0', card: loot, target: 's1' },
@@ -541,7 +566,7 @@ describe('startGame', () => {
     expect(errorOf(() => startGame(d, NOW, SEED))).toBe('403 not-host')
   })
 
-  it('needs no game running and 3 seats', () => {
+  it('needs no game running and 2 seats', () => {
     const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const people = seated(3)
     expect(errorOf(() => startGame(draftOf(room(game), people, 's0'), NOW, SEED))).toBe(
@@ -550,10 +575,14 @@ describe('startGame', () => {
     expect(errorOf(() => startGame(draftOf(room(), seated(2), null), NOW, SEED))).toBe(
       '401 unknown-token',
     )
-    const two = seated(2)
-    expect(errorOf(() => startGame(draftOf(room(), two, two[0].id), NOW, SEED))).toBe(
+    const one = seated(1)
+    expect(errorOf(() => startGame(draftOf(room(), one, one[0].id), NOW, SEED))).toBe(
       '409 not-enough-players',
     )
+    const two = seated(2)
+    const d = draftOf(room(), two, two[0].id)
+    startGame(d, NOW, SEED)
+    expect(d.room.game?.seats.map((s) => s.id)).toEqual(two.map((p) => p.id))
   })
 
   it('refuses to start with a readable error when the deck file is wrong or too small', () => {

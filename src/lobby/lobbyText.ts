@@ -3,7 +3,7 @@ import type { PersonView, RoomView } from '../live/index.js'
 import { MAX_SEATS } from '../join/joinText.ts'
 
 // Matches server/room.ts startGame, which has the final say.
-export const MIN_PLAYERS = 3
+export const MIN_PLAYERS = 2
 
 type You = NonNullable<RoomView['you']>
 

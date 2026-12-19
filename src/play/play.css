@@ -315,8 +315,7 @@
   }
 }
 
-/* Drops once a second, in step with the seconds shown beside it. The page-wide reduced-motion
-   rule would otherwise empty the bar at once. */
+/* The page-wide reduced-motion rule would empty the bar at once; steps keep it with the seconds. */
 @media (prefers-reduced-motion: reduce) {
   .window-bar > span {
     animation-duration: var(--ms, 0ms) !important;
