@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { ringPlaces } from './seating.ts'
 import type { RingSide } from './seating.ts'
 
@@ -36,7 +36,11 @@ export function TableFrame({ header, opponents, center, status, hand }: TableFra
     }
     if (here.length > 0) nodes.push(<Gap key="gap-end" grow={1 - from} />)
     return (
-      <div className={`seats seats-${name}`} key={name}>
+      <div
+        className={`seats seats-${name}`}
+        key={name}
+        style={{ '--seats': Math.max(1, here.length) } as CSSProperties}
+      >
         {nodes}
       </div>
     )

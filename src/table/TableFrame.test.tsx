@@ -70,14 +70,14 @@ test('a seat names the player, their card count and their state', () => {
 test('another player’s hand shows one back per card and the count', () => {
   const { container } = render(<Seat name="Fox" count={12} />)
   expect(screen.getByRole('img', { name: '12 cards' })).toHaveTextContent('12')
-  expect(container.querySelectorAll('.fan > .card-back')).toHaveLength(12)
+  expect(container.querySelectorAll('.fan-cards > .card-back')).toHaveLength(12)
 })
 
 test('an empty hand shows an empty spot', () => {
   const { container } = render(<Seat name="Fox" count={0} />)
   expect(screen.getByRole('img', { name: '0 cards' })).toHaveTextContent('0')
-  expect(container.querySelectorAll('.fan > .card-back')).toHaveLength(0)
-  expect(container.querySelectorAll('.fan > .card-empty')).toHaveLength(1)
+  expect(container.querySelectorAll('.fan-cards > .card-back')).toHaveLength(0)
+  expect(container.querySelectorAll('.fan-cards > .card-empty')).toHaveLength(1)
 })
 
 test('stacks and piles show their counts', () => {

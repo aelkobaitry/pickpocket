@@ -302,6 +302,26 @@
   background: var(--gold);
   transform: scaleX(var(--left, 0));
   transform-origin: left;
+  animation: drain var(--ms, 0ms) linear forwards;
+}
+
+@keyframes drain {
+  from {
+    transform: scaleX(var(--left, 0));
+  }
+
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Drops once a second, in step with the seconds shown beside it. The page-wide reduced-motion
+   rule would otherwise empty the bar at once. */
+@media (prefers-reduced-motion: reduce) {
+  .window-bar > span {
+    animation-duration: var(--ms, 0ms) !important;
+    animation-timing-function: steps(var(--steps, 1), end);
+  }
 }
 
 .window-stack {

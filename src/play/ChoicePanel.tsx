@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
 import type { Card as CardData, PlayerView, Rarity } from '../game/index.js'
 import { Card, RARITY_NAMES } from '../table/index.ts'
+import { CountdownBar } from './CountdownBar.tsx'
 import { choiceClock, choiceSummary, clockText } from './playText.ts'
 import { keyOf } from './useChoice.ts'
 import type { ChoiceControls } from './useChoice.ts'
@@ -53,10 +53,8 @@ export function ChoicePanel({ game, names, now, choice }: ChoicePanelProps) {
       </span>
     </span>
   )
-  const bar = (
-    <div className="window-bar" aria-hidden="true">
-      <span style={{ '--left': clock.left } as CSSProperties} />
-    </div>
+  const bar = phase && (
+    <CountdownBar deadline={phase.deadline} fullMs={game.config.choiceMs} now={now} />
   )
 
   return (

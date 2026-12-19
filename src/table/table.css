@@ -240,19 +240,36 @@ button.card:focus-visible {
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
 }
 
-/* Another player's hand. A big hand bunches its backs up so the fan stays inside its seat. */
+/* Another player's hand: backs on a small arc (fan.ts gives the shape in card widths). A big hand
+   bunches its backs up so the fan stays inside its seat. --face turns the arc towards the piles. */
 .fan {
   --w: var(--card-w-small);
+  --natural: calc(var(--w) * (2 * var(--pad) + (var(--n) - 1) * 0.4));
+  --len: max(calc(var(--w) * 2 * var(--pad)), min(var(--fan-max, 100%), var(--natural)));
+  --thick: calc(var(--w) * (var(--top) + var(--bottom)));
   position: relative;
   flex: none;
-  width: min(var(--fan-max, 100%), calc(var(--w) + (var(--n) - 1) * var(--w) * 0.4));
-  height: calc(var(--w) * var(--card-ratio));
+  width: var(--len);
+  height: var(--thick);
 }
 
-.fan > .card {
+.fan-cards {
   position: absolute;
-  top: 0;
-  left: calc(var(--i, 0) * (100% - var(--w)) / max(1, var(--n) - 1));
+  top: 50%;
+  left: 50%;
+  width: var(--len);
+  height: var(--thick);
+  translate: -50% -50%;
+  rotate: var(--face, 0deg);
+}
+
+.fan-cards > .card {
+  --w: inherit;
+  position: absolute;
+  top: calc(var(--w) * (var(--top) - var(--card-ratio) + var(--drop, 0)));
+  left: calc(var(--w) * (var(--pad) - 0.5) + var(--t, 0.5) * (100% - 2 * var(--pad) * var(--w)));
+  transform-origin: 50% 100%;
+  rotate: var(--a, 0deg);
 }
 
 .pile {
@@ -274,7 +291,7 @@ button.card:focus-visible {
 /* Seats */
 
 .seat {
-  width: 84px;
+  width: var(--seat-w, 84px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -313,8 +330,8 @@ button.card:focus-visible {
 }
 
 @media (min-width: 768px) and (min-height: 600px) {
-  .seat {
-    width: 140px;
+  .table-surface {
+    --seat-w: 140px;
   }
 
   /* A second line of tags would make the side seats taller than the space beside the hand. */
@@ -359,6 +376,16 @@ button.card:focus-visible {
 .hand > .card {
   --w: clamp(36px, calc(100cqi / (var(--peek) * (var(--n) - 1) + 1)), var(--card-w));
   --fit: calc((100% - var(--n) * var(--w)) / max(1, var(--n) - 1));
+  /* -1 at the left end of the hand, 1 at the right. */
+  --d: calc((var(--i) - (var(--n) - 1) / 2) / max(1, (var(--n) - 1) / 2));
+}
+
+/* A gentle arc. Each card tilts about its outer top corner, so the end cards never reach past the
+   row's edge or narrow the strip of a card's neighbour by more than a fraction of a pixel. */
+.hand > .card {
+  rotate: calc(var(--d) * var(--hand-tilt, 1.5deg));
+  translate: 0 calc((1 - var(--d) * var(--d)) * var(--w) * -0.07);
+  transform-origin: clamp(0%, 50% + var(--d) * 1000%, 100%) 0;
 }
 
 .hand > * + * {
@@ -391,6 +418,7 @@ button.card:focus-visible {
   }
 
   .hand > .card {
+    --hand-tilt: 3deg;
     transform-origin: 50% 140%;
     transition:
       transform 0.15s ease-out,
@@ -573,6 +601,39 @@ button.card:focus-visible {
 .seats-left,
 .seats-right {
   flex-direction: column;
+  width: var(--seat-w, 84px);
+  container-type: size;
+}
+
+.seats-left:not(:has(.seat-slot)),
+.seats-right:not(:has(.seat-slot)) {
+  width: 0;
+}
+
+/* A side seat's fan stands upright, as long as its share of the column allows; 2.2rem + 24px is
+   the name, the tags and the gaps around them. Where even a bunched fan won't fit, the backs shrink. */
+.seats-left .fan,
+.seats-right .fan {
+  --room: calc((100cqb - 2 * var(--seats) * var(--gap)) / var(--seats) - 2.2rem - 24px);
+  --w: max(
+    calc(var(--card-w-small) * 0.6),
+    min(var(--card-w-small), calc(var(--room) / (2 * var(--pad))))
+  );
+  --fan-max: var(--room);
+  width: var(--thick);
+  height: var(--len);
+}
+
+.seats-left .fan {
+  --face: 90deg;
+}
+
+.seats-right .fan {
+  --face: -90deg;
+}
+
+.seats-top .fan {
+  --face: 180deg;
 }
 
 .seats-left {
@@ -697,9 +758,25 @@ button.card:focus-visible {
     text-align: left;
   }
 
+  .seats-left,
+  .seats-right {
+    width: auto;
+    container-type: normal;
+  }
+
   .seat > .fan {
     --fan-max: 64px;
     grid-row: span 2;
+  }
+
+  /* Every seat sits above the piles here. */
+  .seats-left .fan,
+  .seats-right .fan {
+    --w: var(--card-w-small);
+    --fan-max: 64px;
+    --face: 180deg;
+    width: var(--len);
+    height: var(--thick);
   }
 
   .seat-tags {

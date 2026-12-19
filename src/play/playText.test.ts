@@ -348,9 +348,9 @@ describe('a choice', () => {
 
   test('the countdown runs on the given clock against the full choice', () => {
     const phase = choiceOf(burn, [], 'fox').phase
-    expect(choiceClock(phase, 0, 15_000)).toEqual({ seconds: 15, left: 1 })
-    expect(choiceClock(phase, 7_500, 15_000)).toEqual({ seconds: 8, left: 0.5 })
-    expect(choiceClock(phase, 20_000, 15_000)).toEqual({ seconds: 0, left: 0 })
+    expect(choiceClock(phase, 0, 15_000)).toEqual({ seconds: 15, left: 1, ms: 15_000 })
+    expect(choiceClock(phase, 7_500, 15_000)).toEqual({ seconds: 8, left: 0.5, ms: 7_500 })
+    expect(choiceClock(phase, 20_000, 15_000)).toEqual({ seconds: 0, left: 0, ms: 0 })
     expect(choiceClock({ kind: 'play', deadline: 1 }, 0, 15_000)).toBeNull()
   })
 
@@ -590,11 +590,11 @@ describe('the cancel window', () => {
 
   test('the countdown counts whole seconds up and the share of the window left', () => {
     const phase = windowOf().phase
-    expect(windowClock(phase, 0, 7_000)).toEqual({ seconds: 7, left: 1 })
-    expect(windowClock(phase, 3_500, 7_000)).toEqual({ seconds: 4, left: 0.5 })
-    expect(windowClock(phase, 9_000, 7_000)).toEqual({ seconds: 0, left: 0 })
+    expect(windowClock(phase, 0, 7_000)).toEqual({ seconds: 7, left: 1, ms: 7_000 })
+    expect(windowClock(phase, 3_500, 7_000)).toEqual({ seconds: 4, left: 0.5, ms: 3_500 })
+    expect(windowClock(phase, 9_000, 7_000)).toEqual({ seconds: 0, left: 0, ms: 0 })
     // A fresh window after a cancel can run past the original length; the bar stays full.
-    expect(windowClock(phase, 0, 5_000)).toEqual({ seconds: 7, left: 1 })
+    expect(windowClock(phase, 0, 5_000)).toEqual({ seconds: 7, left: 1, ms: 7_000 })
     expect(windowClock(game().phase, 0, 7_000)).toBeNull()
   })
 
