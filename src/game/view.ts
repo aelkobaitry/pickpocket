@@ -9,11 +9,21 @@ export interface SeatView {
   out: boolean
   shielded: boolean
   away: boolean
+  skipNext: boolean
+  extraTurns: number
+  noDraw: boolean
+  turnPlays: number
 }
 
 export interface PlayedView {
   seat: string
   card: Card
+  target?: string
+  with?: Card
+}
+
+export interface StrikeView {
+  seat: string
   target?: string
 }
 
@@ -34,6 +44,7 @@ export type PhaseView =
   | {
       kind: 'choice'
       played: PlayedView
+      strike: StrikeView
       choices: ChoiceView[]
       mine?: MyChoiceView
       deadline: number
@@ -83,6 +94,10 @@ function seatView(seat: Seat): SeatView {
     out: seat.out,
     shielded: seat.shielded,
     away: seat.away,
+    skipNext: seat.skipNext,
+    extraTurns: seat.extraTurns,
+    noDraw: seat.noDraw,
+    turnPlays: seat.turnPlays,
   }
 }
 
@@ -105,11 +120,15 @@ function phaseView(state: GameState, me: Seat | undefined): PhaseView {
       let mine: MyChoiceView | undefined
       if (open?.kind === 'cards') mine = myCards(state, open)
       else if (open?.kind === 'rarity') {
-        mine = { kind: 'rarity', from: phase.played.target!, options: RARITIES.slice() }
+        mine = { kind: 'rarity', from: phase.strike.target!, options: RARITIES.slice() }
       }
       return {
         kind: 'choice',
         played: playedView(phase.played),
+        strike: {
+          seat: phase.strike.player,
+          ...(phase.strike.target === undefined ? {} : { target: phase.strike.target }),
+        },
         choices: phase.choices.map((c) => ({
           seat: c.seat,
           kind: c.kind,
@@ -141,6 +160,7 @@ function byId(a: string, b: string): number {
 function playedView(played: Played): PlayedView {
   const view: PlayedView = { seat: played.seat, card: cardOf(played.card) }
   if (played.target !== undefined) view.target = played.target
+  if (played.with !== undefined) view.with = cardOf(played.with)
   return view
 }
 
@@ -148,7 +168,13 @@ function playedView(played: Played): PlayedView {
 function logView(entry: LogEntry, me: string | null): LogEntry {
   switch (entry.type) {
     case 'turn':
-      return { at: entry.at, type: entry.type, seat: entry.seat, drew: entry.drew }
+      return {
+        at: entry.at,
+        type: entry.type,
+        seat: entry.seat,
+        drew: entry.drew,
+        ...(entry.extra ? { extra: true } : {}),
+      }
     case 'play':
       return {
         at: entry.at,
@@ -156,6 +182,7 @@ function logView(entry: LogEntry, me: string | null): LogEntry {
         seat: entry.seat,
         card: cardOf(entry.card),
         ...(entry.target === undefined ? {} : { target: entry.target }),
+        ...(entry.with === undefined ? {} : { with: cardOf(entry.with) }),
         ...(entry.auto ? { auto: true } : {}),
       }
     case 'pass':
@@ -166,8 +193,21 @@ function logView(entry: LogEntry, me: string | null): LogEntry {
         ...(entry.auto ? { auto: true } : {}),
       }
     case 'alibi':
+    case 'counter':
     case 'cancelled':
       return { at: entry.at, type: entry.type, seat: entry.seat, card: cardOf(entry.card) }
+    case 'turned':
+      return {
+        at: entry.at,
+        type: entry.type,
+        seat: entry.seat,
+        ...(entry.target === undefined ? {} : { target: entry.target }),
+        card: cardOf(entry.card),
+      }
+    case 'marked':
+      return { at: entry.at, type: entry.type, seat: entry.seat, mark: entry.mark }
+    case 'skipped':
+      return { at: entry.at, type: entry.type, seat: entry.seat }
     case 'took':
       return {
         at: entry.at,

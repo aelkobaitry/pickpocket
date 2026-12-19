@@ -8,10 +8,15 @@
     "decoy-trap": 4,
     "giant-shield": 4,
     "adrenaline-rush": 3,
+    "apprehend": 3,
     "looting-spree": 3,
     "rough-em-up": 3,
     "purify": 3,
     "corpse-explosion": 3,
-    "raise-dead": 2
+    "counterattack": 2,
+    "no-retreat": 2,
+    "raise-dead": 2,
+    "dual-wield": 2,
+    "tactical-planning": 2
   }
 }

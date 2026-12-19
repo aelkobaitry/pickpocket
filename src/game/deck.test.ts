@@ -16,6 +16,8 @@ test('every card kind is unique and has a name, text and rarity', () => {
   }
   expect(() => cardDef('nope')).toThrow()
   expect(CARD_DEFS.filter((d) => isCancelCard(d.kind))).toHaveLength(1)
+  expect(CARD_DEFS.filter((d) => d.effect.type === 'reflect')).toHaveLength(1)
+  expect(CARD_DEFS.filter((d) => d.effect.type === 'double')).toHaveLength(1)
 })
 
 describe('config/deck.json', () => {
@@ -29,7 +31,8 @@ describe('config/deck.json', () => {
 
   test('lists the cards with the template counts', () => {
     const deck = parseDeck(deckFile)
-    expect(deckTotal(deck)).toBe(7 * 4 + 5 * 3 + 2)
+    expect(deckTotal(deck)).toBe(7 * 4 + 6 * 3 + 5 * 2)
+    expect(Object.keys(deck).sort()).toEqual(CARD_DEFS.map((d) => d.kind).sort())
     for (const [kind, copies] of Object.entries(deck)) {
       expect(copies).toBe({ common: 4, rare: 3, legendary: 2 }[cardDef(kind).rarity])
     }

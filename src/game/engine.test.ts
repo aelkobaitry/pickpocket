@@ -23,6 +23,7 @@ const SEED = [1, 2, 3, 4]
 const { turnMs, windowMs, botDelayMs } = DEFAULT_GAME_CONFIG
 
 const DECK: DeckList = Object.fromEntries(CARD_DEFS.map((d) => [d.kind, 4]))
+const DECK_TOTAL = CARD_DEFS.length * 4
 const PLAYER = CARD_DEFS.find((d) => d.targeting === 'player')!.kind
 // Filler cards: a shield only marks its player, so playing one moves no cards.
 const SELF = CARD_DEFS.find((d) => d.effect.type === 'shield')!.kind
@@ -84,7 +85,7 @@ describe('newGame', () => {
     const first = state.turn.seat
     state.seats.forEach((s, i) => expect(s.hand).toHaveLength(i === first ? 8 : 7))
     expect(state.drawPile).toHaveLength(12 - 1)
-    expect(state.rules).toBe(2)
+    expect(state.rules).toBe(3)
     expect(state.discard).toEqual([])
     expect(state.turn.playsLeft).toBe(1)
     expect(state.phase).toEqual({ kind: 'play', deadline: T0 + turnMs })
@@ -485,7 +486,7 @@ describe('advance', () => {
   })
 
   test('a late action is judged after the deadline settles', () => {
-    const state = newGame(ids(3), SEED, T0, DECK)
+    const state = newGame(ids(3), SEED, T0, { [SELF]: 40 })
     const seat = state.seats[state.turn.seat]
     const late = play(seat.id, seat.hand[0].id)
     expect(errorOf(applyAction(state, late, T0 + turnMs))).toBe('wrong-phase')
@@ -552,6 +553,8 @@ describe('take-chosen', () => {
     expect(opened.phase).toEqual({
       kind: 'choice',
       played: { seat: 'p0', card: mine[0], target: 'p1' },
+      strike: { player: 'p0', target: 'p1', turned: false },
+      repeats: 0,
       choices: [
         { kind: 'cards', seat: 'p0', pickFrom: { seat: 'p1' }, count: PICKPOCKET.effect.count },
       ],
@@ -1076,6 +1079,8 @@ describe('loot', () => {
     expect(opened.phase).toEqual({
       kind: 'choice',
       played: { seat: 'p0', card: mine[0], target: 'p1' },
+      strike: { player: 'p0', target: 'p1', turned: false },
+      repeats: 0,
       choices: [{ kind: 'rarity', seat: 'p0' }],
       deadline: T0 + choiceMs,
     })
@@ -1603,7 +1608,7 @@ function expectFinished(end: GameState, players: number): void {
   const finished = end.finishOrder.flat()
   const everyone = [...finished, ...(end.phase.tie ? [] : end.phase.winners)]
   expect(everyone.sort()).toEqual(ids(players).sort())
-  const dealt = Math.min(52, players * 7 + 12)
+  const dealt = Math.min(DECK_TOTAL, players * 7 + 12)
   expect(allCardIds(end)).toHaveLength(dealt)
   expect(new Set(allCardIds(end)).size).toBe(dealt)
 }
