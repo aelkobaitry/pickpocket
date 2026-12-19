@@ -235,7 +235,9 @@ function logView(entry: LogEntry, me: string | null): LogEntry {
 }
 
 function cardOf(card: Card): Card {
-  return { id: card.id, kind: card.kind }
+  return card.art
+    ? { id: card.id, kind: card.kind, art: card.art }
+    : { id: card.id, kind: card.kind }
 }
 
 function cardsOf(cards: readonly Card[]): Card[] {

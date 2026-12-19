@@ -1,8 +1,11 @@
+import type { Card as CardData } from '../game/index.js'
 import { Card } from './Card.tsx'
 import { CardStack } from './CardStack.tsx'
 import { cardLook, plural } from './cardLook.ts'
 
-type PileProps = { kind: 'draw'; count: number } | { kind: 'discard'; count: number; top?: string }
+type PileProps =
+  | { kind: 'draw'; count: number }
+  | { kind: 'discard'; count: number; top?: Pick<CardData, 'kind' | 'art'> | null }
 
 export function Pile(props: PileProps) {
   const { kind, count } = props
@@ -16,13 +19,13 @@ export function Pile(props: PileProps) {
   }
   const top = count > 0 ? props.top : undefined
   const label = top
-    ? `Discard pile, ${plural(count)}, ${cardLook(top).name} on top`
+    ? `Discard pile, ${plural(count)}, ${cardLook(top.kind).name} on top`
     : `Discard pile, ${plural(count)}`
   return (
     <figure className="pile" data-pile="discard">
       {top ? (
         <div className="pile-discard">
-          <Card kind={top} size="normal" label={label} />
+          <Card kind={top.kind} art={top.art} size="normal" label={label} named />
           <span className="stack-count" aria-hidden="true">
             {count}
           </span>

@@ -124,7 +124,9 @@ function MyPick({
             key={card.id}
             cardId={card.id}
             kind={card.kind}
+            art={card.art}
             size={size}
+            named
             selected={choice.picked.includes(card.id)}
             disabled={locked}
             unavailable={full && !choice.picked.includes(card.id)}
