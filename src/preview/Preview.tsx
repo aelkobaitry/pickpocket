@@ -123,7 +123,6 @@ function PreviewPairPrompt({
         sending: false,
         error: null,
         target() {},
-        pair() {},
         cancel() {},
       }}
       now={() => PREVIEW_NOW}

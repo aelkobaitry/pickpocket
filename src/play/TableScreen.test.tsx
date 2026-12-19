@@ -1157,19 +1157,17 @@ describe('the new legendaries at the table', () => {
     })
     act(() => t.room.push(room('Fox', game)))
     await user.click(card(DW))
-    const pairing = screen.getByRole('group', { name: `${DW}: pick a card to play with it.` })
-    expect(
-      within(pairing)
-        .getAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual(['Burgle', 'Giant Shield', 'Cancel'])
-    await user.click(within(pairing).getByRole('button', { name: 'Burgle' }))
+    const pairing = screen.getByRole('group', {
+      name: `${DW}: pick a card from your hand to play with it.`,
+    })
+    expect(within(pairing).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await user.click(card('Burgle'))
     const picker = screen.getByRole('group', { name: `Burgle with ${DW}: pick a player.` })
     await user.click(within(picker).getByRole('button', { name: 'Cat, 7 cards' }))
     expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'h1', target: 'cat', with: 'h0' } }])
   })
 
-  test('the partner can also be picked from the hand', async () => {
+  test('pressing the Dual Wield again keeps waiting for its partner', async () => {
     const t = setup({ action: async () => json({ version: 4 }) })
     const user = userEvent.setup()
     const game = fakeGame(['fox', 'owl', 'cat'], 'fox', {

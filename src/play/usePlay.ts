@@ -22,8 +22,6 @@ export interface PlayControls {
   sending: boolean
   error: string | null
   target(cardId: string, target?: string, withId?: string): void
-  // Picks the card to play with the Dual Wield the prompt is pairing.
-  pair(cardId: string): void
   cancel(): void
   // Set only while an optional play is yours.
   endTurn?: () => void
@@ -91,9 +89,6 @@ export function usePlay(game: PlayerView): PlayControls {
         ...(target === undefined ? {} : { target }),
         ...(withId === undefined ? {} : { with: withId }),
       })
-    },
-    pair(cardId) {
-      if (start?.kind === 'pair' && cardId !== start.cardId) begin(cardId, start.cardId)
     },
     cancel() {
       setPending(null)

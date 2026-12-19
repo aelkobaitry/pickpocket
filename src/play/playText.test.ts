@@ -719,15 +719,7 @@ describe('the new legendaries', () => {
 
   test('a Dual Wield asks for its partner, then the partner’s target', () => {
     const g = game({ hand: withCards(['dual-wield', 'burgle', 'burgle', 'scavenge']) })
-    expect(startPlay(g, 'h0')).toEqual({
-      kind: 'pair',
-      cardId: 'h0',
-      cardKind: 'dual-wield',
-      options: [
-        { id: 'h1', kind: 'burgle' },
-        { id: 'h3', kind: 'scavenge' },
-      ],
-    })
+    expect(startPlay(g, 'h0')).toEqual({ kind: 'pair', cardId: 'h0', cardKind: 'dual-wield' })
     expect(startPlay(g, 'h1', 'h0')).toEqual({
       kind: 'pick',
       cardId: 'h1',

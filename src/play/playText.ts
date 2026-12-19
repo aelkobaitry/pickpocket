@@ -24,7 +24,7 @@ export type PlayStart =
   | { kind: 'send'; action: ClientAction }
   | { kind: 'pick'; cardId: string; cardKind: string; targets: string[]; with?: string }
   | { kind: 'no-target'; cardId: string; cardKind: string; with?: string }
-  | { kind: 'pair'; cardId: string; cardKind: string; options: Card[] }
+  | { kind: 'pair'; cardId: string; cardKind: string }
 
 export function canPlay(game: PlayerView): boolean {
   const me = game.seats.find((seat) => seat.id === game.you)
@@ -44,25 +44,14 @@ export function startPlay(game: PlayerView, cardId: string, withId?: string): Pl
   if (!card || card.id === withId) return null
   const wield = withId === undefined ? undefined : hand.find((c) => c.id === withId)
   if (withId !== undefined && !wield) return null
-  if (!wield && effectOf(card.kind) === 'double') {
-    const options = pairOptions(hand, card.id)
-    if (options.length > 0) return { kind: 'pair', cardId, cardKind: card.kind, options }
+  if (!wield && effectOf(card.kind) === 'double' && hand.length > 1) {
+    return { kind: 'pair', cardId, cardKind: card.kind }
   }
   const paired = wield ? { with: wield.id } : {}
   if (!needsTarget(card.kind)) return { kind: 'send', action: { type: 'play', cardId, ...paired } }
   const targets = legalTargetsAmong(game.seats, game.you!)
   if (targets.length === 0) return { kind: 'no-target', cardId, cardKind: card.kind, ...paired }
   return { kind: 'pick', cardId, cardKind: card.kind, targets, ...paired }
-}
-
-// One card of each kind: which copy goes with the Dual Wield makes no difference.
-function pairOptions(hand: readonly Card[], wieldId: string): Card[] {
-  const seen = new Set<string>()
-  return hand.filter((c) => {
-    if (c.id === wieldId || seen.has(c.kind)) return false
-    seen.add(c.kind)
-    return true
-  })
 }
 
 const ENGINE_ERRORS: Record<string, string> = {

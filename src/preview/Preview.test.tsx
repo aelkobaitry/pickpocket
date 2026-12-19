@@ -75,8 +75,10 @@ test('the Counterattack preview offers both answers to the seat the card hits', 
 
 test('the Dual Wield preview asks for the card to play with it', () => {
   render(<Preview mode="pair" />)
-  const prompt = screen.getByRole('group', { name: /pick a card to play with it\.$/ })
-  expect(prompt.querySelectorAll('button[data-pair-id]').length).toBeGreaterThan(2)
+  const prompt = screen.getByRole('group', {
+    name: /pick a card from your hand to play with it\.$/,
+  })
+  expect(prompt).toHaveTextContent('Cancel')
 })
 
 test('the seat marks preview shows each mark and its log line', () => {

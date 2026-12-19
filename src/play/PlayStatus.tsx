@@ -117,7 +117,7 @@ function PlayPrompt({
 
   const heading =
     prompt.kind === 'pair'
-      ? `${card}: pick a card to play with it.`
+      ? `${card}: pick a card from your hand to play with it.`
       : prompt.kind === 'pick'
         ? `${played}: pick a player.`
         : `Nobody can be targeted with ${played} now.`
@@ -135,21 +135,7 @@ function PlayPrompt({
         {prompt.kind === 'no-target' && ' You can still play it, but nothing happens.'}
       </p>
       <div className="play-prompt-buttons">
-        {prompt.kind === 'pair' ? (
-          prompt.options.map((option, i) => (
-            <button
-              key={option.id}
-              ref={i === 0 ? first : undefined}
-              type="button"
-              className="button button-small button-primary"
-              data-pair-id={option.id}
-              disabled={play.sending}
-              onClick={() => play.pair(option.id)}
-            >
-              {cardLook(option.kind).name}
-            </button>
-          ))
-        ) : prompt.kind === 'pick' ? (
+        {prompt.kind === 'pair' ? null : prompt.kind === 'pick' ? (
           prompt.targets.map((id, i) => {
             const seat = game.seats.find((s) => s.id === id)
             const name = names[id] ?? 'Player'
@@ -183,6 +169,7 @@ function PlayPrompt({
           </button>
         )}
         <button
+          ref={prompt.kind === 'pair' ? first : undefined}
           type="button"
           className="button button-small"
           disabled={play.sending}
