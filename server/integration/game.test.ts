@@ -501,6 +501,51 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     expect(await statusOf(watcher.id)).toBe('seated')
   })
 
+  it('turns a card back with a counter sent through the action endpoint', async () => {
+    const players = await startWith('ace', 'bea', 'cy')
+    const [{ game }] = await db.sql`select game from rooms`
+    const state = game as { turn: { seat: number }; seats: { id: string; hand: object[] }[] }
+    const mover = state.seats[state.turn.seat]
+    const target = state.seats[(state.turn.seat + 1) % 3]
+    mover.hand = [
+      { id: 'x1', kind: 'burgle' },
+      { id: 'x2', kind: 'giant-shield' },
+      { id: 'x3', kind: 'giant-shield' },
+    ]
+    target.hand = [
+      { id: 'x4', kind: 'counterattack' },
+      { id: 'x5', kind: 'giant-shield' },
+    ]
+    await db.sql`update rooms set game = ${db.sql.json(game as object)}`
+    expectOk(await act(byId(players, mover.id), { type: 'play', cardId: 'x1', target: target.id }))
+    expect(await act(byId(players, mover.id), { type: 'counter', cardId: 'x2' })).toEqual({
+      status: 409,
+      body: { error: 'not-a-counter-card' },
+    })
+    expectOk(await act(byId(players, target.id), { type: 'counter', cardId: 'x4' }))
+    const window = await gameOf(players[0])
+    if (window.phase.kind !== 'window')
+      throw new Error(`Expected a window, got ${window.phase.kind}`)
+    expect(window.phase.alibis).toEqual([
+      { seat: target.id, card: { id: 'x4', kind: 'counterattack' } },
+    ])
+    t = window.phase.deadline + 250
+    expectOk(await call(db.sql, 'tick', players[0].token))
+    const after = await gameOf(byId(players, target.id))
+    expect(after.seats.find((s) => s.id === mover.id)!.cardCount).toBe(0)
+    // The target's own turn has started, with its draw.
+    expect(after.hand!.map((c) => c.id)).toEqual(expect.arrayContaining(['x2', 'x3', 'x5']))
+    expect(after.log.some((e) => e.type === 'turned')).toBe(true)
+  })
+
+  it('clears a game saved under the previous rules', async () => {
+    const players = await startWith('ace', 'bea', 'cy')
+    await db.sql`update rooms set game = jsonb_set(game, '{rules}', '2')`
+    const view = expectOk(await call(db.sql, 'view', players[1].token)).body as RoomView
+    expect(view.game).toBeNull()
+    expect(await storedRoom()).toMatchObject({ game: null, seat_names: null })
+  })
+
   it('clears a game saved under the old card set instead of crashing on it', async () => {
     const players = await startWith('ace', 'bea', 'cy')
     const [{ game }] = await db.sql`select game from rooms`

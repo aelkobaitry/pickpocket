@@ -24,6 +24,11 @@ const GLYPHS: Record<Effect['type'], string> = {
   'draw-discard': '\u21BB\uFE0E',
   shield: '\u2605\uFE0E',
   cancel: '\u2715\uFE0E',
+  'take-skip': '\u29D7\uFE0E',
+  reflect: '\u21C4\uFE0E',
+  'no-retreat': '\u2691\uFE0E',
+  double: '\u2694\uFE0E',
+  'extra-turn': '\u00BB',
 }
 
 export const RARITY_NAMES: Record<Rarity, string> = {

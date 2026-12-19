@@ -1,9 +1,10 @@
-import { CARD_DEFS, RARITIES, cardDef, isCancelCard } from './cards'
+import { CARD_DEFS, RARITIES, cardDef, isCancelCard, isCounterCard, isDoubleCard } from './cards'
 import type { DeckList } from './deck'
 import { advance, applyAction, legalTargets, legalTargetsAmong, newGame } from './engine'
 import type { ActionResult, CardChoice, Choice, GameState, LogEntry, Phase } from './types'
 import type { PhaseView, PlayerView } from './view'
 import { viewFor } from './view'
+import { canCounterAmong } from './window'
 
 const T0 = 1_000_000
 const DECK: DeckList = Object.fromEntries(CARD_DEFS.map((d) => [d.kind, 4]))
@@ -72,10 +73,27 @@ function step(s: GameState, r: (n: number) => number): GameState {
       cardDef(card.kind).targeting === 'player' && legal.length > 0
         ? legal[r(legal.length)]
         : undefined
-    const action = { type: 'play' as const, seat: seat.id, cardId: card.id }
+    const wield = seat.hand.find((c) => c.id !== card.id && isDoubleCard(c.kind))
+    const action = {
+      type: 'play' as const,
+      seat: seat.id,
+      cardId: card.id,
+      ...(wield && r(2) === 0 ? { with: wield.id } : {}),
+    }
     return ok(applyAction(s, target === undefined ? action : { ...action, target }, at))
   }
   if (phase.kind === 'window') {
+    const counters = s.seats.filter(
+      (x) =>
+        !x.out &&
+        x.hand.some((c) => isCounterCard(c.kind)) &&
+        canCounterAmong(s.seats, phase.played, phase.alibis, x.id),
+    )
+    if (counters.length > 0 && phase.alibis.length < 3 && r(2) === 0) {
+      const seat = counters[r(counters.length)]
+      const cardId = seat.hand.find((c) => isCounterCard(c.kind))!.id
+      return ok(applyAction(s, { type: 'counter', seat: seat.id, cardId }, at))
+    }
     const holders = s.seats.filter((x) => !x.out && x.hand.some((c) => isCancelCard(c.kind)))
     if (holders.length > 0 && phase.alibis.length < 2 && r(2) === 0) {
       const seat = holders[r(holders.length)]
@@ -135,7 +153,9 @@ function ownOpenChoice(state: GameState, seat: string | null): Choice | undefine
 // Ids that landed face up at some point; seeing them again in the log says nothing about where they are now.
 function seenFaceUp(state: GameState): string[] {
   return state.log.flatMap((e) => {
-    if (e.type === 'play' || e.type === 'alibi' || e.type === 'cancelled') return [e.card.id]
+    if (e.type === 'play') return [e.card.id, ...(e.with ? [e.with.id] : [])]
+    if (e.type === 'alibi' || e.type === 'counter' || e.type === 'cancelled') return [e.card.id]
+    if (e.type === 'turned') return [e.card.id]
     return e.type === 'burned' ? e.cards.map((c) => c.id) : []
   })
 }
@@ -209,11 +229,17 @@ describe('viewFor never leaks hidden cards', () => {
     let burgles = 0
     let rarities = 0
     let draws = 0
+    let turnedChoices = 0
+    let doubled = 0
+    let skipped = 0
     for (const [players, seed] of GAMES) {
       let last: GameState | undefined
       for (const s of states(players, seed)) {
         if (s.phase.kind === 'choice' && effectOf(s.phase) === 'take-chosen') pickpockets++
         if (s.phase.kind === 'choice' && effectOf(s.phase) === 'loot') rarities++
+        if (s.phase.kind === 'choice' && s.phase.strike.turned) turnedChoices++
+        if (s.phase.kind === 'choice' && s.phase.repeats > 0) doubled++
+        if (last && s.log.slice(last.log.length).some((e) => e.type === 'skipped')) skipped++
         if (last && s.log.slice(last.log.length).some((e) => e.type === 'drew')) draws++
         if (
           s.phase.kind === 'choice' &&
@@ -234,6 +260,9 @@ describe('viewFor never leaks hidden cards', () => {
     expect(burgles).toBeGreaterThan(5)
     expect(rarities).toBeGreaterThan(5)
     expect(draws).toBeGreaterThan(5)
+    expect(turnedChoices).toBeGreaterThan(0)
+    expect(doubled).toBeGreaterThan(0)
+    expect(skipped).toBeGreaterThan(0)
   })
 })
 
@@ -265,6 +294,10 @@ describe('viewFor', () => {
           out: false,
           shielded: false,
           away: false,
+          skipNext: false,
+          extraTurns: 0,
+          noDraw: false,
+          turnPlays: 1,
         })),
       )
       expect(idsIn(view).sort()).toEqual(seat.hand.map((c) => c.id).sort())
@@ -553,7 +586,17 @@ test('a view holds only the agreed fields', () => {
       'windowMs',
     ])
     for (const s of view.seats) {
-      expect(Object.keys(s).sort()).toEqual(['away', 'cardCount', 'id', 'out', 'shielded'])
+      expect(Object.keys(s).sort()).toEqual([
+        'away',
+        'cardCount',
+        'extraTurns',
+        'id',
+        'noDraw',
+        'out',
+        'shielded',
+        'skipNext',
+        'turnPlays',
+      ])
     }
   }
 })

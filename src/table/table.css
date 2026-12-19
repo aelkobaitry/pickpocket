@@ -317,6 +317,14 @@ button.card:focus-visible {
     width: 140px;
   }
 
+  /* A second line of tags would make the side seats taller than the space beside the hand. */
+  .seat-tags {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .seat-name {
     font-size: 0.9rem;
   }

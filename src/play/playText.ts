@@ -1,4 +1,11 @@
-import { CARD_DEFS, isCancelCard, legalTargetsAmong, needsTarget } from '../game/index.js'
+import {
+  CARD_DEFS,
+  canCounterAmong,
+  isCancelCard,
+  legalTargetsAmong,
+  needsTarget,
+  windowOutcome,
+} from '../game/index.js'
 import type { Card, LogEntry, PhaseView, PlayedView, PlayerView } from '../game/index.js'
 import { ApiError } from '../live/index.js'
 import type { ClientAction } from '../live/index.js'
@@ -6,10 +13,18 @@ import { cardLook, plural } from '../table/index.ts'
 
 type Names = Readonly<Record<string, string>>
 
+export const CANCEL_NAME = CARD_DEFS.find((def) => isCancelCard(def.kind))?.name ?? 'cancel card'
+const nameFor = (effect: string, fallback: string) =>
+  CARD_DEFS.find((def) => def.effect.type === effect)?.name ?? fallback
+export const COUNTER_NAME = nameFor('reflect', 'counter card')
+export const DOUBLE_NAME = nameFor('double', 'double card')
+
+// `with` is the Dual Wield played alongside the card.
 export type PlayStart =
   | { kind: 'send'; action: ClientAction }
-  | { kind: 'pick'; cardId: string; cardKind: string; targets: string[] }
-  | { kind: 'no-target'; cardId: string; cardKind: string }
+  | { kind: 'pick'; cardId: string; cardKind: string; targets: string[]; with?: string }
+  | { kind: 'no-target'; cardId: string; cardKind: string; with?: string }
+  | { kind: 'pair'; cardId: string; cardKind: string }
 
 export function canPlay(game: PlayerView): boolean {
   const me = game.seats.find((seat) => seat.id === game.you)
@@ -22,14 +37,21 @@ export function canPlay(game: PlayerView): boolean {
   )
 }
 
-export function startPlay(game: PlayerView, cardId: string): PlayStart | null {
+export function startPlay(game: PlayerView, cardId: string, withId?: string): PlayStart | null {
   if (!canPlay(game)) return null
-  const card = game.hand?.find((c) => c.id === cardId)
-  if (!card) return null
-  if (!needsTarget(card.kind)) return { kind: 'send', action: { type: 'play', cardId } }
+  const hand = game.hand ?? []
+  const card = hand.find((c) => c.id === cardId)
+  if (!card || card.id === withId) return null
+  const wield = withId === undefined ? undefined : hand.find((c) => c.id === withId)
+  if (withId !== undefined && !wield) return null
+  if (!wield && effectOf(card.kind) === 'double' && hand.length > 1) {
+    return { kind: 'pair', cardId, cardKind: card.kind }
+  }
+  const paired = wield ? { with: wield.id } : {}
+  if (!needsTarget(card.kind)) return { kind: 'send', action: { type: 'play', cardId, ...paired } }
   const targets = legalTargetsAmong(game.seats, game.you!)
-  if (targets.length === 0) return { kind: 'no-target', cardId, cardKind: card.kind }
-  return { kind: 'pick', cardId, cardKind: card.kind, targets }
+  if (targets.length === 0) return { kind: 'no-target', cardId, cardKind: card.kind, ...paired }
+  return { kind: 'pick', cardId, cardKind: card.kind, targets, ...paired }
 }
 
 const ENGINE_ERRORS: Record<string, string> = {
@@ -40,6 +62,8 @@ const ENGINE_ERRORS: Record<string, string> = {
   'target-required': 'That card needs a player. Pick one.',
   'no-target-allowed': 'That card doesn’t take a player.',
   'must-play': 'You still have to play a card this turn.',
+  'not-a-double-card': `Only ${article(DOUBLE_NAME)} can be played with another card.`,
+  'duplicate-card': 'Pick a different card to play with it.',
   'game-over': 'The game is over.',
   'seat-out': 'You’re out of this game.',
 }
@@ -112,8 +136,6 @@ export function seatList(game: PlayerView, names: Names, ids: readonly string[])
 
 const cardName = (kind: string) => cardLook(kind).name
 
-export const CANCEL_NAME = CARD_DEFS.find((def) => isCancelCard(def.kind))?.name ?? 'cancel card'
-
 function article(name: string): string {
   return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`
 }
@@ -155,15 +177,42 @@ export function logText(
   const who = (id: string, start = false) => nameOf(game, names, id, start)
   switch (entry.type) {
     case 'turn':
-      return null
+      return entry.extra
+        ? `${who(entry.seat, true)} ${takes(game, entry.seat)} an extra turn.`
+        : null
     case 'play': {
       const card = cardName(entry.card.kind)
       const at = entry.target === undefined ? '' : ` at ${who(entry.target)}`
       const none = entry.target === undefined && needsTarget(entry.card.kind)
       const auto = entry.auto ? ' when time ran out' : ''
-      const text = `${who(entry.seat, true)} played ${card}${at}${auto}.`
+      const paired = entry.with ? ` with ${cardName(entry.with.kind)}` : ''
+      const text = `${who(entry.seat, true)} played ${card}${paired}${at}${auto}.`
       return none ? `${text} Nobody could be targeted.` : text
     }
+    case 'counter': {
+      const text = `${who(entry.seat, true)} played ${cardName(entry.card.kind)}`
+      const played = playedBefore(game.log, index)
+      if (!played) return `${text}.`
+      return `${text} against ${whose(game, names, played.seat)} ${cardName(played.card.kind)}.`
+    }
+    case 'turned': {
+      const card = cardName(entry.card.kind)
+      if (entry.target === undefined) return `${card} was turned back.`
+      return `${card} was turned back on ${who(entry.target)}, as if ${who(entry.seat)} played it.`
+    }
+    case 'marked': {
+      if (entry.mark === 'skip') {
+        return `${possessive(game, names, entry.seat)} next turn will be skipped.`
+      }
+      if (entry.mark === 'extra-turn') {
+        return `${who(entry.seat, true)} will take an extra turn.`
+      }
+      const plays = game.seats.find((s) => s.id === entry.seat)?.turnPlays ?? 2
+      const verb = entry.seat === game.you ? 'play' : 'plays'
+      return `${who(entry.seat, true)} can’t draw for the rest of the game, but ${verb} ${plays} cards a turn.`
+    }
+    case 'skipped':
+      return `${possessive(game, names, entry.seat)} turn was skipped.`
     case 'alibi': {
       const text = `${who(entry.seat, true)} played ${cardName(entry.card.kind)}`
       const before = cancelledBy(game.log, index)
@@ -217,10 +266,25 @@ export function logLines(game: PlayerView, names: Names, max = LOG_LINES): LogLi
 function gaveTo(log: readonly LogEntry[], index: number, seat: string): boolean {
   for (let i = index - 1; i >= 0; i--) {
     const entry = log[i]
-    if (entry.type === 'took' || entry.type === 'alibi') continue
-    return entry.type === 'play' && entry.seat === seat && effectOf(entry.card.kind) === 'collect'
+    if (entry.type === 'took' || entry.type === 'alibi' || entry.type === 'counter') continue
+    if (entry.type !== 'play' && entry.type !== 'turned') return false
+    return entry.seat === seat && effectOf(entry.card.kind) === 'collect'
   }
   return false
+}
+
+// The window's own card: everything logged since it is an answer in that window.
+function playedBefore(log: readonly LogEntry[], index: number) {
+  for (let i = index - 1; i >= 0; i--) {
+    const entry = log[i]
+    if (entry.type === 'play') return entry
+    if (entry.type !== 'alibi' && entry.type !== 'counter') return undefined
+  }
+  return undefined
+}
+
+function takes(game: PlayerView, id: string): string {
+  return id === game.you ? 'take' : 'takes'
 }
 
 const effectOf = (kind: string) => cardLook(kind).effect
@@ -230,10 +294,12 @@ function cardsNamed(cards: readonly Card[] | undefined): string {
   return cards && cards.length > 0 ? `: ${listOf(cards.map((card) => cardName(card.kind)))}` : ''
 }
 
-// A cancel card cancels the card or cancel logged just before it in the same window.
+// A cancel card cancels the card or answer logged just before it in the same window.
 function cancelledBy(log: readonly LogEntry[], index: number) {
   const entry = log[index - 1]
-  return entry?.type === 'play' || entry?.type === 'alibi' ? entry : undefined
+  return entry?.type === 'play' || entry?.type === 'alibi' || entry?.type === 'counter'
+    ? entry
+    : undefined
 }
 
 function whose(game: PlayerView, names: Names, id: string, start = false): string {
@@ -249,16 +315,27 @@ export function cancelCards(game: PlayerView): Card[] {
   return (game.hand ?? []).filter((card) => cardLook(card.kind).effect === 'cancel')
 }
 
+// Counterattacks you could play now: only while the card, as the window stands, hits you.
+export function counterCards(game: PlayerView): Card[] {
+  const phase = game.phase
+  if (phase.kind !== 'window' || game.you === null) return []
+  if (!canCounterAmong(game.seats, phase.played, phase.alibis, game.you)) return []
+  return (game.hand ?? []).filter((card) => cardLook(card.kind).effect === 'reflect')
+}
+
 export interface WindowSummary {
   played: string
   stack: string
   // Who may answer, kept apart so a narrow screen can drop it.
   answer: string
+  state: 'stands' | 'cancelled' | 'turned'
   stands: boolean
   alibis: number
   count: string
   // What one more cancel card would cancel, such as "Fox’s Burgle".
   aim: string
+  // What a Counterattack from you would do, such as "turns Fox’s Burgle back on Fox".
+  turn: string
 }
 
 export function windowSummary(game: PlayerView, names: Names): WindowSummary | null {
@@ -266,36 +343,59 @@ export function windowSummary(game: PlayerView, names: Names): WindowSummary | n
   if (phase.kind !== 'window') return null
   const { played, alibis } = phase
   const card = cardName(played.card.kind)
+  const who = (id: string | undefined) => (id === undefined ? 'nobody' : nameOf(game, names, id))
   const any = `Anyone holding ${article(CANCEL_NAME)}`
-  const n = alibis.length
+  const outcome = windowOutcome(played, alibis)
+  const isCounter = (entry: PlayedView | undefined) =>
+    entry !== undefined && effectOf(entry.card.kind) === 'reflect'
   const last = alibis.at(-1)
-  const stands = n % 2 === 0
+  const below = alibis.at(-2)
+  const now = outcome.turned ? `hits ${who(outcome.target)}` : 'stands again'
   let stack: string
   if (!last) stack = `No ${CANCEL_NAME} yet.`
-  else if (!stands) stack = `Cancelled by ${whose(game, names, last.seat)} ${CANCEL_NAME}.`
-  else {
-    stack = `${whose(game, names, last.seat, true)} ${CANCEL_NAME} cancelled the cancel, so ${card} stands again.`
+  else if (isCounter(last)) {
+    stack = `${whose(game, names, last.seat, true)} ${COUNTER_NAME} turned ${card} back on ${who(outcome.target)}.`
+  } else if (!outcome.stands)
+    stack = `Cancelled by ${whose(game, names, last.seat)} ${CANCEL_NAME}.`
+  else if (isCounter(below)) {
+    stack = `${whose(game, names, last.seat, true)} ${CANCEL_NAME} cancelled the ${COUNTER_NAME}, so ${card} ${now}.`
+  } else {
+    stack = `${whose(game, names, last.seat, true)} ${CANCEL_NAME} cancelled the cancel, so ${card} ${now}.`
   }
-  const answer = `${any} can cancel ${!last || stands ? 'it' : 'the cancel'}.`
+  const cancels =
+    !last || (outcome.stands && !isCounter(last))
+      ? 'it'
+      : isCounter(last)
+        ? `the ${COUNTER_NAME}`
+        : 'the cancel'
+  const counters = alibis.filter(isCounter).length
+  const decoys = alibis.length - counters
+  const counts = [
+    decoys > 0 ? `${decoys} ${CANCEL_NAME}${decoys === 1 ? '' : 's'}` : '',
+    counters > 0 ? `${counters} ${COUNTER_NAME}${counters === 1 ? '' : 's'}` : '',
+  ].filter(Boolean)
   return {
     played: playedLine(game, names, played),
     stack,
-    answer,
-    stands,
-    alibis: n,
-    count: n === 0 ? '' : `${n} ${CANCEL_NAME}${n === 1 ? '' : 's'}`,
+    answer: `${any} can cancel ${cancels}.`,
+    state: !outcome.stands ? 'cancelled' : outcome.turned ? 'turned' : 'stands',
+    stands: outcome.stands,
+    alibis: alibis.length,
+    count: counts.join(' · '),
     aim: last
-      ? `${whose(game, names, last.seat)} ${CANCEL_NAME}`
+      ? `${whose(game, names, last.seat)} ${cardName(last.card.kind)}`
       : `${whose(game, names, played.seat)} ${card}`,
+    turn: `turns ${whose(game, names, outcome.player)} ${card} back on ${outcome.player === game.you ? 'you' : 'them'}`,
   }
 }
 
 function playedLine(game: PlayerView, names: Names, played: PlayedView): string {
   const card = cardName(played.card.kind)
+  const paired = played.with ? ` with ${cardName(played.with.kind)}` : ''
   const at = played.target === undefined ? '' : ` at ${nameOf(game, names, played.target)}`
   const none =
     played.target === undefined && needsTarget(played.card.kind) ? ' Nobody could be targeted.' : ''
-  return `${nameOf(game, names, played.seat, true)} played ${card}${at}.${none}`
+  return `${nameOf(game, names, played.seat, true)} played ${card}${paired}${at}.${none}`
 }
 
 export interface CountdownClock {
@@ -332,14 +432,14 @@ export interface ChoiceSummary {
 export function choiceSummary(game: PlayerView, names: Names): ChoiceSummary | null {
   const phase = game.phase
   if (phase.kind !== 'choice') return null
-  const { played, choices, mine } = phase
+  const { played, strike, choices, mine } = phase
   const who = (id: string) => nameOf(game, names, id)
   const effect = effectOf(played.card.kind)
-  const owner = played.target ?? mine?.from
+  const owner = strike.target ?? mine?.from
   let purpose = ''
   if (effect === 'take-chosen' && owner !== undefined) {
     purpose = ` to take from ${whose(game, names, owner)} hand`
-  } else if (effect === 'collect') purpose = ` to give to ${who(played.seat)}`
+  } else if (effect === 'collect') purpose = ` to give to ${who(strike.seat)}`
   else if (effect === 'loot' && owner !== undefined) {
     purpose = ` to loot from ${whose(game, names, owner)} hand`
   }
@@ -401,15 +501,30 @@ const ALIBI_ERRORS: Record<string, string> = {
   'game-over': 'The game is over.',
 }
 
+const COUNTER_ERRORS: Record<string, string> = {
+  'wrong-phase': `Too late: the countdown ran out before your ${COUNTER_NAME} arrived.`,
+  'card-not-in-hand': `That ${COUNTER_NAME} isn’t in your hand any more.`,
+  'not-targeted': `The card no longer hits you, so your ${COUNTER_NAME} can’t turn it.`,
+  'not-a-counter-card': `That card isn’t ${article(COUNTER_NAME)}.`,
+  'seat-out': 'You’re out of this game.',
+  'game-over': 'The game is over.',
+}
+
 export function alibiErrorText(error: unknown): string {
+  return answerErrorText(error, CANCEL_NAME, ALIBI_ERRORS)
+}
+
+export function counterErrorText(error: unknown): string {
+  return answerErrorText(error, COUNTER_NAME, COUNTER_ERRORS)
+}
+
+function answerErrorText(error: unknown, name: string, engine: Record<string, string>): string {
   if (error instanceof ApiError) {
-    if (error.status === 409) {
-      return ALIBI_ERRORS[error.code] ?? `Your ${CANCEL_NAME} isn’t allowed right now.`
-    }
+    if (error.status === 409) return engine[error.code] ?? `Your ${name} isn’t allowed right now.`
     if (error.status === 403) return 'You’re not playing in this game.'
     if (error.status === 401) return 'The table no longer knows this browser.'
-    if (error.status === 503) return `The table is busy. Try your ${CANCEL_NAME} again.`
-    return `Something went wrong at the table. Try your ${CANCEL_NAME} again.`
+    if (error.status === 503) return `The table is busy. Try your ${name} again.`
+    return `Something went wrong at the table. Try your ${name} again.`
   }
-  return `Couldn’t play your ${CANCEL_NAME}: the table can’t be reached. Check your connection and try again.`
+  return `Couldn’t play your ${name}: the table can’t be reached. Check your connection and try again.`
 }

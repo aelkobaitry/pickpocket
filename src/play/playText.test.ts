@@ -1,7 +1,7 @@
 import { CARD_DEFS } from '../game/index.js'
 import type { ChoiceView, LogEntry, MyChoiceView, PhaseView, PlayerView } from '../game/index.js'
 import { ApiError } from '../live/index.js'
-import { fakeGame } from '../test/fakeRoom'
+import { fakeGame, strikeOf } from '../test/fakeRoom'
 import {
   alibiErrorText,
   canPlay,
@@ -10,6 +10,8 @@ import {
   choiceErrorText,
   choiceSummary,
   clockAnnouncement,
+  counterCards,
+  counterErrorText,
   clockText,
   logLines,
   logText,
@@ -82,7 +84,7 @@ describe('starting a play', () => {
     const played = { seat: 'fox', card }
     const phases: PhaseView[] = [
       { kind: 'window', played, alibis: [], deadline: 1 },
-      { kind: 'choice', played, choices: [], deadline: 1 },
+      { kind: 'choice', played, strike: strikeOf(played), choices: [], deadline: 1 },
       { kind: 'over', winners: ['fox'], tie: false },
     ]
     for (const phase of phases) {
@@ -154,7 +156,13 @@ describe('turn timer', () => {
   test('pauses during windows and choices, and stops when the game is over', () => {
     const played = { seat: 'fox', card: { id: 'c1', kind: 'burgle' } }
     const window = { kind: 'window' as const, played, alibis: [], deadline: 7_000 }
-    const choice = { kind: 'choice' as const, played, choices: [], deadline: 15_000 }
+    const choice = {
+      kind: 'choice' as const,
+      played,
+      strike: strikeOf(played),
+      choices: [],
+      deadline: 15_000,
+    }
     expect(turnClock(window, 0)).toEqual({ state: 'paused', seconds: 0, urgent: false })
     expect(clockText(turnClock(choice, 0))).toBe('Paused')
     const over = turnClock({ kind: 'over', winners: ['fox'], tie: false }, 0)
@@ -196,7 +204,7 @@ describe('waiting line', () => {
 
   test('names who still has to pick in a choice', () => {
     const choice = (choices: ChoiceView[]) =>
-      game({ phase: { kind: 'choice', played, choices, deadline: 1 } })
+      game({ phase: { kind: 'choice', played, strike: strikeOf(played), choices, deadline: 1 } })
     expect(
       waitingText(
         choice([{ seat: 'owl', kind: 'cards' as const, count: 1, answered: false }]),
@@ -236,7 +244,16 @@ describe('a choice', () => {
     mine?: MyChoiceView,
   ) =>
     game(
-      { phase: { kind: 'choice', played, choices, deadline: 15_000, ...(mine ? { mine } : {}) } },
+      {
+        phase: {
+          kind: 'choice',
+          played,
+          strike: strikeOf(played),
+          choices,
+          deadline: 15_000,
+          ...(mine ? { mine } : {}),
+        },
+      },
       you,
     )
   const pickpocket = { seat: 'fox', card: { id: 'c90', kind: 'pickpocket' }, target: 'owl' }
@@ -517,10 +534,12 @@ describe('the cancel window', () => {
       played: `Owl played ${name('burn')} at you.`,
       stack: `No ${C} yet.`,
       answer: `Anyone holding ${anOf(C)} can cancel it.`,
+      state: 'stands',
       stands: true,
       alibis: 0,
       count: '',
       aim: `Owl’s ${name('burn')}`,
+      turn: `turns Owl’s ${name('burn')} back on them`,
     })
   })
 
@@ -529,10 +548,12 @@ describe('the cancel window', () => {
       played: `Owl played ${name('burn')} at you.`,
       stack: `Cancelled by your ${C}.`,
       answer: `Anyone holding ${anOf(C)} can cancel the cancel.`,
+      state: 'cancelled',
       stands: false,
       alibis: 1,
       count: `1 ${C}`,
       aim: `your ${C}`,
+      turn: `turns Owl’s ${name('burn')} back on them`,
     })
   })
 
@@ -626,6 +647,183 @@ describe('the cancel window', () => {
   test('a cancel that never reached the table says so', () => {
     expect(alibiErrorText(new TypeError('Failed to fetch'))).toBe(
       `Couldn’t play your ${C}: the table can’t be reached. Check your connection and try again.`,
+    )
+  })
+})
+
+describe('the new legendaries', () => {
+  const CA = name('counterattack')
+  const DW = name('dual-wield')
+  const C = name('decoy-trap')
+  const burgle = { seat: 'owl', card: { id: 'c90', kind: 'burgle' }, target: 'fox' }
+  const answer = (seat: string, id: string, kind: string) => ({ seat, card: { id, kind } })
+  const withCards = (kinds: string[]) => kinds.map((kind, i) => ({ id: `h${i}`, kind }))
+  const windowOf = (
+    alibis: { seat: string; card: { id: string; kind: string } }[] = [],
+    you = 'fox',
+    played: { seat: string; card: { id: string; kind: string }; target?: string } = burgle,
+  ) =>
+    game(
+      {
+        hand: withCards(['counterattack', 'decoy-trap', 'burn']),
+        phase: { kind: 'window', played, alibis, deadline: 7_000 },
+      },
+      you,
+    )
+
+  test('only the seat the card hits may play a Counterattack', () => {
+    expect(counterCards(windowOf()).map((c) => c.kind)).toEqual(['counterattack'])
+    expect(counterCards(windowOf([], 'cat'))).toEqual([])
+    expect(counterCards(windowOf([answer('cat', 'c91', 'decoy-trap')]))).toEqual([])
+    expect(counterCards(windowOf([answer('fox', 'c91', 'counterattack')]))).toEqual([])
+    expect(counterCards(windowOf([answer('fox', 'c91', 'counterattack')], 'owl'))).toHaveLength(1)
+    const tax = { seat: 'owl', card: { id: 'c90', kind: 'city-tax' } }
+    expect(counterCards(windowOf([], 'cat', tax))).toHaveLength(1)
+    expect(counterCards(windowOf([], 'owl', tax))).toEqual([])
+    expect(counterCards(game())).toEqual([])
+  })
+
+  test('the window says when a card is turned, and what a Decoy Trap on it does', () => {
+    const turned = windowSummary(windowOf([answer('fox', 'c91', 'counterattack')]), NAMES)!
+    expect(turned).toMatchObject({
+      state: 'turned',
+      stands: true,
+      stack: `Your ${CA} turned ${name('burgle')} back on Owl.`,
+      answer: `Anyone holding ${anOf(C)} can cancel the ${CA}.`,
+      count: `1 ${CA}`,
+      aim: `your ${CA}`,
+      turn: `turns your ${name('burgle')} back on you`,
+    })
+    const undone = windowSummary(
+      windowOf([answer('fox', 'c91', 'counterattack'), answer('owl', 'c92', 'decoy-trap')]),
+      NAMES,
+    )!
+    expect(undone).toMatchObject({
+      state: 'stands',
+      stack: `Owl’s ${C} cancelled the ${CA}, so ${name('burgle')} stands again.`,
+      count: `1 ${C} · 1 ${CA}`,
+    })
+    const back = windowSummary(
+      windowOf([
+        answer('fox', 'c91', 'counterattack'),
+        answer('owl', 'c92', 'decoy-trap'),
+        answer('cat', 'c93', 'decoy-trap'),
+      ]),
+      NAMES,
+    )!
+    expect(back).toMatchObject({
+      state: 'turned',
+      stack: `Cat’s ${C} cancelled the cancel, so ${name('burgle')} hits Owl.`,
+    })
+  })
+
+  test('a Dual Wield asks for its partner, then the partner’s target', () => {
+    const g = game({ hand: withCards(['dual-wield', 'burgle', 'burgle', 'scavenge']) })
+    expect(startPlay(g, 'h0')).toEqual({ kind: 'pair', cardId: 'h0', cardKind: 'dual-wield' })
+    expect(startPlay(g, 'h1', 'h0')).toEqual({
+      kind: 'pick',
+      cardId: 'h1',
+      cardKind: 'burgle',
+      targets: ['owl', 'cat', 'elk'],
+      with: 'h0',
+    })
+    expect(startPlay(g, 'h3', 'h0')).toEqual({
+      kind: 'send',
+      action: { type: 'play', cardId: 'h3', with: 'h0' },
+    })
+    expect(startPlay(g, 'h0', 'h0')).toBeNull()
+    expect(startPlay(g, 'h1', 'nope')).toBeNull()
+    const alone = game({ hand: withCards(['dual-wield']) })
+    expect(startPlay(alone, 'h0')).toEqual({
+      kind: 'send',
+      action: { type: 'play', cardId: 'h0' },
+    })
+  })
+
+  test('log lines for each new card', () => {
+    const at = 1
+    const card = (kind: string) => ({ id: 'c99', kind })
+    const lines = (log: LogEntry[], seats?: PlayerView['seats']) => {
+      const g = game({ log, ...(seats ? { seats } : {}) })
+      return log.map((entry, i) => logText(g, NAMES, entry, i))
+    }
+    expect(
+      lines([
+        {
+          at,
+          type: 'play',
+          seat: 'owl',
+          card: card('burgle'),
+          target: 'fox',
+          with: card('dual-wield'),
+        },
+        { at, type: 'counter', seat: 'fox', card: card('counterattack') },
+        { at, type: 'alibi', seat: 'cat', card: card('decoy-trap') },
+        { at, type: 'turned', seat: 'fox', target: 'owl', card: card('burgle') },
+      ]),
+    ).toEqual([
+      `Owl played ${name('burgle')} with ${DW} at you.`,
+      `You played ${CA} against Owl’s ${name('burgle')}.`,
+      `Cat played ${C} to cancel your ${CA}.`,
+      `${name('burgle')} was turned back on Owl, as if you played it.`,
+    ])
+    const seats = game().seats.map((s) => (s.id === 'cat' ? { ...s, turnPlays: 2 } : s))
+    expect(
+      lines(
+        [
+          { at, type: 'marked', seat: 'owl', mark: 'skip' },
+          { at, type: 'skipped', seat: 'owl' },
+          { at, type: 'marked', seat: 'fox', mark: 'extra-turn' },
+          { at, type: 'turn', seat: 'fox', drew: true, extra: true },
+          { at, type: 'turn', seat: 'owl', drew: true },
+          { at, type: 'marked', seat: 'cat', mark: 'no-retreat' },
+        ],
+        seats,
+      ),
+    ).toEqual([
+      'Owl’s next turn will be skipped.',
+      'Owl’s turn was skipped.',
+      'You will take an extra turn.',
+      'You take an extra turn.',
+      null,
+      'Cat can’t draw for the rest of the game, but plays 2 cards a turn.',
+    ])
+  })
+
+  test('a turned City Tax reads as the giver giving', () => {
+    const log: LogEntry[] = [
+      { at: 1, type: 'play', seat: 'owl', card: { id: 'c1', kind: 'city-tax' } },
+      { at: 2, type: 'counter', seat: 'fox', card: { id: 'c2', kind: 'counterattack' } },
+      { at: 3, type: 'turned', seat: 'fox', target: 'owl', card: { id: 'c1', kind: 'city-tax' } },
+      { at: 4, type: 'took', seat: 'fox', from: 'owl', count: 1 },
+    ]
+    expect(logText(game({ log }), NAMES, log[3], 3)).toBe('Owl gave you a card.')
+  })
+
+  test('a choice after a Counterattack names the hand it really takes from', () => {
+    const played = { seat: 'owl', card: { id: 'c90', kind: 'pickpocket' }, target: 'fox' }
+    const g = game({
+      phase: {
+        kind: 'choice',
+        played,
+        strike: { seat: 'fox', target: 'owl' },
+        choices: [{ seat: 'fox', kind: 'cards', count: 1, answered: false }],
+        mine: { kind: 'cards', count: 1, from: 'owl', cards: [] },
+        deadline: 1,
+      },
+    })
+    expect(choiceSummary(g, NAMES)!.ask).toBe('Pick 1 card to take from Owl’s hand.')
+  })
+
+  test('Counterattack errors say what went wrong', () => {
+    expect(counterErrorText(new ApiError(409, 'not-targeted'))).toBe(
+      `The card no longer hits you, so your ${CA} can’t turn it.`,
+    )
+    expect(counterErrorText(new ApiError(503, 'busy'))).toBe(
+      `The table is busy. Try your ${CA} again.`,
+    )
+    expect(playErrorText(new ApiError(409, 'not-a-double-card'))).toBe(
+      `Only a ${DW} can be played with another card.`,
     )
   })
 })

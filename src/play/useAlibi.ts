@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PlayerView } from '../game/index.js'
 import { useRoom } from '../room/context.ts'
-import { alibiErrorText, cancelCards } from './playText.ts'
+import { alibiErrorText, cancelCards, counterCards, counterErrorText } from './playText.ts'
 import { useRenderAt } from './useRenderAt.ts'
 
 interface Marked<T> {
@@ -12,12 +12,15 @@ interface Marked<T> {
 export interface AlibiControls {
   // How many cancel cards you could play now; 0 outside a window or once you're out.
   held: number
+  // How many Counterattacks you could play now: 0 unless the card as it stands hits you.
+  counters: number
   sending: boolean
   // False while one is on its way, and after it's accepted until the view shows it.
   ready: boolean
   error: string | null
   play(): void
-  // A card pressed in your hand: only a cancel card is played, and only during a window.
+  counter(): void
+  // A card pressed in your hand: only a cancel card, or a Counterattack you can play, is played.
   onCard(cardId: string): void
 }
 
@@ -34,24 +37,26 @@ export function useAlibi(game: PlayerView): AlibiControls {
     latest.current = at
   }, [at])
   const cards = cancelCards(game)
+  const counters = counterCards(game)
   const deadline = game.phase.kind === 'window' ? game.phase.deadline : null
   const open = () => deadline !== null && deadline > serverNow()
-  const ready = cards.length > 0 && !sending && sent !== at && open()
+  const ready = cards.length + counters.length > 0 && !sending && sent !== at && open()
 
   // Nothing else re-renders the table at 0:00, so the hand would still take a cancel press.
   useRenderAt(deadline, serverNow)
 
-  async function send(cardId: string) {
+  async function send(cardId: string, type: 'alibi' | 'counter') {
     if (busy.current) return
     busy.current = true
     setSending(true)
     setError(null)
     try {
-      await api.action({ type: 'alibi', cardId })
+      await api.action({ type, cardId })
       setSent(at)
     } catch (caught) {
+      const text = type === 'alibi' ? alibiErrorText(caught) : counterErrorText(caught)
       // Keyed to the view showing when the answer came, so "too late" outlives the closed window.
-      setError({ value: alibiErrorText(caught), at: latest.current })
+      setError({ value: text, at: latest.current })
     } finally {
       busy.current = false
       setSending(false)
@@ -60,15 +65,22 @@ export function useAlibi(game: PlayerView): AlibiControls {
 
   return {
     held: cards.length,
+    counters: counters.length,
     sending,
     ready,
     error: error !== null && error.at === at ? error.value : null,
     play() {
-      if (ready && open() && !busy.current) void send(cards[0].id)
+      if (ready && cards.length > 0 && open() && !busy.current) void send(cards[0].id, 'alibi')
+    },
+    counter() {
+      if (ready && counters.length > 0 && open() && !busy.current) {
+        void send(counters[0].id, 'counter')
+      }
     },
     onCard(cardId) {
       if (!ready || !open() || busy.current) return
-      if (cards.some((card) => card.id === cardId)) void send(cardId)
+      if (cards.some((card) => card.id === cardId)) void send(cardId, 'alibi')
+      else if (counters.some((card) => card.id === cardId)) void send(cardId, 'counter')
     },
   }
 }

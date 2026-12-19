@@ -6,7 +6,8 @@ import { ChoicePanel } from '../play/ChoicePanel.tsx'
 import { EventLog } from '../play/EventLog.tsx'
 import { GameOverPanel } from '../play/GameOverPanel.tsx'
 import { WindowPanel } from '../play/WindowPanel.tsx'
-import { cancelCards, logLines, waitingText } from '../play/playText.ts'
+import { PlayStatus } from '../play/PlayStatus.tsx'
+import { cancelCards, counterCards, logLines, startPlay, waitingText } from '../play/playText.ts'
 import { describeLobby } from '../lobby/lobbyText.ts'
 import { Card, CardStack, Pile, Table, seatingFor } from '../table/index.ts'
 import { PREVIEW_NOW, previewGame, previewOver, previewSetup } from './previewGame.ts'
@@ -32,15 +33,19 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
                 now={() => PREVIEW_NOW}
                 alibi={{
                   held: cancelCards(game).length,
+                  counters: counterCards(game).length,
                   sending: false,
                   ready: true,
                   error: null,
                   play() {},
+                  counter() {},
                   onCard() {},
                 }}
               />
             ) : game.phase.kind === 'choice' ? (
               <PreviewChoicePanel game={game} names={names} />
+            ) : props.pair ? (
+              <PreviewPairPrompt game={game} names={names} />
             ) : (
               <p className="play-waiting" data-your-turn={game.turn.seat === game.you || undefined}>
                 {waitingText(game, names)}
@@ -96,6 +101,31 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
           <EventLog lines={logLines(game, names)} />
         </>
       }
+    />
+  )
+}
+
+// The prompt as a Dual Wield in your hand opens it; its buttons do nothing here.
+function PreviewPairPrompt({
+  game,
+  names,
+}: {
+  game: PlayerView
+  names: Readonly<Record<string, string>>
+}) {
+  const start = startPlay(game, game.hand![0].id)
+  return (
+    <PlayStatus
+      game={game}
+      names={names}
+      play={{
+        prompt: start && start.kind !== 'send' ? start : null,
+        sending: false,
+        error: null,
+        target() {},
+        cancel() {},
+      }}
+      now={() => PREVIEW_NOW}
     />
   )
 }
@@ -169,6 +199,9 @@ function PreviewHeader() {
       <a href="?preview=huge">Huge hand</a>
       <a href="?preview=watch">Watching</a>
       <a href="?preview=window">Cancel window</a>
+      <a href="?preview=counter">Counterattack</a>
+      <a href="?preview=pair">Dual Wield</a>
+      <a href="?preview=marks">Seat marks</a>
       <a href="?preview=choice">Take a card</a>
       <a href="?preview=give">Give a card</a>
       <a href="?preview=rarity">Pick a rarity</a>

@@ -9,7 +9,16 @@ const NAMES = { fox: 'Fox', owl: 'Owl', cat: 'Cat' }
 const played = { seat: 'fox', card: { id: 'c90', kind: 'burn' }, target: 'cat' }
 
 function controls(held: number): AlibiControls {
-  return { held, sending: false, ready: true, error: null, play: vi.fn(), onCard: vi.fn() }
+  return {
+    held,
+    counters: 0,
+    sending: false,
+    ready: true,
+    error: null,
+    play: vi.fn(),
+    counter: vi.fn(),
+    onCard: vi.fn(),
+  }
 }
 
 const game = () =>
@@ -118,4 +127,29 @@ test('nothing shows outside a window', () => {
     />,
   )
   expect(container).toBeEmptyDOMElement()
+})
+
+test('a Counterattack button shows for the seat the card hits and calls counter', () => {
+  const alibi = { ...controls(1), counters: 1 }
+  render(<WindowPanel game={game()} names={NAMES} now={() => 0} alibi={alibi} />)
+  const counter = screen.getByRole('button', { name: /^Play Counterattack:/ })
+  expect(counter).toHaveAccessibleName('Play Counterattack: turns Fox’s Burn back on them')
+  act(() => counter.click())
+  expect(alibi.counter).toHaveBeenCalledTimes(1)
+  expect(alibi.play).not.toHaveBeenCalled()
+  expect(screen.getAllByRole('button')).toHaveLength(2)
+})
+
+test('a turned card shows as turned', () => {
+  const turned = fakeGame(['fox', 'owl', 'cat'], 'owl', {
+    phase: {
+      kind: 'window',
+      played,
+      alibis: [{ seat: 'cat', card: { id: 'c91', kind: 'counterattack' } }],
+      deadline: 7_000,
+    },
+  })
+  render(<WindowPanel game={turned} names={NAMES} now={() => 0} alibi={controls(0)} />)
+  expect(screen.getByRole('region')).toHaveAttribute('data-state', 'turned')
+  expect(screen.getByRole('region')).toHaveTextContent('Turned · 1 Counterattack')
 })

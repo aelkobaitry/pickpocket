@@ -19,7 +19,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
 }
 
 // Bumped when a stored game can no longer be read by this code, so the server clears it.
-export const RULES = 2
+export const RULES = 3
 
 export interface Seat {
   id: string
@@ -27,12 +27,25 @@ export interface Seat {
   out: boolean
   shielded: boolean
   away: boolean
+  skipNext: boolean
+  extraTurns: number
+  noDraw: boolean
+  turnPlays: number
 }
 
 export interface Played {
   seat: string
   card: Card
   target?: string
+  // A Dual Wield played with the card, as one play.
+  with?: Card
+}
+
+// Who a card's effect is for and who it hits, once any Counterattack has turned it.
+export interface Strike {
+  player: string
+  target?: string
+  turned: boolean
 }
 
 export interface CardChoice {
@@ -54,15 +67,27 @@ export type Choice = CardChoice | RarityChoice
 export type Phase =
   | { kind: 'play'; deadline: number; optional?: true }
   | { kind: 'window'; played: Played; alibis: Played[]; deadline: number }
-  | { kind: 'choice'; played: Played; choices: Choice[]; deadline: number }
+  | {
+      kind: 'choice'
+      played: Played
+      strike: Strike
+      // Strikes still to run after this one.
+      repeats: number
+      choices: Choice[]
+      deadline: number
+    }
   | { kind: 'over'; winners: string[]; tie: boolean }
 
 // The cards on took and drew are private to the seat that got them; view.ts drops them for others.
 export type LogEntry = { at: number } & (
-  | { type: 'turn'; seat: string; drew: boolean }
-  | { type: 'play'; seat: string; card: Card; target?: string; auto?: boolean }
+  | { type: 'turn'; seat: string; drew: boolean; extra?: boolean }
+  | { type: 'play'; seat: string; card: Card; target?: string; with?: Card; auto?: boolean }
   | { type: 'pass'; seat: string; auto?: boolean }
   | { type: 'alibi'; seat: string; card: Card }
+  | { type: 'counter'; seat: string; card: Card }
+  | { type: 'turned'; seat: string; target?: string; card: Card }
+  | { type: 'marked'; seat: string; mark: SeatMark }
+  | { type: 'skipped'; seat: string }
   | { type: 'cancelled'; seat: string; card: Card }
   | { type: 'took'; seat: string; from: string; count: number; cards?: Card[] }
   | { type: 'drew'; seat: string; count: number; cards?: Card[] }
@@ -70,6 +95,8 @@ export type LogEntry = { at: number } & (
   | { type: 'out'; seats: string[] }
   | { type: 'over'; winners: string[]; tie: boolean }
 )
+
+export type SeatMark = 'skip' | 'extra-turn' | 'no-retreat'
 
 export interface GameState {
   rules: typeof RULES
@@ -89,6 +116,8 @@ export interface PlayAction {
   seat: string
   cardId: string
   target?: string
+  // A Dual Wield from the same hand, played with cardId.
+  with?: string
 }
 
 export interface EndTurnAction {
@@ -114,6 +143,12 @@ export interface AlibiAction {
   cardId: string
 }
 
+export interface CounterAction {
+  type: 'counter'
+  seat: string
+  cardId: string
+}
+
 export interface SetAwayAction {
   type: 'setAway'
   seat: string
@@ -121,7 +156,13 @@ export interface SetAwayAction {
 }
 
 export type Action =
-  PlayAction | EndTurnAction | AlibiAction | ChooseAction | PickRarityAction | SetAwayAction
+  | PlayAction
+  | EndTurnAction
+  | AlibiAction
+  | CounterAction
+  | ChooseAction
+  | PickRarityAction
+  | SetAwayAction
 
 export type EngineError =
   | 'game-over'
@@ -132,6 +173,9 @@ export type EngineError =
   | 'seat-out'
   | 'card-not-in-hand'
   | 'not-a-cancel-card'
+  | 'not-a-counter-card'
+  | 'not-a-double-card'
+  | 'not-targeted'
   | 'target-required'
   | 'illegal-target'
   | 'no-target-allowed'

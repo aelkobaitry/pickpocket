@@ -47,6 +47,10 @@ export function fakeGame(
       out: false,
       shielded: false,
       away: false,
+      skipNext: false,
+      extraTurns: 0,
+      noDraw: false,
+      turnPlays: 1,
     })),
     discardTop: null,
     discardCount: 0,
@@ -120,4 +124,11 @@ export function fakeDeps(token: string | null = null) {
   })
   const deps: RoomDeps = { api, room, tokens }
   return { deps, room, tokens, fetchImpl, connect: () => deps }
+}
+
+// A choice's strike when no Counterattack turned the card.
+export function strikeOf(played: { seat: string; target?: string }) {
+  return played.target === undefined
+    ? { seat: played.seat }
+    : { seat: played.seat, target: played.target }
 }

@@ -15,6 +15,11 @@ export type Effect =
   | { type: 'draw-discard'; count: number; dropHand?: boolean }
   | { type: 'shield' }
   | { type: 'cancel' }
+  | { type: 'take-skip'; count: number }
+  | { type: 'reflect' }
+  | { type: 'no-retreat'; plays: number }
+  | { type: 'double' }
+  | { type: 'extra-turn' }
 
 export interface CardDef {
   kind: string
@@ -103,6 +108,14 @@ export const CARD_DEFS: readonly CardDef[] = [
     effect: { type: 'loot', count: 1 },
   },
   {
+    kind: 'apprehend',
+    name: 'Apprehend',
+    text: 'Steal 1 random card from another player, then skip their next turn.',
+    rarity: 'rare',
+    targeting: 'player',
+    effect: { type: 'take-skip', count: 1 },
+  },
+  {
     kind: 'rough-em-up',
     name: 'Rough ’Em Up',
     text: 'Take 2 random cards from another player and discard them. If they still have more cards than you, steal 1 random card from them.',
@@ -134,6 +147,38 @@ export const CARD_DEFS: readonly CardDef[] = [
     targeting: 'self',
     effect: { type: 'draw-discard', count: 6, dropHand: true },
   },
+  {
+    kind: 'counterattack',
+    name: 'Counterattack',
+    text: "Play this when targeted by another player's card. That player becomes the target of their card as if you played it.",
+    rarity: 'legendary',
+    targeting: 'card',
+    effect: { type: 'reflect' },
+  },
+  {
+    kind: 'no-retreat',
+    name: 'No Retreat',
+    text: 'For the rest of game, you cannot draw cards from the draw or discard pile, but you can play two cards a turn (including this one).',
+    rarity: 'legendary',
+    targeting: 'self',
+    effect: { type: 'no-retreat', plays: 2 },
+  },
+  {
+    kind: 'dual-wield',
+    name: 'Dual Wield',
+    text: "Play this with another card to trigger that card's effect twice (target the same player if possible).",
+    rarity: 'legendary',
+    targeting: 'self',
+    effect: { type: 'double' },
+  },
+  {
+    kind: 'tactical-planning',
+    name: 'Tactical Planning',
+    text: 'Next turn, take an extra turn.',
+    rarity: 'legendary',
+    targeting: 'self',
+    effect: { type: 'extra-turn' },
+  },
 ]
 
 const BY_KIND = new Map(CARD_DEFS.map((def) => [def.kind, def]))
@@ -150,6 +195,23 @@ export function isCardKind(kind: unknown): kind is string {
 
 export function isCancelCard(kind: string): boolean {
   return cardDef(kind).effect.type === 'cancel'
+}
+
+export function isCounterCard(kind: string): boolean {
+  return cardDef(kind).effect.type === 'reflect'
+}
+
+export function isDoubleCard(kind: string): boolean {
+  return cardDef(kind).effect.type === 'double'
+}
+
+// Undefined for a kind this build doesn't know, so code the browser also runs never throws on it.
+export function effectTypeOf(kind: string): Effect['type'] | undefined {
+  return BY_KIND.get(kind)?.effect.type
+}
+
+export function targetingOf(kind: string): Targeting | undefined {
+  return BY_KIND.get(kind)?.targeting
 }
 
 // Browser only: false for a kind this build doesn't know, so an older build never throws on it.

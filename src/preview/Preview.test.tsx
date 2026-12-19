@@ -66,6 +66,29 @@ test('the cancel window preview shows the panel, cancelled once, with a button f
   expect(panel.querySelector('.window-alibi')).not.toBeNull()
 })
 
+test('the Counterattack preview offers both answers to the seat the card hits', () => {
+  render(<Preview mode="counter" />)
+  const panel = screen.getByRole('region', { name: /^Fox played Burgle at you/ })
+  expect(panel.querySelector('.window-counter')).not.toBeNull()
+  expect(panel.querySelector('.window-alibi')).not.toBeNull()
+})
+
+test('the Dual Wield preview asks for the card to play with it', () => {
+  render(<Preview mode="pair" />)
+  const prompt = screen.getByRole('group', {
+    name: /pick a card from your hand to play with it\.$/,
+  })
+  expect(prompt).toHaveTextContent('Cancel')
+})
+
+test('the seat marks preview shows each mark and its log line', () => {
+  render(<Preview mode="marks" />)
+  expect(screen.getByRole('group', { name: /^Magpie, .*No Retreat/ })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: /^Fox, .*Skips turn/ })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: /^Raven, .*Extra turn/ })).toBeInTheDocument()
+  expect(screen.getByText('Raven will take an extra turn.')).toBeInTheDocument()
+})
+
 test('the choice previews ask the picker, with cards to pick that can be tried', () => {
   render(<Preview mode="choice" />)
   const panel = screen.getByRole('region', { name: 'Pick 1 card to take from Fox’s hand.' })
