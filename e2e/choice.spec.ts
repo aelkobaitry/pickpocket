@@ -110,8 +110,10 @@ test('a give and a take are picked in the choice panel', async ({
       await expect(give.locator('.choice-cards button.card')).toHaveCount(7)
     }
     const collecting = mover.locator('.choice-panel')
+    // Givers are listed in seat order, which is join order here, not clockwise from the mover.
+    const [firstGiver, secondGiver] = names.filter((_, i) => i !== turn)
     await expect(collecting).toContainText(
-      `Waiting for ${targetName} and ${thirdName} to each pick 1 card to give to you…`,
+      `Waiting for ${firstGiver} and ${secondGiver} to each pick 1 card to give to you…`,
       SOON,
     )
     await expect(collecting.locator('.choice-cards')).toHaveCount(0)
