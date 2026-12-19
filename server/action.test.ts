@@ -23,6 +23,16 @@ describe('parsePlayerAction', () => {
       cardId: 'c1',
       target: 's2',
     })
+    expect(parsePlayerAction({ type: 'play', cardId: 'c1', target: 's2', with: 'c4' })).toEqual({
+      type: 'play',
+      cardId: 'c1',
+      target: 's2',
+      with: 'c4',
+    })
+    expect(parsePlayerAction({ type: 'counter', cardId: 'c9', target: 's2', seat: 'x' })).toEqual({
+      type: 'counter',
+      cardId: 'c9',
+    })
     expect(parsePlayerAction({ type: 'alibi', cardId: 'c9', target: 's2', seat: 'x' })).toEqual({
       type: 'alibi',
       cardId: 'c9',
@@ -61,6 +71,11 @@ describe('parsePlayerAction', () => {
       { type: 'play', cardId: 'c1', target: null },
       { type: 'play', cardId: 'c1', target: '' },
       { type: 'alibi', cardId: ['c1'] },
+      { type: 'counter' },
+      { type: 'counter', cardId: 3 },
+      { type: 'play', cardId: 'c1', with: '' },
+      { type: 'play', cardId: 'c1', with: ['c2'] },
+      { type: 'play', cardId: 'c1', with: long },
       { type: 'choose', cardIds: 'c1' },
       { type: 'pickRarity' },
       { type: 'pickRarity', rarity: 'epic' },

@@ -13,14 +13,19 @@ export function parsePlayerAction(value: unknown): PlayerAction {
   const raw = value as Record<string, unknown>
   switch (raw.type) {
     case 'play': {
-      const cardId = id(raw.cardId)
-      if (raw.target === undefined) return { type: 'play', cardId }
-      return { type: 'play', cardId, target: id(raw.target) }
+      return {
+        type: 'play',
+        cardId: id(raw.cardId),
+        ...(raw.target === undefined ? {} : { target: id(raw.target) }),
+        ...(raw.with === undefined ? {} : { with: id(raw.with) }),
+      }
     }
     case 'endTurn':
       return { type: 'endTurn' }
     case 'alibi':
       return { type: 'alibi', cardId: id(raw.cardId) }
+    case 'counter':
+      return { type: 'counter', cardId: id(raw.cardId) }
     case 'pickRarity': {
       if (!RARITIES.includes(raw.rarity as Rarity)) throw badRequest()
       return { type: 'pickRarity', rarity: raw.rarity as Rarity }

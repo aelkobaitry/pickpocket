@@ -278,6 +278,8 @@ describe('applyPresence', () => {
       phase: {
         kind: 'choice',
         played: { seat: 's2', card: cityTax },
+        strike: { player: 's2', turned: false },
+        repeats: 0,
         choices: [
           { kind: 'cards', seat: 's0', pickFrom: 'own-hand', count: 1 },
           { kind: 'cards', seat: 's1', pickFrom: 'own-hand', count: 1 },
@@ -510,6 +512,8 @@ describe('takeAction', () => {
       phase: {
         kind: 'choice',
         played: { seat: 's0', card: loot, target: 's1' },
+        strike: { player: 's0', target: 's1', turned: false },
+        repeats: 0,
         choices: [{ kind: 'rarity', seat: 's0' }],
         deadline: NOW + 10_000,
       },
