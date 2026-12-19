@@ -182,7 +182,8 @@
 .event-log {
   display: flex;
   align-items: flex-start;
-  justify-content: center;
+  justify-content: flex-end;
+  text-align: right;
   gap: 8px;
   margin-top: 2px;
   font-size: 0.8rem;

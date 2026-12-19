@@ -29,7 +29,7 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 - Before every PR: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, plus `npm run test:db`, `npm run test:server` and `npm run test:e2e` (after the build) when a Postgres is at hand (`DATABASE_URL`). CI runs them all; the end-to-end job uploads screenshots of `/`, `?preview=3`, `?preview=8` and `?preview=cards` at phone and desktop size.
 - Screen PRs add or update their end-to-end flow and attach phone and desktop screenshots.
 - `?preview=<mode>` shows the table with made-up data (`src/preview/Preview.tsx`): `3` to `8` (players), `hand`, `huge`, `watch`, `window`, `choice` (same as `rummage`), `give`, `burn`, `pick-wait`, `over`, `over-tie`, `over-host`, `over-watch` and `cards`. Add a new screen state here and to `e2e/layout.spec.ts`.
-- `e2e/layout.spec.ts` holds every screen to the phone rules at 360x740, 390x844 and 844x390: no sideways scroll, touch targets of 44x44 CSS px, and the hand, piles, seats, status and buttons on screen. The table previews also get those checks, minus touch targets, at 1280x800.
+- `e2e/layout.spec.ts` holds every screen to the phone rules at 360x740, 390x844 and 844x390: no sideways scroll, touch targets of 44x44 CSS px, and the hand, piles, seats, status and buttons on screen. The table previews also get those checks, minus touch targets, at desktop sizes, and `tableShape` checks each seat fans one back per card, seats run evenly clockwise around the piles and the log sits bottom right.
 
 ## Lessons from review
 

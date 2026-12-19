@@ -1,4 +1,4 @@
-import { CardStack } from './CardStack.tsx'
+import { CardFan } from './CardFan.tsx'
 import { plural } from './cardLook.ts'
 import { seatTags } from './seating.ts'
 import type { SeatMarks } from './seating.ts'
@@ -24,7 +24,7 @@ export function Seat({ id, name, count, ...marks }: SeatProps) {
       data-shielded={marks.shielded || undefined}
       data-you={marks.you || undefined}
     >
-      <CardStack count={count} size="small" />
+      <CardFan count={count} />
       <span className="seat-name">{name}</span>
       {shown.length > 0 && (
         <span className="seat-tags" aria-hidden="true">

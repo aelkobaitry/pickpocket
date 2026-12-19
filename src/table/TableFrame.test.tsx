@@ -18,11 +18,29 @@ function namesIn(container: HTMLElement, selector: string) {
     .map((seat) => seat.getAttribute('aria-label')!.split(',')[0])
 }
 
-test('three players: both opponents sit across the table', () => {
+test('three players: one opponent on each side of the piles, none across', () => {
   const { container } = renderTable(2)
-  expect(namesIn(container, '.seats-top')).toEqual(['Seat 0', 'Seat 1'])
-  expect(namesIn(container, '.seats-left')).toEqual([])
-  expect(namesIn(container, '.seats-right')).toEqual([])
+  expect(namesIn(container, '.seats-left')).toEqual(['Seat 0'])
+  expect(namesIn(container, '.seats-top')).toEqual([])
+  expect(namesIn(container, '.seats-right')).toEqual(['Seat 1'])
+})
+
+test('six players: two on each side and one across', () => {
+  const { container } = renderTable(5)
+  expect(namesIn(container, '.seats-left')).toEqual(['Seat 1', 'Seat 0'])
+  expect(namesIn(container, '.seats-top')).toEqual(['Seat 2'])
+  expect(namesIn(container, '.seats-right')).toEqual(['Seat 3', 'Seat 4'])
+})
+
+test('spacers set each seat near its spot on the circle', () => {
+  const { container } = renderTable(2)
+  const grows = (selector: string) =>
+    [...container.querySelectorAll<HTMLElement>(`${selector} .seat-gap`)].map((gap) =>
+      Number(gap.style.flexGrow),
+    )
+  expect(grows('.seats-left')).toEqual([0.25, 0.75])
+  expect(grows('.seats-right')).toEqual([0.25, 0.75])
+  expect(container.querySelectorAll('.seats-top > *')).toHaveLength(0)
 })
 
 test('eight players: seats run clockwise from your left', () => {
@@ -47,6 +65,19 @@ test('the seat groups run left, top, right, so one row can line them up clockwis
 test('a seat names the player, their card count and their state', () => {
   render(<Seat name="Fox" count={1} turn host away />)
   expect(screen.getByRole('group')).toHaveAccessibleName('Fox, 1 card, Their turn, Host, Away')
+})
+
+test('another player’s hand shows one back per card and the count', () => {
+  const { container } = render(<Seat name="Fox" count={12} />)
+  expect(screen.getByRole('img', { name: '12 cards' })).toHaveTextContent('12')
+  expect(container.querySelectorAll('.fan > .card-back')).toHaveLength(12)
+})
+
+test('an empty hand shows an empty spot', () => {
+  const { container } = render(<Seat name="Fox" count={0} />)
+  expect(screen.getByRole('img', { name: '0 cards' })).toHaveTextContent('0')
+  expect(container.querySelectorAll('.fan > .card-back')).toHaveLength(0)
+  expect(container.querySelectorAll('.fan > .card-empty')).toHaveLength(1)
 })
 
 test('stacks and piles show their counts', () => {

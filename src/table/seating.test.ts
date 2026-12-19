@@ -1,5 +1,5 @@
 import { fakeGame } from '../test/fakeRoom'
-import { seatTags, seatingFor, turnText } from './seating'
+import { ringPlaces, seatTags, seatingFor, turnText } from './seating'
 
 const IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 const NAMES = Object.fromEntries(IDS.map((id) => [id, id.toUpperCase()]))
@@ -68,4 +68,48 @@ test('a finished game has no turn', () => {
   const seating = seatingFor(game, { names: NAMES })
   expect(seating.turn).toBeNull()
   expect(turnText(game, seating)).toBe('Game over')
+})
+
+const sides = (opponents: number) =>
+  ringPlaces(opponents)
+    .map((place) => place.side[0].toUpperCase())
+    .join('')
+
+test('seats spread evenly around the table for every player count', () => {
+  expect(sides(1)).toBe('T')
+  expect(sides(2)).toBe('LR')
+  expect(sides(3)).toBe('LTR')
+  expect(sides(4)).toBe('LTTR')
+  expect(sides(5)).toBe('LLTRR')
+  expect(sides(6)).toBe('LLTTRR')
+  expect(sides(7)).toBe('LLTTTRR')
+})
+
+test('three players sit upper left and upper right', () => {
+  expect(ringPlaces(2)).toEqual([
+    { side: 'left', at: 0.25 },
+    { side: 'right', at: 0.25 },
+  ])
+})
+
+test('each side runs clockwise: up the left, across the top, down the right', () => {
+  for (let opponents = 1; opponents <= 7; opponents++) {
+    const places = ringPlaces(opponents)
+    const left = places.filter((p) => p.side === 'left').map((p) => p.at)
+    const top = places.filter((p) => p.side === 'top').map((p) => p.at)
+    const right = places.filter((p) => p.side === 'right').map((p) => p.at)
+    expect(left).toEqual([...left].sort((a, b) => b - a))
+    expect(top).toEqual([...top].sort((a, b) => a - b))
+    expect(right).toEqual([...right].sort((a, b) => a - b))
+    // Mirror images: the table looks the same from both sides.
+    expect(left.length).toBe(right.length)
+    for (const at of [...left, ...top, ...right]) {
+      expect(at).toBeGreaterThan(0)
+      expect(at).toBeLessThan(1)
+    }
+  }
+})
+
+test('eight players put the corner seats in the top row', () => {
+  expect(ringPlaces(7).map((p) => p.at)).toEqual([0.854, 0.5, 0.146, 0.5, 0.854, 0.5, 0.854])
 })

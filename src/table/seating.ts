@@ -86,3 +86,27 @@ export function seatTags(marks: Partial<SeatMarks>): string[] {
     marks.out && 'Out',
   ].filter((tag): tag is string => !!tag)
 }
+
+export type RingSide = 'left' | 'top' | 'right'
+
+export interface RingPlace {
+  side: RingSide
+  // How far along its side the seat sits: top to bottom on the left and right, left to right on top.
+  at: number
+}
+
+// Spots evenly around a circle with you at the bottom, in play order clockwise from your left.
+export function ringPlaces(opponents: number): RingPlace[] {
+  return Array.from({ length: opponents }, (_, i) => {
+    const angle = (2 * Math.PI * (i + 1)) / (opponents + 1)
+    // Rounded so a seat exactly on a corner, like 135° at eight players, lands the same way everywhere.
+    const degrees = round((angle * 180) / Math.PI)
+    if (degrees < 135) return { side: 'left', at: round((1 + Math.cos(angle)) / 2) }
+    if (degrees > 225) return { side: 'right', at: round((1 + Math.cos(angle)) / 2) }
+    return { side: 'top', at: round((1 - Math.sin(angle)) / 2) }
+  })
+}
+
+function round(n: number): number {
+  return Math.round(n * 1000) / 1000
+}
