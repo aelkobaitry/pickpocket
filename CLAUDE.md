@@ -8,6 +8,7 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 - Look: classic card table (green felt, cream cards, dark wood edge). No animation work yet.
 - Must work well on a phone. Phone portrait is the main layout.
 - Card names and effects will change often. Cards are defined as data in one place (`src/game/cards.ts`); the engine never hard-codes a card's name. Which cards are in the deck, and how many of each, is the `deck_cards` table, which the owner edits in Supabase; `config/deck.json` holds its starting values and is the fallback.
+- A new card needs a `deck_cards` row, added by its own migration (and to `config/deck.json`).
 
 ## Architecture
 

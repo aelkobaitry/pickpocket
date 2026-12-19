@@ -23,13 +23,21 @@ export interface DeckRow {
 
 // Read before the start's transaction, since a failed query would abort it.
 export async function readDeck(sql: Sql): Promise<DeckSource> {
+  let rows: DeckRow[]
   try {
-    const rows = await sql<DeckRow[]>`select card_id, copies, enabled from deck_cards`
-    if (rows.length > 0) return tableDeck(rows)
-    console.warn('deck_cards is empty; using config/deck.json')
+    rows = await sql<DeckRow[]>`select card_id, copies, enabled from deck_cards`
   } catch (error) {
-    console.warn(`deck_cards can't be read (${messageOf(error)}); using config/deck.json`)
+    // 42P01: the table's migration hasn't reached this database yet.
+    if (codeOf(error) === '42P01') {
+      console.warn('deck_cards does not exist; using config/deck.json')
+      return FILE_DECK
+    }
+    const detail = `deck_cards table can't be read: ${messageOf(error)}`
+    console.error(detail)
+    throw new ApiError(500, 'bad-deck', detail)
   }
+  if (rows.length > 0) return tableDeck(rows)
+  console.warn('deck_cards is empty; using config/deck.json')
   return FILE_DECK
 }
 
@@ -52,6 +60,12 @@ export function deckError(error: unknown, source: DeckSource): unknown {
   const detail = `${source.name}: ${error.message}`
   console.error(detail)
   return new ApiError(500, 'bad-deck', detail)
+}
+
+function codeOf(error: unknown): unknown {
+  return typeof error === 'object' && error !== null
+    ? (error as { code?: unknown }).code
+    : undefined
 }
 
 function messageOf(error: unknown): string {

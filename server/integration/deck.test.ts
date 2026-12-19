@@ -90,7 +90,7 @@ describe.skipIf(!DATABASE_URL)('the card pool table against Postgres', () => {
     expect((await start()).status).toBe(200)
     expect(await dealtKinds()).toHaveLength(33)
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(String(warn.mock.calls[0][0])).toMatch(/^deck_cards can't be read .*config\/deck\.json$/)
+    expect(warn).toHaveBeenLastCalledWith('deck_cards does not exist; using config/deck.json')
 
     await db.reset()
     await db.sql.file(MIGRATION)
@@ -98,5 +98,17 @@ describe.skipIf(!DATABASE_URL)('the card pool table against Postgres', () => {
     expect((await start()).status).toBe(200)
     expect(await dealtKinds()).toHaveLength(33)
     expect(warn).toHaveBeenLastCalledWith('deck_cards is empty; using config/deck.json')
+  })
+
+  it("refuses the start when the table is there but can't be read", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await db.sql`alter table deck_cards rename column copies to count`
+    const reply = await start()
+    expect(reply.status).toBe(500)
+    expect(reply.body).toMatchObject({ error: 'bad-deck' })
+    expect(reply.body.detail).toMatch(
+      /^deck_cards table can't be read: column "copies" does not exist/,
+    )
+    expect((await db.sql`select game from rooms`)[0].game).toBeNull()
   })
 })
