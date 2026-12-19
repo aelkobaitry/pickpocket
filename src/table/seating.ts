@@ -10,6 +10,10 @@ export interface SeatMarks {
   left: boolean
   out: boolean
   you: boolean
+  skipNext: boolean
+  // No Retreat: no draws, and this many plays each turn.
+  noDraw: boolean
+  extraTurns: number
 }
 
 export interface SeatInfo extends SeatMarks {
@@ -53,6 +57,9 @@ export function seatingFor(
     left: leftIds.has(seat.id),
     out: seat.out,
     you: seat.id === game.you,
+    skipNext: seat.skipNext,
+    noDraw: seat.noDraw,
+    extraTurns: seat.extraTurns,
   }))
   const start = Math.max(
     0,
@@ -83,6 +90,10 @@ export function seatTags(marks: Partial<SeatMarks>): string[] {
     marks.you && 'You',
     marks.host && 'Host',
     marks.shielded && (effectName('shield') ?? 'Shielded'),
+    marks.noDraw && (effectName('no-retreat') ?? 'No draws'),
+    marks.skipNext && 'Skips next turn',
+    !!marks.extraTurns &&
+      (marks.extraTurns > 1 ? `${marks.extraTurns} extra turns` : 'Extra turn next'),
     marks.left ? 'Left' : marks.away && 'Away',
     marks.out && 'Out',
   ].filter((tag): tag is string => !!tag)

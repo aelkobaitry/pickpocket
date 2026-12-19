@@ -8,7 +8,14 @@ import type { ChoiceControls } from './useChoice.ts'
 import type { PlayControls } from './usePlay.ts'
 import { WindowPanel } from './WindowPanel.tsx'
 import { resultSummary } from './overText.ts'
-import { CANCEL_NAME, choiceSummary, waitingText, windowSummary } from './playText.ts'
+import {
+  CANCEL_NAME,
+  COUNTER_NAME,
+  DOUBLE_NAME,
+  choiceSummary,
+  waitingText,
+  windowSummary,
+} from './playText.ts'
 
 interface PlayStatusProps {
   game: PlayerView
@@ -25,13 +32,16 @@ interface PlayStatusProps {
 export function PlayStatus({ game, names, play, alibi, choice, over, now }: PlayStatusProps) {
   const { prompt, sending } = play
   const error = play.error ?? alibi?.error ?? choice?.error ?? null
-  const aim = alibi && alibi.held > 0 && alibi.ready ? windowSummary(game, names)?.aim : undefined
+  const summary = alibi?.ready ? windowSummary(game, names) : null
+  const aim = alibi && alibi.held > 0 ? summary?.aim : undefined
+  const turn = alibi && alibi.counters > 0 ? summary?.turn : undefined
   const ask =
     choice && !choice.sent && game.phase.kind === 'choice' && game.phase.mine
       ? choiceSummary(game, names)?.ask
       : undefined
   let announce = ''
-  if (aim) announce = `You can play your ${CANCEL_NAME} now to cancel ${aim}.`
+  if (turn) announce = `You can play your ${COUNTER_NAME} now: it ${turn}.`
+  else if (aim) announce = `You can play your ${CANCEL_NAME} now to cancel ${aim}.`
   else if (ask) announce = `Your turn to pick. ${ask}`
   else if (game.phase.kind === 'over') announce = resultSummary(game, names)?.headline ?? ''
   return (
@@ -92,6 +102,8 @@ function PlayPrompt({
   const first = useRef<HTMLButtonElement>(null)
   const { cardId } = prompt
   const card = cardLook(prompt.cardKind).name
+  const paired = prompt.kind !== 'pair' && prompt.with !== undefined ? prompt.with : undefined
+  const played = paired === undefined ? card : `${card} with ${DOUBLE_NAME}`
 
   useEffect(() => {
     first.current?.focus()
@@ -104,7 +116,11 @@ function PlayPrompt({
   }
 
   const heading =
-    prompt.kind === 'pick' ? `${card}: pick a player.` : `Nobody can be targeted with ${card} now.`
+    prompt.kind === 'pair'
+      ? `${card}: pick a card to play with it.`
+      : prompt.kind === 'pick'
+        ? `${played}: pick a player.`
+        : `Nobody can be targeted with ${played} now.`
   return (
     <div
       className="play-prompt"
@@ -119,7 +135,21 @@ function PlayPrompt({
         {prompt.kind === 'no-target' && ' You can still play it, but nothing happens.'}
       </p>
       <div className="play-prompt-buttons">
-        {prompt.kind === 'pick' ? (
+        {prompt.kind === 'pair' ? (
+          prompt.options.map((option, i) => (
+            <button
+              key={option.id}
+              ref={i === 0 ? first : undefined}
+              type="button"
+              className="button button-small button-primary"
+              data-pair-id={option.id}
+              disabled={play.sending}
+              onClick={() => play.pair(option.id)}
+            >
+              {cardLook(option.kind).name}
+            </button>
+          ))
+        ) : prompt.kind === 'pick' ? (
           prompt.targets.map((id, i) => {
             const seat = game.seats.find((s) => s.id === id)
             const name = names[id] ?? 'Player'
@@ -132,7 +162,7 @@ function PlayPrompt({
                 data-target-id={id}
                 aria-label={`${name}, ${plural(seat?.cardCount ?? 0)}`}
                 disabled={play.sending}
-                onClick={() => play.target(cardId, id)}
+                onClick={() => play.target(cardId, id, paired)}
               >
                 {name}
                 <span className="play-target-count" aria-hidden="true">
@@ -147,7 +177,7 @@ function PlayPrompt({
             type="button"
             className="button button-small button-primary"
             disabled={play.sending}
-            onClick={() => play.target(cardId)}
+            onClick={() => play.target(cardId, undefined, paired)}
           >
             Play anyway
           </button>

@@ -1,5 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react'
-import { fakeGame } from '../test/fakeRoom'
+import { fakeGame, strikeOf } from '../test/fakeRoom'
 import { ChoicePanel } from './ChoicePanel'
 import type { ChoiceControls } from './useChoice'
 
@@ -27,6 +27,7 @@ function burnGame(handSize = 7) {
     phase: {
       kind: 'choice',
       played,
+      strike: strikeOf(played),
       choices: [{ seat: 'owl', kind: 'cards', count: 3, answered: false }],
       mine: { kind: 'cards', count: 3, from: 'owl', cards },
       deadline: 15_000,
@@ -166,6 +167,7 @@ function lootGame(you = 'fox') {
     phase: {
       kind: 'choice',
       played: { seat: 'fox', card: { id: 'c90', kind: 'looting-spree' }, target: 'owl' },
+      strike: { seat: 'fox', target: 'owl' },
       choices: [{ seat: 'fox', kind: 'rarity', count: 1, answered: false }],
       ...(you === 'fox'
         ? {

@@ -10,12 +10,20 @@ interface Marked<T> {
   at: number
 }
 
+interface Pending {
+  cardId: string
+  // The Dual Wield already picked, once the card to go with it is being chosen.
+  with?: string
+}
+
 export interface PlayControls {
   onPlay?: (cardId: string) => void
   prompt: Exclude<PlayStart, { kind: 'send' }> | null
   sending: boolean
   error: string | null
-  target(cardId: string, target?: string): void
+  target(cardId: string, target?: string, withId?: string): void
+  // Picks the card to play with the Dual Wield the prompt is pairing.
+  pair(cardId: string): void
   cancel(): void
   // Set only while an optional play is yours.
   endTurn?: () => void
@@ -23,7 +31,7 @@ export interface PlayControls {
 
 export function usePlay(game: PlayerView): PlayControls {
   const { api } = useRoom()
-  const [pending, setPending] = useState<Marked<string> | null>(null)
+  const [pending, setPending] = useState<Marked<Pending> | null>(null)
   const [error, setError] = useState<Marked<string> | null>(null)
   const [sent, setSent] = useState<number | null>(null)
   const [sending, setSending] = useState(false)
@@ -50,25 +58,42 @@ export function usePlay(game: PlayerView): PlayControls {
     }
   }
 
-  function choose(cardId: string) {
+  const open = pending !== null && pending.at === at && canPlay(game)
+  const start = open ? startPlay(game, pending.value.cardId, pending.value.with) : null
+
+  function begin(cardId: string, withId?: string) {
     if (!ready || busy.current) return
-    const start = startPlay(game, cardId)
-    if (!start) return
+    const next = startPlay(game, cardId, withId)
+    if (!next) return
     setError(null)
-    if (start.kind === 'send') void send(start.action)
-    else setPending({ value: cardId, at })
+    if (next.kind === 'send') void send(next.action)
+    else setPending({ value: withId === undefined ? { cardId } : { cardId, with: withId }, at })
   }
 
-  const open = pending !== null && pending.at === at && canPlay(game)
-  const start = open ? startPlay(game, pending.value) : null
+  // While a Dual Wield waits for its partner, a card pressed in the hand is that partner.
+  function choose(cardId: string) {
+    if (start?.kind === 'pair') {
+      if (cardId !== start.cardId) begin(cardId, start.cardId)
+      return
+    }
+    begin(cardId)
+  }
   return {
     onPlay: ready ? choose : undefined,
     prompt: start && start.kind !== 'send' ? start : null,
     sending,
     error: error !== null && error.at === at ? error.value : null,
-    target(cardId, target) {
+    target(cardId, target, withId) {
       if (!canPlay(game)) return
-      void send(target === undefined ? { type: 'play', cardId } : { type: 'play', cardId, target })
+      void send({
+        type: 'play',
+        cardId,
+        ...(target === undefined ? {} : { target }),
+        ...(withId === undefined ? {} : { with: withId }),
+      })
+    },
+    pair(cardId) {
+      if (start?.kind === 'pair' && cardId !== start.cardId) begin(cardId, start.cardId)
     },
     cancel() {
       setPending(null)

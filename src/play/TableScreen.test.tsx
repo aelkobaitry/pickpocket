@@ -4,7 +4,7 @@ import App from '../App'
 import { CARD_DEFS } from '../game/index.js'
 import type { LogEntry, MyChoiceView } from '../game/index.js'
 import type { PersonView, RoomView, Status } from '../live/index.js'
-import { fakeDeps, fakeGame, fakeView } from '../test/fakeRoom'
+import { fakeDeps, fakeGame, fakeView, strikeOf } from '../test/fakeRoom'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -352,6 +352,7 @@ describe('playing a card', () => {
             phase: {
               kind: 'choice',
               played,
+              strike: strikeOf(played),
               choices: [{ seat: 'owl', kind: 'cards', count: 1, answered: false }],
               deadline: 9_000,
             },
@@ -667,6 +668,7 @@ describe('choices', () => {
       phase: {
         kind: 'choice',
         played,
+        strike: strikeOf(played),
         choices: [{ seat: chooser, kind: rarity ? 'rarity' : 'cards', count: 1, answered }],
         deadline,
         ...(mine ? { mine } : {}),
@@ -1133,5 +1135,101 @@ describe('game over', () => {
     await user.click(screen.getByRole('button', { name: 'Leave' }))
     expect(String(t.fetchImpl.mock.calls[0][0])).toBe('/api/leave')
     expect(await screen.findByRole('textbox', { name: 'Your nickname' })).toBeInTheDocument()
+  })
+})
+
+describe('the new legendaries at the table', () => {
+  const nameOf = (type: string) => CARD_DEFS.find((d) => d.effect.type === type)!.name
+  const CA = nameOf('reflect')
+  const DW = nameOf('double')
+  const sent = (t: ReturnType<typeof setup>) =>
+    t.fetchImpl.mock.calls
+      .filter(([url]) => String(url) === '/api/action')
+      .map(([, init]) => JSON.parse(String(init!.body)))
+  const hand = (kinds: string[]) => kinds.map((kind, i) => ({ id: `h${i}`, kind }))
+  const card = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) })
+
+  test('a Dual Wield asks for its partner, then the target, and sends them as one play', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const game = fakeGame(['fox', 'owl', 'cat'], 'fox', {
+      hand: hand(['dual-wield', 'burgle', 'giant-shield']),
+    })
+    act(() => t.room.push(room('Fox', game)))
+    await user.click(card(DW))
+    const pairing = screen.getByRole('group', { name: `${DW}: pick a card to play with it.` })
+    expect(
+      within(pairing)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Burgle', 'Giant Shield', 'Cancel'])
+    await user.click(within(pairing).getByRole('button', { name: 'Burgle' }))
+    const picker = screen.getByRole('group', { name: `Burgle with ${DW}: pick a player.` })
+    await user.click(within(picker).getByRole('button', { name: 'Cat, 7 cards' }))
+    expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'h1', target: 'cat', with: 'h0' } }])
+  })
+
+  test('the partner can also be picked from the hand', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const game = fakeGame(['fox', 'owl', 'cat'], 'fox', {
+      hand: hand(['dual-wield', 'burgle', 'giant-shield']),
+    })
+    act(() => t.room.push(room('Fox', game)))
+    await user.click(card(DW))
+    await user.click(card(DW))
+    expect(sent(t)).toEqual([])
+    await user.click(card('Giant Shield'))
+    expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'h2', with: 'h0' } }])
+  })
+
+  test('the seat a card hits gets a Counterattack button that sends a counter', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const played = { seat: 'fox', card: { id: 'c90', kind: 'burgle' }, target: 'owl' }
+    const game = fakeGame(['fox', 'owl', 'cat'], 'owl', {
+      hand: hand(['counterattack', 'decoy-trap', 'burn']),
+      phase: { kind: 'window', played, alibis: [], deadline: 1234 + 5_000 },
+      log: [{ at: 1, type: 'play', ...played }],
+    })
+    act(() => t.room.push(room('Owl', game)))
+    const panel = screen.getByRole('region', { name: /played Burgle/ })
+    const counter = within(panel).getByRole('button', {
+      name: `Play ${CA}: turns Fox’s Burgle back on them`,
+    })
+    expect(within(panel).getAllByRole('button')).toHaveLength(2)
+    await user.click(counter)
+    expect(sent(t)).toEqual([{ action: { type: 'counter', cardId: 'h0' } }])
+  })
+
+  test('a Counterattack in the hand plays as one only for the seat the card hits', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const played = { seat: 'fox', card: { id: 'c90', kind: 'burgle' }, target: 'owl' }
+    const game = fakeGame(['fox', 'owl', 'cat'], 'cat', {
+      hand: hand(['counterattack', 'burn']),
+      phase: { kind: 'window', played, alibis: [], deadline: 1234 + 5_000 },
+      log: [{ at: 1, type: 'play', ...played }],
+    })
+    act(() => t.room.push(room('Cat', game)))
+    expect(
+      within(screen.getByRole('region', { name: /played Burgle/ })).queryByRole('button'),
+    ).not.toBeInTheDocument()
+    await user.click(card(CA))
+    expect(sent(t)).toEqual([])
+  })
+
+  test('seats show a skipped turn, No Retreat and an extra turn', () => {
+    const t = setup()
+    const game = fakeGame(['fox', 'owl', 'cat'], 'owl')
+    game.seats[0] = { ...game.seats[0], extraTurns: 1 }
+    game.seats[2] = { ...game.seats[2], skipNext: true, noDraw: true, turnPlays: 2 }
+    act(() => t.room.push(room('Owl', game)))
+    expect(
+      screen.getByRole('group', { name: 'Fox, 8 cards, Their turn, Host, Extra turn next' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('group', { name: `Cat, 7 cards, ${nameOf('no-retreat')}, Skips next turn` }),
+    ).toBeInTheDocument()
   })
 })

@@ -113,3 +113,10 @@ test('each side runs clockwise: up the left, across the top, down the right', ()
 test('eight players put the corner seats in the top row', () => {
   expect(ringPlaces(7).map((p) => p.at)).toEqual([0.854, 0.5, 0.146, 0.5, 0.854, 0.5, 0.854])
 })
+
+test('seat tags name a skipped turn, No Retreat and extra turns', () => {
+  expect(seatTags({ skipNext: true })).toEqual(['Skips next turn'])
+  expect(seatTags({ noDraw: true })).toEqual(['No Retreat'])
+  expect(seatTags({ extraTurns: 1 })).toEqual(['Extra turn next'])
+  expect(seatTags({ extraTurns: 2 })).toEqual(['2 extra turns'])
+})

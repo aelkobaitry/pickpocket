@@ -182,7 +182,15 @@ describe('view fetching', () => {
     const choices = [{ seat: 'owl', kind: 'cards' as const, count: 3, answered: false }]
     t.fetchView.mockImplementation(async () => ({
       ...t.viewOf(),
-      game: { phase: { kind: 'choice', played, choices, deadline: Date.now() + 10_000 } },
+      game: {
+        phase: {
+          kind: 'choice',
+          played,
+          strike: { seat: 'fox', target: 'owl' },
+          choices,
+          deadline: Date.now() + 10_000,
+        },
+      },
     }))
     t.room.start()
     await advance(0)

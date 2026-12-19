@@ -22,6 +22,9 @@ export function Seat({ id, name, count, ...marks }: SeatProps) {
       data-away={marks.away || marks.left || undefined}
       data-out={marks.out || undefined}
       data-shielded={marks.shielded || undefined}
+      data-skip={marks.skipNext || undefined}
+      data-no-draw={marks.noDraw || undefined}
+      data-extra-turns={marks.extraTurns || undefined}
       data-you={marks.you || undefined}
     >
       <CardFan count={count} />

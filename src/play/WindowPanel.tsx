@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { PlayerView } from '../game/index.js'
-import { CANCEL_NAME, clockText, windowClock, windowSummary } from './playText.ts'
+import { CANCEL_NAME, COUNTER_NAME, clockText, windowClock, windowSummary } from './playText.ts'
 import type { AlibiControls } from './useAlibi.ts'
 
 interface WindowPanelProps {
@@ -24,18 +24,20 @@ export function WindowPanel({ game, names, now, alibi }: WindowPanelProps) {
   const panel = useRef<HTMLElement>(null)
   const focused = useRef(false)
   const held = alibi?.held ?? 0
+  const counters = alibi?.counters ?? 0
   const shown = alibi !== undefined && held > 0
+  const turnShown = alibi !== undefined && counters > 0
   useEffect(() => {
-    if (shown || !focused.current) return
+    if (shown || turnShown || !focused.current) return
     focused.current = false
     const active = document.activeElement
     if (active === null || active === document.body) panel.current?.focus()
-  }, [shown])
+  }, [shown, turnShown])
 
   const summary = windowSummary(game, names)
   const clock = windowClock(game.phase, now(), game.config.windowMs)
   if (!summary || !clock) return null
-  const state = summary.stands ? 'stands' : 'cancelled'
+  const state = summary.state
   const over = clock.seconds === 0
   const s = clock.seconds === 1 ? '' : 's'
   return (
@@ -65,35 +67,57 @@ export function WindowPanel({ game, names, now, alibi }: WindowPanelProps) {
       </div>
       <p className="window-stack">
         <span className="window-badge">
-          {summary.stands ? 'Stands' : 'Cancelled'}
+          {state === 'cancelled' ? 'Cancelled' : state === 'turned' ? 'Turned' : 'Stands'}
           {summary.count && <span className="window-count"> · {summary.count}</span>}
         </span>{' '}
         {summary.stack} <span className="window-answer">{summary.answer}</span>
       </p>
-      {shown && (
-        <button
-          type="button"
-          className="button button-small button-primary window-alibi"
-          aria-label={
-            alibi.sending
-              ? undefined
-              : `Play ${CANCEL_NAME} to cancel ${summary.aim}${held > 1 ? `, you hold ${held}` : ''}`
-          }
-          disabled={!alibi.ready || over}
-          onClick={alibi.play}
-          onFocus={() => (focused.current = true)}
-          onBlur={(event) => {
-            // Disabling or removing the focused button blurs it to nowhere; focus must then still
-            // move to the panel.
-            if (event.relatedTarget !== null) focused.current = false
-          }}
-        >
-          {alibi.sending ? 'Playing…' : `Play ${CANCEL_NAME}`}
-          <span className="window-aim" aria-hidden="true">
-            cancels {summary.aim}
-            {held > 1 && ` · you hold ${held}`}
-          </span>
-        </button>
+      {(shown || turnShown) && (
+        <div className="window-answers">
+          {turnShown && (
+            <button
+              type="button"
+              className="button button-small button-primary window-counter"
+              aria-label={alibi.sending ? undefined : `Play ${COUNTER_NAME}: ${summary.turn}`}
+              disabled={!alibi.ready || over}
+              onClick={alibi.counter}
+              onFocus={() => (focused.current = true)}
+              onBlur={(event) => {
+                if (event.relatedTarget !== null) focused.current = false
+              }}
+            >
+              {alibi.sending ? 'Playing…' : `Play ${COUNTER_NAME}`}
+              <span className="window-aim" aria-hidden="true">
+                {summary.turn}
+              </span>
+            </button>
+          )}
+          {shown && (
+            <button
+              type="button"
+              className={`button button-small window-alibi${turnShown ? '' : ' button-primary'}`}
+              aria-label={
+                alibi.sending
+                  ? undefined
+                  : `Play ${CANCEL_NAME} to cancel ${summary.aim}${held > 1 ? `, you hold ${held}` : ''}`
+              }
+              disabled={!alibi.ready || over}
+              onClick={alibi.play}
+              onFocus={() => (focused.current = true)}
+              onBlur={(event) => {
+                // Disabling or removing the focused button blurs it to nowhere; focus must then
+                // still move to the panel.
+                if (event.relatedTarget !== null) focused.current = false
+              }}
+            >
+              {alibi.sending ? 'Playing…' : `Play ${CANCEL_NAME}`}
+              <span className="window-aim" aria-hidden="true">
+                cancels {summary.aim}
+                {held > 1 && ` · you hold ${held}`}
+              </span>
+            </button>
+          )}
+        </div>
       )}
     </section>
   )
