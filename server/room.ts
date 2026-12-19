@@ -120,6 +120,7 @@ export function applyPresence(d: Draft, now: number): void {
 export function settle(d: Draft): void {
   if (isRunning(d.room.game)) return
   remove(d, (p) => p.status === 'left' || (p.status === 'seated' && p.stale))
+  clearAbandonedGame(d)
   let seated = d.people.filter((p) => p.status === 'seated').length
   for (const person of promotionOrder(d.people)) {
     if (seated >= MAX_SEATS) break
@@ -236,6 +237,17 @@ function requireMe(d: Draft): Person {
 function setGame(d: Draft, game: GameState): void {
   if (game === d.room.game) return
   d.room.game = game
+  d.roomChanged = true
+}
+
+// Same rule as the client's results screen: people who weren't in the game see the lobby either way.
+function clearAbandonedGame(d: Draft): void {
+  const game = d.room.game
+  if (!game) return
+  const here = new Set(d.people.filter((p) => p.status !== 'left').map((p) => p.id))
+  if (game.seats.some((s) => here.has(s.id))) return
+  d.room.game = null
+  d.room.seatNames = null
   d.roomChanged = true
 }
 
