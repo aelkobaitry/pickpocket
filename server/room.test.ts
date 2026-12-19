@@ -189,7 +189,38 @@ describe('applyPresence', () => {
     applyPresence(due, deadline)
     expect(due.room.game!.phase).toMatchObject({ kind: 'window', played: { seat: turn } })
     expect(due.room.game!.log.at(-1)).toMatchObject({ type: 'play', seat: turn, auto: true })
-    expect(due.room.game!.seats.find((s) => s.id === turn)!.away).toBe(false)
+    expect(due.room.game!.seats.find((s) => s.id === turn)!.away).toBe(true)
+  })
+
+  it("clears a missed turn's away mark only on that player's own request", () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const turn = game.seats[game.turn.seat].id
+    const caller = game.seats.find((s) => s.id !== turn)!.id
+    const deadline = NOW + game.config.turnMs
+    const timedOut = draftOf(room(game), seated(3), caller)
+    applyPresence(timedOut, deadline)
+    const missed = timedOut.room.game!
+    expect(missed.seats.find((s) => s.id === turn)!.away).toBe(true)
+
+    const other = draftOf(room(missed), seated(3), caller)
+    applyPresence(other, deadline + 1)
+    expect(hasChanges(other)).toBe(false)
+    expect(roomView(other, 8, deadline + 1).room.people.find((p) => p.id === turn)).toMatchObject({
+      status: 'seated',
+      away: true,
+    })
+
+    const hidden = draftOf(room(missed), seated(3), turn, true)
+    applyPresence(hidden, deadline + 1)
+    expect(hasChanges(hidden)).toBe(false)
+    expect(roomView(hidden, 8, deadline + 1).room.people.find((p) => p.id === turn)).toMatchObject({
+      away: true,
+    })
+
+    const own = draftOf(room(missed), seated(3), turn)
+    applyPresence(own, deadline + 1)
+    expect(own.room.game!.seats.find((s) => s.id === turn)!.away).toBe(false)
+    expect(own.room.game!.phase).toEqual(missed.phase)
   })
 
   it('gives stale choosers the full choice time', () => {

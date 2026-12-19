@@ -1,4 +1,5 @@
 import type { PhaseView } from '../game/index.js'
+import { pageHidden } from './api.js'
 import type { VersionReply } from './protocol.js'
 
 export const POLL_MS = 15_000
@@ -83,7 +84,7 @@ const defaultTimers: Timers = {
 export function documentVisibility(): Visibility | null {
   if (typeof document === 'undefined') return null
   return {
-    hidden: () => document.visibilityState === 'hidden',
+    hidden: pageHidden,
     onChange(listener) {
       document.addEventListener('visibilitychange', listener)
       return () => document.removeEventListener('visibilitychange', listener)
@@ -275,6 +276,9 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
     }
     hideTimer.clear()
     paused = false
+    // Requests from the hidden tab left an engine-away seat marked; this one, sent visible, clears it.
+    beat.clear()
+    heartbeat()
     want()
   }
 

@@ -3,6 +3,7 @@ import { join as joinPath } from 'node:path'
 import type { Sql } from 'postgres'
 import { createSql } from '../db.js'
 import * as endpoints from '../endpoints.js'
+import { HIDDEN_HEADER } from '../../src/live/protocol.js'
 import { serve } from '../http.js'
 
 export const DATABASE_URL = process.env.DATABASE_URL
@@ -61,9 +62,11 @@ export async function call(
   name: Name,
   token: string | null = null,
   body: object = {},
+  hidden = false,
 ): Promise<Reply> {
   const method = name === 'view' ? 'GET' : 'POST'
   const headers: Record<string, string> = token === null ? {} : { authorization: `Bearer ${token}` }
+  if (hidden) headers[HIDDEN_HEADER] = '1'
   const request = new Request(`https://pickpocket.test/api/${name}`, {
     method,
     headers,

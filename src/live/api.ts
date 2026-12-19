@@ -1,3 +1,4 @@
+import { HIDDEN_HEADER } from './protocol.js'
 import type { ClientAction, JoinReply, VersionReply } from './protocol.js'
 
 export class ApiError extends Error {
@@ -19,8 +20,14 @@ export interface ApiOptions {
   clearToken?(expected: string): void
   // Every write reply's version, so the live room can refetch the view.
   onVersion?(version: number): void
+  // Read on every request; the server then keeps the seat without marking it back.
+  hidden?(): boolean
   fetchImpl?: typeof fetch
   base?: string
+}
+
+export function pageHidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState !== 'visible'
 }
 
 export type Api = ReturnType<typeof createApi>
@@ -32,6 +39,7 @@ export function createApi({
     if (token() === expected) setToken(null)
   },
   onVersion = () => {},
+  hidden = pageHidden,
   fetchImpl = (...args) => fetch(...args),
   base = '',
 }: ApiOptions) {
@@ -40,6 +48,7 @@ export function createApi({
     const sent = token()
     if (sent) headers.authorization = `Bearer ${sent}`
     if (body) headers['content-type'] = 'application/json'
+    if (hidden()) headers[HIDDEN_HEADER] = '1'
     const response = await fetchImpl(`${base}/api/${path}`, {
       method,
       headers,
