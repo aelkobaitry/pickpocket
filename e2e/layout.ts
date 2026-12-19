@@ -370,3 +370,71 @@ export async function tableShape(page: Page, size: Size, { log = false } = {}): 
   const problems = await page.evaluate(shapePage, { ring, log })
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
+
+// These run in the page, like auditPage.
+function artPage(): string[] {
+  const problems: string[] = []
+  const pictures = [...document.querySelectorAll<HTMLImageElement>('.card-art img')]
+  const nameOf = (img: Element) =>
+    img.closest('.card')?.getAttribute('aria-label')?.split(/[,:]/)[0]
+  for (const img of pictures) {
+    if (!img.complete || img.naturalWidth === 0) problems.push(`no art for ${nameOf(img)}`)
+  }
+  return problems
+}
+
+async function backPage(): Promise<string[]> {
+  const back = document.querySelector('.card-back')
+  if (!back) return []
+  const url = /url\("?([^")]+)"?\)/.exec(getComputedStyle(back).backgroundImage)?.[1]
+  if (!url) return ['the card backs have no picture']
+  const picture = new Image()
+  picture.src = url
+  try {
+    await picture.decode()
+    return []
+  } catch {
+    return ['the card back picture does not load']
+  }
+}
+
+export async function cardArt(page: Page, size: Size): Promise<string[]> {
+  let problems = await page.evaluate(artPage)
+  for (let tries = 0; problems.length > 0 && tries < 40; tries++) {
+    await page.waitForTimeout(250)
+    problems = await page.evaluate(artPage)
+  }
+  problems.push(...(await page.evaluate(backPage)))
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}
+
+function facePage(): string[] {
+  const problems: string[] = []
+  for (const name of document.querySelectorAll<HTMLElement>('.card[data-named] .card-name')) {
+    if (getComputedStyle(name).display === 'none') continue
+    if (name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1) {
+      const label = name.closest('.card')?.getAttribute('aria-label')?.split(/[,:]/)[0]
+      problems.push(`${label}: name cut off`)
+    }
+  }
+  for (const card of document.querySelectorAll<HTMLElement>('.card[data-art]')) {
+    const text = card.querySelector<HTMLElement>('.card-text')
+    const name = card.querySelector<HTMLElement>('.card-name')
+    if (!text || !name || getComputedStyle(text).display === 'none') continue
+    const label = card.getAttribute('aria-label')?.split(/[,:]/)[0]
+    if (text.scrollHeight > text.clientHeight + 1) {
+      problems.push(`${label}: rules cut off, ${text.scrollHeight}px in ${text.clientHeight}px`)
+    }
+    const box = card.getBoundingClientRect()
+    const t = text.getBoundingClientRect()
+    if (t.bottom > box.bottom + 1) problems.push(`${label}: rules run past the card's foot`)
+    if (t.top < name.getBoundingClientRect().bottom - 1)
+      problems.push(`${label}: rules cover the name`)
+  }
+  return problems
+}
+
+export async function facesFit(page: Page, size: Size): Promise<string[]> {
+  const problems = await page.evaluate(facePage)
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}

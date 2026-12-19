@@ -1,7 +1,15 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 import { previewView } from '../src/preview/previewGame.ts'
-import { DESKTOP_SIZES, PHONE_SIZES, audit, tableChecks, tableShape } from './layout.ts'
+import {
+  DESKTOP_SIZES,
+  PHONE_SIZES,
+  audit,
+  cardArt,
+  facesFit,
+  tableChecks,
+  tableShape,
+} from './layout.ts'
 import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
 
 let unexpected: string[] = []
@@ -66,25 +74,37 @@ test.describe('on a phone', () => {
         await expect(page.locator('.table-frame')).toBeVisible()
         problems.push(...(await audit(page, size, tableChecks(seatsIn(mode)))))
         problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
+        problems.push(...(await cardArt(page, size)))
         await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
       }
       expect(problems).toEqual([])
     })
   }
 
-  test('a tapped card shows enlarged on screen', async ({ page }) => {
+  test('a tapped card shows enlarged on screen', async ({ page }, testInfo) => {
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
       await page.goto('/?preview=6')
-      await page.locator('.hand > .card').nth(3).tap()
-      await expect(page.locator('.hand-detail > .card')).toBeVisible()
-      problems.push(...(await audit(page, size, tableChecks(seatsIn('6')))))
+      // The fourth card has the slide art, the fifth is a full-art copy.
+      for (const nth of [3, 4]) {
+        const card = page.locator('.hand > .card').nth(nth)
+        await card.tap()
+        const kind = (await card.getAttribute('data-kind'))!
+        await expect(page.locator('.hand-detail')).toHaveAttribute('data-card-kind', kind)
+        await expect(page.locator('.hand-detail > .card')).toBeVisible()
+        problems.push(...(await audit(page, size, tableChecks(seatsIn('6')))))
+        problems.push(...(await cardArt(page, size)))
+        problems.push(...(await facesFit(page, size)))
+        await screenshot(page, testInfo, `layout-enlarged-${nth}-${size.width}x${size.height}`)
+      }
     }
     expect(problems).toEqual([])
   })
 
-  test('the cards preview never scrolls sideways', async ({ page }) => {
+  test('the cards preview never scrolls sideways and every face fits', async ({
+    page,
+  }, testInfo) => {
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
@@ -99,6 +119,9 @@ test.describe('on a phone', () => {
           touch: true,
         })),
       )
+      problems.push(...(await cardArt(page, size)))
+      problems.push(...(await facesFit(page, size)))
+      await screenshot(page, testInfo, `layout-cards-${size.width}x${size.height}`)
     }
     expect(problems).toEqual([])
   })
@@ -222,4 +245,42 @@ test.describe('on a desktop', () => {
       expect(problems).toEqual([])
     })
   }
+
+  test('a hovered card shows enlarged, its art and rules fitting', async ({ page }, testInfo) => {
+    const problems: string[] = []
+    for (const size of DESKTOP_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto('/?preview=6')
+      for (const nth of [3, 4]) {
+        // The hand fans out under the pointer, so the second hover lands on the card's new place.
+        const card = page.locator('.hand > .card').nth(nth)
+        await card.hover()
+        await card.hover()
+        const kind = (await card.getAttribute('data-kind'))!
+        await expect(page.locator('.hand-detail')).toHaveAttribute('data-card-kind', kind)
+        await expect(page.locator('.hand-detail > .card')).toBeVisible()
+        problems.push(...(await cardArt(page, size)))
+        problems.push(...(await facesFit(page, size)))
+        if (size.width === 1280) {
+          await screenshot(page, testInfo, `layout-enlarged-${nth}-${size.width}x${size.height}`)
+        }
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  test('every face on the cards preview fits', async ({ page }, testInfo) => {
+    const problems: string[] = []
+    for (const size of DESKTOP_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto('/?preview=cards')
+      await expect(page.locator('.preview-cards')).toBeVisible()
+      problems.push(...(await cardArt(page, size)))
+      problems.push(...(await facesFit(page, size)))
+      if (size.width === 1280) {
+        await screenshot(page, testInfo, `layout-cards-${size.width}x${size.height}`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
 })

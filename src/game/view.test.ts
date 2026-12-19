@@ -267,6 +267,18 @@ describe('viewFor never leaks hidden cards', () => {
 })
 
 describe('viewFor', () => {
+  test('a full-art copy shows as one only where the card is face up', () => {
+    const state = newGame(ids(3), [5, 6, 7, 8], T0, { 'giant-shield': 4, burgle: 20 })
+    const holder = state.seats.find((s) => s.hand.some((c) => c.art === 'full'))!
+    expect(viewFor(state, holder.id).hand).toEqual(holder.hand)
+    expect(JSON.stringify(viewFor(state, null))).not.toContain('"art"')
+    const top = { id: 'x1', kind: 'giant-shield', art: 'full' } as const
+    state.discard.push(top)
+    expect(viewFor(state, null).discardTop).toEqual(top)
+    state.discard.push({ id: 'x2', kind: 'burgle' })
+    expect(viewFor(state, null).discardTop).toStrictEqual({ id: 'x2', kind: 'burgle' })
+  })
+
   test("a view's seats give the same legal targets as the state, so the table offers what the engine accepts", () => {
     let checked = 0
     for (const [players, seed] of GAMES) {

@@ -53,9 +53,14 @@ test('the watching table has every seat and no hand', () => {
   expect(document.querySelectorAll('.seat')).toHaveLength(6)
 })
 
-test('the cards page shows each card in every size', () => {
+test('the cards page shows each card, and each full-art copy, in every look', () => {
   render(<Preview mode="cards" />)
-  expect(document.querySelectorAll('.card-face')).toHaveLength(CARD_DEFS.length * 3)
+  const fullArt = CARD_DEFS.filter((def) => def.fullArt).length
+  expect(fullArt).toBeGreaterThan(0)
+  expect(document.querySelectorAll('.card-face')).toHaveLength((CARD_DEFS.length + fullArt) * 4)
+  expect(document.querySelectorAll('.card-face[data-art="full"]')).toHaveLength(fullArt * 4)
+  // A back in each row, then the stacks of one card and of twelve (drawn as three).
+  expect(document.querySelectorAll('.preview-cards .card-back')).toHaveLength(4 + 1 + 3)
 })
 
 test('the cancel window preview shows the panel, cancelled once, with a button for your card', () => {

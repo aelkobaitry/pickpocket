@@ -14,6 +14,13 @@ import { PREVIEW_NOW, previewGame, previewOver, previewSetup } from './previewGa
 import type { PreviewOver } from './previewGame.ts'
 
 const KINDS = CARD_DEFS.map((def) => def.kind)
+const FULL_ART = CARD_DEFS.filter((def) => def.fullArt).map((def) => def.kind)
+const CARD_ROWS = [
+  { size: 'large', named: true, label: 'Large cards' },
+  { size: 'normal', named: false, label: 'Cards in your hand' },
+  { size: 'normal', named: true, label: 'Named cards' },
+  { size: 'small', named: true, label: 'Small cards' },
+] as const
 
 function TablePreview(props: Parameters<typeof previewGame>[1] & { players: number }) {
   const { game, names, hostId } = previewGame(props.players, props)
@@ -170,10 +177,13 @@ function CardsPreview() {
   return (
     <main className="preview-cards felt">
       <PreviewHeader />
-      {(['large', 'normal', 'small'] as const).map((size) => (
-        <section key={size} aria-label={`${size} cards`}>
+      {CARD_ROWS.map(({ size, named, label }) => (
+        <section key={label} aria-label={label}>
           {KINDS.map((kind) => (
-            <Card key={kind} kind={kind} size={size} />
+            <Card key={kind} kind={kind} size={size} named={named} />
+          ))}
+          {FULL_ART.map((kind) => (
+            <Card key={`${kind}-full`} kind={kind} art="full" size={size} named={named} />
           ))}
           <Card size={size} />
         </section>
