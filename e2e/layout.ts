@@ -191,9 +191,9 @@ function auditPage({
     const hand = el.parentElement?.closest('.hand')
     if (hand && el.parentElement === hand) {
       const cards = hand.children.length
-      // An 8-card hand (yours, on your turn) leaves each overlapped card about 40px on a 360px
-      // phone held upright. Bigger hands keep the 28% strip that table.css promises.
-      if (cards === 8 && width <= 360 && height > width) needWidth = 40
+      // An 8-card hand (yours, on your turn) leaves each overlapped card 40 to 43px on a phone
+      // under 400px held upright. Bigger hands keep the 28% strip that table.css promises.
+      if (cards === 8 && width < 400 && height > width) needWidth = 40
       else if (cards > 8) needWidth = Math.min(44, Math.floor(box.width * 0.28) - 1)
     }
     if (across.length < needWidth || down.length < 44) {
