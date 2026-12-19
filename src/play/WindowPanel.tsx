@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
 import type { PlayerView } from '../game/index.js'
+import { CountdownBar } from './CountdownBar.tsx'
 import { CANCEL_NAME, COUNTER_NAME, clockText, windowClock, windowSummary } from './playText.ts'
 import type { AlibiControls } from './useAlibi.ts'
 
@@ -62,9 +62,9 @@ export function WindowPanel({ game, names, now, alibi }: WindowPanelProps) {
           </span>
         </span>
       </div>
-      <div className="window-bar" aria-hidden="true">
-        <span style={{ '--left': clock.left } as CSSProperties} />
-      </div>
+      {game.phase.kind === 'window' && (
+        <CountdownBar deadline={game.phase.deadline} fullMs={game.config.windowMs} now={now} />
+      )}
       <p className="window-stack">
         <span className="window-badge">
           {state === 'cancelled' ? 'Cancelled' : state === 'turned' ? 'Turned' : 'Stands'}

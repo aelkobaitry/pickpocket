@@ -278,6 +278,22 @@ function shapePage({ ring, log: wantLog }: { ring: boolean; log: boolean }): str
     if (f.left < s.left - 1 || f.right > s.right + 1) {
       problems.push(`seat ${name}'s fan ${Math.round(f.width)}px spills out of its seat`)
     }
+    const piles = document.querySelector('.table-center')
+    const cards = fan.querySelector('.fan-cards')
+    if (piles && cards && !seat.closest('.table-hand')) {
+      const to = middle(piles.getBoundingClientRect())
+      const from = middle(f)
+      const turn = getComputedStyle(cards).rotate
+      const a = ((turn === 'none' ? 0 : Number.parseFloat(turn)) * Math.PI) / 180
+      // The cards' tops point along (sin a, -cos a) once turned; they should point at the piles.
+      if (Math.sin(a) * (to.x - from.x) - Math.cos(a) * (to.y - from.y) <= 0) {
+        problems.push(`seat ${name}'s fan, turned ${turn}, faces away from the piles`)
+      }
+    }
+    const badge = fan.querySelector('.stack-count')
+    if (badge && getComputedStyle(badge).rotate !== 'none') {
+      problems.push(`seat ${name}'s card count is turned`)
+    }
   }
 
   const center = document.querySelector('.table-center')
@@ -347,8 +363,8 @@ function shapePage({ ring, log: wantLog }: { ring: boolean; log: boolean }): str
   return problems
 }
 
-// Where things sit, which the box checks above can't see: a fan per seat, seats evenly around the
-// piles, the log at the bottom right. A phone on its side lines the seats up in a row instead.
+// Where things sit, which the box checks above can't see: a fan per seat facing the piles, seats
+// evenly around the piles, the log at the bottom right. A phone on its side lines the seats up in a row instead.
 export async function tableShape(page: Page, size: Size, { log = false } = {}): Promise<string[]> {
   const ring = !(size.width > size.height && size.height <= 500)
   const problems = await page.evaluate(shapePage, { ring, log })

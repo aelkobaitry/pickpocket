@@ -402,13 +402,15 @@ export interface CountdownClock {
   seconds: number
   // Share of the full countdown still to run, 0 to 1.
   left: number
+  ms: number
 }
 
-function countdown(deadline: number, now: number, fullMs: number): CountdownClock {
+export function countdown(deadline: number, now: number, fullMs: number): CountdownClock {
   const ms = Math.max(0, deadline - now)
   return {
     seconds: Math.ceil(ms / 1000),
     left: fullMs > 0 ? Math.min(1, ms / fullMs) : 0,
+    ms,
   }
 }
 

@@ -1,20 +1,32 @@
 import type { CSSProperties } from 'react'
 import { plural } from './cardLook.ts'
+import { fanShape } from './fan.ts'
 
-// Another player's hand: one back per card, so the count shows at a glance.
+// Another player's hand: one back per card, so the count shows at a glance. The table turns the
+// cards to face the piles; the count stays upright.
 export function CardFan({ count }: { count: number }) {
-  const style = { '--n': Math.max(1, count) } as CSSProperties
+  const shape = fanShape(count)
+  const style = {
+    '--n': Math.max(1, count),
+    '--pad': shape.pad,
+    '--top': shape.top,
+    '--bottom': shape.bottom,
+  } as CSSProperties
   return (
     <div className="fan" role="img" aria-label={plural(count)} style={style}>
-      {count === 0 && <span className="card card-empty" data-size="small" />}
-      {Array.from({ length: count }, (_, i) => (
-        <span
-          key={i}
-          className="card card-back fan-card"
-          data-size="small"
-          style={{ '--i': i } as CSSProperties}
-        />
-      ))}
+      <div className="fan-cards">
+        {count === 0 && <span className="card card-empty" data-size="small" />}
+        {shape.cards.map((card, i) => (
+          <span
+            key={i}
+            className="card card-back fan-card"
+            data-size="small"
+            style={
+              { '--t': card.t, '--a': `${card.angle}deg`, '--drop': card.drop } as CSSProperties
+            }
+          />
+        ))}
+      </div>
       <span className="stack-count" aria-hidden="true">
         {count}
       </span>
