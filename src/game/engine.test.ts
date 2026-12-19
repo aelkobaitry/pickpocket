@@ -336,6 +336,39 @@ describe('advance', () => {
     for (const entry of autos) expect(entry).toMatchObject({ auto: true })
     expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 3 * step + turnMs })
     expect(after.discard).toHaveLength(3)
+    expect(after.seats.map((s) => s.away)).toEqual([true, true, true, false])
+  })
+
+  // p1 and p2 play their own cards, so only p0 runs out of time.
+  function roundAfterTimeout(back?: number): { state: GameState; opened: number } {
+    const state = table([cards(SELF, 3), cards(SELF, 3), cards(SELF, 3)], 0)
+    let s = advance(state, T0 + turnMs)
+    expect(s.log.at(-1)).toMatchObject({ type: 'play', seat: 'p0', auto: true })
+    expect(s.seats.map((seat) => seat.away)).toEqual([true, false, false])
+    if (back !== undefined) s = ok(applyAction(s, away('p0', false), back))
+    let at = T0 + turnMs + windowMs
+    s = advance(s, at)
+    expect(s.phase).toEqual({ kind: 'play', deadline: at + turnMs })
+    for (const seat of [1, 2]) {
+      s = resolved(s, play(`p${seat}`, hand(s, seat)[0]), at + 1)
+      at += 1 + windowMs
+    }
+    expect(s.turn.seat).toBe(0)
+    return { state: s, opened: at }
+  }
+
+  test('a seat whose whole turn ran out is marked away and played after the bot delay', () => {
+    const { state, opened } = roundAfterTimeout()
+    expect(state.phase).toEqual({ kind: 'play', deadline: opened + botDelayMs })
+    const next = advance(state, opened + botDelayMs)
+    expect(next.log.at(-1)).toMatchObject({ type: 'play', seat: 'p0', auto: true })
+    expect(next.seats[0].away).toBe(true)
+  })
+
+  test('a seat marked back after a missed turn gets the full turn next time', () => {
+    const { state, opened } = roundAfterTimeout(T0 + turnMs + 1)
+    expect(state.seats[0].away).toBe(false)
+    expect(state.phase).toEqual({ kind: 'play', deadline: opened + turnMs })
   })
 
   test('an automatic player card picks a legal target', () => {
@@ -721,6 +754,13 @@ describe('choice deadlines', () => {
       seat: 'p1',
     })
     expect(advance(answered, deadline + 3 * turnMs + 5)).toEqual(after)
+  })
+
+  test('a choice that runs out never marks its choosers away', () => {
+    const opened = shakedownTable()
+    const after = advance(opened, T0 + choiceMs)
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + choiceMs + turnMs })
+    expect(after.seats.map((s) => s.away)).toEqual([false, false, false, false])
   })
 
   test('random picks differ across seeds', () => {
@@ -1282,13 +1322,14 @@ describe('setAway', () => {
     expect(returned.phase).toEqual(choosing.phase)
   })
 
-  test('a seat that comes back mid-play gets full lengths from the next phase', () => {
+  test('a seat that comes back mid-turn gets full lengths from the next phase', () => {
     const lieLow: GameState = { ...base, turn: { seat: 0, playsLeft: 2 } }
     const shortened = ok(applyAction(lieLow, away('p0'), T0))
-    const back = ok(applyAction(shortened, away('p0', false), T0 + 10))
-    const played = advance(back, T0 + botDelayMs)
+    const played = advance(shortened, T0 + botDelayMs)
     expect(played.log.at(-1)).toMatchObject({ type: 'play', seat: 'p0', auto: true })
-    const second = advance(played, T0 + botDelayMs + windowMs)
+    const back = ok(applyAction(played, away('p0', false), T0 + botDelayMs + 10))
+    expect(back.phase).toEqual(played.phase)
+    const second = advance(back, T0 + botDelayMs + windowMs)
     expect(second.turn).toEqual({ seat: 0, playsLeft: 1 })
     expect(second.phase).toEqual({ kind: 'play', deadline: T0 + botDelayMs + windowMs + turnMs })
   })
@@ -1431,7 +1472,6 @@ describe('away players in whole games', () => {
     const firstAuto = autos.indexOf(true)
     expect(firstAuto).toBeGreaterThan(-1)
     expect(autos.slice(firstAuto + 1).includes(false)).toBe(true)
-    expect(end.seats[1].away).toBe(false)
   })
 
   test('a long run of timeouts chains exactly, whether settled at once or step by step', () => {

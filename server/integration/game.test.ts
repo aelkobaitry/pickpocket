@@ -228,23 +228,30 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     expect(await call(db.sql, 'tick')).toEqual({ status: 200, body: { version: before } })
     expect(await version()).toBe(before)
 
+    // The timed-out player's own tick would also mark their seat back, a second save.
+    const turn = byId(players, view.turn.seat)
+    const others = players.filter((p) => p !== turn)
     t = view.phase.deadline + 250
     const replies = await Promise.all([
-      ...players.map((p) => call(db.sql, 'tick', p.token)),
-      ...players.map((p) => call(db.sql, 'tick', p.token)),
+      ...others.map((p) => call(db.sql, 'tick', p.token)),
+      ...others.map((p) => call(db.sql, 'tick', p.token)),
       call(db.sql, 'tick'),
     ])
     for (const reply of replies)
       expect(reply).toEqual({ status: 200, body: { version: before + 1 } })
     expect(await version()).toBe(before + 1)
 
-    const after = await gameOf(players[0])
+    const after = await gameOf(others[0])
     expect(after.phase.kind).toBe('window')
     expect(after.log.at(-1)).toMatchObject({ type: 'play', seat: view.turn.seat, auto: true })
+    expect(await call(db.sql, 'tick', turn.token)).toEqual({
+      status: 200,
+      body: { version: before + 2 },
+    })
     expect(await call(db.sql, 'tick', 'x'.repeat(43))).toMatchObject({ status: 401 })
   })
 
-  it('keeps a stale player their full turn, marks them away and plays for them only at its deadline', async () => {
+  it('keeps a stale player their full turn, plays for them at its deadline and then marks the seat away', async () => {
     const players = await startWith('ace', 'bea', 'cy')
     const first = await gameOf(players[0])
     if (first.phase.kind !== 'play') throw new Error('Expected a play phase')
@@ -266,9 +273,13 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     const played = await gameOf(awake)
     expect(played.phase).toMatchObject({ kind: 'window', played: { seat: sleeper.id } })
     expect(played.log.at(-1)).toMatchObject({ type: 'play', seat: sleeper.id, auto: true })
+    expect(played.seats.find((s) => s.id === sleeper.id)!.away).toBe(true)
+    expect((await call(db.sql, 'tick', awake.token)).body).toEqual({ version: before + 1 })
+    expect(await awayOf(awake, sleeper.id)).toBe(true)
 
-    expect((await call(db.sql, 'heartbeat', sleeper.token)).body).toEqual({ version: before + 1 })
+    expect((await call(db.sql, 'heartbeat', sleeper.token)).body).toEqual({ version: before + 2 })
     expect(await awayOf(awake, sleeper.id)).toBe(false)
+    expect((await gameOf(awake)).seats.find((s) => s.id === sleeper.id)!.away).toBe(false)
   })
 
   it("takes a stale player's own action as theirs, and any request clears the away mark", async () => {

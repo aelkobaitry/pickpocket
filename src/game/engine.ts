@@ -85,8 +85,11 @@ export function advance(state: GameState, now: number): GameState {
   const draft = draftOf(state)
   while (isDue(draft.phase, now)) {
     const phase = draft.phase
-    if (phase.kind === 'play') autoPlay(draft, phase.deadline)
-    else if (phase.kind === 'window') closeWindow(draft, phase, phase.deadline)
+    if (phase.kind === 'play') {
+      // A seat that let a whole turn run out is played fast until its player is heard from again.
+      draft.seats[draft.turn.seat].away = true
+      autoPlay(draft, phase.deadline)
+    } else if (phase.kind === 'window') closeWindow(draft, phase, phase.deadline)
     else finishChoice(draft, phase, phase.deadline)
   }
   return draft
