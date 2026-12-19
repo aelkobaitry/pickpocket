@@ -691,7 +691,7 @@ button.card:focus-visible {
 
 /* Under the piles a pick list or the game-over panel squeezes the side seats out of an 800px-tall
    window, so a wide screen gives the status its own column. */
-@media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) {
+@media (orientation: landscape) and (min-width: 768px) and (min-height: 600px) {
   .table-surface {
     grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 24rem);
     grid-template-rows: auto minmax(0, 1fr) auto;
@@ -718,5 +718,12 @@ button.card:focus-visible {
 
   .table-status > .play-status {
     margin-block: auto;
+  }
+}
+
+/* Three top seats need about 450px across, which a 24rem column leaves only from 1024px up. */
+@media (orientation: landscape) and (min-width: 768px) and (max-width: 1023px) and (min-height: 600px) {
+  .table-surface {
+    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 20rem);
   }
 }
