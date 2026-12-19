@@ -6,7 +6,7 @@ import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
 let unexpected: string[] = []
 
 // Without Realtime, other browsers hear of a change on the 5 s heartbeat; a play also waits out
-// the 7 s Alibi window and maybe a choice, which the browsers' ticks settle.
+// the 7 s cancel window and maybe a choice, which the browsers' ticks settle.
 const SOON = { timeout: 30_000 }
 const LATER = { timeout: 45_000 }
 
@@ -27,16 +27,24 @@ async function join(page: Page, nickname: string): Promise<void> {
   await box.press('Enter')
 }
 
-// Effects rather than card names, since names change.
-const TARGETED = ['take-random', 'take-chosen', 'burn-chosen']
-const PREFERRED = [...TARGETED, 'shield', 'extra-plays', 'cancel', 'collect']
+// Any card but Adrenaline Rush, whose optional second play would hold the turn for a minute.
+const TARGETED = ['burgle', 'pickpocket', 'burn', 'purify', 'rough-em-up', 'looting-spree']
+const PREFERRED = [
+  ...TARGETED,
+  'giant-shield',
+  'decoy-trap',
+  'city-tax',
+  'scavenge',
+  'corpse-explosion',
+  'raise-dead',
+]
 
 async function pickCard(hand: Locator): Promise<{ card: Locator; targeted: boolean }> {
-  for (const effect of PREFERRED) {
-    const card = hand.locator(`button.card[data-effect="${effect}"]`).first()
-    if ((await card.count()) > 0) return { card, targeted: TARGETED.includes(effect) }
+  for (const kind of PREFERRED) {
+    const card = hand.locator(`button.card[data-kind="${kind}"]`).first()
+    if ((await card.count()) > 0) return { card, targeted: TARGETED.includes(kind) }
   }
-  return { card: hand.locator('button.card').first(), targeted: false }
+  return { card: hand.locator('button.card').first(), targeted: true }
 }
 
 test('the player whose turn it is plays a card, and everyone sees it', async ({
@@ -107,7 +115,7 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
       await expect(picker).toHaveCount(0)
     }
 
-    // A Torch burns more cards onto the pile, so count at least the one played.
+    // A Burn sends more cards to the pile, so count at least the one played.
     for (const [i, player] of players.entries()) {
       await expect(
         player.getByRole('img', { name: /^Discard pile, [1-9]\d* cards?, / }),
@@ -116,7 +124,7 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
       await expect(player.getByRole('log')).toContainText(`${who} played `, SOON)
     }
 
-    // The turn passes once the Alibi window, and any choice, has run out.
+    // The turn passes once the cancel window, and any choice, has run out.
     await expect(mover.locator('.your-seat')).not.toHaveAttribute('data-turn', /.*/, LATER)
     await expect(mover.locator('.table-turn')).toContainText(/’s turn$/)
     for (const other of others) {

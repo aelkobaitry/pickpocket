@@ -5,7 +5,7 @@ import type { RoomHandle } from '../room/context'
 import { fakeDeps, fakeGame } from '../test/fakeRoom'
 import { useAlibi } from './useAlibi'
 
-const played = { seat: 'fox', card: { id: 'c90', kind: 'snatch' }, target: 'owl' }
+const played = { seat: 'fox', card: { id: 'c90', kind: 'burgle' }, target: 'owl' }
 
 function wrapper({ children }: { children: ReactNode }) {
   const { deps } = fakeDeps('tok')

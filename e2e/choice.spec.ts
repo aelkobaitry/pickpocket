@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { guard, newContextLike, resetRoom, rigGame, screenshot } from './support.ts'
 
-// A Torch target burns three cards they pick, then a Rummage picks a card from another hand.
+// A City Tax has both others pick a card to give, then a Pickpocket picks a card from another hand.
 let unexpected: string[] = []
 
 const SOON = { timeout: 30_000 }
@@ -47,7 +47,7 @@ async function nameOf(card: Locator): Promise<string> {
   return (await card.locator('.card-name').textContent()) ?? ''
 }
 
-test('a burn and a take are picked in the choice panel', async ({
+test('a give and a take are picked in the choice panel', async ({
   page,
   browser,
   baseURL,
@@ -87,63 +87,77 @@ test('a burn and a take are picked in the choice panel', async ({
     const [moverName, targetName, thirdName] = [0, 1, 2].map((k) => names[(turn + k) % 3])
 
     await rigGame(request, {
-      give: [{ nickname: moverName, effect: 'burn-chosen' }],
+      give: [{ nickname: moverName, effect: 'collect' }],
       windowMs: WINDOW_MS,
       choiceMs: CHOICE_MS,
     })
-    const torch = mover.locator('.player-hand button.card[data-effect="burn-chosen"]').first()
-    await expect(torch).toBeVisible(SOON)
+    const tax = mover.locator('.player-hand button.card[data-effect="collect"]').first()
+    await expect(tax).toBeVisible(SOON)
     await expect(hand(target)).toHaveCount(7)
-    await playAt(mover, torch, targetName, touch)
-
-    const burn = target.getByRole('region', { name: 'Pick 3 cards to burn.' })
-    await expect(burn).toBeVisible(LATER)
-    const offered = burn.locator('.choice-cards button.card')
-    await expect(offered).toHaveCount(7)
-    for (const other of [mover, third]) {
-      const panel = other.locator('.choice-panel')
-      await expect(panel).toContainText(`Waiting for ${targetName} to pick 3 cards to burn…`, SOON)
-      await expect(panel.locator('.choice-cards')).toHaveCount(0)
+    if (touch) {
+      await tax.tap()
+      await expect(tax).toHaveAttribute('aria-pressed', 'true')
+      await tax.tap()
+    } else {
+      await tax.click()
     }
 
-    const confirm = burn.getByRole('button', { name: 'Confirm' })
-    const picked: string[] = []
-    for (let i = 0; picked.length < 3; i++) {
-      const card = offered.nth(i)
+    const gives = [target, third].map((giver) =>
+      giver.getByRole('region', { name: `Pick 1 card to give to ${moverName}.` }),
+    )
+    for (const give of gives) {
+      await expect(give).toBeVisible(LATER)
+      await expect(give.locator('.choice-cards button.card')).toHaveCount(7)
+    }
+    const collecting = mover.locator('.choice-panel')
+    // Givers are listed in seat order, which is join order here, not clockwise from the mover.
+    const [firstGiver, secondGiver] = names.filter((_, i) => i !== turn)
+    await expect(collecting).toContainText(
+      `Waiting for ${firstGiver} and ${secondGiver} to each pick 1 card to give to you…`,
+      SOON,
+    )
+    await expect(collecting.locator('.choice-cards')).toHaveCount(0)
+
+    const given: string[] = []
+    for (const [k, give] of gives.entries()) {
+      const card = give.locator('.choice-cards button.card').nth(k + 1)
       await card.click()
       await expect(card).toHaveAttribute('aria-pressed', 'true')
-      picked.push(await nameOf(card))
-      if (picked.length < 3) await expect(confirm).toBeDisabled()
+      given.push(await nameOf(card))
+      await expect(give).toContainText('1 of 1 picked')
+      if (k === 0) await screenshot(target, testInfo, 'table-choice-give')
+      await give.getByRole('button', { name: 'Confirm' }).click()
     }
-    await expect(burn).toContainText('3 of 3 picked')
-    await screenshot(target, testInfo, 'table-choice-burn')
-    await confirm.click()
 
-    const listed = `${picked.slice(0, 2).join(', ')} and ${picked[2]}`
-    await expect(target.getByRole('log')).toContainText(`You burned 3 cards: ${listed}.`, SOON)
-    for (const other of [mover, third]) {
-      await expect(other.getByRole('log')).toContainText(
-        `${targetName} burned 3 cards: ${listed}.`,
-        SOON,
-      )
-    }
+    // Only the receiver's log names the cards it was given.
+    await expect(mover.getByRole('log')).toContainText(
+      `${targetName} gave you a card: ${given[0]}.`,
+      SOON,
+    )
+    await expect(mover.getByRole('log')).toContainText(`${thirdName} gave you a card: ${given[1]}.`)
+    await expect(target.getByRole('log')).toContainText(`You gave ${moverName} a card.`, SOON)
+    await expect(third.getByRole('log')).toContainText(
+      `${targetName} gave ${moverName} a card.`,
+      SOON,
+    )
     await expect(target.locator('.choice-panel')).toHaveCount(0, SOON)
-    // Three burned from seven, then the turn passes to the target, who draws one.
+    // The target gave one of seven, then the turn passes to them and they draw one.
     await expect(target.locator('.your-seat')).toHaveAttribute('data-turn', /.*/, SOON)
-    await expect(hand(target)).toHaveCount(5, SOON)
+    await expect(hand(target)).toHaveCount(7, SOON)
+    await expect(hand(mover)).toHaveCount(9)
 
     await rigGame(request, { give: [{ nickname: targetName, effect: 'take-chosen' }] })
-    const rummage = target.locator('.player-hand button.card[data-effect="take-chosen"]').first()
-    await expect(rummage).toBeVisible(SOON)
-    await expect(hand(third)).toHaveCount(7)
-    await playAt(target, rummage, thirdName, touch)
+    const pickpocket = target.locator('.player-hand button.card[data-effect="take-chosen"]').first()
+    await expect(pickpocket).toBeVisible(SOON)
+    await expect(hand(third)).toHaveCount(6)
+    await playAt(target, pickpocket, thirdName, touch)
 
     const take = target.getByRole('region', {
       name: `Pick 1 card to take from ${thirdName}’s hand.`,
     })
     await expect(take).toBeVisible(LATER)
     const theirs = take.locator('.choice-cards button.card')
-    await expect(theirs).toHaveCount(7)
+    await expect(theirs).toHaveCount(6)
     const waiting = third.locator('.choice-panel')
     await expect(waiting).toContainText(
       `Waiting for ${targetName} to pick 1 card to take from your hand…`,
@@ -158,18 +172,18 @@ test('a burn and a take are picked in the choice panel', async ({
     await screenshot(target, testInfo, 'table-choice-take')
     await take.getByRole('button', { name: 'Confirm' }).click()
 
-    await expect(target.getByRole('log')).toContainText(`You took a card from ${thirdName}.`, SOON)
+    await expect(target.getByRole('log')).toContainText(`You took a card from ${thirdName}: `, SOON)
     await expect(third.getByRole('log')).toContainText(`${targetName} took a card from you.`, SOON)
     await expect(mover.getByRole('log')).toContainText(
       `${targetName} took a card from ${thirdName}.`,
       SOON,
     )
-    // The turn then passes to the third player, whose draw puts their count back to seven.
+    // The turn then passes to the third player: seven, less one given and one taken, plus a draw.
     await expect(third.locator('.your-seat')).toHaveAttribute('data-turn', /.*/, SOON)
-    await expect(hand(third)).toHaveCount(7, SOON)
+    await expect(hand(third)).toHaveCount(6, SOON)
     await expect(third.locator(`.player-hand [data-card-id="${takenId}"]`)).toHaveCount(0)
-    // Five, less the Rummage played, plus the card taken.
-    await expect(hand(target)).toHaveCount(5)
+    // Seven, less the Pickpocket played, plus the card taken.
+    await expect(hand(target)).toHaveCount(7)
     await expect(target.locator(`.player-hand [data-card-id="${takenId}"]`)).toHaveCount(1, SOON)
   } finally {
     for (const context of contexts) await context.close()

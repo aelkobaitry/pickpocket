@@ -419,6 +419,13 @@ button.card[aria-disabled='true'] {
   filter: saturate(0.6) brightness(0.9);
 }
 
+.choice-rarities {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
 .choice-actions {
   display: flex;
   flex-wrap: wrap;

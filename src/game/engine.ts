@@ -1,48 +1,53 @@
-import { cardDef, isCancelCard } from './cards.js'
-import type { Card } from './deck.js'
+import { RARITIES, cardDef, isCancelCard, isCardKind } from './cards.js'
+import type { Rarity } from './cards.js'
+import type { Card, DeckList } from './deck.js'
 import { dealGame } from './deck.js'
-import { nextInt, pickSome, seedFrom } from './rng.js'
+import { nextInt, pickSome, seedFrom, shuffle } from './rng.js'
 import type {
   Action,
   ActionResult,
   AlibiAction,
+  CardChoice,
   Choice,
   ChooseAction,
+  EndTurnAction,
   GameConfig,
   GameState,
   Phase,
+  PickRarityAction,
   PlayAction,
   Played,
   Seat,
   SetAwayAction,
 } from './types.js'
-import { DEFAULT_GAME_CONFIG } from './types.js'
+import { DEFAULT_GAME_CONFIG, RULES } from './types.js'
 
 export function newGame(
   seatIds: readonly string[],
   seed: readonly number[],
   now: number,
+  deck: DeckList,
   config: Partial<GameConfig> = {},
 ): GameState {
   if (seatIds.some((id) => id.length === 0) || new Set(seatIds).size !== seatIds.length) {
     throw new RangeError('Seat ids must be unique and non-empty')
   }
   const full: GameConfig = { ...DEFAULT_GAME_CONFIG, ...config }
-  const [deal, afterDeal] = dealGame(seatIds.length, seedFrom(seed), full)
+  const [deal, afterDeal] = dealGame(seatIds.length, deck, seedFrom(seed), full)
   const [first, rng] = nextInt(afterDeal, seatIds.length)
   const state: GameState = {
+    rules: RULES,
     config: full,
     seats: seatIds.map((id, i) => ({
       id,
       hand: deal.hands[i],
       out: false,
       shielded: false,
-      extraPlays: 0,
       away: false,
     })),
     drawPile: deal.drawPile,
     discard: [],
-    turn: { seat: first, playsLeft: 1 },
+    turn: { seat: first, playsLeft: 1, bonusPlays: 0 },
     phase: { kind: 'play', deadline: now },
     rng,
     log: [],
@@ -50,6 +55,17 @@ export function newGame(
   }
   startTurn(state, first, now)
   return state
+}
+
+// A stored game from older rules, or with cards this build doesn't know, can't be played on.
+export function isCurrentGame(value: unknown): value is GameState {
+  const game = value as Partial<GameState> | null
+  if (typeof game !== 'object' || game === null || game.rules !== RULES) return false
+  if (!Array.isArray(game.seats) || !Array.isArray(game.drawPile) || !Array.isArray(game.discard)) {
+    return false
+  }
+  const cards = [...game.seats.flatMap((s) => s.hand ?? [null]), ...game.drawPile, ...game.discard]
+  return cards.every((card) => isCardKind((card as Card | null)?.kind))
 }
 
 export function legalTargets(state: GameState, seatId: string): string[] {
@@ -69,10 +85,14 @@ export function applyAction(state: GameState, action: Action, now: number): Acti
   switch (action.type) {
     case 'play':
       return play(current, action, now)
+    case 'endTurn':
+      return endTurn(current, action, now)
     case 'alibi':
       return alibi(current, action, now)
     case 'choose':
       return choose(current, action, now)
+    case 'pickRarity':
+      return pickRarity(current, action, now)
     case 'setAway':
       return setAway(current, action, now)
     default:
@@ -85,7 +105,9 @@ export function advance(state: GameState, now: number): GameState {
   const draft = draftOf(state)
   while (isDue(draft.phase, now)) {
     const phase = draft.phase
-    if (phase.kind === 'play') {
+    if (phase.kind === 'play' && phase.optional) {
+      passTurn(draft, phase.deadline, true)
+    } else if (phase.kind === 'play') {
       // A seat that let a whole turn run out is played fast until its player is heard from again.
       draft.seats[draft.turn.seat].away = true
       autoPlay(draft, phase.deadline)
@@ -102,12 +124,18 @@ function isDue(phase: Phase, now: number): phase is Exclude<Phase, { kind: 'over
   return phase.kind !== 'over' && phase.deadline <= now
 }
 
-function play(state: GameState, action: PlayAction, now: number): ActionResult {
+function turnSeatOf(state: GameState, seatId: string): Seat | ActionResult {
   if (state.phase.kind === 'over') return { ok: false, error: 'game-over' }
   if (state.phase.kind !== 'play') return { ok: false, error: 'wrong-phase' }
-  const seat = state.seats.find((s) => s.id === action.seat)
+  const seat = state.seats.find((s) => s.id === seatId)
   if (!seat) return { ok: false, error: 'unknown-seat' }
   if (state.seats[state.turn.seat] !== seat) return { ok: false, error: 'not-your-turn' }
+  return seat
+}
+
+function play(state: GameState, action: PlayAction, now: number): ActionResult {
+  const seat = turnSeatOf(state, action.seat)
+  if ('ok' in seat) return seat
   const card = seat.hand.find((c) => c.id === action.cardId)
   if (!card) return { ok: false, error: 'card-not-in-hand' }
 
@@ -124,6 +152,15 @@ function play(state: GameState, action: PlayAction, now: number): ActionResult {
 
   const draft = draftOf(state)
   playCard(draft, toPlayed(seat.id, card, action.target), now, false)
+  return { ok: true, state: draft }
+}
+
+function endTurn(state: GameState, action: EndTurnAction, now: number): ActionResult {
+  const seat = turnSeatOf(state, action.seat)
+  if ('ok' in seat) return seat
+  if (state.phase.kind !== 'play' || !state.phase.optional) return { ok: false, error: 'must-play' }
+  const draft = draftOf(state)
+  passTurn(draft, now, false)
   return { ok: true, state: draft }
 }
 
@@ -148,13 +185,25 @@ function alibi(state: GameState, action: AlibiAction, now: number): ActionResult
   return { ok: true, state: draft }
 }
 
-function choose(state: GameState, action: ChooseAction, now: number): ActionResult {
+function openChoice(
+  state: GameState,
+  seatId: string,
+  kind: Choice['kind'],
+): { index: number } | ActionResult {
   if (state.phase.kind === 'over') return { ok: false, error: 'game-over' }
   if (state.phase.kind !== 'choice') return { ok: false, error: 'wrong-phase' }
-  if (!state.seats.some((s) => s.id === action.seat)) return { ok: false, error: 'unknown-seat' }
-  const index = state.phase.choices.findIndex((c) => c.seat === action.seat && !c.picked)
+  if (!state.seats.some((s) => s.id === seatId)) return { ok: false, error: 'unknown-seat' }
+  const index = state.phase.choices.findIndex(
+    (c) => c.seat === seatId && c.kind === kind && c.picked === undefined,
+  )
   if (index < 0) return { ok: false, error: 'not-your-choice' }
-  const choice = state.phase.choices[index]
+  return { index }
+}
+
+function choose(state: GameState, action: ChooseAction, now: number): ActionResult {
+  const open = openChoice(state, action.seat, 'cards')
+  if ('ok' in open) return open
+  const choice = (state.phase as ChoicePhase).choices[open.index] as CardChoice
   const cardIds = action.cardIds
   if (!Array.isArray(cardIds) || cardIds.length !== choice.count) {
     return { ok: false, error: 'wrong-count' }
@@ -164,10 +213,25 @@ function choose(state: GameState, action: ChooseAction, now: number): ActionResu
   if (!cardIds.every((id) => from.some((c) => c.id === id))) {
     return { ok: false, error: 'card-not-in-hand' }
   }
+  return recordPick(state, open.index, cardIds.slice(), now)
+}
 
+function pickRarity(state: GameState, action: PickRarityAction, now: number): ActionResult {
+  const open = openChoice(state, action.seat, 'rarity')
+  if ('ok' in open) return open
+  if (!RARITIES.includes(action.rarity)) return { ok: false, error: 'bad-rarity' }
+  return recordPick(state, open.index, action.rarity, now)
+}
+
+function recordPick(
+  state: GameState,
+  index: number,
+  picked: string[] | Rarity,
+  now: number,
+): ActionResult {
   const draft = draftOf(state)
   const phase = draft.phase as ChoicePhase
-  phase.choices[index].picked = cardIds.slice()
+  phase.choices[index] = { ...phase.choices[index], picked } as Choice
   if (waitsOnlyOnAway(draft, phase)) finishChoice(draft, phase, now)
   return { ok: true, state: draft }
 }
@@ -187,7 +251,7 @@ function setAway(state: GameState, action: SetAwayAction, now: number): ActionRe
     phase.deadline = Math.min(phase.deadline, now + draft.config.botDelayMs)
   } else if (
     phase.kind === 'choice' &&
-    phase.choices.some((c) => c.seat === seat.id && !c.picked) &&
+    phase.choices.some((c) => c.seat === seat.id && c.picked === undefined) &&
     waitsOnlyOnAway(draft, phase)
   ) {
     finishChoice(draft, phase, now)
@@ -196,7 +260,9 @@ function setAway(state: GameState, action: SetAwayAction, now: number): ActionRe
 }
 
 function waitsOnlyOnAway(state: GameState, phase: ChoicePhase): boolean {
-  return phase.choices.filter((c) => !c.picked).every((c) => seatById(state, c.seat).away)
+  return phase.choices
+    .filter((c) => c.picked === undefined)
+    .every((c) => seatById(state, c.seat).away)
 }
 
 function autoPlay(draft: GameState, openedAt: number): void {
@@ -228,7 +294,7 @@ function playCard(draft: GameState, played: Played, openedAt: number, auto: bool
     ...(played.target === undefined ? {} : { target: played.target }),
     ...(auto ? { auto } : {}),
   })
-  // Every play opens the full window, so its timing never shows whether anyone holds an Alibi.
+  // Every play opens the full window, so its timing never shows whether anyone holds a cancel card.
   draft.phase = { kind: 'window', played, alibis: [], deadline: openedAt + draft.config.windowMs }
 }
 
@@ -239,13 +305,15 @@ function closeWindow(draft: GameState, phase: WindowPhase, at: number): void {
     return
   }
   draft.log.push({ at, type: 'cancelled', seat: played.seat, card: played.card })
-  afterResolution(draft, at)
+  continueTurn(draft, at)
 }
 
 function resolvePlayed(draft: GameState, played: Played, openedAt: number): void {
+  const def = cardDef(played.card.kind)
+  if (def.mayPlay) draft.turn = { ...draft.turn, bonusPlays: draft.turn.bonusPlays + def.mayPlay }
   const choices = resolveEffect(draft, played, openedAt)
   if (choices.length === 0) {
-    afterResolution(draft, openedAt)
+    continueTurn(draft, openedAt)
     return
   }
   const allAway = choices.every((c) => seatById(draft, c.seat).away)
@@ -264,39 +332,65 @@ function resolveEffect(draft: GameState, played: Played, at: number): Choice[] {
         moveCards(draft, target, player, target.hand, at)
         return []
       }
-      return [{ seat: player.id, pickFrom: { seat: target.id }, count: effect.count }]
+      return [
+        { kind: 'cards', seat: player.id, pickFrom: { seat: target.id }, count: effect.count },
+      ]
     }
     case 'take-random': {
-      if (!target || target.hand.length === 0) return []
-      let taken: Card[]
-      ;[taken, draft.rng] = pickSome(target.hand, effect.count, draft.rng)
-      moveCards(draft, target, player, taken, at)
+      if (target) takeRandom(draft, target, player, effect.count, at)
       return []
     }
     case 'collect': {
-      const givers = draft.seats.filter(
-        (s) => s !== player && !s.out && !s.shielded && s.hand.length > 0,
-      )
+      const givers = othersIn(draft, player).filter((s) => s.hand.length > 0)
       for (const giver of givers) {
         if (giver.hand.length <= effect.each) moveCards(draft, giver, player, giver.hand, at)
       }
       return givers
         .filter((s) => s.hand.length > 0)
-        .map((s) => ({ seat: s.id, pickFrom: 'own-hand', count: effect.each }))
+        .map((s) => ({ kind: 'cards', seat: s.id, pickFrom: 'own-hand', count: effect.each }))
     }
-    case 'burn-chosen': {
-      if (!target || target.hand.length === 0) return []
-      if (target.hand.length <= effect.count) {
-        burnCards(draft, target, target.hand, at)
-        return []
+    case 'discard-random': {
+      if (target) {
+        const count = Math.min(effect.count, target.hand.length - (effect.floor ?? 0))
+        discardRandom(draft, target, count, at)
       }
-      return [{ seat: target.id, pickFrom: 'own-hand', count: effect.count }]
+      return []
+    }
+    case 'rough-up': {
+      if (!target) return []
+      discardRandom(draft, target, effect.discard, at)
+      if (target.hand.length > player.hand.length) {
+        takeRandom(draft, target, player, effect.steal, at)
+      }
+      return []
+    }
+    case 'loot':
+      if (!target || target.hand.length === 0) return []
+      return [{ kind: 'rarity', seat: player.id }]
+    case 'explode': {
+      const victims = othersIn(draft, player)
+      // Every repeat needs a seat newly at 0, so there is at most one round per seat.
+      for (let round = 0; round <= victims.length; round++) {
+        const hit = victims.filter((s) => s.hand.length > 0)
+        for (const victim of hit) discardRandom(draft, victim, effect.each, at)
+        if (!hit.some((s) => s.hand.length === 0)) break
+      }
+      return []
+    }
+    case 'draw-discard': {
+      if (effect.dropHand && player.hand.length > 0) {
+        discardCards(draft, player, player.hand, at)
+      }
+      let mixed: Card[]
+      ;[mixed, draft.rng] = shuffle(draft.discard, draft.rng)
+      const drawn = mixed.slice(0, effect.count)
+      draft.discard = mixed.slice(drawn.length)
+      player.hand = [...player.hand, ...drawn]
+      draft.log.push({ at, type: 'drew', seat: player.id, count: drawn.length, cards: drawn })
+      return []
     }
     case 'shield':
       player.shielded = true
-      return []
-    case 'extra-plays':
-      player.extraPlays = effect.plays
       return []
     case 'cancel':
       return []
@@ -304,44 +398,129 @@ function resolveEffect(draft: GameState, played: Played, at: number): Choice[] {
 }
 
 function finishChoice(draft: GameState, phase: ChoicePhase, at: number): void {
-  for (const choice of phase.choices) {
-    if (choice.picked) continue
-    let cards: Card[]
-    ;[cards, draft.rng] = pickSome(sourceOf(draft, choice).hand, choice.count, draft.rng)
-    choice.picked = cards.map((c) => c.id)
+  for (const [i, choice] of phase.choices.entries()) {
+    if (choice.picked !== undefined) continue
+    if (choice.kind === 'rarity') {
+      let index: number
+      ;[index, draft.rng] = nextInt(draft.rng, RARITIES.length)
+      phase.choices[i] = { ...choice, picked: RARITIES[index] }
+    } else {
+      let cards: Card[]
+      ;[cards, draft.rng] = pickSome(sourceOf(draft, choice).hand, choice.count, draft.rng)
+      phase.choices[i] = { ...choice, picked: cards.map((c) => c.id) }
+    }
   }
 
   const { played } = phase
   const player = seatById(draft, played.seat)
-  const effect = cardDef(played.card.kind).effect.type
   for (const choice of phase.choices) {
+    if (choice.kind === 'rarity') {
+      const effect = cardDef(played.card.kind).effect
+      const count = effect.type === 'loot' ? effect.count : 1
+      loot(draft, player, seatById(draft, played.target!), choice.picked!, count, at)
+      continue
+    }
     const from = sourceOf(draft, choice)
     const picked = (choice.picked ?? []).map((id) => from.hand.find((c) => c.id === id)!)
-    if (effect === 'burn-chosen') burnCards(draft, from, picked, at)
-    else moveCards(draft, from, player, picked, at)
+    moveCards(draft, from, player, picked, at)
   }
-  afterResolution(draft, at)
+  continueTurn(draft, at)
 }
 
-function sourceOf(state: GameState, choice: Choice): Seat {
+function loot(
+  draft: GameState,
+  player: Seat,
+  target: Seat,
+  rarity: Rarity,
+  count: number,
+  at: number,
+): void {
+  const taken: Card[] = []
+  while (target.hand.length > 0) {
+    let cards: Card[]
+    ;[cards, draft.rng] = pickSome(target.hand, count, draft.rng)
+    const ids = new Set(cards.map((c) => c.id))
+    target.hand = target.hand.filter((c) => !ids.has(c.id))
+    taken.push(...cards)
+    if (!cards.some((c) => cardDef(c.kind).rarity === rarity)) break
+  }
+  player.hand = [...player.hand, ...taken]
+  draft.log.push({
+    at,
+    type: 'took',
+    seat: player.id,
+    from: target.id,
+    count: taken.length,
+    cards: taken,
+  })
+}
+
+function sourceOf(state: GameState, choice: CardChoice): Seat {
   return seatById(state, choice.pickFrom === 'own-hand' ? choice.seat : choice.pickFrom.seat)
+}
+
+function othersIn(draft: GameState, player: Seat): Seat[] {
+  return draft.seats.filter((s) => s !== player && !s.out && !s.shielded)
+}
+
+function takeRandom(draft: GameState, from: Seat, to: Seat, count: number, at: number): void {
+  if (from.hand.length === 0 || count <= 0) return
+  let taken: Card[]
+  ;[taken, draft.rng] = pickSome(from.hand, count, draft.rng)
+  moveCards(draft, from, to, taken, at)
+}
+
+function discardRandom(draft: GameState, seat: Seat, count: number, at: number): void {
+  if (seat.hand.length === 0 || count <= 0) return
+  let cards: Card[]
+  ;[cards, draft.rng] = pickSome(seat.hand, count, draft.rng)
+  discardCards(draft, seat, cards, at)
 }
 
 function moveCards(draft: GameState, from: Seat, to: Seat, cards: Card[], at: number): void {
   const ids = new Set(cards.map((c) => c.id))
   from.hand = from.hand.filter((c) => !ids.has(c.id))
   to.hand = [...to.hand, ...cards]
-  draft.log.push({ at, type: 'took', seat: to.id, from: from.id, count: cards.length })
+  draft.log.push({
+    at,
+    type: 'took',
+    seat: to.id,
+    from: from.id,
+    count: cards.length,
+    cards: cards.slice(),
+  })
 }
 
-function burnCards(draft: GameState, seat: Seat, cards: Card[], at: number): void {
+function discardCards(draft: GameState, seat: Seat, cards: Card[], at: number): void {
   const ids = new Set(cards.map((c) => c.id))
   seat.hand = seat.hand.filter((c) => !ids.has(c.id))
   draft.discard = [...draft.discard, ...cards]
   draft.log.push({ at, type: 'burned', seat: seat.id, cards: cards.slice() })
 }
 
-function afterResolution(draft: GameState, openedAt: number): void {
+function continueTurn(draft: GameState, openedAt: number): void {
+  const current = draft.seats[draft.turn.seat]
+  if (current.hand.length > 0 && draft.turn.playsLeft > 1) {
+    draft.turn = { ...draft.turn, playsLeft: draft.turn.playsLeft - 1 }
+    draft.phase = { kind: 'play', deadline: openedAt + playLength(draft, current) }
+    return
+  }
+  if (current.hand.length > 0 && draft.turn.bonusPlays > 0) {
+    draft.turn = { ...draft.turn, playsLeft: 1, bonusPlays: draft.turn.bonusPlays - 1 }
+    const deadline = openedAt + playLength(draft, current)
+    draft.phase = { kind: 'play', deadline, optional: true }
+    return
+  }
+  endOfTurn(draft, openedAt)
+}
+
+function passTurn(draft: GameState, at: number, auto: boolean): void {
+  const seat = draft.seats[draft.turn.seat].id
+  draft.log.push({ at, type: 'pass', seat, ...(auto ? { auto } : {}) })
+  endOfTurn(draft, at)
+}
+
+function endOfTurn(draft: GameState, openedAt: number): void {
   const emptied = draft.seats.filter((s) => !s.out && s.hand.length === 0)
   if (emptied.length > 0) {
     for (const seat of emptied) seat.out = true
@@ -359,13 +538,6 @@ function afterResolution(draft: GameState, openedAt: number): void {
     return
   }
 
-  const current = draft.seats[draft.turn.seat]
-  if (!current.out && draft.turn.playsLeft > 1) {
-    draft.turn = { seat: draft.turn.seat, playsLeft: draft.turn.playsLeft - 1 }
-    draft.phase = { kind: 'play', deadline: openedAt + playLength(draft, current) }
-    return
-  }
-
   let next = draft.turn.seat
   do next = (next + 1) % draft.seats.length
   while (draft.seats[next].out)
@@ -375,8 +547,7 @@ function afterResolution(draft: GameState, openedAt: number): void {
 function startTurn(draft: GameState, index: number, openedAt: number): void {
   const seat = draft.seats[index]
   seat.shielded = false
-  draft.turn = { seat: index, playsLeft: 1 + seat.extraPlays }
-  seat.extraPlays = 0
+  draft.turn = { seat: index, playsLeft: 1, bonusPlays: 0 }
   const drawn: Card | undefined = draft.drawPile[0]
   if (drawn) {
     draft.drawPile = draft.drawPile.slice(1)

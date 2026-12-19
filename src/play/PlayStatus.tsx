@@ -56,6 +56,18 @@ export function PlayStatus({ game, names, play, alibi, choice, over, now }: Play
               <span className="play-hint play-hint-mouse">Click a card to play it.</span>
             </>
           )}
+          {play.endTurn && (
+            <>
+              {' '}
+              <button
+                type="button"
+                className="button button-small play-end-turn"
+                onClick={play.endTurn}
+              >
+                End turn
+              </button>
+            </>
+          )}
         </p>
       )}
       {/* Always mounted so it is announced when filled; only the screen it concerns fills it. */}

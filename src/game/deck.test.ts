@@ -1,78 +1,118 @@
-import type { CardDef } from './cards'
-import { CARD_DEFS, cardDef, isCancelCard } from './cards'
-import { cardCounts, dealGame, deckSize } from './deck'
+import deckFile from '../../config/deck.json'
+import { CARD_DEFS, RARITIES, cardDef, isCancelCard } from './cards'
+import type { DeckList } from './deck'
+import { DeckError, MAX_COPIES, checkDeal, dealGame, deckTotal, parseDeck } from './deck'
 import { seedFrom } from './rng'
 
-test('every card kind is unique and has text', () => {
+const SEED = seedFrom([1, 2, 3, 4])
+
+test('every card kind is unique and has a name, text and rarity', () => {
   const kinds = CARD_DEFS.map((d) => d.kind)
   expect(new Set(kinds).size).toBe(kinds.length)
   for (const def of CARD_DEFS) {
     expect(def.name.length).toBeGreaterThan(0)
     expect(def.text.length).toBeGreaterThan(0)
+    expect(RARITIES).toContain(def.rarity)
   }
   expect(() => cardDef('nope')).toThrow()
   expect(CARD_DEFS.filter((d) => isCancelCard(d.kind))).toHaveLength(1)
 })
 
-test.each([3, 4, 5, 6, 7, 8])('deck for %i players adds up and has few Alibis', (players) => {
-  const total = deckSize(players)
-  expect(total).toBe(players * 13)
-  const counts = cardCounts(total)
-  expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(total)
-  const cancelKind = CARD_DEFS.find((d) => isCancelCard(d.kind))!.kind
-  const alibis = counts.get(cancelKind)!
-  const others = [...counts.entries()].filter(([k]) => k !== cancelKind).map(([, n]) => n)
-  expect(alibis).toBeGreaterThan(0)
-  expect(alibis).toBeLessThan(Math.min(...others))
-  expect(Math.max(...others) - Math.min(...others)).toBeLessThanOrEqual(1)
+describe('config/deck.json', () => {
+  test.each([3, 4, 5, 6])('deals a %i-player game', (players) => {
+    const deck = parseDeck(deckFile)
+    expect(() => checkDeal(deck, players)).not.toThrow()
+    const [deal] = dealGame(players, deck, SEED)
+    expect(deal.hands.every((hand) => hand.length === 7)).toBe(true)
+    expect(deal.drawPile).toHaveLength(Math.min(12, deckTotal(deck) - players * 7))
+  })
+
+  test('lists the cards with the template counts', () => {
+    const deck = parseDeck(deckFile)
+    expect(deckTotal(deck)).toBe(7 * 4 + 5 * 3 + 2)
+    for (const [kind, copies] of Object.entries(deck)) {
+      expect(copies).toBe({ common: 4, rare: 3, legendary: 2 }[cardDef(kind).rarity])
+    }
+  })
 })
 
-test('cards with no weight are left out', () => {
-  const defs: CardDef[] = [
-    { ...CARD_DEFS[0], weight: 1 },
-    { ...CARD_DEFS[1], weight: 0 },
-  ]
-  expect(cardCounts(10, defs)).toEqual(new Map([[CARD_DEFS[0].kind, 10]]))
-  expect(() => cardCounts(10, [{ ...CARD_DEFS[0], weight: 0 }])).toThrow()
-})
-
-test('a deal gives 7 each and 6 per player in the pile, with unique ids', () => {
-  const [deal] = dealGame(5, seedFrom([11, 0, 0, 0]))
-  expect(deal.hands).toHaveLength(5)
-  for (const hand of deal.hands) expect(hand).toHaveLength(7)
-  expect(deal.drawPile).toHaveLength(30)
-  const ids = [...deal.hands.flat(), ...deal.drawPile].map((c) => c.id)
-  expect(new Set(ids).size).toBe(65)
-})
-
-test.each([3, 8])('a %i-player deal holds exactly the planned card counts', (players) => {
-  const [deal] = dealGame(players, seedFrom([players, 1, 2, 3]))
-  const dealt = new Map<string, number>()
-  for (const card of [...deal.hands.flat(), ...deal.drawPile]) {
-    dealt.set(card.kind, (dealt.get(card.kind) ?? 0) + 1)
+describe('parseDeck', () => {
+  const refusal = (value: unknown) => {
+    try {
+      parseDeck(value)
+    } catch (error) {
+      if (error instanceof DeckError) return error.message
+      throw error
+    }
+    return null
   }
-  expect(dealt).toEqual(cardCounts(deckSize(players)))
+
+  test('keeps each card and its copies, 0 included', () => {
+    expect(parseDeck({ cards: { burgle: 3, burn: 0 } })).toEqual({ burgle: 3, burn: 0 })
+  })
+
+  test('refuses a file of the wrong shape', () => {
+    for (const bad of [null, 'cards', [], 3]) {
+      expect(refusal(bad)).toBe('The deck file must be a JSON object with a "cards" list.')
+    }
+    for (const bad of [{}, { cards: [] }, { cards: 'burgle' }, { cards: null }]) {
+      expect(refusal(bad)).toBe('"cards" must be an object of card ids and copy counts.')
+    }
+  })
+
+  test('names an unknown card id and lists the known ones', () => {
+    const message = refusal({ cards: { burgle: 2, rummage: 3 } })!
+    expect(message).toMatch(/^"rummage" is not a card id\. Card ids are: pickpocket, burgle, /)
+    for (const def of CARD_DEFS) expect(message).toContain(def.kind)
+  })
+
+  test('refuses counts that are not whole numbers from 0 to the most', () => {
+    for (const bad of [-1, 1.5, '3', null, true]) {
+      expect(refusal({ cards: { burgle: bad } })).toBe(
+        '"burgle" needs a whole number of copies, 0 or more.',
+      )
+    }
+    expect(refusal({ cards: { burgle: MAX_COPIES + 1 } })).toBe(
+      `"burgle" has ${MAX_COPIES + 1} copies; the most is ${MAX_COPIES}.`,
+    )
+    expect(refusal({ cards: { burgle: MAX_COPIES } })).toBeNull()
+  })
+
+  test('refuses an empty deck', () => {
+    expect(refusal({ cards: {} })).toBe('The deck has no cards in it.')
+    expect(refusal({ cards: { burgle: 0 } })).toBe('The deck has no cards in it.')
+  })
 })
 
-test('player counts outside 3 to 8 are refused', () => {
-  expect(() => dealGame(2, seedFrom([1, 1, 1, 1]))).toThrow(RangeError)
-  expect(() => dealGame(9, seedFrom([1, 1, 1, 1]))).toThrow(RangeError)
-})
+describe('dealGame', () => {
+  const deck: DeckList = { pickpocket: 10, burgle: 10, burn: 10, 'city-tax': 10, scavenge: 6 }
 
-test('deals are repeatable from the seed and differ between seeds', () => {
-  const [a] = dealGame(4, seedFrom([5, 0, 0, 0]))
-  const [b] = dealGame(4, seedFrom([5, 0, 0, 0]))
-  const [c] = dealGame(4, seedFrom([6, 0, 0, 0]))
-  expect(a).toEqual(b)
-  expect(a).not.toEqual(c)
-})
+  test('deals 7 each, then 12 to the pile, and sets the rest aside', () => {
+    const [deal] = dealGame(3, deck, SEED)
+    expect(deal.hands.map((h) => h.length)).toEqual([7, 7, 7])
+    expect(deal.drawPile).toHaveLength(12)
+    const ids = [...deal.hands.flat(), ...deal.drawPile].map((c) => c.id)
+    expect(new Set(ids).size).toBe(33)
+  })
 
-test('card ids follow neither kind nor deal position', () => {
-  const [deal] = dealGame(8, seedFrom([2, 0, 0, 0]))
-  const byId = [...deal.hands.flat(), ...deal.drawPile].sort(
-    (x, y) => Number(x.id.slice(1)) - Number(y.id.slice(1)),
-  )
-  expect(new Set(byId.slice(0, 10).map((c) => c.kind)).size).toBeGreaterThan(1)
-  const firstHandIds = deal.hands[0].map((c) => Number(c.id.slice(1))).sort((a, b) => a - b)
-  expect(firstHandIds).not.toEqual([1, 2, 3, 4, 5, 6, 7])
+  test('the pile gets what is left of a smaller deck', () => {
+    const [deal] = dealGame(6, deck, SEED)
+    expect(deal.drawPile).toHaveLength(46 - 42)
+  })
+
+  test('refuses a deck too small to deal, and player counts outside 3 to 6', () => {
+    expect(() => dealGame(6, { burgle: 20, burn: 20 }, SEED)).toThrow(DeckError)
+    expect(() => dealGame(2, deck, SEED)).toThrow(RangeError)
+    expect(() => dealGame(7, deck, SEED)).toThrow(RangeError)
+  })
+
+  test('different seeds give different deals', () => {
+    const [a] = dealGame(3, deck, seedFrom([1, 1, 1, 1]))
+    const [b] = dealGame(3, deck, seedFrom([2, 2, 2, 2]))
+    expect(a.hands).not.toEqual(b.hands)
+  })
+
+  test('is repeatable from the seed', () => {
+    expect(dealGame(4, deck, SEED)).toEqual(dealGame(4, deck, SEED))
+  })
 })

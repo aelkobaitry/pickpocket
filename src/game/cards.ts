@@ -1,79 +1,138 @@
 export type Targeting = 'player' | 'everyone-else' | 'self' | 'card'
 
+export type Rarity = 'common' | 'rare' | 'legendary'
+
+export const RARITIES: readonly Rarity[] = ['common', 'rare', 'legendary']
+
 export type Effect =
   | { type: 'take-chosen'; count: number }
   | { type: 'take-random'; count: number }
   | { type: 'collect'; each: number }
-  | { type: 'burn-chosen'; count: number }
+  | { type: 'discard-random'; count: number; floor?: number }
+  | { type: 'rough-up'; discard: number; steal: number }
+  | { type: 'loot'; count: number }
+  | { type: 'explode'; each: number }
+  | { type: 'draw-discard'; count: number; dropHand?: boolean }
   | { type: 'shield' }
-  | { type: 'extra-plays'; plays: number }
   | { type: 'cancel' }
 
 export interface CardDef {
   kind: string
   name: string
   text: string
-  weight: number
+  rarity: Rarity
   targeting: Targeting
   effect: Effect
+  // Optional extra plays this turn once the card resolves.
+  mayPlay?: number
 }
 
+// Names and texts as the owner wrote them on the card templates.
 export const CARD_DEFS: readonly CardDef[] = [
   {
-    kind: 'rummage',
-    name: 'Rummage',
-    text: "Look at a player's hand and take one card of your choice.",
-    weight: 3,
+    kind: 'pickpocket',
+    name: 'Pickpocket',
+    text: "Look at another player's hand and steal 1 card.",
+    rarity: 'common',
     targeting: 'player',
     effect: { type: 'take-chosen', count: 1 },
   },
   {
-    kind: 'snatch',
-    name: 'Snatch',
-    text: "Take two cards at random from a player's hand.",
-    weight: 3,
+    kind: 'burgle',
+    name: 'Burgle',
+    text: 'Steal 2 random cards from another player.',
+    rarity: 'common',
     targeting: 'player',
     effect: { type: 'take-random', count: 2 },
   },
   {
-    kind: 'shakedown',
-    name: 'Shakedown',
-    text: 'Every other player gives you one card of their choice.',
-    weight: 3,
+    kind: 'burn',
+    name: 'Burn',
+    text: 'Take 3 random cards from another player and discard them.',
+    rarity: 'common',
+    targeting: 'player',
+    effect: { type: 'discard-random', count: 3 },
+  },
+  {
+    kind: 'city-tax',
+    name: 'City Tax',
+    text: 'Every other player must give you 1 card of their choice.',
+    rarity: 'common',
     targeting: 'everyone-else',
     effect: { type: 'collect', each: 1 },
   },
   {
-    kind: 'torch',
-    name: 'Torch',
-    text: 'A player you choose burns three cards from their hand. They pick which.',
-    weight: 3,
-    targeting: 'player',
-    effect: { type: 'burn-chosen', count: 3 },
+    kind: 'scavenge',
+    name: 'Scavenge',
+    text: 'Discard this card, then shuffle the discard pile and draw 2 cards from it.',
+    rarity: 'common',
+    targeting: 'self',
+    effect: { type: 'draw-discard', count: 2 },
   },
   {
-    kind: 'watchdog',
-    name: 'Watchdog',
-    text: 'Until your next turn starts, nobody can target you and nobody can make you give them cards.',
-    weight: 3,
+    kind: 'decoy-trap',
+    name: 'Decoy Trap',
+    text: 'Play at any time to counter the effect of another card (including all modifying cards with it).',
+    rarity: 'common',
+    targeting: 'card',
+    effect: { type: 'cancel' },
+  },
+  {
+    kind: 'giant-shield',
+    name: 'Giant Shield',
+    text: "You are immune to other player's card effects until your next turn.",
+    rarity: 'common',
     targeting: 'self',
     effect: { type: 'shield' },
   },
   {
-    kind: 'lie-low',
-    name: 'Lie Low',
-    text: 'Nothing happens now. Next turn you play two cards.',
-    weight: 3,
-    targeting: 'self',
-    effect: { type: 'extra-plays', plays: 1 },
+    kind: 'adrenaline-rush',
+    name: 'Adrenaline Rush',
+    text: 'Steal 1 random card from another player. You may play another card this turn.',
+    rarity: 'rare',
+    targeting: 'player',
+    effect: { type: 'take-random', count: 1 },
+    mayPlay: 1,
   },
   {
-    kind: 'alibi',
-    name: 'Alibi',
-    text: "Play it any time a card's countdown is running to cancel that card, even another Alibi.",
-    weight: 1,
-    targeting: 'card',
-    effect: { type: 'cancel' },
+    kind: 'looting-spree',
+    name: 'Looting Spree',
+    text: 'Choose a card rarity, then steal 1 random card from another player. If it matches, repeat this effect on the same player.',
+    rarity: 'rare',
+    targeting: 'player',
+    effect: { type: 'loot', count: 1 },
+  },
+  {
+    kind: 'rough-em-up',
+    name: 'Rough ’Em Up',
+    text: 'Take 2 random cards from another player and discard them. If they still have more cards than you, steal 1 random card from them.',
+    rarity: 'rare',
+    targeting: 'player',
+    effect: { type: 'rough-up', discard: 2, steal: 1 },
+  },
+  {
+    kind: 'purify',
+    name: 'Purify',
+    text: 'Take up to 4 random cards from another player and discard them. This cannot reduce their hand below 3 cards.',
+    rarity: 'rare',
+    targeting: 'player',
+    effect: { type: 'discard-random', count: 4, floor: 3 },
+  },
+  {
+    kind: 'corpse-explosion',
+    name: 'Corpse Explosion',
+    text: 'Take 1 random card from every other player and discard them. If this eliminates a player, repeat this effect.',
+    rarity: 'rare',
+    targeting: 'everyone-else',
+    effect: { type: 'explode', each: 1 },
+  },
+  {
+    kind: 'raise-dead',
+    name: 'Raise Dead',
+    text: 'Discard your hand, then shuffle the discard pile and draw 6 cards.',
+    rarity: 'legendary',
+    targeting: 'self',
+    effect: { type: 'draw-discard', count: 6, dropHand: true },
   },
 ]
 
@@ -83,6 +142,10 @@ export function cardDef(kind: string): CardDef {
   const def = BY_KIND.get(kind)
   if (!def) throw new Error(`Unknown card kind: ${kind}`)
   return def
+}
+
+export function isCardKind(kind: unknown): kind is string {
+  return typeof kind === 'string' && BY_KIND.has(kind)
 }
 
 export function isCancelCard(kind: string): boolean {

@@ -43,17 +43,17 @@ test('spacers set each seat near its spot on the circle', () => {
   expect(container.querySelectorAll('.seats-top > *')).toHaveLength(0)
 })
 
-test('eight players: seats run clockwise from your left', () => {
+test('past six players only the first five opponents get seats', () => {
   const { container } = renderTable(7)
   expect(namesIn(container, '.seats-left')).toEqual(['Seat 1', 'Seat 0'])
-  expect(namesIn(container, '.seats-top')).toEqual(['Seat 2', 'Seat 3', 'Seat 4'])
-  expect(namesIn(container, '.seats-right')).toEqual(['Seat 5', 'Seat 6'])
+  expect(namesIn(container, '.seats-top')).toEqual(['Seat 2'])
+  expect(namesIn(container, '.seats-right')).toEqual(['Seat 3', 'Seat 4'])
   expect(screen.getByText('piles')).toBeInTheDocument()
   expect(screen.getByText('hand')).toBeInTheDocument()
 })
 
 test('the seat groups run left, top, right, so one row can line them up clockwise', () => {
-  const { container } = renderTable(7)
+  const { container } = renderTable(5)
   const ring = container.querySelector('.seats-ring')!
   expect([...ring.children].map((group) => group.className)).toEqual([
     'seats seats-left',
@@ -85,10 +85,10 @@ test('stacks and piles show their counts', () => {
     <>
       <CardStack count={12} />
       <Pile kind="draw" count={0} />
-      <Pile kind="discard" count={4} top="snatch" />
+      <Pile kind="discard" count={4} top="burgle" />
     </>,
   )
   expect(screen.getByRole('img', { name: '12 cards' })).toHaveTextContent('12')
   expect(screen.getByRole('img', { name: 'Draw pile, 0 cards' })).toBeInTheDocument()
-  expect(screen.getByRole('img', { name: 'Discard pile, 4 cards, Snatch on top' })).toBeVisible()
+  expect(screen.getByRole('img', { name: 'Discard pile, 4 cards, Burgle on top' })).toBeVisible()
 })

@@ -37,7 +37,7 @@ test('each seat carries its count and marks', () => {
   expect(c).toMatchObject({ host: true, away: true, left: false })
   expect(d).toMatchObject({ count: 0, out: true, left: true })
   expect(seating.turn?.id).toBe('b')
-  expect(seatTags(b)).toEqual(['Their turn', 'Watchdog'])
+  expect(seatTags(b)).toEqual(['Their turn', 'Giant Shield'])
   expect(seatTags(c)).toEqual(['Host', 'Away'])
   expect(seatTags(d)).toEqual(['Left', 'Out'])
   expect(seatTags({ ...seating.you!, turn: true })).toEqual(['Your turn', 'You'])

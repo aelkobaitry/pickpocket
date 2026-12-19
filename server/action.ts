@@ -1,3 +1,5 @@
+import { RARITIES } from '../src/game/index.js'
+import type { Rarity } from '../src/game/index.js'
 import type { ClientAction } from '../src/live/protocol.js'
 import { ApiError } from './errors.js'
 
@@ -15,8 +17,14 @@ export function parsePlayerAction(value: unknown): PlayerAction {
       if (raw.target === undefined) return { type: 'play', cardId }
       return { type: 'play', cardId, target: id(raw.target) }
     }
+    case 'endTurn':
+      return { type: 'endTurn' }
     case 'alibi':
       return { type: 'alibi', cardId: id(raw.cardId) }
+    case 'pickRarity': {
+      if (!RARITIES.includes(raw.rarity as Rarity)) throw badRequest()
+      return { type: 'pickRarity', rarity: raw.rarity as Rarity }
+    }
     case 'choose': {
       const ids = raw.cardIds
       if (!Array.isArray(ids) || ids.length > MAX_PICKS) throw badRequest()

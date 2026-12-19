@@ -140,7 +140,7 @@ describe('view fetching', () => {
   test('polls fast while a cancel window is open without a channel, then slows down', async () => {
     const t = setup()
     const deadline = Date.now() + 3_000
-    const played = { seat: 'fox', card: { id: 'c1', kind: 'snatch' } }
+    const played = { seat: 'fox', card: { id: 'c1', kind: 'burgle' } }
     t.fetchView.mockImplementation(async () => ({
       ...t.viewOf(),
       game: { phase: { kind: 'window', played, alibis: [], deadline } },
@@ -163,7 +163,7 @@ describe('view fetching', () => {
 
   test('a subscribed channel keeps the normal poll during a window', async () => {
     const t = setup()
-    const played = { seat: 'fox', card: { id: 'c1', kind: 'snatch' } }
+    const played = { seat: 'fox', card: { id: 'c1', kind: 'burgle' } }
     t.fetchView.mockImplementation(async () => ({
       ...t.viewOf(),
       game: { phase: { kind: 'window', played, alibis: [], deadline: Date.now() + 5_000 } },
@@ -178,8 +178,8 @@ describe('view fetching', () => {
 
   test('polls fast while a choice is open without a channel', async () => {
     const t = setup()
-    const played = { seat: 'fox', card: { id: 'c1', kind: 'torch' }, target: 'owl' }
-    const choices = [{ seat: 'owl', count: 3, answered: false }]
+    const played = { seat: 'fox', card: { id: 'c1', kind: 'burn' }, target: 'owl' }
+    const choices = [{ seat: 'owl', kind: 'cards' as const, count: 3, answered: false }]
     t.fetchView.mockImplementation(async () => ({
       ...t.viewOf(),
       game: { phase: { kind: 'choice', played, choices, deadline: Date.now() + 10_000 } },
@@ -192,7 +192,7 @@ describe('view fetching', () => {
 
   test('a channel that drops during a window goes back to the fast poll at once', async () => {
     const t = setup()
-    const played = { seat: 'fox', card: { id: 'c1', kind: 'snatch' } }
+    const played = { seat: 'fox', card: { id: 'c1', kind: 'burgle' } }
     t.fetchView.mockImplementation(async () => ({
       ...t.viewOf(),
       game: { phase: { kind: 'window', played, alibis: [], deadline: Date.now() + 20_000 } },

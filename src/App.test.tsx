@@ -56,7 +56,7 @@ describe('join screen', () => {
     const seated = screen.getByRole('list', { name: 'Seated' })
     expect(seated).toHaveTextContent('FoxhostOwlaway')
     expect(seated).not.toHaveTextContent('Cat')
-    expect(screen.getByText('2 of 8 seats taken · 1 watching')).toBeInTheDocument()
+    expect(screen.getByText('2 of 6 seats taken · 1 watching')).toBeInTheDocument()
     expect(screen.getByText('No game is on right now.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Take a seat' })).toBeEnabled()
   })
@@ -66,7 +66,7 @@ describe('join screen', () => {
     render(<App connect={connect} />)
     act(() => room.push(fakeView()))
     expect(screen.getByText('Nobody has sat down yet.')).toBeInTheDocument()
-    expect(screen.getByText('0 of 8 seats taken · nobody watching')).toBeInTheDocument()
+    expect(screen.getByText('0 of 6 seats taken · nobody watching')).toBeInTheDocument()
   })
 
   test('with a game on, joining waits for the next game', () => {
@@ -79,13 +79,13 @@ describe('join screen', () => {
     expect(screen.getByRole('button', { name: 'Join the next game' })).toBeInTheDocument()
   })
 
-  test('with 8 seated, joining watches', () => {
+  test('with 6 seated, joining watches', () => {
     const { room, connect } = fakeDeps()
     render(<App connect={connect} />)
-    const eight = Array.from({ length: 8 }, (_, i) => person(`P${i}`))
-    act(() => room.push(withPeople(eight)))
+    const six = Array.from({ length: 6 }, (_, i) => person(`P${i}`))
+    act(() => room.push(withPeople(six)))
     expect(screen.getByRole('button', { name: 'Watch' })).toBeInTheDocument()
-    expect(screen.getByText(/All 8 seats are taken/)).toBeInTheDocument()
+    expect(screen.getByText(/All 6 seats are taken/)).toBeInTheDocument()
   })
 
   test('fills in the last nickname', () => {

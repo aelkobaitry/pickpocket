@@ -1,5 +1,5 @@
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
-import { cardLabel, cardLook } from './cardLook.ts'
+import { RARITY_NAMES, cardLabel, cardLook } from './cardLook.ts'
 import type { CardSize } from './cardLook.ts'
 
 interface CardProps {
@@ -40,6 +40,7 @@ export function Card({
     'data-face': up ? 'up' : 'down',
     ...(cardId === undefined ? {} : { 'data-card-id': cardId }),
     ...(look ? { 'data-kind': kind, 'data-effect': look.effect } : {}),
+    ...(look?.rarity ? { 'data-rarity': look.rarity } : {}),
   }
   let content: ReactNode = null
   if (look) {
@@ -53,6 +54,11 @@ export function Card({
           {look.glyph}
         </span>
         {look.text && <span className="card-text">{look.text}</span>}
+        {look.rarity && (
+          <span className="card-rarity" aria-hidden="true">
+            {RARITY_NAMES[look.rarity]}
+          </span>
+        )}
       </>
     )
   }

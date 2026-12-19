@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { newGame } from '../src/game/index.js'
+import { describe, expect, it, vi } from 'vitest'
+import { newGame, parseDeck } from '../src/game/index.js'
 import type { GameState } from '../src/game/index.js'
+import { DECK_FILE } from './deck.js'
 import { ApiError } from './errors.js'
 import {
   addPerson,
@@ -18,6 +19,7 @@ import {
 import type { Person, Room, Status } from './room.js'
 
 const SEED = [1, 2, 3, 4]
+const DECK = parseDeck(DECK_FILE)
 const NOW = 1_000_000
 
 let nextOrder = 1
@@ -95,9 +97,9 @@ describe('promotion', () => {
     expect(promotionOrder(people).map((p) => p.id)).toEqual(['a', 'b', 'c'])
   })
 
-  it('fills seats up to 8 with no game running, in that order', () => {
+  it('fills seats up to 6 with no game running, in that order', () => {
     const people = [
-      ...seated(6),
+      ...seated(4),
       person('a', 'watching'),
       person('b', 'waiting'),
       person('c', 'watching'),
@@ -106,14 +108,28 @@ describe('promotion', () => {
     settle(d)
     expect(d.promotions).toEqual(['a', 'b'])
     expect(d.people.find((p) => p.id === 'c')!.status).toBe('watching')
-    const orders = ['s5', 'a', 'b'].map((id) => d.people.find((p) => p.id === id)!.seatOrder!)
+    const orders = ['s3', 'a', 'b'].map((id) => d.people.find((p) => p.id === id)!.seatOrder!)
     expect(orders[0]).toBeLessThan(orders[1])
     expect(orders[1]).toBeLessThan(orders[2])
   })
 
+  it('sends seats past the sixth back to waiting, latest seats first, and promotes nobody', () => {
+    const people = [...seated(8), person('w', 'waiting')]
+    const d = draftOf(room(), people, null)
+    settle(d)
+    expect(d.demotions).toEqual(['s6', 's7'])
+    expect(d.promotions).toEqual([])
+    expect(d.people.filter((p) => p.status === 'seated')).toHaveLength(6)
+    expect(d.people.find((p) => p.id === 's7')).toMatchObject({
+      status: 'waiting',
+      seatOrder: null,
+    })
+    expect(hasChanges(d)).toBe(true)
+  })
+
   it('does not promote while a game runs', () => {
     const people = [...seated(3), person('w', 'waiting')]
-    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const d = draftOf(room(game), people, null)
     settle(d)
     expect(d.promotions).toEqual([])
@@ -128,7 +144,7 @@ describe('applyPresence', () => {
       person('x', 'watching', { stale: true }),
     ]
     people[1].stale = true
-    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
 
     const running = draftOf(room(game), people, null)
     applyPresence(running, NOW)
@@ -140,7 +156,7 @@ describe('applyPresence', () => {
   })
 
   it('never deletes the caller for staleness', () => {
-    const people = [...seated(8), person('w', 'watching', { stale: true, away: true })]
+    const people = [...seated(6), person('w', 'watching', { stale: true, away: true })]
     const d = draftOf(room(), people, 'w')
     applyPresence(d, NOW)
     expect(hasChanges(d)).toBe(false)
@@ -149,7 +165,7 @@ describe('applyPresence', () => {
   it('marks seats away when their person left or is gone, not when stale, and the caller back', () => {
     const people = [...seated(3), person('quit', 'left')]
     people[1].away = true
-    let game = newGame(['s0', 's1', 's2', 'quit', 'gone'], SEED, NOW)
+    let game = newGame(['s0', 's1', 's2', 'quit', 'gone'], SEED, NOW, DECK)
     game = { ...game, seats: game.seats.map((s) => (s.id === 's0' ? { ...s, away: true } : s)) }
     const d = draftOf(room(game), people, 's0')
     applyPresence(d, NOW)
@@ -160,7 +176,7 @@ describe('applyPresence', () => {
 
   it('keeps a seat an older server marked away for staleness until its own player comes back', () => {
     const people = seated(3).map((p) => (p.id === 's1' ? { ...p, away: true } : p))
-    let game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    let game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     game = { ...game, seats: game.seats.map((s) => (s.id === 's1' ? { ...s, away: true } : s)) }
     const other = draftOf(room(game), people, 's0')
     applyPresence(other, NOW)
@@ -172,7 +188,7 @@ describe('applyPresence', () => {
   })
 
   it('leaves a stale player on turn the full turn, then plays at random at its deadline', () => {
-    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const turn = game.seats[game.turn.seat].id
     const people = seated(3).map((p) => (p.id === turn ? { ...p, away: true } : p))
     const caller = people.find((p) => p.id !== turn)!.id
@@ -193,7 +209,7 @@ describe('applyPresence', () => {
   })
 
   it("clears a missed turn's away mark only on that player's own request", () => {
-    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const turn = game.seats[game.turn.seat].id
     const caller = game.seats.find((s) => s.id !== turn)!.id
     const deadline = NOW + game.config.turnMs
@@ -224,12 +240,12 @@ describe('applyPresence', () => {
   })
 
   it('gives stale choosers the full choice time', () => {
-    const base = newGame(['s0', 's1', 's2'], SEED, NOW)
-    const shakedown = { id: 'k', kind: 'shakedown' }
+    const base = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
+    const cityTax = { id: 'k', kind: 'city-tax' }
     const game: GameState = {
       ...base,
-      turn: { seat: 2, playsLeft: 1 },
-      phase: { kind: 'window', played: { seat: 's2', card: shakedown }, alibis: [], deadline: NOW },
+      turn: { seat: 2, playsLeft: 1, bonusPlays: 0 },
+      phase: { kind: 'window', played: { seat: 's2', card: cityTax }, alibis: [], deadline: NOW },
     }
     const people = seated(3).map((p) => (p.id === 's2' ? p : { ...p, away: true }))
     const d = draftOf(room(game), people, 's2')
@@ -253,18 +269,18 @@ describe('applyPresence', () => {
   })
 
   it('marks the caller back before marking a seat earlier in order away', () => {
-    const base = newGame(['s0', 's1', 's2'], SEED, NOW)
-    const shakedown = { id: 'k', kind: 'shakedown' }
+    const base = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
+    const cityTax = { id: 'k', kind: 'city-tax' }
     const game: GameState = {
       ...base,
       seats: base.seats.map((s) => (s.id === 's1' ? { ...s, away: true } : s)),
-      turn: { seat: 2, playsLeft: 1 },
+      turn: { seat: 2, playsLeft: 1, bonusPlays: 0 },
       phase: {
         kind: 'choice',
-        played: { seat: 's2', card: shakedown },
+        played: { seat: 's2', card: cityTax },
         choices: [
-          { seat: 's0', pickFrom: 'own-hand', count: 1 },
-          { seat: 's1', pickFrom: 'own-hand', count: 1 },
+          { kind: 'cards', seat: 's0', pickFrom: 'own-hand', count: 1 },
+          { kind: 'cards', seat: 's1', pickFrom: 'own-hand', count: 1 },
         ],
         deadline: NOW + 10_000,
       },
@@ -285,7 +301,7 @@ describe('applyPresence', () => {
   })
 
   it('changes nothing when everyone is fresh', () => {
-    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const d = draftOf(room(game), seated(3), 's1')
     applyPresence(d, NOW)
     expect(hasChanges(d)).toBe(false)
@@ -295,28 +311,28 @@ describe('applyPresence', () => {
 describe('addPerson', () => {
   const joiner = { id: 'new', nickname: 'New', tokenHash: new Uint8Array(32) }
 
-  it('seats with no game until 8 are seated, then watches', () => {
-    const d = draftOf(room(), seated(7), null)
+  it('seats with no game until 6 are seated, then watches', () => {
+    const d = draftOf(room(), seated(5), null)
     expect(addPerson(d, joiner)).toBe('seated')
-    const full = draftOf(room(), seated(8), null)
+    const full = draftOf(room(), seated(6), null)
     expect(addPerson(full, joiner)).toBe('watching')
   })
 
-  it('waits mid-game while seated + waiting < 8, then watches', () => {
-    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+  it('waits mid-game while seated + waiting < 6, then watches', () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const people = [
       ...seated(3),
-      ...Array.from({ length: 4 }, (_, i) => person(`w${i}`, 'waiting')),
+      ...Array.from({ length: 2 }, (_, i) => person(`w${i}`, 'waiting')),
     ]
     expect(addPerson(draftOf(room(game), people, null), joiner)).toBe('waiting')
-    people.push(person('w4', 'waiting'))
+    people.push(person('w2', 'waiting'))
     expect(addPerson(draftOf(room(game), people, null), joiner)).toBe('watching')
   })
 
   it('refuses a 51st person', () => {
     const people = [
-      ...seated(8),
-      ...Array.from({ length: 42 }, (_, i) => person(`x${i}`, 'watching')),
+      ...seated(6),
+      ...Array.from({ length: 44 }, (_, i) => person(`x${i}`, 'watching')),
     ]
     expect(errorOf(() => addPerson(draftOf(room(), people, null), joiner))).toBe('409 room-full')
   })
@@ -324,7 +340,7 @@ describe('addPerson', () => {
 
 describe('removePerson', () => {
   it('deletes the row and promotes with no game running', () => {
-    const people = [...seated(8), person('x', 'watching')]
+    const people = [...seated(6), person('x', 'watching')]
     const d = draftOf(room(), people, 's3')
     removePerson(d, NOW)
     settle(d)
@@ -333,7 +349,7 @@ describe('removePerson', () => {
   })
 
   it('leaves a seat in a running game to a bot', () => {
-    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const d = draftOf(room(game), seated(3), 's1')
     removePerson(d, NOW)
     settle(d)
@@ -345,7 +361,7 @@ describe('removePerson', () => {
   })
 
   it('deletes someone waiting mid-game', () => {
-    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const d = draftOf(room(game), [...seated(3), person('w', 'waiting')], 'w')
     removePerson(d, NOW)
     expect(d.deletes).toEqual(['w'])
@@ -356,7 +372,7 @@ describe('removePerson', () => {
 describe('clearing a finished game', () => {
   function over(): GameState {
     return {
-      ...newGame(['s0', 's1', 's2'], SEED, NOW),
+      ...newGame(['s0', 's1', 's2'], SEED, NOW, DECK),
       phase: { kind: 'over', winners: ['s0'], tie: false },
     }
   }
@@ -396,8 +412,39 @@ describe('clearing a finished game', () => {
     expect(hasChanges(d)).toBe(true)
   })
 
+  it('clears a stored game from the old card set, running or over, and seats people again', () => {
+    const current = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
+    const { rules: _, ...rest } = current
+    const oldRunning = {
+      ...rest,
+      seats: rest.seats.map((s) => ({
+        ...s,
+        hand: [{ id: 'c1', kind: 'rummage' }],
+        extraPlays: 0,
+      })),
+    } as unknown as GameState
+    const oldOver = {
+      ...oldRunning,
+      phase: { kind: 'over', winners: ['s0'], tie: false },
+    } as GameState
+    for (const old of [oldRunning, oldOver]) {
+      const people = [...seated(3), person('q', 'left'), person('w', 'waiting')]
+      const d = draftOf(room(old), people, 's1')
+      applyPresence(d, NOW)
+      expect(d.room.game).toBeNull()
+      expect(d.room.seatNames).toBeNull()
+      expect(d.deletes).toEqual(['q'])
+      expect(d.promotions).toEqual(['w'])
+      expect(hasChanges(d)).toBe(true)
+      expect(roomView(d, 8, NOW).game).toBeNull()
+    }
+    const kept = draftOf(room(current), seated(3), 's1')
+    applyPresence(kept, NOW)
+    expect(kept.room.game).toBe(current)
+  })
+
   it('keeps a running game nobody is at, and changes nothing with no game', () => {
-    const running = draftOf(room(newGame(['s0', 's1', 's2'], SEED, NOW)), [], null)
+    const running = draftOf(room(newGame(['s0', 's1', 's2'], SEED, NOW, DECK)), [], null)
     settle(running)
     expect(running.room.game).not.toBeNull()
     const empty = draftOf(room(), [], null)
@@ -412,7 +459,7 @@ describe('takeAction', () => {
     expect(takeAction(draftOf(room(), people, 's0'), { type: 'alibi', cardId: 'c' }, NOW)).toEqual(
       new ApiError(403, 'not-playing'),
     )
-    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const refused = takeAction(
       draftOf(room(game), people, 'w'),
       { type: 'alibi', cardId: 'c' },
@@ -422,8 +469,8 @@ describe('takeAction', () => {
   })
 
   it("plays for the caller's seat and returns engine errors as 409s", () => {
-    const base = newGame(['s0', 's1', 's2'], SEED, NOW)
-    const card = { id: 'dog', kind: 'watchdog' }
+    const base = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
+    const card = { id: 'dog', kind: 'giant-shield' }
     const game: GameState = {
       ...base,
       seats: base.seats.map((s, i) => (i === base.turn.seat ? { ...s, hand: [card] } : s)),
@@ -449,9 +496,9 @@ describe('takeAction', () => {
   })
 
   it('settles the room in the same save when a pick ends the game', () => {
-    const base = newGame(['s0', 's1', 's2'], SEED, NOW)
-    const torch = { id: 't', kind: 'torch' }
-    const hand = ['a', 'b', 'c', 'd'].map((id) => ({ id, kind: 'snatch' }))
+    const base = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
+    const loot = { id: 't', kind: 'looting-spree' }
+    const hand = ['a', 'b', 'c', 'd'].map((id) => ({ id, kind: 'burgle' }))
     const game: GameState = {
       ...base,
       seats: [
@@ -459,11 +506,11 @@ describe('takeAction', () => {
         { ...base.seats[1], hand },
         { ...base.seats[2], hand: [], out: true },
       ],
-      turn: { seat: 0, playsLeft: 1 },
+      turn: { seat: 0, playsLeft: 1, bonusPlays: 0 },
       phase: {
         kind: 'choice',
-        played: { seat: 's0', card: torch, target: 's1' },
-        choices: [{ seat: 's1', pickFrom: 'own-hand', count: 3 }],
+        played: { seat: 's0', card: loot, target: 's1' },
+        choices: [{ kind: 'rarity', seat: 's0' }],
         deadline: NOW + 10_000,
       },
     }
@@ -474,12 +521,12 @@ describe('takeAction', () => {
       person('w', 'waiting'),
       person('x', 'watching'),
     ]
-    const d = draftOf(room(game), people, 's1')
+    const d = draftOf(room(game), people, 's0')
     applyPresence(d, NOW)
-    expect(takeAction(d, { type: 'choose', cardIds: ['a', 'b', 'c'] }, NOW)).toBeNull()
+    expect(takeAction(d, { type: 'pickRarity', rarity: 'common' }, NOW)).toBeNull()
     settle(d)
-    expect(d.room.game!.phase).toEqual({ kind: 'over', winners: ['s1'], tie: false })
-    expect(d.deletes.sort()).toEqual(['s0', 's2'])
+    expect(d.room.game!.phase).toEqual({ kind: 'over', winners: ['s0'], tie: false })
+    expect(d.deletes.sort()).toEqual(['s1', 's2'])
     expect(d.promotions).toEqual(['w', 'x'])
   })
 })
@@ -491,7 +538,7 @@ describe('startGame', () => {
   })
 
   it('needs no game running and 3 seats', () => {
-    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const people = seated(3)
     expect(errorOf(() => startGame(draftOf(room(game), people, 's0'), NOW, SEED))).toBe(
       '409 game-running',
@@ -503,6 +550,40 @@ describe('startGame', () => {
     expect(errorOf(() => startGame(draftOf(room(), two, two[0].id), NOW, SEED))).toBe(
       '409 not-enough-players',
     )
+  })
+
+  it('refuses to start with a readable error when the deck file is wrong or too small', () => {
+    const start = (file: unknown) => {
+      try {
+        startGame(draftOf(room(), seated(3), 's0'), NOW, SEED, file)
+      } catch (error) {
+        if (error instanceof ApiError)
+          return { status: error.status, code: error.code, detail: error.detail }
+        throw error
+      }
+      return null
+    }
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(start({ cards: { rummage: 30 } })).toEqual({
+      status: 500,
+      code: 'bad-deck',
+      detail: expect.stringMatching(/^"rummage" is not a card id\./),
+    })
+    expect(start({ cards: { burgle: 'lots' } })).toMatchObject({ code: 'bad-deck' })
+    expect(start({ cards: { burgle: 20 } })).toEqual({
+      status: 500,
+      code: 'bad-deck',
+      detail: 'The deck has 20 cards, but dealing 7 to 3 players needs 21.',
+    })
+    expect(start({ cards: { burgle: 20, burn: 1 } })).toBeNull()
+    expect(quiet).toHaveBeenCalledTimes(3)
+    quiet.mockRestore()
+  })
+
+  it('starts with up to 6 seated', () => {
+    const d = draftOf(room(), seated(6), 's0')
+    startGame(d, NOW, SEED)
+    expect(d.room.game!.seats).toHaveLength(6)
   })
 
   it('deals the seated people in seat order and names every seat', () => {
@@ -519,7 +600,7 @@ describe('startGame', () => {
 
 describe('roomView', () => {
   it('lists players in seat order, then everyone else by join order', () => {
-    const game = newGame(['s2', 's0', 's1'], SEED, NOW)
+    const game = newGame(['s2', 's0', 's1'], SEED, NOW, DECK)
     const people = [person('w', 'waiting'), ...seated(3)]
     const view = roomView(draftOf(room(game), people, 's0'), 7, NOW)
     expect(view.room.people.map((p) => p.id)).toEqual(['s2', 's0', 's1', 'w'])
@@ -530,7 +611,7 @@ describe('roomView', () => {
   })
 
   it('marks people away who are stale or whose seat a bot plays', () => {
-    let game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    let game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     game = { ...game, seats: game.seats.map((s) => (s.id === 's2' ? { ...s, away: true } : s)) }
     const people = seated(3)
     people[1].away = true
@@ -544,7 +625,7 @@ describe('roomView', () => {
   })
 
   it('shows a watcher the table and nobody a hand', () => {
-    const game = newGame(['s0', 's1', 's2'], SEED, NOW)
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const people = [...seated(3), person('w', 'watching')]
     const view = roomView(draftOf(room(game), people, 'w'), 7, NOW)
     expect(view.game!.you).toBeNull()

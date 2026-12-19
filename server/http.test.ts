@@ -68,6 +68,15 @@ describe('serve', () => {
     expect(known.status).toBe(409)
     expect(await known.json()).toEqual({ error: 'game-running' })
 
+    const explained = await serve(post('{}'), 'POST', async () => {
+      throw new ApiError(500, 'bad-deck', 'The deck has no cards in it.')
+    })
+    expect(explained.status).toBe(500)
+    expect(await explained.json()).toEqual({
+      error: 'bad-deck',
+      detail: 'The deck has no cards in it.',
+    })
+
     const quiet = console.error
     console.error = () => {}
     try {

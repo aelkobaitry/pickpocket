@@ -1,5 +1,7 @@
+import { RARITIES } from './cards.js'
+import type { Rarity } from './cards.js'
 import type { Card } from './deck.js'
-import type { Choice, GameState, LogEntry, Phase, Played, Seat } from './types.js'
+import type { CardChoice, GameState, LogEntry, Phase, Played, Seat } from './types.js'
 
 export interface SeatView {
   id: string
@@ -7,8 +9,6 @@ export interface SeatView {
   out: boolean
   shielded: boolean
   away: boolean
-  // Public because Lie Low is played face up and its resolution is logged.
-  extraPlays: number
 }
 
 export interface PlayedView {
@@ -19,18 +19,17 @@ export interface PlayedView {
 
 export interface ChoiceView {
   seat: string
+  kind: 'cards' | 'rarity'
   count: number
   answered: boolean
 }
 
-export interface MyChoiceView {
-  count: number
-  from: string
-  cards: Card[]
-}
+export type MyChoiceView =
+  | { kind: 'cards'; count: number; from: string; cards: Card[] }
+  | { kind: 'rarity'; from: string; options: Rarity[] }
 
 export type PhaseView =
-  | { kind: 'play'; deadline: number }
+  | { kind: 'play'; deadline: number; optional?: true }
   | { kind: 'window'; played: PlayedView; alibis: PlayedView[]; deadline: number }
   | {
       kind: 'choice'
@@ -45,7 +44,10 @@ export interface PlayerView {
   you: string | null
   hand: Card[] | null
   seats: SeatView[]
-  discard: Card[]
+  // Only the top: Scavenge and Raise Dead draw from the pile at random, and the whole pile before
+  // and after would show what they drew.
+  discardTop: Card | null
+  discardCount: number
   drawCount: number
   turn: { seat: string; playsLeft: number }
   finishOrder: string[][]
@@ -58,16 +60,18 @@ export function viewFor(state: GameState, seatId: string | null): PlayerView {
   const me = seatId === null ? undefined : state.seats.find((s) => s.id === seatId)
   if (seatId !== null && !me) throw new Error(`Unknown seat: ${seatId}`)
   const { turnMs, windowMs, choiceMs, botDelayMs } = state.config
+  const top = state.discard.at(-1)
   return {
     you: me ? me.id : null,
     hand: me ? cardsOf(me.hand) : null,
     seats: state.seats.map(seatView),
-    discard: cardsOf(state.discard),
+    discardTop: top ? cardOf(top) : null,
+    discardCount: state.discard.length,
     drawCount: state.drawPile.length,
     turn: { seat: state.seats[state.turn.seat].id, playsLeft: state.turn.playsLeft },
     finishOrder: state.finishOrder.map((group) => group.slice()),
     phase: phaseView(state, me),
-    log: state.log.map(logView),
+    log: state.log.map((entry) => logView(entry, me?.id ?? null)),
     config: { turnMs, windowMs, choiceMs, botDelayMs },
   }
 }
@@ -79,7 +83,6 @@ function seatView(seat: Seat): SeatView {
     out: seat.out,
     shielded: seat.shielded,
     away: seat.away,
-    extraPlays: seat.extraPlays,
   }
 }
 
@@ -87,7 +90,9 @@ function phaseView(state: GameState, me: Seat | undefined): PhaseView {
   const phase: Phase = state.phase
   switch (phase.kind) {
     case 'play':
-      return { kind: 'play', deadline: phase.deadline }
+      return phase.optional
+        ? { kind: 'play', deadline: phase.deadline, optional: true }
+        : { kind: 'play', deadline: phase.deadline }
     case 'window':
       return {
         kind: 'window',
@@ -96,12 +101,22 @@ function phaseView(state: GameState, me: Seat | undefined): PhaseView {
         deadline: phase.deadline,
       }
     case 'choice': {
-      const open = me && phase.choices.find((c) => c.seat === me.id && !c.picked)
+      const open = me && phase.choices.find((c) => c.seat === me.id && c.picked === undefined)
+      let mine: MyChoiceView | undefined
+      if (open?.kind === 'cards') mine = myCards(state, open)
+      else if (open?.kind === 'rarity') {
+        mine = { kind: 'rarity', from: phase.played.target!, options: RARITIES.slice() }
+      }
       return {
         kind: 'choice',
         played: playedView(phase.played),
-        choices: phase.choices.map((c) => ({ seat: c.seat, count: c.count, answered: !!c.picked })),
-        ...(open ? { mine: myChoice(state, open) } : {}),
+        choices: phase.choices.map((c) => ({
+          seat: c.seat,
+          kind: c.kind,
+          count: c.kind === 'cards' ? c.count : 1,
+          answered: c.picked !== undefined,
+        })),
+        ...(mine ? { mine } : {}),
         deadline: phase.deadline,
       }
     }
@@ -110,13 +125,13 @@ function phaseView(state: GameState, me: Seat | undefined): PhaseView {
   }
 }
 
-function myChoice(state: GameState, choice: Choice): MyChoiceView {
+function myCards(state: GameState, choice: CardChoice): MyChoiceView {
   const from = choice.pickFrom === 'own-hand' ? choice.seat : choice.pickFrom.seat
   const source = state.seats.find((s) => s.id === from)!
   const cards = cardsOf(source.hand)
   // Another seat's hand is in arrival order, which would reveal its draws and earlier picks.
   if (from !== choice.seat) cards.sort((a, b) => byId(a.id, b.id))
-  return { count: choice.count, from, cards }
+  return { kind: 'cards', count: choice.count, from, cards }
 }
 
 function byId(a: string, b: string): number {
@@ -130,7 +145,7 @@ function playedView(played: Played): PlayedView {
 }
 
 // Rebuilt field by field so a future private field on an entry never reaches a browser by default.
-function logView(entry: LogEntry): LogEntry {
+function logView(entry: LogEntry, me: string | null): LogEntry {
   switch (entry.type) {
     case 'turn':
       return { at: entry.at, type: entry.type, seat: entry.seat, drew: entry.drew }
@@ -143,6 +158,13 @@ function logView(entry: LogEntry): LogEntry {
         ...(entry.target === undefined ? {} : { target: entry.target }),
         ...(entry.auto ? { auto: true } : {}),
       }
+    case 'pass':
+      return {
+        at: entry.at,
+        type: entry.type,
+        seat: entry.seat,
+        ...(entry.auto ? { auto: true } : {}),
+      }
     case 'alibi':
     case 'cancelled':
       return { at: entry.at, type: entry.type, seat: entry.seat, card: cardOf(entry.card) }
@@ -153,6 +175,15 @@ function logView(entry: LogEntry): LogEntry {
         seat: entry.seat,
         from: entry.from,
         count: entry.count,
+        ...(entry.seat === me && entry.cards ? { cards: cardsOf(entry.cards) } : {}),
+      }
+    case 'drew':
+      return {
+        at: entry.at,
+        type: entry.type,
+        seat: entry.seat,
+        count: entry.count,
+        ...(entry.seat === me && entry.cards ? { cards: cardsOf(entry.cards) } : {}),
       }
     case 'burned':
       return { at: entry.at, type: entry.type, seat: entry.seat, cards: cardsOf(entry.cards) }

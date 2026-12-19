@@ -17,6 +17,8 @@ export interface PlayControls {
   error: string | null
   target(cardId: string, target?: string): void
   cancel(): void
+  // Set only while an optional play is yours.
+  endTurn?: () => void
 }
 
 export function usePlay(game: PlayerView): PlayControls {
@@ -72,5 +74,13 @@ export function usePlay(game: PlayerView): PlayControls {
       setPending(null)
       setError(null)
     },
+    ...(ready && game.phase.kind === 'play' && game.phase.optional
+      ? {
+          endTurn() {
+            setPending(null)
+            void send({ type: 'endTurn' })
+          },
+        }
+      : {}),
   }
 }

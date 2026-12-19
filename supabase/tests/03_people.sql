@@ -87,23 +87,23 @@ begin
     '23514', '%people_seated_has_seat_order%'
   );
 
-  -- At most 8 seated per room, by insert or by update.
-  for i in 1..8 loop
+  -- At most 6 seated per room, by insert or by update.
+  for i in 1..6 loop
     perform pg_temp.add('Seat' || i, 'seated');
   end loop;
-  perform pg_temp.expect_error($$select pg_temp.add('Seat9', 'seated')$$, '23514', '%at most 8%');
+  perform pg_temp.expect_error($$select pg_temp.add('Seat7', 'seated')$$, '23514', '%at most 6%');
   perform pg_temp.expect_error(
     $$update public.people
       set status = 'seated', seat_order = nextval('public.people_seat_order_seq')
       where nickname = 'x'$$,
-    '23514', '%at most 8%'
+    '23514', '%at most 6%'
   );
-  update public.people set status = 'waiting', seat_order = null where nickname = 'Seat8';
+  update public.people set status = 'waiting', seat_order = null where nickname = 'Seat6';
   update public.people
   set status = 'seated', seat_order = nextval('public.people_seat_order_seq')
   where nickname = 'x';
-  if (select count(*) from public.people where status = 'seated') <> 8 then
-    raise exception 'expected 8 seated after swapping one seat';
+  if (select count(*) from public.people where status = 'seated') <> 6 then
+    raise exception 'expected 6 seated after swapping one seat';
   end if;
 
   -- Seat order is unique per room.

@@ -74,8 +74,8 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
       ],
       windowMs: WINDOW_MS,
     })
-    const snatch = mover.locator('.player-hand button.card[data-effect="take-random"]').first()
-    await expect(snatch).toBeVisible(SOON)
+    const burgle = mover.locator('.player-hand button.card[data-effect="take-random"]').first()
+    await expect(burgle).toBeVisible(SOON)
     for (const player of [target, third]) {
       await expect(
         player.locator('.player-hand button.card[data-effect="cancel"]'),
@@ -83,11 +83,11 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
     }
 
     if (testInfo.project.use.hasTouch) {
-      await snatch.tap()
-      await expect(snatch).toHaveAttribute('aria-pressed', 'true')
-      await snatch.tap()
+      await burgle.tap()
+      await expect(burgle).toHaveAttribute('aria-pressed', 'true')
+      await burgle.tap()
     } else {
-      await snatch.click()
+      await burgle.click()
     }
     const picker = mover.getByRole('group', { name: /: pick a player\.$/ })
     await picker.locator('button[data-target-id]', { hasText: targetName }).click()

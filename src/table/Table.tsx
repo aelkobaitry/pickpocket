@@ -19,7 +19,6 @@ interface TableProps {
 }
 
 export function Table({ game, seating, header, note, status, onPlay }: TableProps) {
-  const top = game.discard.at(-1)
   const bottom =
     seating.you && game.hand ? (
       <YourPlace seat={seating.you} hand={game.hand} onPlay={onPlay} />
@@ -38,7 +37,7 @@ export function Table({ game, seating, header, note, status, onPlay }: TableProp
       center={
         <>
           <Pile kind="draw" count={game.drawCount} />
-          <Pile kind="discard" count={game.discard.length} top={top?.kind} />
+          <Pile kind="discard" count={game.discardCount} top={game.discardTop?.kind} />
         </>
       }
       status={status}

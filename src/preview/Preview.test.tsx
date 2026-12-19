@@ -4,21 +4,30 @@ import Preview from './Preview'
 
 test.each([
   ['3', 2],
-  ['8', 7],
+  ['6', 5],
 ])('the %s-player table shows every opponent and a full hand', (mode, opponents) => {
   render(<Preview mode={mode} />)
   const hand = screen.getByRole('group', { name: 'Your hand' })
-  expect(hand.querySelectorAll('button.card')).toHaveLength(CARD_DEFS.length)
+  expect(hand.querySelectorAll('button.card')).toHaveLength(7)
+  const rarities = [...hand.querySelectorAll('button.card')].map((c) =>
+    c.getAttribute('data-rarity'),
+  )
+  expect(new Set(rarities)).toEqual(new Set(['common', 'rare', 'legendary']))
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(opponents)
 })
 
-test('the 8-player table shows every seat mark', () => {
-  render(<Preview mode="8" />)
+test('the 6-player table shows every seat mark', () => {
+  render(<Preview mode="6" />)
   expect(screen.getByRole('group', { name: 'Magpie, 7 cards, Their turn' })).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'Fox, 5 cards, Host' })).toBeInTheDocument()
-  expect(screen.getByRole('group', { name: 'Raven, 8 cards, Watchdog' })).toBeInTheDocument()
-  expect(screen.getByRole('group', { name: 'Badger, 6 cards, Away' })).toBeInTheDocument()
-  expect(screen.getByRole('group', { name: 'Lynx, 0 cards, Out' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Raven, 8 cards, Giant Shield' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Otter, 3 cards, Away' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Badger, 0 cards, Out' })).toBeInTheDocument()
+})
+
+test('a bigger player count shows the biggest real game', () => {
+  render(<Preview mode="8" />)
+  expect(document.querySelectorAll('.seat-slot')).toHaveLength(5)
 })
 
 test('fewer than three players shows the smallest real game', () => {
@@ -41,7 +50,7 @@ test('the huge-hand table deals forty-five cards', () => {
 test('the watching table has every seat and no hand', () => {
   render(<Preview mode="watch" />)
   expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
-  expect(document.querySelectorAll('.seat')).toHaveLength(8)
+  expect(document.querySelectorAll('.seat')).toHaveLength(6)
 })
 
 test('the cards page shows each card in every size', () => {
@@ -67,10 +76,32 @@ test('the choice previews ask the picker, with cards to pick that can be tried',
   expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
 })
 
+test('the rarity preview offers the three rarities', () => {
+  render(<Preview mode="rarity" />)
+  const panel = screen.getByRole('region', { name: 'Pick a rarity to loot from Fox’s hand.' })
+  const group = screen.getByRole('group', { name: 'Rarities' })
+  expect(panel).toContainElement(group)
+  expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+    'Common',
+    'Rare',
+    'Legendary',
+  ])
+})
+
+test('the more preview offers another play or End turn', () => {
+  render(<Preview mode="more" />)
+  expect(screen.getByText(/You may play another card, or end your turn\./)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'End turn' })).toBeInTheDocument()
+  expect(screen.getByText('You took a card from Fox: Pickpocket.')).toBeInTheDocument()
+})
+
 test.each([
   ['give', 'Pick 1 card to give to Magpie.', 'Fox has picked.'],
-  ['burn', 'Pick 3 cards to burn.', '0 of 3 picked'],
-  ['pick-wait', 'Magpie played Torch at Fox.', 'Waiting for Fox to pick 3 cards to burn…'],
+  [
+    'pick-wait',
+    'Magpie played Pickpocket at Fox.',
+    'Waiting for Fox to pick 1 card to take from Fox’s hand…',
+  ],
 ])('the %s preview shows its panel', (mode, heading, text) => {
   render(<Preview mode={mode} />)
   expect(screen.getByRole('region', { name: heading })).toHaveTextContent(text)
@@ -100,6 +131,6 @@ test('the watching game-over preview has no hand and says you’re watching', ()
   expect(
     screen.getByText('You’re watching. You’ll get a seat if one frees up.'),
   ).toBeInTheDocument()
-  expect(screen.getByRole('list', { name: 'Finishing order' }).children).toHaveLength(7)
-  expect(screen.getByText('8 seated for the next game.')).toBeInTheDocument()
+  expect(screen.getByRole('list', { name: 'Finishing order' }).children).toHaveLength(6)
+  expect(screen.getByText('6 seated for the next game.')).toBeInTheDocument()
 })

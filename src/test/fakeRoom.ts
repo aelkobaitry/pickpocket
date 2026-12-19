@@ -28,7 +28,15 @@ export function fakeGame(
       ? null
       : Array.from({ length: counts[mine] }, (_, i) => ({
           id: `c${i + 1}`,
-          kind: ['rummage', 'snatch', 'shakedown', 'torch', 'watchdog', 'lie-low', 'alibi'][i % 7],
+          kind: [
+            'pickpocket',
+            'burgle',
+            'city-tax',
+            'burn',
+            'giant-shield',
+            'scavenge',
+            'decoy-trap',
+          ][i % 7],
         }))
   return {
     you: mine < 0 ? null : you,
@@ -39,10 +47,10 @@ export function fakeGame(
       out: false,
       shielded: false,
       away: false,
-      extraPlays: 0,
     })),
-    discard: [],
-    drawCount: seatIds.length * 6 - 1,
+    discardTop: null,
+    discardCount: 0,
+    drawCount: 11,
     turn: { seat: seatIds[0], playsLeft: 1 },
     finishOrder: [],
     phase: { kind: 'play', deadline: 60_000 },

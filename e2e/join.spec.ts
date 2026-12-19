@@ -51,7 +51,7 @@ test('join, reconnect after a reload, a taken nickname, then leave', async ({
       guard(second, unexpected)
       await second.goto('/')
       await expect(second.getByRole('list', { name: 'Seated' })).toContainText(nickname)
-      await expect(second.getByText('1 of 8 seats taken')).toBeVisible()
+      await expect(second.getByText('1 of 6 seats taken')).toBeVisible()
       await screenshot(second, testInfo, 'join-seated')
 
       const secondBox = second.getByRole('textbox', { name: 'Your nickname' })

@@ -39,6 +39,7 @@ const ENGINE_ERRORS: Record<string, string> = {
   'illegal-target': 'That player can’t be targeted now. Pick someone else.',
   'target-required': 'That card needs a player. Pick one.',
   'no-target-allowed': 'That card doesn’t take a player.',
+  'must-play': 'You still have to play a card this turn.',
   'game-over': 'The game is over.',
   'seat-out': 'You’re out of this game.',
 }
@@ -122,6 +123,12 @@ export function waitingText(game: PlayerView, names: Names): string {
   const who = (id: string) => nameOf(game, names, id)
   switch (phase.kind) {
     case 'play': {
+      if (phase.optional) {
+        if (game.turn.seat !== game.you) {
+          return `Waiting for ${who(game.turn.seat)} to play another card or end their turn…`
+        }
+        return 'You may play another card, or end your turn.'
+      }
       if (game.turn.seat !== game.you) return `Waiting for ${who(game.turn.seat)} to play a card…`
       const left = game.turn.playsLeft
       return left > 1 ? `Your turn: play a card. ${left} plays left.` : 'Your turn: play a card.'
@@ -163,18 +170,26 @@ export function logText(
       if (!before) return `${text}.`
       return `${text} to cancel ${whose(game, names, before.seat)} ${cardName(before.card.kind)}.`
     }
+    case 'pass':
+      if (entry.auto) return `${possessive(game, names, entry.seat)} turn ended when time ran out.`
+      return `${who(entry.seat, true)} ended ${entry.seat === game.you ? 'your' : 'their'} turn.`
     case 'cancelled':
       return `${possessive(game, names, entry.seat)} ${cardName(entry.card.kind)} was cancelled.`
     case 'took': {
       const n = entry.count === 1 ? 'a card' : plural(entry.count)
+      const named = cardsNamed(entry.cards)
       if (gaveTo(game.log, index, entry.seat)) {
-        return `${who(entry.from, true)} gave ${who(entry.seat)} ${n}.`
+        return `${who(entry.from, true)} gave ${who(entry.seat)} ${n}${named}.`
       }
-      return `${who(entry.seat, true)} took ${n} from ${who(entry.from)}.`
+      return `${who(entry.seat, true)} took ${n} from ${who(entry.from)}${named}.`
+    }
+    case 'drew': {
+      const n = entry.count === 1 ? 'a card' : plural(entry.count)
+      return `${who(entry.seat, true)} drew ${n} from the discard pile${cardsNamed(entry.cards)}.`
     }
     case 'burned': {
       const burned = listOf(entry.cards.map((card) => cardName(card.kind)))
-      return `${who(entry.seat, true)} burned ${plural(entry.cards.length)}: ${burned}.`
+      return `${who(entry.seat, true)} lost ${plural(entry.cards.length)} to the discard pile: ${burned}.`
     }
     case 'out': {
       const one = entry.seats.length === 1
@@ -210,7 +225,12 @@ function gaveTo(log: readonly LogEntry[], index: number, seat: string): boolean 
 
 const effectOf = (kind: string) => cardLook(kind).effect
 
-// An Alibi cancels the card or Alibi logged just before it in the same window.
+// Only the view of the seat that got the cards names them.
+function cardsNamed(cards: readonly Card[] | undefined): string {
+  return cards && cards.length > 0 ? `: ${listOf(cards.map((card) => cardName(card.kind)))}` : ''
+}
+
+// A cancel card cancels the card or cancel logged just before it in the same window.
 function cancelledBy(log: readonly LogEntry[], index: number) {
   const entry = log[index - 1]
   return entry?.type === 'play' || entry?.type === 'alibi' ? entry : undefined
@@ -237,7 +257,7 @@ export interface WindowSummary {
   stands: boolean
   alibis: number
   count: string
-  // What one more cancel card would cancel, such as "Fox’s Snatch".
+  // What one more cancel card would cancel, such as "Fox’s Burgle".
   aim: string
 }
 
@@ -320,12 +340,16 @@ export function choiceSummary(game: PlayerView, names: Names): ChoiceSummary | n
   if (effect === 'take-chosen' && owner !== undefined) {
     purpose = ` to take from ${whose(game, names, owner)} hand`
   } else if (effect === 'collect') purpose = ` to give to ${who(played.seat)}`
-  else if (effect === 'burn-chosen') purpose = ' to burn'
+  else if (effect === 'loot' && owner !== undefined) {
+    purpose = ` to loot from ${whose(game, names, owner)} hand`
+  }
 
   const open = choices.filter((c) => !c.answered)
   const done = choices.filter((c) => c.answered).map((c) => c.seat)
   let waiting = 'Waiting for the cards to move…'
-  if (open.length === 1) {
+  if (open.length === 1 && open[0].kind === 'rarity') {
+    waiting = `Waiting for ${who(open[0].seat)} to pick a rarity${purpose}…`
+  } else if (open.length === 1) {
     waiting = `Waiting for ${who(open[0].seat)} to pick ${plural(open[0].count)}${purpose}…`
   } else if (open.length > 1) {
     const count = open[0].count
@@ -335,7 +359,11 @@ export function choiceSummary(game: PlayerView, names: Names): ChoiceSummary | n
   const one = done.length === 1 && done[0] !== game.you
   return {
     played: playedLine(game, names, played),
-    ask: mine ? `Pick ${plural(mine.count)}${purpose}.` : null,
+    ask: !mine
+      ? null
+      : mine.kind === 'rarity'
+        ? `Pick a rarity${purpose}.`
+        : `Pick ${plural(mine.count)}${purpose}.`,
     waiting,
     answered:
       done.length === 0 ? '' : `${seatList(game, names, done)} ${one ? 'has' : 'have'} picked.`,
@@ -346,6 +374,7 @@ const CHOICE_ERRORS: Record<string, string> = {
   'wrong-phase': 'Too late: time ran out, so a random pick was made for you.',
   'not-your-choice': 'There’s nothing for you to pick now.',
   'wrong-count': 'Pick exactly the number of cards asked for.',
+  'bad-rarity': 'Pick one of the three rarities.',
   'duplicate-card': 'Pick each card only once.',
   'card-not-in-hand': 'Those cards aren’t there any more.',
   'seat-out': 'You’re out of this game.',

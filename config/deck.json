@@ -1,0 +1,17 @@
+{
+  "cards": {
+    "pickpocket": 4,
+    "burgle": 4,
+    "burn": 4,
+    "city-tax": 4,
+    "scavenge": 4,
+    "decoy-trap": 4,
+    "giant-shield": 4,
+    "adrenaline-rush": 3,
+    "looting-spree": 3,
+    "rough-em-up": 3,
+    "purify": 3,
+    "corpse-explosion": 3,
+    "raise-dead": 2
+  }
+}
