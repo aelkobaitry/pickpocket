@@ -9,6 +9,8 @@ const SOON = { timeout: 30_000 }
 const LATER = { timeout: 60_000 }
 // Long enough to answer after the 5 s heartbeat that tells a browser without Realtime of a window.
 const WINDOW_MS = 20_000
+// A click otherwise waits for the whole test's timeout, and then the report can't say which one.
+const CLICK = { timeout: 15_000 }
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = []
@@ -29,11 +31,11 @@ async function join(page: Page, nickname: string): Promise<void> {
 
 async function press(card: Locator, touch: boolean): Promise<void> {
   if (touch) {
-    await card.tap()
+    await card.tap(CLICK)
     await expect(card).toHaveAttribute('aria-pressed', 'true')
-    await card.tap()
+    await card.tap(CLICK)
   } else {
-    await card.click()
+    await card.click(CLICK)
   }
 }
 
@@ -65,7 +67,7 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
     }
     const start = page.getByRole('button', { name: 'Start the game' })
     await expect(start).toBeEnabled(SOON)
-    await start.click()
+    await start.click(CLICK)
 
     let turn = -1
     for (const [i, player] of players.entries()) {
@@ -98,15 +100,14 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
       name: /: pick a card from your hand to play with it\.$/,
     })
     await expect(pairing).toBeVisible()
-    // The enlarged Dual Wield follows the pointer and would cover the card next to it.
-    if (!touch) await pairing.hover()
+    if (!touch) await pairing.hover(CLICK)
     await expect(mover.locator('.hand-detail')).toHaveCount(0)
     await screenshot(mover, testInfo, 'table-dual-wield-pair')
     await press(mover.locator('.player-hand button.card[data-effect="take-random"]'), touch)
     const picker = mover.getByRole('group', { name: / with .*: pick a player\.$/ })
     await expect(picker).toBeVisible()
-    if (!touch) await picker.hover()
-    await picker.locator('button[data-target-id]', { hasText: targetName }).click()
+    if (!touch) await picker.hover(CLICK)
+    await picker.locator('button[data-target-id]', { hasText: targetName }).click(CLICK)
 
     for (const player of players) {
       await expect(player.locator('.window-panel')).toHaveAttribute('data-state', 'stands', SOON)
@@ -114,7 +115,7 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
     const counter = target.locator('.window-counter')
     await expect(counter).toBeEnabled()
     await screenshot(target, testInfo, 'table-counter-window')
-    await counter.click()
+    await counter.click(CLICK)
 
     for (const player of players) {
       await expect(player.locator('.window-panel')).toHaveAttribute('data-state', 'turned', SOON)
