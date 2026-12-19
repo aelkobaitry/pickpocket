@@ -59,6 +59,20 @@ test.describe('on a phone', () => {
         await expect(page.locator('.table-frame')).toBeVisible()
         problems.push(...(await audit(page, size, tableChecks(seatsIn(mode)))))
         problems.push(...(await tableShape(page, size)))
+        const dump = await page.evaluate(() => {
+          const r = (b: DOMRect) => [b.left, b.top, b.width, b.height].map(Math.round).join(',')
+          const q = (sel: string) =>
+            [...document.querySelectorAll(sel)].map((e) => r(e.getBoundingClientRect()))
+          return {
+            seats: q('.seat'),
+            fans: q('.seat .fan'),
+            center: q('.table-center'),
+            status: q('.table-status'),
+            log: q('.event-lines'),
+            hand: q('.table-hand'),
+          }
+        })
+        console.log(`DUMP ${mode} ${size.name} ${JSON.stringify(dump)}`)
         await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
       }
       expect(problems).toEqual([])
@@ -183,6 +197,20 @@ test.describe('on a phone', () => {
         await expect(page.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
         problems.push(...(await audit(page, size, checks)))
         problems.push(...(await tableShape(page, size)))
+        const dump = await page.evaluate(() => {
+          const r = (b: DOMRect) => [b.left, b.top, b.width, b.height].map(Math.round).join(',')
+          const q = (sel: string) =>
+            [...document.querySelectorAll(sel)].map((e) => r(e.getBoundingClientRect()))
+          return {
+            seats: q('.seat'),
+            fans: q('.seat .fan'),
+            center: q('.table-center'),
+            status: q('.table-status'),
+            log: q('.event-lines'),
+            hand: q('.table-hand'),
+          }
+        })
+        console.log(`DUMP game ${size.name} ${JSON.stringify(dump)}`)
         await screenshot(page, testInfo, `layout-game-${size.width}x${size.height}`)
 
         await page.getByRole('button', { name: 'Leave', exact: true }).click()
@@ -211,6 +239,20 @@ test.describe('on a desktop', () => {
         await expect(page.locator('.table-frame')).toBeVisible()
         problems.push(...(await audit(page, size, tableChecks(seatsIn(mode), false))))
         problems.push(...(await tableShape(page, size)))
+        const dump = await page.evaluate(() => {
+          const r = (b: DOMRect) => [b.left, b.top, b.width, b.height].map(Math.round).join(',')
+          const q = (sel: string) =>
+            [...document.querySelectorAll(sel)].map((e) => r(e.getBoundingClientRect()))
+          return {
+            seats: q('.seat'),
+            fans: q('.seat .fan'),
+            center: q('.table-center'),
+            status: q('.table-status'),
+            log: q('.event-lines'),
+            hand: q('.table-hand'),
+          }
+        })
+        console.log(`DUMP ${mode} ${size.name} ${JSON.stringify(dump)}`)
       }
       expect(problems).toEqual([])
     })
