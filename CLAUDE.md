@@ -6,6 +6,7 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 
 - The spec is the source of truth for rules, cards and screens. Rules agreed with the owner are copied into `docs/rules.md` once the engine lands.
 - Look: classic card table (green felt, cream cards, dark wood edge). No animation work yet.
+- Card art comes from the owner's slides: `src/assets/cards/<card id>.webp`, `<card id>-full.webp` for the full-art copies (`fullArt` on the card) and `back.webp`. A card without a picture keeps the glyph look. Rarity is the border colour.
 - Must work well on a phone. Phone portrait is the main layout.
 - Card names and effects will change often. Cards are defined as data in one place (`src/game/cards.ts`); the engine never hard-codes a card's name. Which cards are in the deck, and how many of each, is the `deck_cards` table, which the owner edits in Supabase; `config/deck.json` holds its starting values and is the fallback.
 - A new card needs a `deck_cards` row, added by its own migration (and to `config/deck.json`).
@@ -29,7 +30,7 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 
 - Before every PR: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, plus `npm run test:db`, `npm run test:server` and `npm run test:e2e` (after the build) when a Postgres is at hand (`DATABASE_URL`). CI runs them all; the end-to-end job uploads screenshots of `/`, `?preview=3`, `?preview=6` and `?preview=cards` at phone and desktop size.
 - Screen PRs add or update their end-to-end flow and attach phone and desktop screenshots.
-- `?preview=<mode>` shows the table with made-up data (`src/preview/Preview.tsx`): `2` to `6` (players), `hand`, `huge`, `watch`, `window`, `counter` (a Counterattack to answer), `pair` (picking Dual Wield's partner), `marks` (skips, extra turns, No Retreat), `choice` (same as `pickpocket`), `give`, `rarity`, `more` (an optional play with End turn), `retreat` (No Retreat's optional second play), `shield` (a Giant Shield in front of your seat), `pick-wait`, `over`, `over-tie`, `over-host`, `over-watch` and `cards`. Add a new screen state here and to `e2e/layout.spec.ts`.
+- `?preview=<mode>` shows the table with made-up data (`src/preview/Preview.tsx`): `2` to `6` (players), `hand`, `huge`, `watch`, `window`, `counter` (a Counterattack to answer), `pair` (picking Dual Wield's partner), `marks` (skips, extra turns, No Retreat), `choice` (same as `pickpocket`), `give`, `rarity`, `more` (an optional play with End turn), `retreat` (No Retreat's optional second play), `shield` (a Giant Shield in front of your seat), `pick-wait`, `over`, `over-tie`, `over-host`, `over-watch` and `cards` (every face in each look, the full-art copies and the back). Add a new screen state here and to `e2e/layout.spec.ts`.
 - `e2e/layout.spec.ts` holds every screen to the phone rules at 360x740, 390x844 and 844x390: no sideways scroll, touch targets of 44x44 CSS px, and the hand, piles, seats, status and buttons on screen. The table previews also get those checks, minus touch targets, at desktop sizes, and `tableShape` checks each seat fans one back per card facing the piles, seats run evenly clockwise around the piles and the log sits bottom right.
 
 ## Lessons from review

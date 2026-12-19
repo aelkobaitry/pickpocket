@@ -15,6 +15,8 @@ const HAND = [
   'raise-dead',
 ]
 const kindAt = (i: number) => (i < HAND.length ? HAND[i] : KINDS[i % KINDS.length])
+// So the tables show a full-art copy among the others.
+const FULL_ART_AT = HAND.indexOf('giant-shield')
 
 export interface PreviewGame {
   game: PlayerView
@@ -62,10 +64,11 @@ export function previewGame(
   }: PreviewOptions = {},
 ) {
   const ids = Array.from({ length: players }, (_, i) => `p${i}`)
-  const hand: Card[] = Array.from({ length: handSize }, (_, i) => ({
-    id: `c${i + 1}`,
-    kind: kindAt(i),
-  }))
+  const hand: Card[] = Array.from({ length: handSize }, (_, i) =>
+    i === FULL_ART_AT
+      ? { ...card(`c${i + 1}`, kindAt(i)), art: 'full' }
+      : card(`c${i + 1}`, kindAt(i)),
+  )
   if (counter) hand.splice(0, 2, card('c1', COUNTER_KIND), card('c2', CANCEL_KIND))
   if (pair) hand.splice(0, 1, card('c1', DOUBLE_KIND))
   const game: PlayerView = {
@@ -91,7 +94,7 @@ export function previewGame(
       : choice
         ? CHOICE_PLAYS[choice](ids).card
         : more
-          ? card('c96', 'adrenaline-rush')
+          ? rush()
           : retreat
             ? card('c62', 'burgle')
             : card('c91', 'burgle'),
@@ -134,7 +137,7 @@ export function previewGame(
     game.phase = { kind: 'play', deadline: PREVIEW_NOW + 42_000, optional: true }
     game.log.push(
       { at: 9, type: 'turn', seat: ids[0], drew: true },
-      { at: 10, type: 'play', seat: ids[0], card: card('c96', 'adrenaline-rush'), target: ids[2] },
+      { at: 10, type: 'play', seat: ids[0], card: rush(), target: ids[2] },
       { at: 11, type: 'took', seat: ids[0], from: ids[2], count: 1, cards: [hand[0]] },
     )
   }
@@ -148,6 +151,7 @@ export function previewGame(
 }
 
 const card = (id: string, kind: string): Card => ({ id, kind })
+const rush = (): Card => ({ ...card('c96', 'adrenaline-rush'), art: 'full' })
 const kindFor = (effect: string) => CARD_DEFS.find((def) => def.effect.type === effect)!.kind
 const CANCEL_KIND = kindFor('cancel')
 const COUNTER_KIND = kindFor('reflect')

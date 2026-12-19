@@ -37,7 +37,7 @@ export function Table({ game, seating, header, note, status, onPlay }: TableProp
       center={
         <>
           <Pile kind="draw" count={game.drawCount} />
-          <Pile kind="discard" count={game.discardCount} top={game.discardTop?.kind} />
+          <Pile kind="discard" count={game.discardCount} top={game.discardTop} />
         </>
       }
       status={status}

@@ -20,6 +20,8 @@ Which cards are in the deck, and how many copies of each, comes from the `deck_c
 
 `dealGame` puts every copy the deck lists into one list, shuffles it, deals `handSize` (7) to each seat, then puts up to `pileSize` (12) of the rest in the draw pile. Anything after that is set aside: it is not stored in the state and never comes into play. A deck smaller than `players × 7 + 12` still deals; the pile just gets what is left. 2 to 6 players (`minPlayers`, `maxPlayers`). Every game deals again from the whole deck list, so cards set aside in one game are back for the next.
 
+Full art (T-32): a card definition's optional `fullArt` says how many copies get the full-art picture (Giant Shield 2, Adrenaline Rush 1, Dual Wield 1). The first `fullArt` copies the deck lists, or all of them if it lists fewer, get `art: 'full'` before the shuffle, so they land as randomly as any card. No rule reads it; it only picks the picture. A stored game from before T-32 has no `art` on its cards and still plays, showing no full-art copies, so `RULES` stayed 3.
+
 ## State
 
 ```ts
@@ -34,6 +36,12 @@ interface GameState {
   rng: RngState
   log: LogEntry[] // see Views for what each viewer gets
   finishOrder: string[][] // groups of seat ids that went out together, earliest first
+}
+
+interface Card {
+  id: string
+  kind: string
+  art?: 'full' // a full-art copy; only the picture differs
 }
 
 interface Seat {
@@ -234,4 +242,5 @@ type PhaseView =
 - `botDelayMs` is in `config` as well as the four lengths a seat that is here uses, since an away seat's phases run on it.
 - A seat's `inFront` cards are face up on the table, so every viewer gets them.
 - The view never includes `rng`, the draw pile's cards or order, the discard pile below its top, or any other seat's cards, since any of these gives away hidden cards. Log entries are copied field by field; `play` (and its `with`), `alibi`, `counter`, `cancelled`, `turned` and `burned` name their cards, which landed face up. The cards of a `took` or a `drew` are sent only to the seat that got them; everyone else gets the count.
+- A card in a view keeps its `art: 'full'`, which only appears on a card the viewer can see face up, so a hidden hand still shows nothing but its count.
 - Every object in a view is new, so a view is plain JSON and editing it can never change the state.
