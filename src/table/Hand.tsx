@@ -39,8 +39,14 @@ function useOverfull(row: RefObject<HTMLDivElement | null>, count: number): bool
       setOverfull(needed > el.clientWidth + 1)
     }
     check()
-    window.addEventListener('resize', check)
-    return () => window.removeEventListener('resize', check)
+    // The row's width also changes without a window resize, such as when a side panel appears.
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', check)
+      return () => window.removeEventListener('resize', check)
+    }
+    const observer = new ResizeObserver(check)
+    observer.observe(el)
+    return () => observer.disconnect()
   }, [row, count])
   return overfull
 }

@@ -9,8 +9,8 @@ import { WindowPanel } from '../play/WindowPanel.tsx'
 import { cancelCards, logLines, waitingText } from '../play/playText.ts'
 import { describeLobby } from '../lobby/lobbyText.ts'
 import { Card, CardStack, Pile, Table, seatingFor } from '../table/index.ts'
-import { PREVIEW_NOW, previewGame, previewOver } from './previewGame.ts'
-import type { PreviewChoice, PreviewOver } from './previewGame.ts'
+import { PREVIEW_NOW, previewGame, previewOver, previewSetup } from './previewGame.ts'
+import type { PreviewOver } from './previewGame.ts'
 
 const KINDS = CARD_DEFS.map((def) => def.kind)
 
@@ -166,31 +166,9 @@ function PreviewHeader() {
   )
 }
 
-const CHOICE_MODES: Partial<Record<string, PreviewChoice>> = {
-  choice: 'rummage',
-  rummage: 'rummage',
-  give: 'give',
-  burn: 'burn',
-  'pick-wait': 'wait',
-}
-
-const OVER_MODES: Partial<Record<string, PreviewOver>> = {
-  over: 'lost',
-  'over-tie': 'tie',
-  'over-host': 'host',
-  'over-watch': 'watch',
-}
-
 export default function Preview({ mode }: { mode: string }) {
-  if (mode === 'cards') return <CardsPreview />
-  if (mode === 'hand') return <TablePreview players={4} handSize={20} />
-  if (mode === 'huge') return <TablePreview players={4} handSize={45} />
-  if (mode === 'watch') return <TablePreview players={8} watching />
-  if (mode === 'window') return <TablePreview players={4} window />
-  const over = OVER_MODES[mode]
-  if (over) return <OverPreview variant={over} />
-  const choice = CHOICE_MODES[mode]
-  if (choice) return <TablePreview players={4} choice={choice} />
-  const players = Math.min(8, Math.max(3, Number.parseInt(mode, 10) || 8))
-  return <TablePreview players={players} />
+  const setup = previewSetup(mode)
+  if (setup.kind === 'cards') return <CardsPreview />
+  if (setup.kind === 'over') return <OverPreview variant={setup.variant} />
+  return <TablePreview players={setup.players} {...setup.options} />
 }

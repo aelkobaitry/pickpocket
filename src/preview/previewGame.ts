@@ -13,7 +13,7 @@ export interface PreviewGame {
 
 export type PreviewChoice = 'rummage' | 'give' | 'burn' | 'wait'
 
-interface PreviewOptions {
+export interface PreviewOptions {
   handSize?: number
   watching?: boolean
   window?: boolean
@@ -219,4 +219,49 @@ export function previewOver(variant: PreviewOver): PreviewOverGame {
     ? { id: 'p9', nickname: 'Stoat', status: 'watching' as const }
     : { id: 'p0', nickname: names.p0, status: 'seated' as const }
   return { game, names, hostId: setup.host, people: watching ? [...people, you] : people, you }
+}
+
+export type PreviewSetup =
+  | { kind: 'cards' }
+  | { kind: 'table'; players: number; options: PreviewOptions }
+  | { kind: 'over'; variant: PreviewOver }
+
+const CHOICE_MODES: Partial<Record<string, PreviewChoice>> = {
+  choice: 'rummage',
+  rummage: 'rummage',
+  give: 'give',
+  burn: 'burn',
+  'pick-wait': 'wait',
+}
+
+const OVER_MODES: Partial<Record<string, PreviewOver>> = {
+  over: 'lost',
+  'over-tie': 'tie',
+  'over-host': 'host',
+  'over-watch': 'watch',
+}
+
+export function previewSetup(mode: string): PreviewSetup {
+  const table = (players: number, options: PreviewOptions = {}): PreviewSetup => ({
+    kind: 'table',
+    players,
+    options,
+  })
+  if (mode === 'cards') return { kind: 'cards' }
+  if (mode === 'hand') return table(4, { handSize: 20 })
+  if (mode === 'huge') return table(4, { handSize: 45 })
+  if (mode === 'watch') return table(8, { watching: true })
+  if (mode === 'window') return table(4, { window: true })
+  const over = OVER_MODES[mode]
+  if (over) return { kind: 'over', variant: over }
+  const choice = CHOICE_MODES[mode]
+  if (choice) return table(4, { choice })
+  return table(Math.min(8, Math.max(3, Number.parseInt(mode, 10) || 8)))
+}
+
+export function previewView(mode: string): PlayerView | null {
+  const setup = previewSetup(mode)
+  if (setup.kind === 'over') return previewOver(setup.variant).game
+  if (setup.kind === 'table') return previewGame(setup.players, setup.options).game
+  return null
 }

@@ -39,10 +39,13 @@ export function TableFrame({ header, opponents, center, status, hand }: TableFra
       {header && <header className="table-header">{header}</header>}
       <div className="table-rail">
         <div className="table-surface">
-          <div className="seats seats-top">{topSlots}</div>
-          <div className="seats seats-left">{leftSlots}</div>
+          {/* Clockwise from your left; a short landscape screen lines all seats up in one row. */}
+          <div className="seats-ring">
+            <div className="seats seats-left">{leftSlots}</div>
+            <div className="seats seats-top">{topSlots}</div>
+            <div className="seats seats-right">{rightSlots}</div>
+          </div>
           <div className="table-center">{center}</div>
-          <div className="seats seats-right">{rightSlots}</div>
           {status && <div className="table-status">{status}</div>}
           <div className="table-hand">{hand}</div>
         </div>

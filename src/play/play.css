@@ -227,7 +227,16 @@
 
 @media (pointer: coarse) {
   .event-more {
+    position: relative;
+    min-width: 44px;
     min-height: 36px;
+  }
+
+  /* A 44px touch target that doesn't make the log row taller. */
+  .event-more::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
   }
 }
 
@@ -391,6 +400,24 @@
   overscroll-behavior: contain;
 }
 
+/* One row and a peek at the next, so the seats beside the piles keep room on a phone. */
+@media (max-width: 767px), (max-height: 599px) {
+  .choice-cards {
+    max-height: min(calc(var(--card-w) * 1.58 + 20px), 16rem);
+  }
+}
+
+@media (pointer: coarse) {
+  .choice-cards > .card[data-size='small'] {
+    --w: max(44px, var(--card-w-small));
+  }
+}
+
+button.card[aria-disabled='true'] {
+  cursor: not-allowed;
+  filter: saturate(0.6) brightness(0.9);
+}
+
 .choice-actions {
   display: flex;
   flex-wrap: wrap;
@@ -419,6 +446,12 @@
   text-align: center;
   background: rgb(0 0 0 / 0.28);
   box-shadow: 0 0 0 2px var(--gold);
+}
+
+@media (max-width: 767px), (max-height: 599px) {
+  .over-panel {
+    max-height: min(26dvh, 14rem);
+  }
 }
 
 .over-heading {
@@ -477,4 +510,35 @@
 .over-seated,
 .over-wait {
   color: var(--on-felt-soft);
+}
+
+/* In the landscape status column a long pick list scrolls, or Confirm would fall off screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .play-status {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+
+  .play-status > *,
+  .table-status > .event-log {
+    flex: none;
+  }
+
+  .play-status > .choice-panel,
+  .play-status > .over-panel {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .choice-cards {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: none;
+    padding-top: 8px;
+  }
+
+  .choice-cards > .card {
+    --w: max(44px, var(--card-w-small));
+  }
 }
