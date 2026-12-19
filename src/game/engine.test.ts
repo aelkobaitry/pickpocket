@@ -13,6 +13,7 @@ import type {
   SetAwayAction,
 } from './types'
 import { DEFAULT_GAME_CONFIG } from './types'
+import { HEARTBEAT_MS } from '../live/liveRoom'
 
 const T0 = 1_000_000
 const SEED = [1, 2, 3, 4]
@@ -339,7 +340,6 @@ describe('advance', () => {
     expect(after.seats.map((s) => s.away)).toEqual([true, true, true, false])
   })
 
-  // p1 and p2 play their own cards, so only p0 runs out of time.
   function roundAfterTimeout(back?: number): { state: GameState; opened: number } {
     const state = table([cards(SELF, 3), cards(SELF, 3), cards(SELF, 3)], 0)
     let s = advance(state, T0 + turnMs)
@@ -369,6 +369,44 @@ describe('advance', () => {
     const { state, opened } = roundAfterTimeout(T0 + turnMs + 1)
     expect(state.seats[0].away).toBe(false)
     expect(state.phase).toEqual({ kind: 'play', deadline: opened + turnMs })
+  })
+
+  test('a seat back during its bot delay is marked again, and its next heartbeat clears that in the window', () => {
+    const { state, opened } = roundAfterTimeout()
+    const back = ok(applyAction(state, away('p0', false), opened + 500))
+    expect(back.phase).toEqual(state.phase)
+    const played = advance(back, opened + botDelayMs)
+    expect(played.log.at(-1)).toMatchObject({ type: 'play', seat: 'p0', auto: true })
+    expect(played.seats[0].away).toBe(true)
+    const windowEnd = opened + botDelayMs + windowMs
+    expect(played.phase).toMatchObject({ kind: 'window', deadline: windowEnd })
+
+    expect(HEARTBEAT_MS).toBeLessThan(windowMs)
+    const beat = ok(applyAction(played, away('p0', false), opened + botDelayMs + HEARTBEAT_MS))
+    expect(beat.seats[0].away).toBe(false)
+    let s = advance(beat, windowEnd)
+    let at = windowEnd
+    for (const seat of [1, 2]) {
+      s = resolved(s, play(`p${seat}`, hand(s, seat)[0]), at + 1)
+      at += 1 + windowMs
+    }
+    expect(s.turn.seat).toBe(0)
+    expect(s.phase).toEqual({ kind: 'play', deadline: at + turnMs })
+  })
+
+  test('a second play in the turn that timed out runs on the bot delay', () => {
+    const state: GameState = {
+      ...table([cards(SELF, 4), cards(SELF, 3), cards(SELF, 3)], 0),
+      turn: { seat: 0, playsLeft: 2 },
+    }
+    const first = advance(state, T0 + turnMs)
+    expect(first.log.at(-1)).toMatchObject({ type: 'play', seat: 'p0', auto: true })
+    const second = advance(first, T0 + turnMs + windowMs)
+    expect(second.turn).toEqual({ seat: 0, playsLeft: 1 })
+    expect(second.phase).toEqual({ kind: 'play', deadline: T0 + turnMs + windowMs + botDelayMs })
+    const done = advance(second, T0 + turnMs + windowMs + botDelayMs)
+    expect(done.log.filter((e) => e.type === 'play' && e.seat === 'p0')).toHaveLength(2)
+    expect(done.seats[0].away).toBe(true)
   })
 
   test('an automatic player card picks a legal target', () => {
