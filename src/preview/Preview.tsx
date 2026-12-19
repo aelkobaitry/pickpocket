@@ -15,7 +15,6 @@ import type { PreviewOver } from './previewGame.ts'
 
 const KINDS = CARD_DEFS.map((def) => def.kind)
 const FULL_ART = CARD_DEFS.filter((def) => def.fullArt).map((def) => def.kind)
-// Normal cards twice: as in your hand, and named as on the discard pile and in a pick.
 const CARD_ROWS = [
   { size: 'large', named: true, label: 'Large cards' },
   { size: 'normal', named: false, label: 'Cards in your hand' },

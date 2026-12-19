@@ -217,13 +217,15 @@
     z-index: 1;
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 3;
     overflow: hidden;
     margin: 0;
     padding: 18cqi 4cqi 5cqi;
     background: linear-gradient(rgb(18 11 4 / 0), rgb(18 11 4 / 0.85) 17cqi);
     color: var(--card);
-    font-size: max(8px, 13.5cqi);
+    font-size: max(9px, 13.5cqi);
+    overflow-wrap: break-word;
+    hyphens: auto;
     line-height: 1.1;
     text-shadow: 0 1px 2px rgb(0 0 0 / 0.75);
   }
@@ -264,12 +266,12 @@
     inset: auto;
     padding: 0.6cqi 3.4cqi;
     border-radius: 999px;
-    background: linear-gradient(var(--tier), var(--tier-lo));
+    background: linear-gradient(color-mix(in srgb, var(--tier) 65%, #000), var(--tier-lo));
     box-shadow:
       0 0 0 0.5cqi var(--tier-hi),
       0 1px 2px rgb(0 0 0 / 0.45);
     color: #fff;
-    font-size: 5cqi;
+    font-size: 6cqi;
     font-weight: 800;
     letter-spacing: 0.14em;
     line-height: 1.2;
@@ -311,7 +313,7 @@
     z-index: 1;
     margin: 0;
     padding: 4.5cqi 4cqi 12cqi;
-    background: linear-gradient(rgb(14 8 3 / 0.8), rgb(14 8 3 / 0));
+    background: linear-gradient(rgb(14 8 3 / 0.82), rgb(14 8 3 / 0.72) 65%, rgb(14 8 3 / 0));
     color: var(--card);
     text-shadow: 0 1px 3px rgb(0 0 0 / 0.85);
   }

@@ -410,6 +410,13 @@ export async function cardArt(page: Page, size: Size): Promise<string[]> {
 
 function facePage(): string[] {
   const problems: string[] = []
+  for (const name of document.querySelectorAll<HTMLElement>('.card[data-named] .card-name')) {
+    if (getComputedStyle(name).display === 'none') continue
+    if (name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1) {
+      const label = name.closest('.card')?.getAttribute('aria-label')?.split(/[,:]/)[0]
+      problems.push(`${label}: name cut off`)
+    }
+  }
   for (const card of document.querySelectorAll<HTMLElement>('.card[data-art]')) {
     const text = card.querySelector<HTMLElement>('.card-text')
     const name = card.querySelector<HTMLElement>('.card-name')

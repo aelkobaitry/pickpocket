@@ -4,7 +4,7 @@ import { artFor } from './cardArt.ts'
 import { RARITY_NAMES, cardLabel, cardLook } from './cardLook.ts'
 import type { CardSize } from './cardLook.ts'
 
-// Lengths past which the enlarged face sets the name or rules smaller, so the longest still fit.
+// So the longest name and rules still fit the enlarged face.
 const LONG_NAME = 14
 const MID_TEXT = 60
 const LONG_TEXT = 105
