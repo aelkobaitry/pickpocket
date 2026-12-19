@@ -8,7 +8,11 @@ This is v1: one table that friends join from a link with a nickname. It's being 
 
 ## The card pool
 
-[`config/deck.json`](config/deck.json) picks the cards in the deck: each card id with its number of copies, for example `"burgle": 4`. Set a card to 0, or leave it out, to take it out of the pool. Edit the file on GitHub and merge; the deploy that follows uses it from the next game on. Every start checks the file, and a mistake (an unknown id, a count that isn't a whole number from 0 to 20, or too few cards to deal 7 to everyone) stops the start with a message that says what to fix. CI checks it too. What each card does lives in `src/game/cards.ts`, along with the list of card ids.
+The cards in the deck, and how many copies of each, live in the `deck_cards` table in the Supabase project. To change them, open the Supabase dashboard, pick the pickpocket project, then Table Editor > `deck_cards`. Each row is a card id with its `copies` (0 to 20) and an `enabled` tick. Change `copies`, or untick `enabled` (or set copies to 0) to take a card out of the pool, and save. No PR or redeploy: every new game reads the table when it starts, so changes apply from the next game.
+
+Every start checks the pool, and a mistake (an unknown card id or too few cards to deal 7 to everyone) stops the start with a message in the lobby that names the row to fix. A card that has no row isn't in the deck, so a new card needs a row (its migration adds one). What each card does lives in `src/game/cards.ts`, along with the list of card ids.
+
+[`config/deck.json`](config/deck.json) holds the starting values the table was seeded with, and the server falls back to it if the table can't be read or is empty. A test keeps it and the seed the same.
 
 ## Run it locally
 

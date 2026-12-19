@@ -7,7 +7,7 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 - The spec is the source of truth for rules, cards and screens. Rules agreed with the owner are copied into `docs/rules.md` once the engine lands.
 - Look: classic card table (green felt, cream cards, dark wood edge). No animation work yet.
 - Must work well on a phone. Phone portrait is the main layout.
-- Card names and effects will change often. Cards are defined as data in one place (`src/game/cards.ts`); the engine never hard-codes a card's name. Which cards are in the deck, and how many of each, is `config/deck.json`.
+- Card names and effects will change often. Cards are defined as data in one place (`src/game/cards.ts`); the engine never hard-codes a card's name. Which cards are in the deck, and how many of each, is the `deck_cards` table, which the owner edits in Supabase; `config/deck.json` holds its starting values and is the fallback.
 
 ## Architecture
 
