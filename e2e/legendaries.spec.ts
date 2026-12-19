@@ -98,9 +98,14 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
       name: /: pick a card from your hand to play with it\.$/,
     })
     await expect(pairing).toBeVisible()
+    // The enlarged Dual Wield follows the pointer and would cover the card next to it.
+    if (!touch) await pairing.hover()
+    await expect(mover.locator('.hand-detail')).toHaveCount(0)
     await screenshot(mover, testInfo, 'table-dual-wield-pair')
     await press(mover.locator('.player-hand button.card[data-effect="take-random"]'), touch)
     const picker = mover.getByRole('group', { name: / with .*: pick a player\.$/ })
+    await expect(picker).toBeVisible()
+    if (!touch) await picker.hover()
     await picker.locator('button[data-target-id]', { hasText: targetName }).click()
 
     for (const player of players) {
