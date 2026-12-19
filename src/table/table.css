@@ -264,6 +264,7 @@ button.card:focus-visible {
 }
 
 .fan-cards > .card {
+  --w: inherit;
   position: absolute;
   top: calc(var(--w) * (var(--top) - var(--card-ratio) + var(--drop, 0)));
   left: calc(var(--w) * (var(--pad) - 0.5) + var(--t, 0.5) * (100% - 2 * var(--pad) * var(--w)));
@@ -610,10 +611,15 @@ button.card:focus-visible {
 }
 
 /* A side seat's fan stands upright, as long as its share of the column allows; 2.2rem + 24px is
-   the name, the tags and the gaps around them. */
+   the name, the tags and the gaps around them. Where even a bunched fan won't fit, the backs shrink. */
 .seats-left .fan,
 .seats-right .fan {
-  --fan-max: calc((100cqb - 2 * var(--seats) * var(--gap)) / var(--seats) - 2.2rem - 24px);
+  --room: calc((100cqb - 2 * var(--seats) * var(--gap)) / var(--seats) - 2.2rem - 24px);
+  --w: max(
+    calc(var(--card-w-small) * 0.6),
+    min(var(--card-w-small), calc(var(--room) / (2 * var(--pad))))
+  );
+  --fan-max: var(--room);
   width: var(--thick);
   height: var(--len);
 }
@@ -766,6 +772,7 @@ button.card:focus-visible {
   /* Every seat sits above the piles here. */
   .seats-left .fan,
   .seats-right .fan {
+    --w: var(--card-w-small);
     --fan-max: 64px;
     --face: 180deg;
     width: var(--len);
