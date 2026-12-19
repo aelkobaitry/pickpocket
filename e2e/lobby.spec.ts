@@ -26,7 +26,7 @@ async function join(page: Page, nickname: string): Promise<void> {
   await expect(page.getByText(`You’re seated as ${nickname}.`)).toBeVisible()
 }
 
-test('the host starts once three are seated and every browser leaves the lobby', async ({
+test('the host can start once two are seated and every browser leaves the lobby', async ({
   page,
   browser,
   baseURL,
@@ -51,19 +51,20 @@ test('the host starts once three are seated and every browser leaves the lobby',
     await join(host, hostName)
     await expect(host.getByRole('list', { name: 'Seated' })).toHaveText(`${hostName}hostyou`)
     await expect(start).toBeDisabled()
-    await expect(host.getByText('Needs 3 players to start, 1 seated.')).toBeVisible()
+    await expect(host.getByText('Needs 2 players to start, 1 seated.')).toBeVisible()
 
     const second = await another()
     await join(second, secondName)
     await expect(second.getByText(`Waiting for ${hostName} to start.`)).toBeVisible()
-    await expect(host.getByText('Needs 3 players to start, 2 seated.')).toBeVisible(SOON)
-    await expect(start).toBeDisabled()
+    await expect(start).toBeEnabled(SOON)
+    await expect(host.getByText('2 of 6 seats taken · nobody watching')).toBeVisible()
+    await expect(host.getByText(/Needs \d players/)).toHaveCount(0)
     await screenshot(host, testInfo, 'lobby-host-2-seated')
 
     const third = await another()
     await join(third, thirdName)
-    await expect(start).toBeEnabled(SOON)
-    await expect(host.getByText('3 of 6 seats taken · nobody watching')).toBeVisible()
+    await expect(host.getByText('3 of 6 seats taken · nobody watching')).toBeVisible(SOON)
+    await expect(start).toBeEnabled()
     await screenshot(host, testInfo, 'lobby-host-3-seated')
     await expect(second.getByText('3 of 6 seats taken · nobody watching')).toBeVisible(SOON)
     await expect(second.getByText(`Waiting for ${hostName} to start.`)).toBeVisible()

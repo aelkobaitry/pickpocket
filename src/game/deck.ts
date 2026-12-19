@@ -18,7 +18,7 @@ export interface DeckConfig {
 export const DEFAULT_DECK_CONFIG: DeckConfig = {
   handSize: 7,
   pileSize: 12,
-  minPlayers: 3,
+  minPlayers: 2,
   maxPlayers: 6,
 }
 

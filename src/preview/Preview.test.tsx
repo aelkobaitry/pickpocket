@@ -30,9 +30,12 @@ test('a bigger player count shows the biggest real game', () => {
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(5)
 })
 
-test('fewer than three players shows the smallest real game', () => {
-  render(<Preview mode="2" />)
-  expect(document.querySelectorAll('.seat-slot')).toHaveLength(2)
+test('two players sit across from each other, and fewer shows the smallest real game', () => {
+  for (const mode of ['2', '1']) {
+    const { unmount } = render(<Preview mode={mode} />)
+    expect(document.querySelectorAll('.seat-slot')).toHaveLength(1)
+    unmount()
+  }
 })
 
 test('the big-hand table deals twenty cards', () => {

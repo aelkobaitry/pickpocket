@@ -179,7 +179,7 @@ describe('view fetching', () => {
   test('polls fast while a choice is open without a channel', async () => {
     const t = setup()
     const played = { seat: 'fox', card: { id: 'c1', kind: 'burn' }, target: 'owl' }
-    const choices = [{ seat: 'owl', kind: 'cards' as const, count: 3, answered: false }]
+    const choices = [{ seat: 'owl', kind: 'cards' as const, count: 3, own: false, answered: false }]
     t.fetchView.mockImplementation(async () => ({
       ...t.viewOf(),
       game: {

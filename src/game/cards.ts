@@ -210,6 +210,12 @@ export function isDoubleCard(kind: string): boolean {
   return cardDef(kind).effect.type === 'double'
 }
 
+// A card that only answers a window, or another Dual Wield, would do nothing twice.
+export function canDouble(kind: string): boolean {
+  const type = effectTypeOf(kind)
+  return type !== undefined && type !== 'cancel' && type !== 'reflect' && type !== 'double'
+}
+
 // Undefined for a kind this build doesn't know, so code the browser also runs never throws on it.
 export function effectTypeOf(kind: string): Effect['type'] | undefined {
   return BY_KIND.get(kind)?.effect.type

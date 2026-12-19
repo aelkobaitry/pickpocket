@@ -45,6 +45,19 @@ test('a player sees the others around the table, the piles and their own hand', 
   expect(screen.getByRole('group', { name: 'Cat, 7 cards, You' })).toHaveTextContent('Cat7 cards')
 })
 
+test('a Giant Shield lies face up in front of the seat it protects, yours included', () => {
+  const game = fakeGame(IDS, 'c')
+  const shield = (id: string) => [{ id, kind: 'giant-shield' }]
+  game.seats[0] = { ...game.seats[0], shielded: true, inFront: shield('c60') }
+  game.seats[2] = { ...game.seats[2], shielded: true, inFront: shield('c61') }
+  renderTable(game, { names: NAMES })
+  const fox = screen.getByRole('group', { name: 'Fox, 8 cards, Their turn, Giant Shield' })
+  expect(fox.querySelector('.seat-front-card')).toHaveAttribute('data-effect', 'shield')
+  const mine = screen.getByRole('group', { name: 'Cat, 7 cards, You, Giant Shield' })
+  expect(mine.querySelector('.seat-front-card')).toHaveAttribute('title', 'Giant Shield')
+  expect(document.querySelectorAll('.seat-front-card')).toHaveLength(2)
+})
+
 test('the seats run clockwise from the one after yours', () => {
   renderTable(fakeGame(IDS, 'c'), { names: NAMES })
   const order = [...document.querySelectorAll<HTMLElement>('.seat-slot')]

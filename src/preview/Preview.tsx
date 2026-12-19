@@ -203,6 +203,7 @@ function PreviewHeader() {
   return (
     <nav className="preview-nav" aria-label="Previews">
       <strong>Pickpocket preview</strong>
+      <a href="?preview=2">2 players</a>
       <a href="?preview=3">3 players</a>
       <a href="?preview=6">6 players</a>
       <a href="?preview=hand">Big hand</a>
@@ -216,6 +217,8 @@ function PreviewHeader() {
       <a href="?preview=give">Give a card</a>
       <a href="?preview=rarity">Pick a rarity</a>
       <a href="?preview=more">Play another</a>
+      <a href="?preview=retreat">No Retreat</a>
+      <a href="?preview=shield">Shield in front</a>
       <a href="?preview=pick-wait">Someone picking</a>
       <a href="?preview=over">Game over</a>
       <a href="?preview=over-tie">Tie</a>

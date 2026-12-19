@@ -71,29 +71,29 @@ describe('lobby', () => {
     expect(screen.getByText('3 of 6 seats taken · 1 waiting · 1 watching')).toBeInTheDocument()
   })
 
-  test('the host with 2 seated sees Start disabled and why', () => {
+  test('the host alone sees Start disabled and why', () => {
     const t = setup()
-    act(() => t.room.push(room(seated(2), 'Fox')))
+    act(() => t.room.push(room(seated(1), 'Fox')))
     expect(startButton()).toBeDisabled()
-    expect(startButton()).toHaveAccessibleDescription('Needs 3 players to start, 2 seated.')
+    expect(startButton()).toHaveAccessibleDescription('Needs 2 players to start, 1 seated.')
     expect(screen.getByText(/You’re the host/)).toBeInTheDocument()
   })
 
-  test('Start turns on when the third player sits down, and stays on up to 8', () => {
+  test('Start turns on when the second player sits down, and stays on up to 8', () => {
     const t = setup()
-    act(() => t.room.push(room(seated(2), 'Fox')))
-    act(() => t.room.push(room(seated(3), 'Fox', { version: 2 })))
+    act(() => t.room.push(room(seated(1), 'Fox')))
+    act(() => t.room.push(room(seated(2), 'Fox', { version: 2 })))
     expect(startButton()).toBeEnabled()
-    expect(screen.queryByText(/Needs 3 players/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Needs 2 players/)).not.toBeInTheDocument()
     act(() => t.room.push(room(seated(8), 'Fox', { version: 3 })))
     expect(startButton()).toBeEnabled()
   })
 
   test('someone who is not the host sees who can start, and no Start button', () => {
     const t = setup()
-    act(() => t.room.push(room(seated(2), 'Owl')))
+    act(() => t.room.push(room([...seated(1), person('Owl', 'watching')], 'Owl')))
     expect(screen.getByText('Waiting for Fox to start.')).toBeInTheDocument()
-    expect(screen.getByText('Needs 3 players to start, 2 seated.')).toBeInTheDocument()
+    expect(screen.getByText('Needs 2 players to start, 1 seated.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Start the game' })).not.toBeInTheDocument()
   })
 
@@ -101,8 +101,8 @@ describe('lobby', () => {
     const t = setup()
     act(() => t.room.push(room(seated(3), 'Owl')))
     expect(screen.getByText('Waiting for Fox to start.')).toBeInTheDocument()
-    act(() => t.room.push(room(seated(3).slice(1), 'Owl', { version: 2 })))
-    expect(screen.getByText('Needs 3 players to start, 2 seated.')).toBeInTheDocument()
+    act(() => t.room.push(room(seated(2).slice(1), 'Owl', { version: 2 })))
+    expect(screen.getByText('Needs 2 players to start, 1 seated.')).toBeInTheDocument()
     expect(startButton()).toBeDisabled()
     act(() =>
       t.room.push(room([...seated(3), person('Elk')], 'Owl', { hostId: 'owl', version: 3 })),
@@ -144,7 +144,7 @@ describe('lobby', () => {
 
   test.each([
     [403, 'not-host', 'Only the host can start the game.'],
-    [409, 'not-enough-players', 'Needs 3 players to start. Someone may have just left.'],
+    [409, 'not-enough-players', 'Needs 2 players to start. Someone may have just left.'],
     [409, 'game-running', 'A game has already started.'],
     [503, 'busy', 'The table is busy. Try starting again in a moment.'],
     [500, 'server-error', 'Something went wrong at the table. Try again.'],

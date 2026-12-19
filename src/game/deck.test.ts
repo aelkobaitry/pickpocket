@@ -21,7 +21,7 @@ test('every card kind is unique and has a name, text and rarity', () => {
 })
 
 describe('config/deck.json', () => {
-  test.each([3, 4, 5, 6])('deals a %i-player game', (players) => {
+  test.each([2, 3, 4, 5, 6])('deals a %i-player game', (players) => {
     const deck = parseDeck(deckFile)
     expect(() => checkDeal(deck, players)).not.toThrow()
     const [deal] = dealGame(players, deck, SEED)
@@ -103,9 +103,9 @@ describe('dealGame', () => {
     expect(deal.drawPile).toHaveLength(46 - 42)
   })
 
-  test('refuses a deck too small to deal, and player counts outside 3 to 6', () => {
+  test('refuses a deck too small to deal, and player counts outside 2 to 6', () => {
     expect(() => dealGame(6, { burgle: 20, burn: 20 }, SEED)).toThrow(DeckError)
-    expect(() => dealGame(2, deck, SEED)).toThrow(RangeError)
+    expect(() => dealGame(1, deck, SEED)).toThrow(RangeError)
     expect(() => dealGame(7, deck, SEED)).toThrow(RangeError)
   })
 

@@ -7,6 +7,8 @@ export interface GameConfig extends DeckConfig {
   turnMs: number
   windowMs: number
   choiceMs: number
+  // A pick from your own hand, such as which card to give up, is worth thinking over.
+  ownChoiceMs: number
   botDelayMs: number
 }
 
@@ -15,21 +17,25 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   turnMs: 60_000,
   windowMs: 7_000,
   choiceMs: 15_000,
+  ownChoiceMs: 300_000,
   botDelayMs: 1_500,
 }
 
 // Bumped when a stored game can no longer be read by this code, so the server clears it.
-export const RULES = 3
+export const RULES = 4
 
 export interface Seat {
   id: string
   hand: Card[]
   out: boolean
   shielded: boolean
+  // Face up in front of the seat, out of the discard pile: a Giant Shield while it protects them.
+  inFront: Card[]
   away: boolean
   skipNext: boolean
   extraTurns: number
   noDraw: boolean
+  // Plays each turn allows; only the first is required.
   turnPlays: number
 }
 
@@ -104,7 +110,8 @@ export interface GameState {
   seats: Seat[]
   drawPile: Card[]
   discard: Card[]
-  turn: { seat: number; playsLeft: number; bonusPlays: number }
+  // bonusPlays: optional plays still to come after the one now due; endTurn skips them.
+  turn: { seat: number; bonusPlays: number }
   phase: Phase
   rng: RngState
   log: LogEntry[]
@@ -175,6 +182,7 @@ export type EngineError =
   | 'not-a-cancel-card'
   | 'not-a-counter-card'
   | 'not-a-double-card'
+  | 'bad-partner'
   | 'not-targeted'
   | 'target-required'
   | 'illegal-target'

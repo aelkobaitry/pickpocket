@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
+import { canDouble } from '../game/index.js'
 import type { PlayerView } from '../game/index.js'
 import type { ClientAction } from '../live/index.js'
 import { useRoom } from '../room/context.ts'
-import { canPlay, playErrorText, startPlay } from './playText.ts'
+import { canPlay, partnerErrorText, playErrorText, startPlay } from './playText.ts'
 import type { PlayStart } from './playText.ts'
 
 interface Marked<T> {
@@ -71,7 +72,13 @@ export function usePlay(game: PlayerView): PlayControls {
   // While a Dual Wield waits for its partner, a card pressed in the hand is that partner.
   function choose(cardId: string) {
     if (start?.kind === 'pair') {
-      if (cardId !== start.cardId) begin(cardId, start.cardId)
+      if (cardId === start.cardId) return
+      const partner = game.hand?.find((c) => c.id === cardId)
+      if (partner && !canDouble(partner.kind)) {
+        setError({ value: partnerErrorText(partner.kind), at })
+        return
+      }
+      begin(cardId, start.cardId)
       return
     }
     begin(cardId)

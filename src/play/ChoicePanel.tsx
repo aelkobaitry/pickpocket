@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Card as CardData, PlayerView, Rarity } from '../game/index.js'
 import { Card, RARITY_NAMES } from '../table/index.ts'
 import { CountdownBar } from './CountdownBar.tsx'
-import { choiceClock, choiceSummary, clockText } from './playText.ts'
+import { choiceClock, choiceLength, choiceSummary, clockText, secondsLeftText } from './playText.ts'
 import { keyOf } from './useChoice.ts'
 import type { ChoiceControls } from './useChoice.ts'
 
@@ -42,20 +42,18 @@ export function ChoicePanel({ game, names, now, choice }: ChoicePanelProps) {
   }, [asking])
 
   const summary = choiceSummary(game, names)
-  const clock = phase && choiceClock(phase, now(), game.config.choiceMs)
+  const fullMs = choiceLength(game)
+  const clock = phase && choiceClock(phase, now(), fullMs)
   if (!summary || !clock) return null
   const over = clock.seconds === 0
-  const s = clock.seconds === 1 ? '' : 's'
   const timer = (
     <span className="window-timer" data-over={over || undefined}>
-      <span role="timer" aria-label={`Pick countdown, ${clock.seconds} second${s} left`}>
+      <span role="timer" aria-label={`Pick countdown, ${secondsLeftText(clock.seconds)}`}>
         {clockText({ state: 'running', seconds: clock.seconds, urgent: false })}
       </span>
     </span>
   )
-  const bar = phase && (
-    <CountdownBar deadline={phase.deadline} fullMs={game.config.choiceMs} now={now} />
-  )
+  const bar = phase && <CountdownBar deadline={phase.deadline} fullMs={fullMs} now={now} />
 
   return (
     <section

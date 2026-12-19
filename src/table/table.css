@@ -487,6 +487,7 @@ button.card:focus-visible {
 /* Seats */
 
 .seat {
+  position: relative;
   width: var(--seat-w, 84px);
   display: flex;
   flex-direction: column;
@@ -509,6 +510,34 @@ button.card:focus-visible {
 .seat-tags {
   font-size: 0.65rem;
   color: var(--on-felt-soft);
+}
+
+.seat-front {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: flex;
+  gap: 2px;
+}
+
+.your-seat .seat-front {
+  position: static;
+  align-self: center;
+}
+
+.seat-front-card {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 22px;
+  border: 1px solid var(--card-edge);
+  border-radius: 3px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--font-card);
+  font-size: 0.75rem;
+  line-height: 1;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
 }
 
 .seat[data-turn] {
@@ -576,8 +605,7 @@ button.card:focus-visible {
   --d: calc((var(--i) - (var(--n) - 1) / 2) / max(1, (var(--n) - 1) / 2));
 }
 
-/* A gentle arc. Each card tilts about its outer top corner, so the end cards never reach past the
-   row's edge or narrow the strip of a card's neighbour by more than a fraction of a pixel. */
+/* Turning about the outer top corner keeps the end cards inside the row and each strip whole. */
 .hand > .card {
   rotate: calc(var(--d) * var(--hand-tilt, 1.5deg));
   translate: 0 calc((1 - var(--d) * var(--d)) * var(--w) * -0.07);

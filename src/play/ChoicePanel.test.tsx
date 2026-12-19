@@ -28,7 +28,7 @@ function burnGame(handSize = 7) {
       kind: 'choice',
       played,
       strike: strikeOf(played),
-      choices: [{ seat: 'owl', kind: 'cards', count: 3, answered: false }],
+      choices: [{ seat: 'owl', kind: 'cards', count: 3, own: false, answered: false }],
       mine: { kind: 'cards', count: 3, from: 'owl', cards },
       deadline: 15_000,
     },
@@ -69,6 +69,58 @@ test('the countdown runs on the given clock, and at zero nothing can be picked',
   expect(timer).toHaveTextContent('0:00')
   expect(confirm()).toBeDisabled()
   for (const button of picks()) expect(button).toBeDisabled()
+})
+
+test('a card to give up from your own hand gets five minutes, shown as minutes and seconds', () => {
+  vi.useFakeTimers()
+  let now = 0
+  const tax = { seat: 'fox', card: { id: 'c91', kind: 'city-tax' } }
+  const cards = [{ id: 'c1', kind: 'burgle' }]
+  const game = fakeGame(['fox', 'owl', 'cat'], 'owl', {
+    hand: cards,
+    phase: {
+      kind: 'choice',
+      played: tax,
+      strike: strikeOf(tax),
+      choices: [{ seat: 'owl', kind: 'cards', count: 1, own: true, answered: false }],
+      mine: { kind: 'cards', count: 1, from: 'owl', cards },
+      deadline: 300_000,
+    },
+  })
+  render(<ChoicePanel game={game} names={NAMES} now={() => now} choice={controls()} />)
+  const timer = screen.getByRole('timer')
+  expect(timer).toHaveTextContent('5:00')
+  expect(timer).toHaveAccessibleName('Pick countdown, 5 minutes left')
+  now = 47_500
+  act(() => vi.advanceTimersByTime(250))
+  expect(timer).toHaveTextContent('4:13')
+  expect(timer).toHaveAccessibleName('Pick countdown, 4 minutes 13 seconds left')
+})
+
+test('a choice left only to away givers starts its bar full on the bot delay', () => {
+  const tax = { seat: 'fox', card: { id: 'c91', kind: 'city-tax' } }
+  const base = fakeGame(['fox', 'owl', 'cat'], 'fox')
+  const game = {
+    ...base,
+    seats: base.seats.map((s) => (s.id === 'fox' ? s : { ...s, away: true })),
+    phase: {
+      kind: 'choice' as const,
+      played: tax,
+      strike: strikeOf(tax),
+      choices: ['owl', 'cat'].map((seat) => ({
+        seat,
+        kind: 'cards' as const,
+        count: 1,
+        own: true,
+        answered: false,
+      })),
+      deadline: 1_500,
+    },
+  }
+  const { container } = render(<ChoicePanel game={game} names={NAMES} now={() => 0} />)
+  const drain = container.querySelector<HTMLElement>('.window-bar > span')!
+  expect(drain.style.getPropertyValue('--left')).toBe('1')
+  expect(screen.getByRole('timer')).toHaveTextContent('0:02')
 })
 
 test('cards are toggle buttons that show the pick and hand presses to the controls', () => {
@@ -168,7 +220,7 @@ function lootGame(you = 'fox') {
       kind: 'choice',
       played: { seat: 'fox', card: { id: 'c90', kind: 'looting-spree' }, target: 'owl' },
       strike: { seat: 'fox', target: 'owl' },
-      choices: [{ seat: 'fox', kind: 'rarity', count: 1, answered: false }],
+      choices: [{ seat: 'fox', kind: 'rarity', count: 1, own: false, answered: false }],
       ...(you === 'fox'
         ? {
             mine: {

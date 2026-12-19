@@ -239,14 +239,15 @@ const TABLE_PARTS = [
   '.your-seat',
   '.hand:not([data-scroll]) > .card',
   '.hand-detail > .card',
+  '.seat-front-card',
   '.button',
 ]
 
 // Seats are counted, since a seat hidden by the layout would otherwise pass every other check.
-export function tableChecks(seats: number, touch = true) {
+export function tableChecks(seats: number, touch = true, inFront = 0) {
   return {
     required: ['.table-header', '.pile', '.table-hand > *'],
-    counts: { '.seat': seats },
+    counts: { '.seat': seats, '.seat-front-card': inFront },
     inView: TABLE_PARTS,
     apart: ['.table-header', '.seat', '.pile', '.table-status', '.table-hand'],
     pageScrolls: false,
@@ -280,7 +281,11 @@ function shapePage({ ring, log: wantLog }: { ring: boolean; log: boolean }): str
     }
     const piles = document.querySelector('.table-center')
     const cards = fan.querySelector('.fan-cards')
-    if (piles && cards && !seat.closest('.table-hand')) {
+    if (!cards) {
+      problems.push(`seat ${name}'s fan has no .fan-cards to turn towards the piles`)
+      continue
+    }
+    if (piles && !seat.closest('.table-hand')) {
       const to = middle(piles.getBoundingClientRect())
       const from = middle(f)
       const turn = getComputedStyle(cards).rotate

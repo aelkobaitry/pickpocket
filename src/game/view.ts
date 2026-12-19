@@ -8,6 +8,7 @@ export interface SeatView {
   cardCount: number
   out: boolean
   shielded: boolean
+  inFront: Card[]
   away: boolean
   skipNext: boolean
   extraTurns: number
@@ -31,6 +32,7 @@ export interface ChoiceView {
   seat: string
   kind: 'cards' | 'rarity'
   count: number
+  own: boolean
   answered: boolean
 }
 
@@ -60,17 +62,24 @@ export interface PlayerView {
   discardTop: Card | null
   discardCount: number
   drawCount: number
-  turn: { seat: string; playsLeft: number }
+  // bonusPlays: optional plays still to come after the one now due.
+  turn: { seat: string; bonusPlays: number }
   finishOrder: string[][]
   phase: PhaseView
   log: LogEntry[]
-  config: { turnMs: number; windowMs: number; choiceMs: number; botDelayMs: number }
+  config: {
+    turnMs: number
+    windowMs: number
+    choiceMs: number
+    ownChoiceMs: number
+    botDelayMs: number
+  }
 }
 
 export function viewFor(state: GameState, seatId: string | null): PlayerView {
   const me = seatId === null ? undefined : state.seats.find((s) => s.id === seatId)
   if (seatId !== null && !me) throw new Error(`Unknown seat: ${seatId}`)
-  const { turnMs, windowMs, choiceMs, botDelayMs } = state.config
+  const { turnMs, windowMs, choiceMs, ownChoiceMs, botDelayMs } = state.config
   const top = state.discard.at(-1)
   return {
     you: me ? me.id : null,
@@ -79,11 +88,11 @@ export function viewFor(state: GameState, seatId: string | null): PlayerView {
     discardTop: top ? cardOf(top) : null,
     discardCount: state.discard.length,
     drawCount: state.drawPile.length,
-    turn: { seat: state.seats[state.turn.seat].id, playsLeft: state.turn.playsLeft },
+    turn: { seat: state.seats[state.turn.seat].id, bonusPlays: state.turn.bonusPlays },
     finishOrder: state.finishOrder.map((group) => group.slice()),
     phase: phaseView(state, me),
     log: state.log.map((entry) => logView(entry, me?.id ?? null)),
-    config: { turnMs, windowMs, choiceMs, botDelayMs },
+    config: { turnMs, windowMs, choiceMs, ownChoiceMs, botDelayMs },
   }
 }
 
@@ -93,6 +102,7 @@ function seatView(seat: Seat): SeatView {
     cardCount: seat.hand.length,
     out: seat.out,
     shielded: seat.shielded,
+    inFront: cardsOf(seat.inFront),
     away: seat.away,
     skipNext: seat.skipNext,
     extraTurns: seat.extraTurns,
@@ -133,6 +143,7 @@ function phaseView(state: GameState, me: Seat | undefined): PhaseView {
           seat: c.seat,
           kind: c.kind,
           count: c.kind === 'cards' ? c.count : 1,
+          own: c.kind === 'cards' && c.pickFrom === 'own-hand',
           answered: c.picked !== undefined,
         })),
         ...(mine ? { mine } : {}),

@@ -1,5 +1,6 @@
 import {
   RARITIES,
+  canDouble,
   cardDef,
   isCancelCard,
   isCardKind,
@@ -53,6 +54,7 @@ export function newGame(
       hand: deal.hands[i],
       out: false,
       shielded: false,
+      inFront: [],
       away: false,
       skipNext: false,
       extraTurns: 0,
@@ -61,7 +63,7 @@ export function newGame(
     })),
     drawPile: deal.drawPile,
     discard: [],
-    turn: { seat: first, playsLeft: 1, bonusPlays: 0 },
+    turn: { seat: first, bonusPlays: 0 },
     phase: { kind: 'play', deadline: now },
     rng,
     log: [],
@@ -71,14 +73,17 @@ export function newGame(
   return state
 }
 
-// A stored game from older rules, or with cards this build doesn't know, can't be played on.
 export function isCurrentGame(value: unknown): value is GameState {
   const game = value as Partial<GameState> | null
   if (typeof game !== 'object' || game === null || game.rules !== RULES) return false
   if (!Array.isArray(game.seats) || !Array.isArray(game.drawPile) || !Array.isArray(game.discard)) {
     return false
   }
-  const cards = [...game.seats.flatMap((s) => s.hand ?? [null]), ...game.drawPile, ...game.discard]
+  const cards = [
+    ...game.seats.flatMap((s) => [...(s.hand ?? [null]), ...(s.inFront ?? [null])]),
+    ...game.drawPile,
+    ...game.discard,
+  ]
   return cards.every((card) => isCardKind((card as Card | null)?.kind))
 }
 
@@ -128,13 +133,26 @@ export function advance(state: GameState, now: number): GameState {
       draft.seats[draft.turn.seat].away = true
       autoPlay(draft, phase.deadline)
     } else if (phase.kind === 'window') closeWindow(draft, phase, phase.deadline)
-    else finishChoice(draft, phase, phase.deadline)
+    else {
+      markMissedOwnPicks(draft, phase)
+      finishChoice(draft, phase, phase.deadline)
+    }
   }
   return draft
 }
 
 type WindowPhase = Extract<Phase, { kind: 'window' }>
 type ChoicePhase = Extract<Phase, { kind: 'choice' }>
+
+// The owner's away rule: letting an own-hand pick run out counts as a missed turn, so a player
+// who walked off doesn't hold up each later pick for its full 5 minutes.
+function markMissedOwnPicks(draft: GameState, phase: ChoicePhase): void {
+  for (const choice of phase.choices) {
+    if (choice.picked === undefined && choice.kind === 'cards' && choice.pickFrom === 'own-hand') {
+      seatById(draft, choice.seat).away = true
+    }
+  }
+}
 
 function isDue(phase: Phase, now: number): phase is Exclude<Phase, { kind: 'over' }> {
   return phase.kind !== 'over' && phase.deadline <= now
@@ -160,6 +178,7 @@ function play(state: GameState, action: PlayAction, now: number): ActionResult {
     wield = seat.hand.find((c) => c.id === action.with)
     if (!wield) return { ok: false, error: 'card-not-in-hand' }
     if (!isDoubleCard(wield.kind)) return { ok: false, error: 'not-a-double-card' }
+    if (!canDouble(card.kind)) return { ok: false, error: 'bad-partner' }
   }
 
   if (cardDef(card.kind).targeting === 'player') {
@@ -390,7 +409,9 @@ function runStrike(
     return
   }
   const allAway = choices.every((c) => seatById(draft, c.seat).away)
-  const length = allAway ? draft.config.botDelayMs : draft.config.choiceMs
+  const own = choices.some((c) => c.kind === 'cards' && c.pickFrom === 'own-hand')
+  const { botDelayMs, ownChoiceMs, choiceMs } = draft.config
+  const length = allAway ? botDelayMs : own ? ownChoiceMs : choiceMs
   draft.phase = { kind: 'choice', played, strike, repeats, choices, deadline: openedAt + length }
 }
 
@@ -406,7 +427,6 @@ function nextStrike(
   else continueTurn(draft, openedAt)
 }
 
-// Dual Wield's second strike keeps its target if it still can; a turned card always does.
 function retarget(draft: GameState, card: Card, strike: Strike): Strike {
   if (strike.turned || cardDef(card.kind).targeting !== 'player') return strike
   const legal = legalTargets(draft, strike.player)
@@ -489,9 +509,15 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
       draft.log.push({ at, type: 'drew', seat: player.id, count: drawn.length, cards: drawn })
       return []
     }
-    case 'shield':
+    case 'shield': {
       player.shielded = true
+      const shield = draft.discard.find((c) => c.id === card.id)
+      if (shield) {
+        draft.discard = draft.discard.filter((c) => c !== shield)
+        player.inFront = [...player.inFront, shield]
+      }
       return []
+    }
     case 'take-skip': {
       if (!target) return []
       takeRandom(draft, target, player, effect.count, at)
@@ -505,7 +531,7 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
       if (player.noDraw) return []
       player.noDraw = true
       player.turnPlays = effect.plays
-      draft.turn = { ...draft.turn, playsLeft: draft.turn.playsLeft + effect.plays - 1 }
+      draft.turn = { ...draft.turn, bonusPlays: draft.turn.bonusPlays + effect.plays - 1 }
       draft.log.push({ at, type: 'marked', seat: player.id, mark: 'no-retreat' })
       return []
     }
@@ -623,13 +649,8 @@ function discardCards(draft: GameState, seat: Seat, cards: Card[], at: number): 
 
 function continueTurn(draft: GameState, openedAt: number): void {
   const current = draft.seats[draft.turn.seat]
-  if (current.hand.length > 0 && draft.turn.playsLeft > 1) {
-    draft.turn = { ...draft.turn, playsLeft: draft.turn.playsLeft - 1 }
-    draft.phase = { kind: 'play', deadline: openedAt + playLength(draft, current) }
-    return
-  }
   if (current.hand.length > 0 && draft.turn.bonusPlays > 0) {
-    draft.turn = { ...draft.turn, playsLeft: 1, bonusPlays: draft.turn.bonusPlays - 1 }
+    draft.turn = { ...draft.turn, bonusPlays: draft.turn.bonusPlays - 1 }
     const deadline = openedAt + playLength(draft, current)
     draft.phase = { kind: 'play', deadline, optional: true }
     return
@@ -646,7 +667,10 @@ function passTurn(draft: GameState, at: number, auto: boolean): void {
 function endOfTurn(draft: GameState, openedAt: number): void {
   const emptied = draft.seats.filter((s) => !s.out && s.hand.length === 0)
   if (emptied.length > 0) {
-    for (const seat of emptied) seat.out = true
+    for (const seat of emptied) {
+      seat.out = true
+      dropShield(draft, seat)
+    }
     const ids = emptied.map((s) => s.id)
     draft.finishOrder.push(ids)
     draft.log.push({ at: openedAt, type: 'out', seats: ids })
@@ -656,6 +680,7 @@ function endOfTurn(draft: GameState, openedAt: number): void {
   if (left.length <= 1) {
     const tie = left.length === 0
     const winners = tie ? draft.finishOrder[draft.finishOrder.length - 1] : [left[0].id]
+    for (const seat of left) dropShield(draft, seat)
     draft.phase = { kind: 'over', winners, tie }
     draft.log.push({ at: openedAt, type: 'over', winners, tie })
     return
@@ -677,15 +702,15 @@ function endOfTurn(draft: GameState, openedAt: number): void {
       return
     }
     seat.skipNext = false
-    seat.shielded = false
+    dropShield(draft, seat)
     draft.log.push({ at: openedAt, type: 'skipped', seat: seat.id })
   }
 }
 
 function startTurn(draft: GameState, index: number, openedAt: number, extra = false): void {
   const seat = draft.seats[index]
-  seat.shielded = false
-  draft.turn = { seat: index, playsLeft: seat.turnPlays, bonusPlays: 0 }
+  dropShield(draft, seat)
+  draft.turn = { seat: index, bonusPlays: seat.turnPlays - 1 }
   const drawn: Card | undefined = seat.noDraw ? undefined : draft.drawPile[0]
   if (drawn) {
     draft.drawPile = draft.drawPile.slice(1)
@@ -699,6 +724,13 @@ function startTurn(draft: GameState, index: number, openedAt: number, extra = fa
     ...(extra ? { extra } : {}),
   })
   draft.phase = { kind: 'play', deadline: openedAt + playLength(draft, seat) }
+}
+
+function dropShield(draft: GameState, seat: Seat): void {
+  seat.shielded = false
+  if (seat.inFront.length === 0) return
+  draft.discard = [...draft.discard, ...seat.inFront]
+  seat.inFront = []
 }
 
 function toPlayed(seat: string, card: Card, target: string | undefined): Played {
@@ -719,7 +751,7 @@ function seatById(state: GameState, id: string): Seat {
 function draftOf(state: GameState): GameState {
   return {
     ...state,
-    seats: state.seats.map((s) => ({ ...s, hand: s.hand.slice() })),
+    seats: state.seats.map((s) => ({ ...s, hand: s.hand.slice(), inFront: s.inFront.slice() })),
     drawPile: state.drawPile.slice(),
     discard: state.discard.slice(),
     turn: { ...state.turn },
