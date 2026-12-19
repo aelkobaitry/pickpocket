@@ -252,3 +252,81 @@ export function tableChecks(seats: number, touch = true) {
     touch,
   }
 }
+
+// Runs in the page, so it can't use anything from this module.
+function shapePage({ ring }: { ring: boolean }): string[] {
+  const problems: string[] = []
+  const shown = (el: Element) => {
+    const box = el.getBoundingClientRect()
+    return el.checkVisibility() && box.width > 1 && box.height > 1
+  }
+  const middle = (box: DOMRect) => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
+
+  for (const seat of [...document.querySelectorAll('.seat')].filter(shown)) {
+    const name = seat.querySelector('.seat-name')?.textContent ?? '?'
+    const fan = seat.querySelector('.fan')
+    if (!fan || !shown(fan)) {
+      problems.push(`seat ${name} shows no cards`)
+      continue
+    }
+    const backs = fan.querySelectorAll('.card-back').length
+    const count = Number(fan.querySelector('.stack-count')?.textContent)
+    if (backs !== count) problems.push(`seat ${name} fans ${backs} backs for ${count} cards`)
+    const f = fan.getBoundingClientRect()
+    const s = seat.getBoundingClientRect()
+    if (f.left < s.left - 1 || f.right > s.right + 1) {
+      problems.push(`seat ${name}'s fan ${Math.round(f.width)}px spills out of its seat`)
+    }
+  }
+
+  const center = document.querySelector('.table-center')
+  const surface = document.querySelector('.table-surface')
+  if (ring && center && surface) {
+    const piles = middle(center.getBoundingClientRect())
+    const seats = [...document.querySelectorAll<HTMLElement>('.seat-slot[data-seat-index]')]
+      .filter(shown)
+      .sort((a, b) => Number(a.dataset.seatIndex) - Number(b.dataset.seatIndex))
+      .map((slot) => {
+        const { x, y } = middle(slot.querySelector('.seat')!.getBoundingClientRect())
+        const turn = (Math.atan2(piles.x - x, y - piles.y) * 180) / Math.PI
+        return { name: slot.textContent, dx: x - piles.x, angle: (turn + 360) % 360 }
+      })
+    for (const [i, seat] of seats.entries()) {
+      if (i > 0 && seat.angle <= seats[i - 1].angle) {
+        problems.push(
+          `seats not clockwise around the piles: ${seats.map((s) => Math.round(s.angle))}`,
+        )
+        break
+      }
+    }
+    const lefts = seats.filter((s) => s.dx < -10).length
+    const rights = seats.filter((s) => s.dx > 10).length
+    if (lefts !== rights) problems.push(`${lefts} seats left of the piles but ${rights} right`)
+  }
+
+  const log = document.querySelector('.event-log')
+  if (log && shown(log) && surface) {
+    const l = log.getBoundingClientRect()
+    const felt = surface.getBoundingClientRect()
+    const end = [...log.children].filter(shown).at(-1)?.getBoundingClientRect().right ?? 0
+    if (felt.right - end > 40)
+      problems.push(`the log ends ${Math.round(felt.right - end)}px from the right`)
+    const status = document.querySelector('.table-status')
+    const column =
+      status &&
+      center &&
+      status.getBoundingClientRect().left >= center.getBoundingClientRect().right
+    if (column && felt.bottom - l.bottom > 40) {
+      problems.push(`the log sits ${Math.round(felt.bottom - l.bottom)}px above the table's foot`)
+    }
+  }
+  return problems
+}
+
+// Where things sit, which the box checks above can't see: a fan per seat, seats evenly around the
+// piles, the log at the bottom right. A phone on its side lines the seats up in a row instead.
+export async function tableShape(page: Page, size: Size): Promise<string[]> {
+  const ring = !(size.width > size.height && size.height <= 500)
+  const problems = await page.evaluate(shapePage, { ring })
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}

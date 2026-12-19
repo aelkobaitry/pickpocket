@@ -23,28 +23,30 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
       header={<PreviewHeader />}
       note={props.watching ? <p className="watch-note">Someone watching sees no hand.</p> : null}
       status={
-        <div className="play-status">
-          {game.phase.kind === 'window' ? (
-            <WindowPanel
-              game={game}
-              names={names}
-              now={() => PREVIEW_NOW}
-              alibi={{
-                held: cancelCards(game).length,
-                sending: false,
-                ready: true,
-                error: null,
-                play() {},
-                onCard() {},
-              }}
-            />
-          ) : game.phase.kind === 'choice' ? (
-            <PreviewChoicePanel game={game} names={names} />
-          ) : (
-            <p className="play-waiting">{waitingText(game, names)}</p>
-          )}
+        <>
+          <div className="play-status">
+            {game.phase.kind === 'window' ? (
+              <WindowPanel
+                game={game}
+                names={names}
+                now={() => PREVIEW_NOW}
+                alibi={{
+                  held: cancelCards(game).length,
+                  sending: false,
+                  ready: true,
+                  error: null,
+                  play() {},
+                  onCard() {},
+                }}
+              />
+            ) : game.phase.kind === 'choice' ? (
+              <PreviewChoicePanel game={game} names={names} />
+            ) : (
+              <p className="play-waiting">{waitingText(game, names)}</p>
+            )}
+          </div>
           <EventLog lines={logLines(game, names)} />
-        </div>
+        </>
       }
     />
   )
@@ -71,16 +73,18 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
       seating={seatingFor(game, { names, hostId })}
       header={<PreviewHeader />}
       status={
-        <div className="play-status">
-          <GameOverPanel
-            game={game}
-            names={names}
-            lobby={describeLobby(view, you)}
-            you={you}
-            start={{ pending: false, error: null, start: async () => {}, clearError() {} }}
-          />
+        <>
+          <div className="play-status">
+            <GameOverPanel
+              game={game}
+              names={names}
+              lobby={describeLobby(view, you)}
+              you={you}
+              start={{ pending: false, error: null, start: async () => {}, clearError() {} }}
+            />
+          </div>
           <EventLog lines={logLines(game, names)} />
-        </div>
+        </>
       }
     />
   )

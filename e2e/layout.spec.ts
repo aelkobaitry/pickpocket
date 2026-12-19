@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 import { previewView } from '../src/preview/previewGame.ts'
-import { DESKTOP_SIZES, PHONE_SIZES, audit, tableChecks } from './layout.ts'
+import { DESKTOP_SIZES, PHONE_SIZES, audit, tableChecks, tableShape } from './layout.ts'
 import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
 
 let unexpected: string[] = []
@@ -20,6 +20,10 @@ test.afterEach(() => {
 
 const PREVIEWS = [
   '3',
+  '4',
+  '5',
+  '6',
+  '7',
   '8',
   'hand',
   'huge',
@@ -54,6 +58,7 @@ test.describe('on a phone', () => {
         await page.goto(`/?preview=${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
         problems.push(...(await audit(page, size, tableChecks(seatsIn(mode)))))
+        problems.push(...(await tableShape(page, size)))
         await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
       }
       expect(problems).toEqual([])
@@ -177,6 +182,7 @@ test.describe('on a phone', () => {
         await page.reload()
         await expect(page.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
         problems.push(...(await audit(page, size, checks)))
+        problems.push(...(await tableShape(page, size)))
         await screenshot(page, testInfo, `layout-game-${size.width}x${size.height}`)
 
         await page.getByRole('button', { name: 'Leave', exact: true }).click()
@@ -204,6 +210,7 @@ test.describe('on a desktop', () => {
         await page.goto(`/?preview=${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
         problems.push(...(await audit(page, size, tableChecks(seatsIn(mode), false))))
+        problems.push(...(await tableShape(page, size)))
       }
       expect(problems).toEqual([])
     })

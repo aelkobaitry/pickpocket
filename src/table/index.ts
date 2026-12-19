@@ -1,4 +1,5 @@
 export { Card } from './Card.tsx'
+export { CardFan } from './CardFan.tsx'
 export { CardStack } from './CardStack.tsx'
 export { Hand } from './Hand.tsx'
 export { Pile } from './Pile.tsx'

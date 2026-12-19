@@ -217,6 +217,21 @@ button.card:focus-visible {
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
 }
 
+/* Another player's hand. Backs overlap less as the hand grows, so the fan never outgrows its seat. */
+.fan {
+  --w: var(--card-w-small);
+  position: relative;
+  flex: none;
+  width: min(var(--fan-max, 100%), calc(var(--w) + (var(--n) - 1) * var(--w) * 0.4));
+  height: calc(var(--w) * var(--card-ratio));
+}
+
+.fan > .card {
+  position: absolute;
+  top: 0;
+  left: calc(var(--i, 0) * (100% - var(--w)) / max(1, var(--n) - 1));
+}
+
 .pile {
   margin: 0;
   display: flex;
@@ -236,7 +251,7 @@ button.card:focus-visible {
 /* Seats */
 
 .seat {
-  width: 74px;
+  width: 84px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -276,7 +291,7 @@ button.card:focus-visible {
 
 @media (min-width: 768px) and (min-height: 600px) {
   .seat {
-    width: 104px;
+    width: 140px;
   }
 
   .seat-name {
@@ -514,15 +529,19 @@ button.card:focus-visible {
   min-width: 0;
 }
 
+.seat-gap {
+  flex: 0 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
 .seats-top {
   grid-area: top;
-  justify-content: space-evenly;
 }
 
 .seats-left,
 .seats-right {
   flex-direction: column;
-  justify-content: space-evenly;
 }
 
 .seats-left {
@@ -617,6 +636,10 @@ button.card:focus-visible {
     min-width: 0;
   }
 
+  .seat-gap {
+    display: none;
+  }
+
   .seat {
     width: auto;
     max-width: 8.5rem;
@@ -628,7 +651,8 @@ button.card:focus-visible {
     text-align: left;
   }
 
-  .seat > .stack {
+  .seat > .fan {
+    --fan-max: 64px;
     grid-row: span 2;
   }
 
@@ -643,6 +667,11 @@ button.card:focus-visible {
     flex-direction: column;
     justify-content: safe center;
     min-height: 0;
+  }
+
+  /* The log sits at the bottom of the column, under the centred status. */
+  .table-status > .play-status {
+    margin-block: auto;
   }
 }
 
@@ -664,5 +693,9 @@ button.card:focus-visible {
     justify-content: safe center;
     min-height: 0;
     overflow-y: auto;
+  }
+
+  .table-status > .play-status {
+    margin-block: auto;
   }
 }

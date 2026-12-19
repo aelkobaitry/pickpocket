@@ -18,11 +18,19 @@ export interface PreviewOptions {
   watching?: boolean
   window?: boolean
   choice?: PreviewChoice
+  // Cards held by the player after you, to show how a big hand fans out.
+  nextCount?: number
 }
 
 export function previewGame(
   players: number,
-  { handSize = KINDS.length, watching = false, window = false, choice }: PreviewOptions = {},
+  {
+    handSize = KINDS.length,
+    watching = false,
+    window = false,
+    choice,
+    nextCount,
+  }: PreviewOptions = {},
 ) {
   const ids = Array.from({ length: players }, (_, i) => `p${i}`)
   const hand: Card[] = Array.from({ length: handSize }, (_, i) => ({
@@ -34,7 +42,8 @@ export function previewGame(
     hand: watching ? null : hand,
     seats: ids.map((id, i) => ({
       id,
-      cardCount: i === 0 ? hand.length : COUNTS[i - 1],
+      cardCount:
+        i === 0 ? hand.length : i === 1 && nextCount !== undefined ? nextCount : COUNTS[i - 1],
       out: i === 7,
       shielded: i === 3,
       away: i === 5,
@@ -248,8 +257,8 @@ export function previewSetup(mode: string): PreviewSetup {
     options,
   })
   if (mode === 'cards') return { kind: 'cards' }
-  if (mode === 'hand') return table(4, { handSize: 20 })
-  if (mode === 'huge') return table(4, { handSize: 45 })
+  if (mode === 'hand') return table(4, { handSize: 20, nextCount: 16 })
+  if (mode === 'huge') return table(4, { handSize: 45, nextCount: 30 })
   if (mode === 'watch') return table(8, { watching: true })
   if (mode === 'window') return table(4, { window: true })
   const over = OVER_MODES[mode]
