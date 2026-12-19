@@ -88,8 +88,14 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
       give: [{ nickname: targetName, effect: 'reflect' }],
       windowMs: WINDOW_MS,
     })
+    // The dealt hand may hold a Dual Wield of its own, so wait for the rigged hand itself.
+    await expect(mover.locator('.player-hand button.card[data-effect="shield"]')).toHaveCount(
+      5,
+      SOON,
+    )
+    await expect(mover.locator('.player-hand button.card')).toHaveCount(7)
     const wield = mover.locator('.player-hand button.card[data-effect="double"]')
-    await expect(wield).toHaveCount(1, SOON)
+    await expect(wield).toHaveCount(1)
     await expect(target.locator('.player-hand button.card[data-effect="reflect"]')).not.toHaveCount(
       0,
       SOON,
@@ -108,11 +114,6 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
     await expect(picker).toBeVisible()
     if (!touch) await picker.hover(CLICK)
     await picker.locator('button[data-target-id]', { hasText: targetName }).click(CLICK)
-    // On failure the message shows what the mover's table said instead of opening the window.
-    await expect(async () => {
-      const said = await mover.locator('.play-status').innerText()
-      expect(await mover.locator('.window-panel').count(), said).toBe(1)
-    }).toPass(SOON)
 
     for (const player of players) {
       await expect(player.locator('.window-panel')).toHaveAttribute('data-state', 'stands', SOON)
