@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 import { previewView } from '../src/preview/previewGame.ts'
-import { DESKTOP, PHONE_SIZES, audit, tableChecks } from './layout.ts'
+import { DESKTOP_SIZES, PHONE_SIZES, audit, tableChecks } from './layout.ts'
 import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
 
 let unexpected: string[] = []
@@ -198,10 +198,14 @@ test.describe('on a desktop', () => {
 
   for (const mode of PREVIEWS) {
     test(`preview ${mode} fits a desktop`, async ({ page }) => {
-      await page.setViewportSize(DESKTOP)
-      await page.goto(`/?preview=${mode}`)
-      await expect(page.locator('.table-frame')).toBeVisible()
-      expect(await audit(page, DESKTOP, tableChecks(seatsIn(mode), false))).toEqual([])
+      const problems: string[] = []
+      for (const size of DESKTOP_SIZES) {
+        await page.setViewportSize(size)
+        await page.goto(`/?preview=${mode}`)
+        await expect(page.locator('.table-frame')).toBeVisible()
+        problems.push(...(await audit(page, size, tableChecks(seatsIn(mode), false))))
+      }
+      expect(problems).toEqual([])
     })
   }
 })

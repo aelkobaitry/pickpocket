@@ -13,14 +13,17 @@ export const PHONE_SIZES: Size[] = [
   { name: 'landscape 844x390', width: 844, height: 390 },
 ]
 
-export const DESKTOP: Size = { name: 'desktop 1280x800', width: 1280, height: 800 }
+export const DESKTOP_SIZES: Size[] = [
+  { name: 'desktop 1024x768', width: 1024, height: 768 },
+  { name: 'desktop 1280x800', width: 1280, height: 800 },
+  { name: 'desktop 1920x1080', width: 1920, height: 1080 },
+]
 
 export interface AuditArgs {
   width: number
   height: number
   // Each must match at least one visible element.
   required: string[]
-  // Each must match exactly this many visible elements.
   counts?: Record<string, number>
   // Every visible match must sit inside the viewport and every box that clips it.
   inView: string[]
