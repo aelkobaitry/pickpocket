@@ -108,6 +108,11 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
     await expect(picker).toBeVisible()
     if (!touch) await picker.hover(CLICK)
     await picker.locator('button[data-target-id]', { hasText: targetName }).click(CLICK)
+    // On failure the message shows what the mover's table said instead of opening the window.
+    await expect(async () => {
+      const said = await mover.locator('.play-status').innerText()
+      expect(await mover.locator('.window-panel').count(), said).toBe(1)
+    }).toPass(SOON)
 
     for (const player of players) {
       await expect(player.locator('.window-panel')).toHaveAttribute('data-state', 'stands', SOON)
