@@ -1,5 +1,5 @@
 -- v1 seats 3 to 6 players. The server checks first; this stays the race-free backstop.
-create function public.people_at_most_6_seated() returns trigger
+create or replace function public.people_at_most_6_seated() returns trigger
 language plpgsql
 set search_path = ''
 as $$
@@ -12,9 +12,10 @@ begin
 end
 $$;
 
-drop trigger people_at_most_8_seated on public.people;
-drop function public.people_at_most_8_seated();
+drop trigger if exists people_at_most_8_seated on public.people;
+drop function if exists public.people_at_most_8_seated();
 
+drop trigger if exists people_at_most_6_seated on public.people;
 create trigger people_at_most_6_seated
 after insert or update of status, room_id on public.people
 for each row when (new.status = 'seated')

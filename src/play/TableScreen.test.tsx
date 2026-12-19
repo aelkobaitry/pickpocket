@@ -629,7 +629,7 @@ describe('choices', () => {
       .map(([, init]) => JSON.parse(String(init!.body)))
   type PlayedCard = { seat: string; card: { id: string; kind: string }; target?: string }
   const tax: PlayedCard = { seat: 'fox', card: { id: 'c90', kind: 'city-tax' } }
-  const rummage: PlayedCard = {
+  const pickpocket: PlayedCard = {
     seat: 'fox',
     card: { id: 'c90', kind: 'pickpocket' },
     target: 'owl',
@@ -689,7 +689,7 @@ describe('choices', () => {
   test('the picker of a take sees the target’s cards face up and picks one', async () => {
     const t = setup({ action: async () => json({ version: 4 }) })
     const user = userEvent.setup()
-    act(() => t.room.push(room('Fox', choiceGame('fox', rummage))))
+    act(() => t.room.push(room('Fox', choiceGame('fox', pickpocket))))
     expect(panel()).toHaveAccessibleName('Pick 1 card to take from Owl’s hand.')
     expect(panel()).toHaveTextContent('You played Pickpocket at Owl.')
     expect(panel()).toHaveTextContent('At 0:00 a random pick is made for you.')
@@ -787,20 +787,20 @@ describe('choices', () => {
   test('everyone else is told who is picking, with no card shown to pick', () => {
     const t = setup()
     const people = [...NAMES.slice(0, 3).map((n) => person(n)), person('Elk', 'waiting')]
-    act(() => t.room.push(room('Owl', choiceGame('owl', rummage), people)))
+    act(() => t.room.push(room('Owl', choiceGame('owl', pickpocket), people)))
     expect(panel()).toHaveAccessibleName('Fox played Pickpocket at you.')
     expect(panel()).toHaveTextContent('Waiting for Fox to pick 1 card to take from your hand…')
     expect(picks()).toHaveLength(0)
     expect(within(panel()).queryByRole('button')).toBeNull()
     const seen = panel().textContent
 
-    act(() => t.room.push(room('Elk', choiceGame(null, rummage), people)))
+    act(() => t.room.push(room('Elk', choiceGame(null, pickpocket), people)))
     expect(panel()).toHaveTextContent('Waiting for Fox to pick 1 card to take from Owl’s hand…')
     expect(within(panel()).queryByRole('button')).toBeNull()
     for (const card of owlCards)
       expect(document.querySelector(`[data-card-id="${card.id}"]`)).toBeNull()
 
-    act(() => t.room.push(room('Cat', choiceGame('cat', rummage), people)))
+    act(() => t.room.push(room('Cat', choiceGame('cat', pickpocket), people)))
     expect(panel().textContent).toBe(
       seen!.replace('your hand', 'Owl’s hand').replace('at you', 'at Owl'),
     )
@@ -809,7 +809,7 @@ describe('choices', () => {
   test('once the countdown has run out on this screen, nothing can be picked or sent', async () => {
     const t = setup({ action: async () => json({ version: 4 }) })
     const user = userEvent.setup()
-    act(() => t.room.push(room('Fox', choiceGame('fox', rummage, 1000))))
+    act(() => t.room.push(room('Fox', choiceGame('fox', pickpocket, 1000))))
     expect(within(panel()).getByRole('timer')).toHaveTextContent('0:00')
     expect(pick('Burn')).toBeDisabled()
     expect(confirm()).toBeDisabled()
@@ -831,7 +831,7 @@ describe('choices', () => {
   ])('a refused pick says why and can be sent again (%#)', async (reply, text) => {
     const t = setup({ action: reply as () => Promise<Response> })
     const user = userEvent.setup()
-    act(() => t.room.push(room('Fox', choiceGame('fox', rummage))))
+    act(() => t.room.push(room('Fox', choiceGame('fox', pickpocket))))
     await user.click(pick('Burn'))
     await user.click(confirm())
     expect(await screen.findByRole('alert')).toHaveTextContent(text)
@@ -843,7 +843,7 @@ describe('choices', () => {
     let answer: (response: Response) => void = () => {}
     const t = setup({ action: () => new Promise((resolve) => (answer = resolve)) })
     const user = userEvent.setup()
-    const game = choiceGame('fox', rummage)
+    const game = choiceGame('fox', pickpocket)
     act(() => t.room.push(room('Fox', game)))
     await user.click(pick('Burn'))
     await user.click(confirm())
@@ -867,9 +867,9 @@ describe('choices', () => {
   test('a pick from one choice never carries into the next', async () => {
     const t = setup({ action: async () => json({ version: 4 }) })
     const user = userEvent.setup()
-    act(() => t.room.push(room('Fox', choiceGame('fox', rummage))))
+    act(() => t.room.push(room('Fox', choiceGame('fox', pickpocket))))
     await user.click(pick('Burn'))
-    act(() => t.room.push(room('Fox', choiceGame('fox', rummage, 1234 + 12_000))))
+    act(() => t.room.push(room('Fox', choiceGame('fox', pickpocket, 1234 + 12_000))))
     expect(pick('Burn')).toHaveAttribute('aria-pressed', 'false')
     expect(confirm()).toBeDisabled()
   })
@@ -881,11 +881,11 @@ describe('choices', () => {
     const region = live()
     expect(region).toBeEmptyDOMElement()
 
-    act(() => t.room.push(room('Owl', choiceGame('owl', rummage))))
+    act(() => t.room.push(room('Owl', choiceGame('owl', pickpocket))))
     expect(panel()).not.toHaveFocus()
     expect(live()).toBeEmptyDOMElement()
 
-    act(() => t.room.push(room('Fox', choiceGame('fox', rummage))))
+    act(() => t.room.push(room('Fox', choiceGame('fox', pickpocket))))
     expect(panel()).toHaveFocus()
     expect(live()).toBe(region)
     expect(region).toHaveTextContent('Your turn to pick. Pick 1 card to take from Owl’s hand.')

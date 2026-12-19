@@ -239,9 +239,9 @@ describe('a choice', () => {
       { phase: { kind: 'choice', played, choices, deadline: 15_000, ...(mine ? { mine } : {}) } },
       you,
     )
-  const rummage = { seat: 'fox', card: { id: 'c90', kind: 'pickpocket' }, target: 'owl' }
-  const shakedown = { seat: 'owl', card: { id: 'c90', kind: 'city-tax' } }
-  const torch = { seat: 'owl', card: { id: 'c90', kind: 'burn' }, target: 'cat' }
+  const pickpocket = { seat: 'fox', card: { id: 'c90', kind: 'pickpocket' }, target: 'owl' }
+  const cityTax = { seat: 'owl', card: { id: 'c90', kind: 'city-tax' } }
+  const burn = { seat: 'owl', card: { id: 'c90', kind: 'burn' }, target: 'cat' }
   const hidden = [
     { id: 'c3', kind: 'burn' },
     { id: 'c8', kind: 'decoy-trap' },
@@ -249,7 +249,7 @@ describe('a choice', () => {
 
   test('the picker of a take is asked to pick from the other hand; the rest wait', () => {
     const picker = choiceOf(
-      rummage,
+      pickpocket,
       [{ seat: 'fox', kind: 'cards' as const, count: 1, answered: false }],
       'fox',
       { kind: 'cards', count: 1, from: 'owl', cards: hidden },
@@ -261,12 +261,12 @@ describe('a choice', () => {
       answered: '',
     })
     const choices = [{ seat: 'fox', kind: 'cards' as const, count: 1, answered: false }]
-    expect(choiceSummary(choiceOf(rummage, choices, 'owl'), NAMES)).toMatchObject({
+    expect(choiceSummary(choiceOf(pickpocket, choices, 'owl'), NAMES)).toMatchObject({
       played: `Fox played ${name('pickpocket')} at you.`,
       ask: null,
       waiting: 'Waiting for Fox to pick 1 card to take from your hand…',
     })
-    expect(choiceSummary(choiceOf(rummage, choices, null), NAMES)?.waiting).toBe(
+    expect(choiceSummary(choiceOf(pickpocket, choices, null), NAMES)?.waiting).toBe(
       'Waiting for Fox to pick 1 card to take from Owl’s hand…',
     )
   })
@@ -277,7 +277,7 @@ describe('a choice', () => {
       { seat: 'cat', kind: 'cards' as const, count: 1, answered: true },
       { seat: 'elk', kind: 'cards' as const, count: 1, answered: false },
     ]
-    const giver = choiceOf(shakedown, choices, 'fox', {
+    const giver = choiceOf(cityTax, choices, 'fox', {
       kind: 'cards',
       count: 1,
       from: 'fox',
@@ -290,11 +290,11 @@ describe('a choice', () => {
       answered: 'Cat has picked.',
     })
     const after = choices.map((c) => (c.seat === 'fox' ? { ...c, answered: true } : c))
-    expect(choiceSummary(choiceOf(shakedown, after, 'owl'), NAMES)).toMatchObject({
+    expect(choiceSummary(choiceOf(cityTax, after, 'owl'), NAMES)).toMatchObject({
       waiting: 'Waiting for Elk to pick 1 card to give to you…',
       answered: 'Fox and Cat have picked.',
     })
-    expect(choiceSummary(choiceOf(shakedown, after, 'fox'), NAMES)?.answered).toBe(
+    expect(choiceSummary(choiceOf(cityTax, after, 'fox'), NAMES)?.answered).toBe(
       'You and Cat have picked.',
     )
   })
@@ -323,14 +323,14 @@ describe('a choice', () => {
   test('nothing in the summary names a card the view keeps from the viewer', () => {
     const choices = [{ seat: 'fox', kind: 'cards' as const, count: 1, answered: false }]
     for (const you of ['owl', 'cat', null]) {
-      const text = JSON.stringify(choiceSummary(choiceOf(rummage, choices, you), NAMES))
+      const text = JSON.stringify(choiceSummary(choiceOf(pickpocket, choices, you), NAMES))
       for (const kind of ['burn', 'decoy-trap']) expect(text).not.toContain(name(kind))
     }
     expect(choiceSummary(game(), NAMES)).toBeNull()
   })
 
   test('the countdown runs on the given clock against the full choice', () => {
-    const phase = choiceOf(torch, [], 'fox').phase
+    const phase = choiceOf(burn, [], 'fox').phase
     expect(choiceClock(phase, 0, 15_000)).toEqual({ seconds: 15, left: 1 })
     expect(choiceClock(phase, 7_500, 15_000)).toEqual({ seconds: 8, left: 0.5 })
     expect(choiceClock(phase, 20_000, 15_000)).toEqual({ seconds: 0, left: 0 })

@@ -1,7 +1,7 @@
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
-  // A sentence a person can act on, sent with the code.
+  // A sentence a person can act on.
   readonly detail?: string
 
   constructor(status: number, code: string, detail?: string) {

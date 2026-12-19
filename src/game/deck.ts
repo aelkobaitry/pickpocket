@@ -21,7 +21,6 @@ export const DEFAULT_DECK_CONFIG: DeckConfig = {
   maxPlayers: 6,
 }
 
-// Card kind to number of copies, as config/deck.json lists them.
 export type DeckList = Readonly<Record<string, number>>
 
 export const MAX_COPIES = 20

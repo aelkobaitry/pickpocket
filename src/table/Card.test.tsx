@@ -4,17 +4,17 @@ import { CARD_DEFS } from '../game/index.js'
 import { Card } from './Card'
 import { cardLabel } from './cardLook'
 
-const snatch = CARD_DEFS.find((def) => def.kind === 'burgle')!
+const burgle = CARD_DEFS.find((def) => def.kind === 'burgle')!
 
 test('a face-up card shows its name, text and rarity from the card data', () => {
   render(<Card kind="burgle" size="large" />)
   const card = screen.getByRole('img', {
     name: 'Burgle, common: Steal 2 random cards from another player.',
   })
-  expect(card).toHaveTextContent(snatch.name)
-  expect(card).toHaveTextContent(snatch.text)
+  expect(card).toHaveTextContent(burgle.name)
+  expect(card).toHaveTextContent(burgle.text)
   expect(card).toHaveTextContent('Common')
-  expect(card).toHaveAttribute('data-effect', snatch.effect.type)
+  expect(card).toHaveAttribute('data-effect', burgle.effect.type)
   expect(card).toHaveAttribute('data-rarity', 'common')
 })
 
@@ -51,7 +51,7 @@ test('a card back hides the face', () => {
   expect(card).toHaveAttribute('data-face', 'down')
   expect(card).not.toHaveAttribute('data-kind')
   expect(card).toBeEmptyDOMElement()
-  expect(screen.queryByText(snatch.name)).not.toBeInTheDocument()
+  expect(screen.queryByText(burgle.name)).not.toBeInTheDocument()
 })
 
 test('an interactive card is a labelled button', async () => {

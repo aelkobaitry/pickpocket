@@ -241,11 +241,11 @@ describe('applyPresence', () => {
 
   it('gives stale choosers the full choice time', () => {
     const base = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
-    const shakedown = { id: 'k', kind: 'city-tax' }
+    const cityTax = { id: 'k', kind: 'city-tax' }
     const game: GameState = {
       ...base,
       turn: { seat: 2, playsLeft: 1, bonusPlays: 0 },
-      phase: { kind: 'window', played: { seat: 's2', card: shakedown }, alibis: [], deadline: NOW },
+      phase: { kind: 'window', played: { seat: 's2', card: cityTax }, alibis: [], deadline: NOW },
     }
     const people = seated(3).map((p) => (p.id === 's2' ? p : { ...p, away: true }))
     const d = draftOf(room(game), people, 's2')
@@ -270,14 +270,14 @@ describe('applyPresence', () => {
 
   it('marks the caller back before marking a seat earlier in order away', () => {
     const base = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
-    const shakedown = { id: 'k', kind: 'city-tax' }
+    const cityTax = { id: 'k', kind: 'city-tax' }
     const game: GameState = {
       ...base,
       seats: base.seats.map((s) => (s.id === 's1' ? { ...s, away: true } : s)),
       turn: { seat: 2, playsLeft: 1, bonusPlays: 0 },
       phase: {
         kind: 'choice',
-        played: { seat: 's2', card: shakedown },
+        played: { seat: 's2', card: cityTax },
         choices: [
           { kind: 'cards', seat: 's0', pickFrom: 'own-hand', count: 1 },
           { kind: 'cards', seat: 's1', pickFrom: 'own-hand', count: 1 },

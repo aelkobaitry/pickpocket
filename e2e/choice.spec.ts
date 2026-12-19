@@ -145,10 +145,10 @@ test('a give and a take are picked in the choice panel', async ({
     await expect(hand(mover)).toHaveCount(9)
 
     await rigGame(request, { give: [{ nickname: targetName, effect: 'take-chosen' }] })
-    const rummage = target.locator('.player-hand button.card[data-effect="take-chosen"]').first()
-    await expect(rummage).toBeVisible(SOON)
+    const pickpocket = target.locator('.player-hand button.card[data-effect="take-chosen"]').first()
+    await expect(pickpocket).toBeVisible(SOON)
     await expect(hand(third)).toHaveCount(6)
-    await playAt(target, rummage, thirdName, touch)
+    await playAt(target, pickpocket, thirdName, touch)
 
     const take = target.getByRole('region', {
       name: `Pick 1 card to take from ${thirdName}’s hand.`,

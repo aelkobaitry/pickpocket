@@ -459,7 +459,6 @@ function sourceOf(state: GameState, choice: CardChoice): Seat {
   return seatById(state, choice.pickFrom === 'own-hand' ? choice.seat : choice.pickFrom.seat)
 }
 
-// Every other seat still in and not shielded: who a group card reaches.
 function othersIn(draft: GameState, player: Seat): Seat[] {
   return draft.seats.filter((s) => s !== player && !s.out && !s.shielded)
 }

@@ -204,15 +204,15 @@ describe('viewFor never leaks hidden cards', () => {
   )
 
   test('the whole-game runs reach every kind of pick, steals and draws from the discard pile', () => {
-    let rummages = 0
-    let partialShakedowns = 0
-    let snatches = 0
+    let pickpockets = 0
+    let partialCityTaxes = 0
+    let burgles = 0
     let rarities = 0
     let draws = 0
     for (const [players, seed] of GAMES) {
       let last: GameState | undefined
       for (const s of states(players, seed)) {
-        if (s.phase.kind === 'choice' && effectOf(s.phase) === 'take-chosen') rummages++
+        if (s.phase.kind === 'choice' && effectOf(s.phase) === 'take-chosen') pickpockets++
         if (s.phase.kind === 'choice' && effectOf(s.phase) === 'loot') rarities++
         if (last && s.log.slice(last.log.length).some((e) => e.type === 'drew')) draws++
         if (
@@ -221,17 +221,17 @@ describe('viewFor never leaks hidden cards', () => {
           s.phase.choices.some((c) => c.picked) &&
           s.phase.choices.some((c) => !c.picked)
         ) {
-          partialShakedowns++
+          partialCityTaxes++
         }
         if (last && effectOf(last.phase) === 'take-random') {
-          if (s.log.slice(last.log.length).some((e) => e.type === 'took')) snatches++
+          if (s.log.slice(last.log.length).some((e) => e.type === 'took')) burgles++
         }
         last = s
       }
     }
-    expect(rummages).toBeGreaterThan(5)
-    expect(partialShakedowns).toBeGreaterThan(5)
-    expect(snatches).toBeGreaterThan(5)
+    expect(pickpockets).toBeGreaterThan(5)
+    expect(partialCityTaxes).toBeGreaterThan(5)
+    expect(burgles).toBeGreaterThan(5)
     expect(rarities).toBeGreaterThan(5)
     expect(draws).toBeGreaterThan(5)
   })
@@ -300,7 +300,7 @@ describe('viewFor', () => {
     expect(() => viewFor(state, 'nobody')).toThrow()
   })
 
-  test('the Rummage chooser sees the target hand in id order, not arrival order', () => {
+  test('the Pickpocket chooser sees the target hand in id order, not arrival order', () => {
     const state = findState((s) => s.phase.kind === 'choice' && effectOf(s.phase) === 'take-chosen')
     const phase = state.phase as ChoicePhase
     const target = phase.played.target!
@@ -314,7 +314,7 @@ describe('viewFor', () => {
     expect(b.phase.mine).toEqual(a.phase.mine)
   })
 
-  test('only the Rummage chooser sees the target hand', () => {
+  test('only the Pickpocket chooser sees the target hand', () => {
     const state = findState((s) => s.phase.kind === 'choice' && effectOf(s.phase) === 'take-chosen')
     const phase = state.phase as ChoicePhase
     const chooser = phase.choices[0].seat
@@ -339,7 +339,7 @@ describe('viewFor', () => {
     }
   })
 
-  test('Shakedown givers see only their own pick, and nobody sees a pick already made', () => {
+  test('City Tax givers see only their own pick, and nobody sees a pick already made', () => {
     const state = findState(
       (s) =>
         s.phase.kind === 'choice' &&
@@ -377,7 +377,7 @@ describe('viewFor', () => {
     expect(viewFor(after, receiver).hand).toEqual(after.seats.find((s) => s.id === receiver)!.hand)
   })
 
-  test('a window shows the played card and every Alibi face up', () => {
+  test('a window shows the played card and every Decoy Trap face up', () => {
     const state = findState((s) => s.phase.kind === 'window' && s.phase.alibis.length > 0)
     const phase = state.phase as Extract<Phase, { kind: 'window' }>
     for (const seat of viewers(state)) {

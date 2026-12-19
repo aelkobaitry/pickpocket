@@ -4,7 +4,7 @@ import type { ClientAction, JoinReply, VersionReply } from './protocol.js'
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
-  // A sentence from the server saying what to fix, sent with some codes.
+  // Says what to fix; only some codes carry one.
   readonly detail?: string
 
   constructor(status: number, code: string, detail?: string) {

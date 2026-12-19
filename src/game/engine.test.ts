@@ -58,7 +58,7 @@ function ok(result: ActionResult): GameState {
   return result.state
 }
 
-// Plays, checks the window opened, and lets it close with no Alibi.
+// Plays, checks the window opened, and lets it close with no Decoy Trap.
 function resolved(state: GameState, action: PlayAction, now: number): GameState {
   const opened = ok(applyAction(state, action, now))
   expect(opened.phase).toMatchObject({ kind: 'window', alibis: [], deadline: now + windowMs })
@@ -1226,7 +1226,7 @@ describe('isCurrentGame', () => {
 })
 
 describe('choice deadlines', () => {
-  function shakedownTable(away: string[] = []): GameState {
+  function cityTaxTable(away: string[] = []): GameState {
     const mine = cards(CITY_TAX.kind, 2)
     const state = table([mine, cards(SELF, 4), cards(SELF, 4), cards(SELF, 4)], 0)
     return settled(
@@ -1237,7 +1237,7 @@ describe('choice deadlines', () => {
   }
 
   test('a passed deadline fills every missing pick at random and chains the next deadline', () => {
-    const opened = shakedownTable()
+    const opened = cityTaxTable()
     const answered = ok(applyAction(opened, choose('p2', hand(opened, 2).slice(0, 1)), T0 + 10))
     const deadline = T0 + choiceMs
     expect(advance(answered, deadline - 1)).toBe(answered)
@@ -1252,14 +1252,14 @@ describe('choice deadlines', () => {
   })
 
   test('a choice that runs out never marks its choosers away', () => {
-    const opened = shakedownTable()
+    const opened = cityTaxTable()
     const after = advance(opened, T0 + choiceMs)
     expect(after.phase).toEqual({ kind: 'play', deadline: T0 + choiceMs + turnMs })
     expect(after.seats.map((s) => s.away)).toEqual([false, false, false, false])
   })
 
   test('random picks differ across seeds', () => {
-    const opened = shakedownTable()
+    const opened = cityTaxTable()
     const results = new Set(
       Array.from({ length: 12 }, (_, i) => {
         const state = { ...opened, rng: newGame(ids(3), [i, 9, 9, 9], T0, DECK).rng }
@@ -1270,19 +1270,19 @@ describe('choice deadlines', () => {
   })
 
   test('a choice waiting only on away seats uses the bot delay', () => {
-    expect(shakedownTable(['p1', 'p2', 'p3']).phase).toMatchObject({ deadline: T0 + botDelayMs })
-    expect(shakedownTable(['p1', 'p2']).phase).toMatchObject({ deadline: T0 + choiceMs })
+    expect(cityTaxTable(['p1', 'p2', 'p3']).phase).toMatchObject({ deadline: T0 + botDelayMs })
+    expect(cityTaxTable(['p1', 'p2']).phase).toMatchObject({ deadline: T0 + choiceMs })
   })
 
   test('once everyone here has answered, away picks are filled and the effect finishes', () => {
-    const opened = shakedownTable(['p1', 'p3'])
+    const opened = cityTaxTable(['p1', 'p3'])
     const after = ok(applyAction(opened, choose('p2', hand(opened, 2).slice(0, 1)), T0 + 20))
     expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 20 + botDelayMs })
     expect(after.seats[0].hand).toHaveLength(1 + 3 * CITY_TAX.effect.each)
   })
 })
 
-describe('Alibi windows', () => {
+describe('Decoy Trap windows', () => {
   function alibi(seat: string, cardId: string): AlibiAction {
     return { type: 'alibi', seat, cardId }
   }
@@ -1292,8 +1292,8 @@ describe('Alibi windows', () => {
     return state.phase
   }
 
-  // p0 is to play a Snatch at p1; p1 and p2 each hold two Alibis.
-  function snatchTable() {
+  // p0 is to play a Burgle at p1; p1 and p2 each hold two Decoy Traps.
+  function burgleTable() {
     const mine = cards(BURGLE.kind, 2)
     const theirs = [...cards(DECOY.kind, 2), ...cards(SELF, 3)]
     const third = [...cards(DECOY.kind, 2), ...cards(SELF, 2)]
@@ -1302,7 +1302,7 @@ describe('Alibi windows', () => {
     return { mine, theirs, third, state, opened }
   }
 
-  test('every play opens a full window, even when nobody holds an Alibi', () => {
+  test('every play opens a full window, even when nobody holds a Decoy Trap', () => {
     const mine = cards(PICKPOCKET.kind, 2)
     const state = table([mine, cards(SELF, 3), cards(SELF, 3)], 0)
     const opened = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0 + 10))
@@ -1337,7 +1337,7 @@ describe('Alibi windows', () => {
     expect(windowOf(after)).toMatchObject({ alibis: [], deadline: T0 + turnMs + windowMs })
   })
 
-  test('away seats never play an Alibi', () => {
+  test('away seats never play a Decoy Trap', () => {
     const state = patch(table([cards(SELF, 2), cards(DECOY.kind, 2), cards(DECOY.kind, 2)], 0), {
       p1: { away: true },
       p2: { away: true },
@@ -1347,7 +1347,7 @@ describe('Alibi windows', () => {
   })
 
   describe('validation', () => {
-    const { theirs, third, state, opened } = snatchTable()
+    const { theirs, third, state, opened } = burgleTable()
 
     test('only during a window', () => {
       expect(errorOf(applyAction(state, alibi('p1', theirs[0].id), T0))).toBe('wrong-phase')
@@ -1367,7 +1367,7 @@ describe('Alibi windows', () => {
       expect(errorOf(applyAction(out, alibi('p1', theirs[0].id), T0))).toBe('seat-out')
     })
 
-    test('the card must be an Alibi in that hand', () => {
+    test('the card must be a Decoy Trap in that hand', () => {
       expect(errorOf(applyAction(opened, alibi('p1', third[0].id), T0))).toBe('card-not-in-hand')
       expect(errorOf(applyAction(opened, alibi('p1', 'nope'), T0))).toBe('card-not-in-hand')
       expect(errorOf(applyAction(opened, alibi('p1', theirs.at(-1)!.id), T0))).toBe(
@@ -1375,7 +1375,7 @@ describe('Alibi windows', () => {
       )
     })
 
-    test('an Alibi after the window closed is judged against the next phase', () => {
+    test('a Decoy Trap after the window closed is judged against the next phase', () => {
       expect(errorOf(applyAction(opened, alibi('p1', theirs[0].id), T0 + windowMs))).toBe(
         'wrong-phase',
       )
@@ -1383,8 +1383,8 @@ describe('Alibi windows', () => {
     })
   })
 
-  test('an Alibi goes face up to the discard pile, is logged and resets the window', () => {
-    const { mine, theirs, opened } = snatchTable()
+  test('a Decoy Trap goes face up to the discard pile, is logged and resets the window', () => {
+    const { mine, theirs, opened } = burgleTable()
     const after = ok(applyAction(opened, alibi('p1', theirs[0].id), T0 + 6_000))
     expect(after.phase).toEqual({
       kind: 'window',
@@ -1397,8 +1397,8 @@ describe('Alibi windows', () => {
     expect(after.log.at(-1)).toEqual({ at: T0 + 6_000, type: 'alibi', seat: 'p1', card: theirs[0] })
   })
 
-  test('each Alibi resets the deadline from its own time, and the window closes only then', () => {
-    const { theirs, third, opened } = snatchTable()
+  test('each Decoy Trap resets the deadline from its own time, and the window closes only then', () => {
+    const { theirs, third, opened } = burgleTable()
     const one = ok(applyAction(opened, alibi('p1', theirs[0].id), T0 + 6_000))
     const two = ok(applyAction(one, alibi('p2', third[0].id), T0 + 6_000 + windowMs - 1))
     const deadline = T0 + 6_000 + 2 * windowMs - 1
@@ -1409,8 +1409,8 @@ describe('Alibi windows', () => {
     expect(closed.phase).toEqual({ kind: 'play', deadline: deadline + turnMs })
   })
 
-  test('one Alibi cancels the card: no effect, it stays in the discard, the turn moves on', () => {
-    const { mine, theirs, state, opened } = snatchTable()
+  test('one Decoy Trap cancels the card: no effect, it stays in the discard, the turn moves on', () => {
+    const { mine, theirs, state, opened } = burgleTable()
     const one = ok(applyAction(opened, alibi('p2', state.seats[2].hand[0].id), T0 + 100))
     const deadline = T0 + 100 + windowMs
     const after = advance(one, deadline)
@@ -1425,8 +1425,8 @@ describe('Alibi windows', () => {
     expect(after.phase).toEqual({ kind: 'play', deadline: deadline + turnMs })
   })
 
-  test('two Alibis run the card, three cancel it', () => {
-    const { theirs, third, opened } = snatchTable()
+  test('two Decoy Traps run the card, three cancel it', () => {
+    const { theirs, third, opened } = burgleTable()
     let s = ok(applyAction(opened, alibi('p1', theirs[0].id), T0 + 1))
     s = ok(applyAction(s, alibi('p2', third[0].id), T0 + 2))
     const ran = advance(s, T0 + 2 + windowMs)
@@ -1442,7 +1442,7 @@ describe('Alibi windows', () => {
     expect(cancelled.discard).toHaveLength(4)
   })
 
-  test('the player can Alibi their own card: a cancelled Watchdog gives no shield', () => {
+  test('the player can cancel their own card: a cancelled Giant Shield gives no shield', () => {
     const mine = [...cards(SHIELD.kind, 1), ...cards(DECOY.kind, 1), ...cards(SELF, 1)]
     const state = table([mine, cards(PICKPOCKET.kind, 2), cards(SELF, 2)], 0)
     let s = ok(applyAction(state, play('p0', mine[0].id), T0))
@@ -1464,7 +1464,7 @@ describe('Alibi windows', () => {
     expect(hand(after, 1)).toEqual(theirs.map((c) => c.id))
   })
 
-  test('a target that plays its last card as an Alibi gives nothing and goes out', () => {
+  test('a target that plays its last card as a Decoy Trap gives nothing and goes out', () => {
     const mine = [...cards(BURGLE.kind, 1), ...cards(DECOY.kind, 1), ...cards(SELF, 1)]
     const state = table([mine, cards(DECOY.kind, 1), cards(SELF, 2)], 0)
     let s = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
@@ -1478,7 +1478,7 @@ describe('Alibi windows', () => {
     expect(after.turn.seat).toBe(2)
   })
 
-  test('an Alibi that empties a hand out of turn puts that seat out after resolution', () => {
+  test('a Decoy Trap that empties a hand out of turn puts that seat out after resolution', () => {
     const mine = cards(SELF, 2)
     const state = table([mine, cards(DECOY.kind, 1), cards(SELF, 2), cards(SELF, 2)], 0)
     let s = ok(applyAction(state, play('p0', mine[0].id), T0))
@@ -1523,7 +1523,7 @@ describe('Alibi windows', () => {
   })
 
   test('never mutates its input', () => {
-    const { theirs, opened } = snatchTable()
+    const { theirs, opened } = burgleTable()
     const frozen = freezeDeep(structuredClone(opened))
     const snapshot = structuredClone(frozen)
     const one = ok(applyAction(frozen, alibi('p1', theirs[0].id), T0 + 1))
@@ -1571,7 +1571,7 @@ function firstAlibi(state: GameState): AlibiAction | undefined {
   return undefined
 }
 
-// Windows take 0, 1 or 2 Alibis in turn, so whole games see cards both cancelled and run.
+// Windows take 0, 1 or 2 Decoy Traps in turn, so whole games see cards both cancelled and run.
 function act(state: GameState, now: number): GameState {
   if (state.phase.kind === 'window') {
     const wanted = state.log.filter((e) => e.type === 'play').length % 3
@@ -1645,7 +1645,7 @@ describe('whole games', () => {
     }
   })
 
-  test.each([3, 6])('a %i-player game with Alibis in its windows finishes', (players) => {
+  test.each([3, 6])('a %i-player game with Decoy Traps in its windows finishes', (players) => {
     let alibis = 0
     let cancelled = 0
     for (let seed = 0; seed < 8; seed++) {
@@ -1961,7 +1961,7 @@ describe('away players in whole games', () => {
     expect(plays.every((e) => e.type === 'play' && e.auto)).toBe(true)
   })
 
-  test.each([3, 6])('a %i-player game mixing away seats, Alibis and choices finishes', (n) => {
+  test.each([3, 6])('a %i-player game mixing away seats, Decoy Traps and choices finishes', (n) => {
     let alibiCount = 0
     let choiceCount = 0
     let autos = 0

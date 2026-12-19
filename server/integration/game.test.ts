@@ -387,7 +387,9 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
 
     t = played.phase.deadline
     let now = played as PlayerView
-    for (let i = 0; i < 5 && now.phase.kind !== 'play'; i++) {
+    // A card with an extra play leaves the bot an optional play of its own; it ends at its deadline.
+    const leaverDone = (v: PlayerView) => v.phase.kind === 'play' && v.turn.seat !== leaver.id
+    for (let i = 0; i < 8 && !leaverDone(now); i++) {
       const mine = now.phase.kind === 'choice' ? now.phase.mine : undefined
       if (mine?.kind === 'rarity') {
         expectOk(await act(byId(players, now.you!), { type: 'pickRarity', rarity: 'rare' }))

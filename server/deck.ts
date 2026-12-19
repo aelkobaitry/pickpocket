@@ -1,10 +1,11 @@
-import deckFile from '../config/deck.json' with { type: 'json' }
+import { createRequire } from 'node:module'
 import { DeckError, parseDeck } from '../src/game/index.js'
 import type { DeckList } from '../src/game/index.js'
 import { ApiError } from './errors.js'
 
+// A plain require, not an import attribute, so Vercel's function build traces and loads the JSON.
 // Read at deploy time; checked on every start so a bad edit refuses the game instead of crashing it.
-export const DECK_FILE: unknown = deckFile
+export const DECK_FILE: unknown = createRequire(import.meta.url)('../config/deck.json')
 
 export function deckFrom(file: unknown): DeckList {
   try {
