@@ -1,3 +1,4 @@
+import type { Rarity } from './cards.js'
 import type { Card, DeckConfig } from './deck.js'
 import { DEFAULT_DECK_CONFIG } from './deck.js'
 import type { RngState } from './rng.js'
@@ -17,12 +18,14 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   botDelayMs: 1_500,
 }
 
+// Bumped when a stored game can no longer be read by this code, so the server clears it.
+export const RULES = 2
+
 export interface Seat {
   id: string
   hand: Card[]
   out: boolean
   shielded: boolean
-  extraPlays: number
   away: boolean
 }
 
@@ -32,37 +35,49 @@ export interface Played {
   target?: string
 }
 
-export interface Choice {
+export interface CardChoice {
+  kind: 'cards'
   seat: string
   pickFrom: 'own-hand' | { seat: string }
   count: number
   picked?: string[]
 }
 
+export interface RarityChoice {
+  kind: 'rarity'
+  seat: string
+  picked?: Rarity
+}
+
+export type Choice = CardChoice | RarityChoice
+
 export type Phase =
-  | { kind: 'play'; deadline: number }
+  | { kind: 'play'; deadline: number; optional?: true }
   | { kind: 'window'; played: Played; alibis: Played[]; deadline: number }
   | { kind: 'choice'; played: Played; choices: Choice[]; deadline: number }
   | { kind: 'over'; winners: string[]; tie: boolean }
 
-// Public facts only: a card that moved between hands is never named here.
+// The cards on took and drew are private to the seat that got them; view.ts drops them for others.
 export type LogEntry = { at: number } & (
   | { type: 'turn'; seat: string; drew: boolean }
   | { type: 'play'; seat: string; card: Card; target?: string; auto?: boolean }
+  | { type: 'pass'; seat: string; auto?: boolean }
   | { type: 'alibi'; seat: string; card: Card }
   | { type: 'cancelled'; seat: string; card: Card }
-  | { type: 'took'; seat: string; from: string; count: number }
+  | { type: 'took'; seat: string; from: string; count: number; cards?: Card[] }
+  | { type: 'drew'; seat: string; count: number; cards?: Card[] }
   | { type: 'burned'; seat: string; cards: Card[] }
   | { type: 'out'; seats: string[] }
   | { type: 'over'; winners: string[]; tie: boolean }
 )
 
 export interface GameState {
+  rules: typeof RULES
   config: GameConfig
   seats: Seat[]
   drawPile: Card[]
   discard: Card[]
-  turn: { seat: number; playsLeft: number }
+  turn: { seat: number; playsLeft: number; bonusPlays: number }
   phase: Phase
   rng: RngState
   log: LogEntry[]
@@ -76,10 +91,21 @@ export interface PlayAction {
   target?: string
 }
 
+export interface EndTurnAction {
+  type: 'endTurn'
+  seat: string
+}
+
 export interface ChooseAction {
   type: 'choose'
   seat: string
   cardIds: string[]
+}
+
+export interface PickRarityAction {
+  type: 'pickRarity'
+  seat: string
+  rarity: Rarity
 }
 
 export interface AlibiAction {
@@ -94,13 +120,15 @@ export interface SetAwayAction {
   away: boolean
 }
 
-export type Action = PlayAction | AlibiAction | ChooseAction | SetAwayAction
+export type Action =
+  PlayAction | EndTurnAction | AlibiAction | ChooseAction | PickRarityAction | SetAwayAction
 
 export type EngineError =
   | 'game-over'
   | 'wrong-phase'
   | 'unknown-seat'
   | 'not-your-turn'
+  | 'must-play'
   | 'seat-out'
   | 'card-not-in-hand'
   | 'not-a-cancel-card'
@@ -110,6 +138,7 @@ export type EngineError =
   | 'not-your-choice'
   | 'wrong-count'
   | 'duplicate-card'
+  | 'bad-rarity'
   | 'unknown-action'
 
 export type ActionResult = { ok: true; state: GameState } | { ok: false; error: EngineError }
