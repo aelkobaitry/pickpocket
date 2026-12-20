@@ -1,6 +1,6 @@
 # Server design (T-11 to T-14)
 
-The server is Vercel functions in `api/` with shared code in `server/`. Each `api/*.ts` file only wires a request to `server/endpoints.ts`; `server/cycle.ts` holds the read path and the locked cycle, and `server/room.ts` the pure room rules (presence, promotion, host, join, leave, start, the view). Vercel runs `api/` as Node ES modules, so relative imports in `api/`, `server/` and `src/game/` spell their `.js` extension (`tsconfig.server.json` checks this). It owns the room, the people in it and the game; browsers only ever get their own view (`viewFor`) and a version number. Schema: `supabase/migrations/20261218000000_initial_schema.sql`, with the seat cap moved to 6 in `20261219000000_six_seats.sql` and the card pool in `20261219120000_deck_cards.sql`.
+The server is Vercel functions in `api/` with shared code in `server/`. Each `api/*.ts` file only wires a request to `server/endpoints.ts`; `server/cycle.ts` holds the read path and the locked cycle, and `server/room.ts` the pure room rules (presence, promotion, host, join, leave, start, the view). Vercel runs `api/` as Node ES modules, so relative imports in `api/`, `server/` and `src/game/` spell their `.js` extension (`tsconfig.server.json` checks this). It owns the room, the people in it and the game; browsers only ever get their own view (`viewFor`) and a version number. Schema: `supabase/migrations/20261218000000_initial_schema.sql`, with the seat cap moved to 6 in `20261219000000_six_seats.sql` and the card pool in `20261219120000_deck_cards.sql`, with the six deprecated cards added switched off in `20261219200000_deprecated_cards.sql`.
 
 ## Tables
 
@@ -22,7 +22,7 @@ The current game lives on the room row instead of a `games` table because one ro
 | `joined_at`  | promotion order, with `id` breaking ties; defaults to `statement_timestamp()`                                                                 |
 | `last_seen`  | written by the database clock (`statement_timestamp()`) on authenticated requests; see Presence                                               |
 
-**`deck_cards`**: the card pool, one row per card id: `card_id` (text, primary key), `copies` (int, 0 to 20 by the `deck_cards_copies_range` check) and `enabled` (boolean, default true). The owner edits it in the dashboard's Table Editor; every `start` reads it (see Starting and ending games), so a change applies from the next game with no deploy. The migration seeds it from `config/deck.json` with `on conflict do nothing`, so applying it again keeps edits; `server/deck.test.ts` checks the seed against the file. A card with no row, `copies` 0 or `enabled` false is not dealt. A new card needs a row, added by its own migration.
+**`deck_cards`**: the card pool, one row per card id: `card_id` (text, primary key), `copies` (int, 0 to 20 by the `deck_cards_copies_range` check) and `enabled` (boolean, default true). The owner edits it in the dashboard's Table Editor; every `start` reads it (see Starting and ending games), so a change applies from the next game with no deploy. The migration seeds it from `config/deck.json` with `on conflict do nothing`, so applying it again keeps edits; `server/deck.test.ts` checks the seed against the file, counting a row seeded with `enabled` false as 0 copies. A card with no row, `copies` 0 or `enabled` false is not dealt. A new card needs a row, added by its own migration. The six deprecated cards (T-30: Recycle, Rapid Strikes, Wildfire, Blazing Uppercut, Switcheroo, Full Combo) have rows with copies by rarity (common 4, rare 3, legendary 2) and `enabled` false, and 0 copies in `config/deck.json`, so the deck stays the same until the owner ticks one on.
 
 A trigger refuses a seventh `seated` row per room. The server checks first and returns a clean error; the trigger is the backstop. It locks the room row before counting, so two transactions seating a sixth player at once are serialized and the second one fails, even if a writer forgot the lock described in the request cycle.
 
@@ -141,7 +141,7 @@ When a save leaves the game in phase `over`, the same transaction deletes `left`
 
 **`action`.** Body `{action}`, one of:
 
-- `{type: 'play', cardId, target?, with?}` (`with`: a Dual Wield played with `cardId`)
+- `{type: 'play', cardId, target?, secondTarget?, with?}` (`with`: a Dual Wield played with `cardId`; `secondTarget`: Full Combo's player to discard from)
 - `{type: 'endTurn'}`
 - `{type: 'alibi', cardId}` (a cancel card such as Decoy Trap, during a window)
 - `{type: 'counter', cardId}` (a Counterattack, during a window, by a seat the card hits)

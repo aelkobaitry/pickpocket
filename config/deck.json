@@ -17,6 +17,12 @@
     "no-retreat": 2,
     "raise-dead": 2,
     "dual-wield": 2,
-    "tactical-planning": 2
+    "tactical-planning": 2,
+    "recycle": 0,
+    "rapid-strikes": 0,
+    "wildfire": 0,
+    "blazing-uppercut": 0,
+    "switcheroo": 0,
+    "full-combo": 0
   }
 }

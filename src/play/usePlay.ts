@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { canDouble } from '../game/index.js'
+import { canDouble, needsSecondTarget } from '../game/index.js'
 import type { PlayerView } from '../game/index.js'
 import type { ClientAction } from '../live/index.js'
 import { useRoom } from '../room/context.ts'
@@ -15,6 +15,8 @@ interface Pending {
   cardId: string
   // The Dual Wield already picked, once the card to go with it is being chosen.
   with?: string
+  // The first player, once a card that takes two is asking for the second.
+  first?: string
 }
 
 export interface PlayControls {
@@ -58,7 +60,9 @@ export function usePlay(game: PlayerView): PlayControls {
   }
 
   const open = pending !== null && pending.at === at && canPlay(game)
-  const start = open ? startPlay(game, pending.value.cardId, pending.value.with) : null
+  const start = open
+    ? startPlay(game, pending.value.cardId, pending.value.with, pending.value.first)
+    : null
 
   function begin(cardId: string, withId?: string) {
     if (!ready || busy.current) return
@@ -90,12 +94,20 @@ export function usePlay(game: PlayerView): PlayControls {
     error: error !== null && error.at === at ? error.value : null,
     target(cardId, target, withId) {
       if (!canPlay(game)) return
-      void send({
-        type: 'play',
-        cardId,
-        ...(target === undefined ? {} : { target }),
-        ...(withId === undefined ? {} : { with: withId }),
-      })
+      const paired = withId === undefined ? {} : { with: withId }
+      const first = start?.kind === 'pick' && start.cardId === cardId ? start.first : undefined
+      const kind = game.hand?.find((c) => c.id === cardId)?.kind
+      if (first === undefined && target !== undefined && kind && needsSecondTarget(kind)) {
+        setPending({ value: { cardId, ...paired, first: target }, at })
+        return
+      }
+      const aim =
+        first !== undefined
+          ? { target: first, secondTarget: target }
+          : target === undefined
+            ? {}
+            : { target }
+      void send({ type: 'play', cardId, ...aim, ...paired })
     },
     cancel() {
       setPending(null)

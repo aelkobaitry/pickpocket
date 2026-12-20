@@ -3,6 +3,7 @@ import type { ChoiceView, LogEntry, MyChoiceView, PhaseView, PlayerView } from '
 import { ApiError } from '../live/index.js'
 import { fakeGame, strikeOf } from '../test/fakeRoom'
 import {
+  aimText,
   alibiErrorText,
   canPlay,
   cancelCards,
@@ -901,5 +902,68 @@ describe('the new legendaries', () => {
     expect(playErrorText(new ApiError(409, 'not-a-double-card'))).toBe(
       `Only a ${DW} can be played with another card.`,
     )
+  })
+})
+
+describe('the deprecated cards', () => {
+  const combo = { id: 'c50', kind: 'full-combo' }
+
+  test('Full Combo asks for a player to take from, then one to discard from', () => {
+    const g = game({ hand: [combo] })
+    expect(startPlay(g, combo.id)).toEqual({
+      kind: 'pick',
+      cardId: combo.id,
+      cardKind: combo.kind,
+      targets: ['owl', 'cat', 'elk'],
+    })
+    expect(startPlay(g, combo.id, undefined, 'cat')).toMatchObject({ kind: 'pick', first: 'cat' })
+    // A first player no longer there starts the play over.
+    expect(startPlay(g, combo.id, undefined, 'fox')).not.toHaveProperty('first')
+    expect(aimText(combo.kind)).toBe('pick a player to take a card from')
+    expect(aimText(combo.kind, 'cat')).toBe(
+      'pick a player to discard a card from, the same one or another',
+    )
+    expect(aimText('burgle')).toBe('pick a player')
+  })
+
+  test('a play at two players names both, or one when it is the same player', () => {
+    const play = (secondTarget: string): LogEntry => ({
+      at: 1,
+      type: 'play',
+      seat: 'owl',
+      card: combo,
+      target: 'cat',
+      secondTarget,
+    })
+    expect(logText(game(), NAMES, play('fox'))).toBe(
+      `Owl played ${name(combo.kind)} at Cat and you.`,
+    )
+    expect(logText(game(), NAMES, play('cat'))).toBe(`Owl played ${name(combo.kind)} at Cat.`)
+  })
+
+  test('a Recycle pick asks for a card to discard', () => {
+    const played = { seat: 'owl', card: { id: 'c90', kind: 'recycle' } }
+    const choices: ChoiceView[] = ['owl', 'fox'].map((seat) => ({
+      seat,
+      kind: 'cards',
+      count: 1,
+      own: true,
+      answered: false,
+    }))
+    const g = game({ hand: [combo] })
+    const mine: MyChoiceView = { kind: 'cards', count: 1, from: 'fox', cards: [combo] }
+    const phase: PhaseView = {
+      kind: 'choice',
+      played,
+      strike: strikeOf(played),
+      choices,
+      deadline: 10,
+      mine,
+    }
+    expect(choiceSummary({ ...g, phase }, NAMES)).toMatchObject({
+      played: 'Owl played Recycle.',
+      ask: 'Pick 1 card to discard.',
+      waiting: 'Waiting for Owl and you to each pick 1 card to discard…',
+    })
   })
 })

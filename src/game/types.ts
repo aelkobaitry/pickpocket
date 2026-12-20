@@ -43,6 +43,8 @@ export interface Played {
   seat: string
   card: Card
   target?: string
+  // The player to discard from, on a card that takes two players.
+  secondTarget?: string
   // A Dual Wield played with the card, as one play.
   with?: Card
 }
@@ -51,6 +53,8 @@ export interface Played {
 export interface Strike {
   player: string
   target?: string
+  // Gone once turned: a turned card hits only its new target.
+  secondTarget?: string
   turned: boolean
 }
 
@@ -60,6 +64,8 @@ export interface CardChoice {
   pickFrom: 'own-hand' | { seat: string }
   count: number
   picked?: string[]
+  // The picked cards go to the discard pile instead of to the strike's player.
+  discard?: true
 }
 
 export interface RarityChoice {
@@ -87,7 +93,15 @@ export type Phase =
 // The cards on took and drew are private to the seat that got them; view.ts drops them for others.
 export type LogEntry = { at: number } & (
   | { type: 'turn'; seat: string; drew: boolean; extra?: boolean }
-  | { type: 'play'; seat: string; card: Card; target?: string; with?: Card; auto?: boolean }
+  | {
+      type: 'play'
+      seat: string
+      card: Card
+      target?: string
+      secondTarget?: string
+      with?: Card
+      auto?: boolean
+    }
   | { type: 'pass'; seat: string; auto?: boolean }
   | { type: 'alibi'; seat: string; card: Card }
   | { type: 'counter'; seat: string; card: Card }
@@ -123,6 +137,7 @@ export interface PlayAction {
   seat: string
   cardId: string
   target?: string
+  secondTarget?: string
   // A Dual Wield from the same hand, played with cardId.
   with?: string
 }
