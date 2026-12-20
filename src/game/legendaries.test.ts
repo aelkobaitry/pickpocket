@@ -705,6 +705,17 @@ describe('Tactical Planning', () => {
     expect(s.turn.seat).toBe(1)
   })
 
+  test('played as the last card, the player goes out and takes no planned turn', () => {
+    const mine = cards(PLANNING)
+    const state = table([mine, cards(SHIELD, 3), cards(SHIELD, 3)], 0, [])
+    let s = close(ok(applyAction(state, play('p0', mine[0].id), T0)))
+    expect(s.seats[0].out).toBe(true)
+    expect(viewFor(s, 'p1').seats[0].extraTurns).toBe(0)
+    s = close(ok(applyAction(s, play('p1', hand(s, 1)[0]), T0 + windowMs)))
+    s = close(ok(applyAction(s, play('p2', hand(s, 2)[0]), T0 + 2 * windowMs)))
+    expect(s.turn.seat).toBe(1)
+  })
+
   test('cancelled, it plans no turn', () => {
     const mine = [...cards(PLANNING), ...cards(SHIELD)]
     const theirs = [...cards(DECOY), ...cards(SHIELD)]

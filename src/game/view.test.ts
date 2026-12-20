@@ -133,7 +133,7 @@ function step(s: GameState, r: (n: number) => number): GameState {
 }
 
 const GAMES: [number, number][] = [2, 3, 4, 5, 6].flatMap((players) =>
-  [0, 1, 2, 3].map((seed): [number, number] => [players, seed]),
+  [0, 1, 2, 3, 4, 5].map((seed): [number, number] => [players, seed]),
 )
 
 function* states(players: number, seed: number): Generator<GameState> {
@@ -267,18 +267,8 @@ describe('viewFor never leaks hidden cards', () => {
         last = s
       }
     }
-    console.log({
-      pickpockets,
-      partialCityTaxes,
-      burgles,
-      rarities,
-      draws,
-      turnedChoices,
-      doubled,
-      skipped,
-    })
     expect(pickpockets).toBeGreaterThan(5)
-    expect(partialCityTaxes).toBeGreaterThan(3)
+    expect(partialCityTaxes).toBeGreaterThan(5)
     expect(burgles).toBeGreaterThan(5)
     expect(rarities).toBeGreaterThan(5)
     expect(draws).toBeGreaterThan(5)

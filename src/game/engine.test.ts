@@ -150,8 +150,9 @@ describe('newGame', () => {
   })
 
   test('takes config overrides', () => {
-    const state = newGame(ids(3), SEED, T0, DECK, { firstTurnMs: 5_000 })
+    const state = newGame(ids(3), SEED, T0, DECK, { firstTurnMs: 5_000, turnMs: 9_000 })
     expect(state.phase).toEqual({ kind: 'play', deadline: T0 + 5_000 })
+    expect(state.config.turnMs).toBe(9_000)
     expect(state.config.windowMs).toBe(DEFAULT_GAME_CONFIG.windowMs)
   })
 })
@@ -1362,6 +1363,7 @@ describe('isCurrentGame', () => {
     expect(isCurrentGame({})).toBe(false)
     const { rules: _, ...older } = game
     expect(isCurrentGame(older)).toBe(false)
+    expect(isCurrentGame({ ...game, rules: game.rules - 1 })).toBe(false)
     const oldCards = patch(game, { p1: { hand: [{ id: 'c1', kind: 'rummage' }] } })
     expect(isCurrentGame(oldCards)).toBe(false)
     expect(isCurrentGame({ ...game, discard: [{ id: 'c2', kind: 'alibi' }] })).toBe(false)
