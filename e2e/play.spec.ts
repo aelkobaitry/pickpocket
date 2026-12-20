@@ -27,7 +27,7 @@ async function join(page: Page, nickname: string): Promise<void> {
   await box.press('Enter')
 }
 
-// Not Adrenaline Rush, whose optional second play would hold the first turn for two minutes, nor
+// Not Adrenaline Rush, whose optional second play would hold the turn for another minute, nor
 // City Tax, whose givers get a minute to pick. A Giant Shield leaves the discard pile once it resolves.
 const TARGETED = [
   'burgle',

@@ -11,7 +11,7 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 ## A turn
 
 - Draw a card if the pile has any, then play exactly one card, unless a card lets you play more.
-- A turn lasts 60 seconds, except each player's first turn of the game, which lasts 2 minutes. A skipped turn doesn't count as that first turn. If a turn runs out, a random card is played at a random player.
+- A turn lasts 60 seconds, except each player's first turn of the game, which lasts 2 minutes. An extra play in that turn (after Adrenaline Rush, say) gets the usual 60 seconds. A skipped turn doesn't count as that first turn; a first turn played for you while you are away does. If a turn runs out, a random card is played at a random player.
 - Hands are hidden; everyone sees how many cards each player holds.
 - Every card played opens a 7-second window, in which anyone may cancel it with a Decoy Trap, and a player it hits may turn it with a Counterattack.
 - Running out of cards in the middle of a turn isn't out. Anyone with no cards when a turn ends is out. The last player holding cards wins; players who go out together at the end tie.

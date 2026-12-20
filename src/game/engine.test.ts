@@ -315,7 +315,7 @@ describe('first turns', () => {
     expect(s.seats.every((seat) => seat.firstTurnOver)).toBe(true)
   })
 
-  test('an optional play in a first turn also gets firstTurnMs', () => {
+  test('an optional play in a first turn gets turnMs', () => {
     const state: GameState = {
       ...patch(table([cards(SELF, 3), cards(SELF, 2), cards(SELF, 2)], 0), {
         p0: { firstTurnOver: false },
@@ -325,7 +325,7 @@ describe('first turns', () => {
     const after = resolved(state, play('p0', hand(state, 0)[0]), T0)
     expect(after.phase).toEqual({
       kind: 'play',
-      deadline: T0 + windowMs + firstTurnMs,
+      deadline: T0 + windowMs + turnMs,
       optional: true,
     })
   })
@@ -350,6 +350,12 @@ describe('first turns', () => {
     })
     const after = resolved(state, play('p0', hand(state, 0)[0]), T0)
     expect(after.phase).toEqual({ kind: 'play', deadline: T0 + windowMs + botDelayMs })
+    // The turn played for them counts as their first: back at the table, they get turnMs.
+    const played = advance(
+      advance(after, T0 + windowMs + botDelayMs),
+      T0 + 2 * windowMs + botDelayMs,
+    )
+    expect(played.seats[1].firstTurnOver).toBe(true)
   })
 
   test('a first turn that runs out auto-plays at firstTurnMs', () => {
@@ -2119,7 +2125,7 @@ function phaseLength(state: GameState): number {
   if (phase.kind === 'play') {
     const seat = state.seats[state.turn.seat]
     if (isAway(seat.id)) return config.botDelayMs
-    return seat.firstTurnOver ? config.turnMs : config.firstTurnMs
+    return seat.firstTurnOver || phase.optional ? config.turnMs : config.firstTurnMs
   }
   if (phase.kind === 'choice') {
     if (phase.choices.every((c) => isAway(c.seat))) return config.botDelayMs

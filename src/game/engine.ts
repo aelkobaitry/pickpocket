@@ -774,7 +774,7 @@ function continueTurn(draft: GameState, openedAt: number): void {
   const current = draft.seats[draft.turn.seat]
   if (current.hand.length > 0 && draft.turn.bonusPlays > 0) {
     draft.turn = { ...draft.turn, bonusPlays: draft.turn.bonusPlays - 1 }
-    const deadline = openedAt + playLength(draft, current)
+    const deadline = openedAt + playLength(draft, current, true)
     draft.phase = { kind: 'play', deadline, optional: true }
     return
   }
@@ -879,9 +879,10 @@ function toPlayed(
   }
 }
 
-function playLength(state: GameState, seat: Seat): number {
+// The owner gave the first turn's longer time to its first play only.
+function playLength(state: GameState, seat: Seat, optional = false): number {
   if (seat.away) return state.config.botDelayMs
-  return seat.firstTurnOver ? state.config.turnMs : state.config.firstTurnMs
+  return seat.firstTurnOver || optional ? state.config.turnMs : state.config.firstTurnMs
 }
 
 function seatById(state: GameState, id: string): Seat {
