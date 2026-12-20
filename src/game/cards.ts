@@ -8,7 +8,13 @@ export type Effect =
   | { type: 'take-chosen'; count: number }
   | { type: 'take-random'; count: number }
   | { type: 'collect'; each: number }
-  | { type: 'discard-random'; count: number; floor?: number }
+  | {
+      type: 'discard-random'
+      count: number
+      floor?: number
+      // Counted before anything is discarded.
+      bigHand?: { atLeast: number; count: number }
+    }
   | { type: 'rough-up'; discard: number; steal: number }
   | { type: 'loot'; count: number }
   | { type: 'explode'; each: number }
@@ -20,6 +26,10 @@ export type Effect =
   | { type: 'no-retreat'; plays: number }
   | { type: 'double' }
   | { type: 'extra-turn' }
+  | { type: 'all-discard'; each: number; draw: number }
+  | { type: 'copy-chain'; move: 'take' | 'discard'; count: number }
+  | { type: 'swap' }
+  | { type: 'combo'; take: number; discard: number; draw: number }
 
 export interface CardDef {
   kind: string
@@ -32,6 +42,8 @@ export interface CardDef {
   mayPlay?: number
   // Copies of a deal that get the full-art picture. Looks only: no rule reads it.
   fullArt?: number
+  // The card also takes a second player, who may be the first one again.
+  secondTarget?: true
 }
 
 // Names and texts as the owner wrote them on the card templates.
@@ -184,6 +196,57 @@ export const CARD_DEFS: readonly CardDef[] = [
     targeting: 'self',
     effect: { type: 'extra-turn' },
   },
+  // Off in the starting pool: deck_cards has them disabled and config/deck.json at 0.
+  // The slides give no rarity for these six.
+  {
+    kind: 'recycle',
+    name: 'Recycle',
+    text: 'Everyone must discard a card (including you), then shuffle the discard pile and draw 3 cards from it.',
+    rarity: 'rare',
+    targeting: 'everyone-else',
+    effect: { type: 'all-discard', each: 1, draw: 3 },
+  },
+  {
+    kind: 'rapid-strikes',
+    name: 'Rapid Strikes',
+    text: 'Take 1 random card from another player. If you have a copy of that card in your hand, repeat this effect.',
+    rarity: 'common',
+    targeting: 'player',
+    effect: { type: 'copy-chain', move: 'take', count: 1 },
+  },
+  {
+    kind: 'wildfire',
+    name: 'Wildfire',
+    text: "Discard 2 random cards from another player's hand. If you have a copy of both of the discarded cards in your hand, repeat this effect.",
+    rarity: 'common',
+    targeting: 'player',
+    effect: { type: 'copy-chain', move: 'discard', count: 2 },
+  },
+  {
+    kind: 'blazing-uppercut',
+    name: 'Blazing Uppercut',
+    text: 'Discard 2 random cards from another player. If they have 8 or more cards in their hand discard 4 instead.',
+    rarity: 'common',
+    targeting: 'player',
+    effect: { type: 'discard-random', count: 2, bigHand: { atLeast: 8, count: 4 } },
+  },
+  {
+    kind: 'switcheroo',
+    name: 'Switcheroo',
+    text: 'Swap hands with another player.',
+    rarity: 'legendary',
+    targeting: 'player',
+    effect: { type: 'swap' },
+  },
+  {
+    kind: 'full-combo',
+    name: 'Full Combo',
+    text: 'Take 1 random card from another player, discard 1 random card from another player, and shuffle the discard pile and draw 1 card from it.',
+    rarity: 'rare',
+    targeting: 'player',
+    effect: { type: 'combo', take: 1, discard: 1, draw: 1 },
+    secondTarget: true,
+  },
 ]
 
 const BY_KIND = new Map(CARD_DEFS.map((def) => [def.kind, def]))
@@ -229,4 +292,9 @@ export function targetingOf(kind: string): Targeting | undefined {
 // The engine stays strict and throws through cardDef.
 export function needsTarget(kind: string): boolean {
   return BY_KIND.get(kind)?.targeting === 'player'
+}
+
+export function needsSecondTarget(kind: string): boolean {
+  const def = BY_KIND.get(kind)
+  return def?.targeting === 'player' && def.secondTarget === true
 }

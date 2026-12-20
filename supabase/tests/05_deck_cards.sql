@@ -3,10 +3,9 @@ begin;
 
 do $$
 begin
-  if (select count(*) from public.deck_cards) <> 18
-    or (select sum(copies) from public.deck_cards) <> 56
-    or exists (select from public.deck_cards where not enabled) then
-    raise exception 'deck_cards must hold the 18 starting cards, 56 copies, all enabled';
+  if (select count(*) from public.deck_cards where enabled) <> 18
+    or (select sum(copies) from public.deck_cards where enabled) <> 56 then
+    raise exception 'deck_cards must deal the 18 starting cards, 56 copies';
   end if;
   begin
     update public.deck_cards set copies = 21 where card_id = 'burgle';
@@ -22,12 +21,13 @@ end
 $$;
 
 update public.deck_cards set copies = 9, enabled = false where card_id = 'burgle';
+create temp table rows_before as select count(*) as n from public.deck_cards;
 \ir ../migrations/20261219120000_deck_cards.sql
 
 do $$
 begin
   if not exists (select from public.deck_cards where card_id = 'burgle' and copies = 9 and not enabled)
-    or (select count(*) from public.deck_cards) <> 18 then
+    or (select count(*) from public.deck_cards) <> (select n from rows_before) then
     raise exception 'applying the migration again must keep edited rows';
   end if;
 end

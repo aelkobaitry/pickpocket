@@ -12,6 +12,7 @@ import {
   CANCEL_NAME,
   COUNTER_NAME,
   DOUBLE_NAME,
+  aimText,
   choiceSummary,
   waitingText,
   windowSummary,
@@ -104,10 +105,11 @@ function PlayPrompt({
   const card = cardLook(prompt.cardKind).name
   const paired = prompt.kind !== 'pair' && prompt.with !== undefined ? prompt.with : undefined
   const played = paired === undefined ? card : `${card} with ${DOUBLE_NAME}`
+  const aimed = prompt.kind === 'pick' ? prompt.first : undefined
 
   useEffect(() => {
     first.current?.focus()
-  }, [cardId])
+  }, [cardId, aimed])
 
   function cancel() {
     play.cancel()
@@ -119,7 +121,7 @@ function PlayPrompt({
     prompt.kind === 'pair'
       ? `${card}: pick a card from your hand to play with it.`
       : prompt.kind === 'pick'
-        ? `${played}: pick a player.`
+        ? `${played}${aimed === undefined ? '' : ` at ${names[aimed] ?? 'Player'}`}: ${aimText(prompt.cardKind, aimed)}.`
         : `Nobody can be targeted with ${played} now.`
   return (
     <div

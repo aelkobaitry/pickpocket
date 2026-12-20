@@ -10,7 +10,13 @@ import { PlayStatus } from '../play/PlayStatus.tsx'
 import { cancelCards, counterCards, logLines, startPlay, waitingText } from '../play/playText.ts'
 import { describeLobby } from '../lobby/lobbyText.ts'
 import { Card, CardStack, Pile, Table, seatingFor } from '../table/index.ts'
-import { PREVIEW_NOW, previewGame, previewOver, previewSetup } from './previewGame.ts'
+import {
+  PREVIEW_FIRST_TARGET,
+  PREVIEW_NOW,
+  previewGame,
+  previewOver,
+  previewSetup,
+} from './previewGame.ts'
 import type { PreviewOver } from './previewGame.ts'
 
 const KINDS = CARD_DEFS.map((def) => def.kind)
@@ -51,8 +57,12 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
               />
             ) : game.phase.kind === 'choice' ? (
               <PreviewChoicePanel game={game} names={names} />
-            ) : props.pair ? (
-              <PreviewPairPrompt game={game} names={names} />
+            ) : props.pair || props.combo ? (
+              <PreviewPrompt
+                game={game}
+                names={names}
+                first={props.combo ? PREVIEW_FIRST_TARGET : undefined}
+              />
             ) : (
               <p className="play-waiting" data-your-turn={game.turn.seat === game.you || undefined}>
                 {waitingText(game, names)}
@@ -112,15 +122,17 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
   )
 }
 
-// The prompt as a Dual Wield in your hand opens it; its buttons do nothing here.
-function PreviewPairPrompt({
+// The prompt the first card in your hand opens; its buttons do nothing here.
+function PreviewPrompt({
   game,
   names,
+  first,
 }: {
   game: PlayerView
   names: Readonly<Record<string, string>>
+  first?: string
 }) {
-  const start = startPlay(game, game.hand![0].id)
+  const start = startPlay(game, game.hand![0].id, undefined, first)
   return (
     <PlayStatus
       game={game}
@@ -212,9 +224,11 @@ function PreviewHeader() {
       <a href="?preview=window">Cancel window</a>
       <a href="?preview=counter">Counterattack</a>
       <a href="?preview=pair">Dual Wield</a>
+      <a href="?preview=combo">Two players</a>
       <a href="?preview=marks">Seat marks</a>
       <a href="?preview=choice">Take a card</a>
       <a href="?preview=give">Give a card</a>
+      <a href="?preview=discard">Discard a card</a>
       <a href="?preview=rarity">Pick a rarity</a>
       <a href="?preview=more">Play another</a>
       <a href="?preview=retreat">No Retreat</a>

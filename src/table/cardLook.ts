@@ -29,6 +29,10 @@ const GLYPHS: Record<Effect['type'], string> = {
   'no-retreat': '\u2691\uFE0E',
   double: '\u2694\uFE0E',
   'extra-turn': '\u00BB',
+  'all-discard': '\u267B\uFE0E',
+  'copy-chain': '\u21AF\uFE0E',
+  swap: '\u2194\uFE0E',
+  combo: '\u2737\uFE0E',
 }
 
 export const RARITY_NAMES: Record<Rarity, string> = {

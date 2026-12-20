@@ -181,19 +181,28 @@ function play(state: GameState, action: PlayAction, now: number): ActionResult {
     if (!canDouble(card.kind)) return { ok: false, error: 'bad-partner' }
   }
 
-  if (cardDef(card.kind).targeting === 'player') {
-    const legal = legalTargets(state, seat.id)
-    if (action.target === undefined) {
-      if (legal.length > 0) return { ok: false, error: 'target-required' }
-    } else if (!legal.includes(action.target)) {
-      return { ok: false, error: 'illegal-target' }
+  const def = cardDef(card.kind)
+  if (def.targeting === 'player') {
+    if (!def.secondTarget && action.secondTarget !== undefined) {
+      return { ok: false, error: 'no-target-allowed' }
     }
-  } else if (action.target !== undefined) {
+    const legal = legalTargets(state, seat.id)
+    // Full Combo's second player may be the first one again.
+    for (const target of def.secondTarget
+      ? [action.target, action.secondTarget]
+      : [action.target]) {
+      if (target === undefined) {
+        if (legal.length > 0) return { ok: false, error: 'target-required' }
+      } else if (!legal.includes(target)) {
+        return { ok: false, error: 'illegal-target' }
+      }
+    }
+  } else if (action.target !== undefined || action.secondTarget !== undefined) {
     return { ok: false, error: 'no-target-allowed' }
   }
 
   const draft = draftOf(state)
-  const played = toPlayed(seat.id, card, action.target)
+  const played = toPlayed(seat.id, card, action.target, action.secondTarget)
   playCard(draft, wield ? { ...played, with: wield } : played, now, false)
   return { ok: true, state: draft }
 }
@@ -338,16 +347,22 @@ function autoPlay(draft: GameState, openedAt: number): void {
   let index: number
   ;[index, draft.rng] = nextInt(draft.rng, seat.hand.length)
   const card = seat.hand[index]
+  const def = cardDef(card.kind)
   let target: string | undefined
-  if (cardDef(card.kind).targeting === 'player') {
+  let second: string | undefined
+  if (def.targeting === 'player') {
     const legal = legalTargets(draft, seat.id)
     if (legal.length > 0) {
       let pick: number
       ;[pick, draft.rng] = nextInt(draft.rng, legal.length)
       target = legal[pick]
+      if (def.secondTarget) {
+        ;[pick, draft.rng] = nextInt(draft.rng, legal.length)
+        second = legal[pick]
+      }
     }
   }
-  playCard(draft, toPlayed(seat.id, card, target), openedAt, true)
+  playCard(draft, toPlayed(seat.id, card, target, second), openedAt, true)
 }
 
 function playCard(draft: GameState, played: Played, openedAt: number, auto: boolean): void {
@@ -362,6 +377,7 @@ function playCard(draft: GameState, played: Played, openedAt: number, auto: bool
     seat: played.seat,
     card: played.card,
     ...(played.target === undefined ? {} : { target: played.target }),
+    ...(played.secondTarget === undefined ? {} : { secondTarget: played.secondTarget }),
     ...(played.with ? { with: played.with } : {}),
     ...(auto ? { auto } : {}),
   })
@@ -377,8 +393,13 @@ function closeWindow(draft: GameState, phase: WindowPhase, at: number): void {
     continueTurn(draft, at)
     return
   }
-  const { player, target, turned } = outcome
-  const strike: Strike = target === undefined ? { player, turned } : { player, target, turned }
+  const { player, target, secondTarget, turned } = outcome
+  const strike: Strike = {
+    player,
+    ...(target === undefined ? {} : { target }),
+    ...(secondTarget === undefined ? {} : { secondTarget }),
+    turned,
+  }
   if (turned) {
     draft.log.push({
       at,
@@ -428,21 +449,31 @@ function nextStrike(
 }
 
 function retarget(draft: GameState, card: Card, strike: Strike): Strike {
-  if (strike.turned || cardDef(card.kind).targeting !== 'player') return strike
+  const def = cardDef(card.kind)
+  if (strike.turned || def.targeting !== 'player') return strike
   const legal = legalTargets(draft, strike.player)
-  if (strike.target !== undefined && legal.includes(strike.target)) return strike
-  if (legal.length === 0) return { player: strike.player, turned: false }
+  const target = reaim(draft, legal, strike.target)
+  const second = def.secondTarget ? reaim(draft, legal, strike.secondTarget) : undefined
+  return {
+    player: strike.player,
+    ...(target === undefined ? {} : { target }),
+    ...(second === undefined ? {} : { secondTarget: second }),
+    turned: false,
+  }
+}
+
+function reaim(draft: GameState, legal: string[], id: string | undefined): string | undefined {
+  if (id !== undefined && legal.includes(id)) return id
+  if (legal.length === 0) return undefined
   let pick: number
   ;[pick, draft.rng] = nextInt(draft.rng, legal.length)
-  return { player: strike.player, target: legal[pick], turned: false }
+  return legal[pick]
 }
 
 function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number): Choice[] {
   const effect = cardDef(card.kind).effect
   const player = seatById(draft, strike.player)
-  const aimed = strike.target === undefined ? undefined : seatById(draft, strike.target)
-  // Only a turned card can be aimed at a shielded seat, and the shield still holds.
-  const target = aimed && !aimed.shielded && !aimed.out ? aimed : undefined
+  const target = hittable(draft, strike.target)
   const victims = () => (strike.turned ? (target ? [target] : []) : othersIn(draft, player))
   switch (effect.type) {
     case 'take-chosen': {
@@ -470,7 +501,9 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
     }
     case 'discard-random': {
       if (target) {
-        const count = Math.min(effect.count, target.hand.length - (effect.floor ?? 0))
+        const big = effect.bigHand && target.hand.length >= effect.bigHand.atLeast
+        const wanted = big ? effect.bigHand!.count : effect.count
+        const count = Math.min(wanted, target.hand.length - (effect.floor ?? 0))
         discardRandom(draft, target, count, at)
       }
       return []
@@ -500,13 +533,7 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
       if (effect.dropHand && player.hand.length > 0) {
         discardCards(draft, player, player.hand, at)
       }
-      if (player.noDraw) return []
-      let mixed: Card[]
-      ;[mixed, draft.rng] = shuffle(draft.discard, draft.rng)
-      const drawn = mixed.slice(0, effect.count)
-      draft.discard = mixed.slice(drawn.length)
-      player.hand = [...player.hand, ...drawn]
-      draft.log.push({ at, type: 'drew', seat: player.id, count: drawn.length, cards: drawn })
+      drawFromDiscard(draft, player, effect.count, at)
       return []
     }
     case 'shield': {
@@ -539,6 +566,44 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
       player.extraTurns += 1
       draft.log.push({ at, type: 'marked', seat: player.id, mark: 'extra-turn' })
       return []
+    case 'all-discard': {
+      // The player discards too, a turned card's new player included.
+      const hit = new Set([player, ...victims()])
+      const discarders = draft.seats.filter((s) => hit.has(s) && s.hand.length > 0)
+      for (const seat of discarders) {
+        if (seat.hand.length <= effect.each) discardCards(draft, seat, seat.hand, at)
+      }
+      const choices: Choice[] = discarders
+        .filter((s) => s.hand.length > 0)
+        .map((s) => ({
+          kind: 'cards',
+          seat: s.id,
+          pickFrom: 'own-hand',
+          count: effect.each,
+          discard: true,
+        }))
+      if (choices.length === 0) drawFromDiscard(draft, player, effect.draw, at)
+      return choices
+    }
+    case 'copy-chain':
+      if (target) copyChain(draft, player, target, effect.move, effect.count, at)
+      return []
+    case 'swap': {
+      if (!target) return []
+      const mine = player.hand
+      const theirs = target.hand
+      if (theirs.length > 0) moveCards(draft, target, player, theirs, at)
+      if (mine.length > 0) moveCards(draft, player, target, mine, at)
+      return []
+    }
+    case 'combo': {
+      // A turned card hits only the player it was turned on, so both parts land there.
+      const second = strike.turned ? target : hittable(draft, strike.secondTarget)
+      if (target) takeRandom(draft, target, player, effect.take, at)
+      if (second) discardRandom(draft, second, effect.discard, at)
+      drawFromDiscard(draft, player, effect.draw, at)
+      return []
+    }
     case 'cancel':
     case 'reflect':
     case 'double':
@@ -571,8 +636,11 @@ function finishChoice(draft: GameState, phase: ChoicePhase, at: number): void {
     }
     const from = sourceOf(draft, choice)
     const picked = (choice.picked ?? []).map((id) => from.hand.find((c) => c.id === id)!)
-    moveCards(draft, from, player, picked, at)
+    if (choice.discard) discardCards(draft, from, picked, at)
+    else moveCards(draft, from, player, picked, at)
   }
+  const effect = cardDef(played.card.kind).effect
+  if (effect.type === 'all-discard') drawFromDiscard(draft, player, effect.draw, at)
   nextStrike(draft, played, strike, phase.repeats, at)
 }
 
@@ -602,6 +670,58 @@ function loot(
     count: taken.length,
     cards: taken,
   })
+}
+
+// A copy must be another card: the one just taken is in the hand too.
+function copyChain(
+  draft: GameState,
+  player: Seat,
+  target: Seat,
+  move: 'take' | 'discard',
+  count: number,
+  at: number,
+): void {
+  const moved: Card[] = []
+  const copied = (card: Card) => player.hand.some((c) => c.kind === card.kind && c.id !== card.id)
+  while (target.hand.length > 0) {
+    let cards: Card[]
+    ;[cards, draft.rng] = pickSome(target.hand, count, draft.rng)
+    const ids = new Set(cards.map((c) => c.id))
+    target.hand = target.hand.filter((c) => !ids.has(c.id))
+    if (move === 'take') player.hand = [...player.hand, ...cards]
+    else draft.discard = [...draft.discard, ...cards]
+    moved.push(...cards)
+    if (!cards.every(copied)) break
+  }
+  if (moved.length === 0) return
+  if (move === 'discard') {
+    draft.log.push({ at, type: 'burned', seat: target.id, cards: moved })
+    return
+  }
+  draft.log.push({
+    at,
+    type: 'took',
+    seat: player.id,
+    from: target.id,
+    count: moved.length,
+    cards: moved,
+  })
+}
+
+function drawFromDiscard(draft: GameState, player: Seat, count: number, at: number): void {
+  if (player.noDraw) return
+  let mixed: Card[]
+  ;[mixed, draft.rng] = shuffle(draft.discard, draft.rng)
+  const drawn = mixed.slice(0, count)
+  draft.discard = mixed.slice(drawn.length)
+  player.hand = [...player.hand, ...drawn]
+  draft.log.push({ at, type: 'drew', seat: player.id, count: drawn.length, cards: drawn })
+}
+
+// Only a turned card can be aimed at a shielded seat, and the shield still holds.
+function hittable(draft: GameState, id: string | undefined): Seat | undefined {
+  const seat = id === undefined ? undefined : seatById(draft, id)
+  return seat && !seat.shielded && !seat.out ? seat : undefined
 }
 
 function sourceOf(state: GameState, choice: CardChoice): Seat {
@@ -733,8 +853,18 @@ function dropShield(draft: GameState, seat: Seat): void {
   seat.inFront = []
 }
 
-function toPlayed(seat: string, card: Card, target: string | undefined): Played {
-  return target === undefined ? { seat, card } : { seat, card, target }
+function toPlayed(
+  seat: string,
+  card: Card,
+  target: string | undefined,
+  secondTarget?: string,
+): Played {
+  return {
+    seat,
+    card,
+    ...(target === undefined ? {} : { target }),
+    ...(secondTarget === undefined ? {} : { secondTarget }),
+  }
 }
 
 function playLength(state: GameState, seat: Seat): number {

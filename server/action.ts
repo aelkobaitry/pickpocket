@@ -17,6 +17,7 @@ export function parsePlayerAction(value: unknown): PlayerAction {
         type: 'play',
         cardId: id(raw.cardId),
         ...(raw.target === undefined ? {} : { target: id(raw.target) }),
+        ...(raw.secondTarget === undefined ? {} : { secondTarget: id(raw.secondTarget) }),
         ...(raw.with === undefined ? {} : { with: id(raw.with) }),
       }
     }

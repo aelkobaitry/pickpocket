@@ -183,6 +183,44 @@ describe('playing a card', () => {
     expect(screen.queryByRole('group', { name: 'Burn: pick a player.' })).not.toBeInTheDocument()
   })
 
+  test('a card that takes two players asks for each in turn, and sends both', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const hand = [
+      { id: 'c1', kind: 'full-combo' },
+      { id: 'c2', kind: 'burgle' },
+    ]
+    act(() => t.room.push(myTurn({ hand })))
+    await user.click(card('Full Combo'))
+    const first = screen.getByRole('group', {
+      name: 'Full Combo: pick a player to take a card from.',
+    })
+    await user.click(within(first).getByRole('button', { name: 'Owl, 7 cards' }))
+    expect(sent(t)).toEqual([])
+    const second = screen.getByRole('group', {
+      name: 'Full Combo at Owl: pick a player to discard a card from, the same one or another.',
+    })
+    const targets = within(second).getAllByRole('button')
+    expect(targets.map((b) => b.textContent)).toEqual(['Owl7', 'Cat7', 'Cancel'])
+    expect(targets[0]).toHaveFocus()
+    await user.click(within(second).getByRole('button', { name: 'Cat, 7 cards' }))
+    expect(sent(t)).toEqual([
+      { action: { type: 'play', cardId: 'c1', target: 'owl', secondTarget: 'cat' } },
+    ])
+  })
+
+  test('Cancel on the second player backs out of the whole play', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(myTurn({ hand: [{ id: 'c1', kind: 'full-combo' }] })))
+    await user.click(card('Full Combo'))
+    await user.click(screen.getByRole('button', { name: 'Cat, 7 cards' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('group', { name: /^Full Combo/ })).not.toBeInTheDocument()
+    expect(card('Full Combo')).toHaveFocus()
+    expect(sent(t)).toEqual([])
+  })
+
   test('Escape closes the target picker', async () => {
     const t = setup()
     const user = userEvent.setup()
@@ -752,6 +790,41 @@ describe('choices', () => {
     act(() => t.room.push(room('Owl', choiceGame('owl', tax, 1234 + 10_000, true))))
     expect(picks()).toHaveLength(0)
     expect(panel()).toHaveTextContent('Waiting for the cards to move…')
+  })
+
+  test('a Recycle has everyone, its player too, pick a card of their own to discard', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const played: PlayedCard = { seat: 'fox', card: { id: 'c90', kind: 'recycle' } }
+    const choices = ['fox', 'owl', 'cat'].map((seat) => ({
+      seat,
+      kind: 'cards' as const,
+      count: 1,
+      own: true,
+      answered: seat === 'cat',
+    }))
+    const phase = {
+      kind: 'choice' as const,
+      played,
+      strike: strikeOf(played),
+      choices,
+      deadline: 1234 + 200_000,
+    }
+    const log: LogEntry[] = [{ at: 1, type: 'play', ...played }]
+    const owl = fakeGame(['fox', 'owl', 'cat'], 'owl')
+    const mine: MyChoiceView = { kind: 'cards', count: 1, from: 'owl', cards: owl.hand! }
+    act(() => t.room.push(room('Owl', { ...owl, phase: { ...phase, mine }, log })))
+    expect(panel()).toHaveAccessibleName('Pick 1 card to discard.')
+    expect(panel()).toHaveTextContent('Fox played Recycle.')
+    expect(panel()).toHaveTextContent('Cat has picked.')
+    expect(within(panel()).getByRole('timer')).toHaveTextContent('3:20')
+    expect(picks()).toHaveLength(7)
+    await user.click(pick('Burn'))
+    await user.click(confirm())
+    expect(sent(t)).toEqual([{ action: { type: 'choose', cardIds: ['c4'] } }])
+
+    act(() => t.room.push(room('Cat', fakeGame(['fox', 'owl', 'cat'], 'cat', { phase, log }))))
+    expect(panel()).toHaveTextContent('Waiting for Fox and Owl to each pick 1 card to discard…')
   })
 
   test('the Looting Spree player picks a rarity with one press; the target only waits', async () => {

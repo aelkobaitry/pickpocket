@@ -20,6 +20,7 @@ export interface PlayedView {
   seat: string
   card: Card
   target?: string
+  secondTarget?: string
   with?: Card
 }
 
@@ -171,6 +172,7 @@ function byId(a: string, b: string): number {
 function playedView(played: Played): PlayedView {
   const view: PlayedView = { seat: played.seat, card: cardOf(played.card) }
   if (played.target !== undefined) view.target = played.target
+  if (played.secondTarget !== undefined) view.secondTarget = played.secondTarget
   if (played.with !== undefined) view.with = cardOf(played.with)
   return view
 }
@@ -193,6 +195,7 @@ function logView(entry: LogEntry, me: string | null): LogEntry {
         seat: entry.seat,
         card: cardOf(entry.card),
         ...(entry.target === undefined ? {} : { target: entry.target }),
+        ...(entry.secondTarget === undefined ? {} : { secondTarget: entry.secondTarget }),
         ...(entry.with === undefined ? {} : { with: cardOf(entry.with) }),
         ...(entry.auto ? { auto: true } : {}),
       }

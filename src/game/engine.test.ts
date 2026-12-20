@@ -1645,8 +1645,12 @@ function firstLegalPlay(state: GameState): PlayAction {
   const seat = state.seats[state.turn.seat]
   const card = seat.hand[0]
   const targets = legalTargets(state, seat.id)
-  const needsTarget = CARD_DEFS.find((d) => d.kind === card.kind)!.targeting === 'player'
-  return play(seat.id, card.id, needsTarget ? targets[0] : undefined)
+  const def = CARD_DEFS.find((d) => d.kind === card.kind)!
+  const target = def.targeting === 'player' ? targets[0] : undefined
+  const action = play(seat.id, card.id, target)
+  return def.secondTarget && target !== undefined
+    ? { ...action, secondTarget: targets.at(-1) }
+    : action
 }
 
 function firstChoice(state: GameState): ChooseAction | PickRarityAction {

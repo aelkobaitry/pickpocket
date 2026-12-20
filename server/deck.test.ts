@@ -11,23 +11,24 @@ test('the server reads the deck config/deck.json holds', () => {
 })
 
 // Later migrations may set enabled too, as in ('id', 2, false).
-const SEED_ROW = /\('([^']+)',\s*(\d+)(?:,\s*\w+)?\)/g
+const SEED_ROW = /\('([^']+)',\s*(\d+)(?:,\s*(\w+))?\)/g
 
 test('a seed row matches with or without its enabled value', () => {
   const rows = [..."('burgle', 4), ('burn', 2, false)".matchAll(SEED_ROW)]
-  expect(rows.map(([, id, copies]) => [id, copies])).toEqual([
-    ['burgle', '4'],
-    ['burn', '2'],
+  expect(rows.map(([, id, copies, enabled]) => [id, copies, enabled])).toEqual([
+    ['burgle', '4', undefined],
+    ['burn', '2', 'false'],
   ])
 })
 
-test('the migrations seed deck_cards with the copies config/deck.json holds', () => {
+// config/deck.json is the deck the seed deals, so a row seeded switched off is 0 copies there.
+test('the migrations seed deck_cards with the deck config/deck.json holds', () => {
   const seeded: Record<string, number> = {}
   for (const file of readdirSync(new URL('../supabase/migrations', import.meta.url)).sort()) {
     const text = read(`../supabase/migrations/${file}`)
     for (const insert of text.matchAll(/insert into public\.deck_cards[^;]*;/g)) {
-      for (const [, id, copies] of insert[0].matchAll(SEED_ROW)) {
-        seeded[id] = Number(copies)
+      for (const [, id, copies, enabled] of insert[0].matchAll(SEED_ROW)) {
+        seeded[id] = enabled === 'false' ? 0 : Number(copies)
       }
     }
   }
