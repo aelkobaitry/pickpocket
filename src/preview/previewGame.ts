@@ -59,6 +59,8 @@ export interface PreviewOptions {
   choice?: PreviewChoice
   // Cards held by the player after you, to show how a big hand fans out.
   nextCount?: number
+  // The discard pile's cards on show, with this many in the pile.
+  discardShown?: number
 }
 
 export function previewGame(
@@ -76,6 +78,7 @@ export function previewGame(
     shield = false,
     choice,
     nextCount,
+    discardShown,
   }: PreviewOptions = {},
 ) {
   const ids = Array.from({ length: players }, (_, i) => `p${i}`)
@@ -105,16 +108,18 @@ export function previewGame(
         ...(retreat && i === 0 ? { noDraw: true, turnPlays: 2 } : {}),
       }
     }),
-    discardTop: window
-      ? card('c94', CANCEL_KIND)
-      : choice
-        ? CHOICE_PLAYS[choice](ids).card
-        : more
-          ? rush()
-          : retreat
-            ? card('c62', 'burgle')
-            : card('c91', 'burgle'),
-    discardCount: 3 + (window ? 2 : 0) + (choice || more ? 1 : 0) + (retreat ? 4 : 0),
+    discard: pileUnder(
+      window
+        ? card('c94', CANCEL_KIND)
+        : choice
+          ? CHOICE_PLAYS[choice](ids).card
+          : more
+            ? rush()
+            : retreat
+              ? card('c62', 'burgle')
+              : card('c91', 'burgle'),
+      discardShown ?? 3 + (window ? 2 : 0) + (choice || more ? 1 : 0) + (retreat ? 4 : 0),
+    ),
     drawCount: 9,
     turn: {
       seat:
@@ -129,7 +134,7 @@ export function previewGame(
   if (window) game.phase = previewWindow(ids)
   if (counter) {
     game.phase = previewCounter(ids)
-    game.discardTop = game.phase.played.card
+    game.discard[0] = game.phase.played.card
     game.log.push({ at: 9, type: 'play', ...game.phase.played })
   }
   if (marks) game.log.push(...marksLog(ids))
@@ -175,6 +180,15 @@ export function previewGame(
 }
 
 const card = (id: string, kind: string): Card => ({ id, kind })
+// The top card, then older plays and burned cards under it, a full-art copy among them.
+function pileUnder(top: Card, count: number): Card[] {
+  const under = Array.from({ length: Math.max(0, count - 1) }, (_, i): Card =>
+    i === 2
+      ? { ...card(`c${200 + i}`, SHIELD_KIND), art: 'full' }
+      : card(`c${200 + i}`, KINDS[(i * 5 + 3) % KINDS.length]),
+  )
+  return count > 0 ? [top, ...under] : []
+}
 const rush = (): Card => ({ ...card('c96', 'adrenaline-rush'), art: 'full' })
 // Magpie's first is a full-art copy, so the shield previews show both faces. Two at once come from
 // No Retreat's second play.
@@ -483,8 +497,7 @@ export function previewOver(variant: PreviewOver): PreviewOverGame {
       away: false,
       ...NO_MARKS,
     })),
-    discardTop: card('c92', 'giant-shield'),
-    discardCount: 40,
+    discard: pileUnder(card('c92', 'giant-shield'), 40),
     drawCount: 0,
     turn: { seat: ids[0], bonusPlays: 0 },
     finishOrder: setup.finishOrder,
@@ -543,6 +556,8 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'more') return table(4, { more: true })
   if (mode === 'retreat') return table(4, { retreat: true })
   if (mode === 'shield') return table(6, { shield: true })
+  if (mode === 'discard-pile') return table(4, { discardShown: 15 })
+  if (mode === 'discard-pile-empty') return table(4, { discardShown: 0 })
   const shields = /^shield-([2-5])$/.exec(mode)
   if (shields) return table(Number(shields[1]), { shield: true })
   const over = OVER_MODES[mode]

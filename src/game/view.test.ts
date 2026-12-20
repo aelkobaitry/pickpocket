@@ -215,7 +215,6 @@ function hiddenFrom(state: GameState, seat: string | null): string[] {
   const hidden = [
     ...state.seats.filter((s) => s.id !== seat).flatMap((s) => s.hand.map((c) => c.id)),
     ...state.drawPile.map((c) => c.id),
-    ...state.discard.slice(0, -1).map((c) => c.id),
   ]
   return hidden.filter((id) => !allowed.has(id))
 }
@@ -251,6 +250,7 @@ describe('viewFor never leaks hidden cards', () => {
           const view = viewFor(s, seat)
           expect(view.seats.map((x) => x.cardCount)).toEqual(s.seats.map((x) => x.hand.length))
           expect(view.drawCount).toBe(s.drawPile.length)
+          expect(view.discard).toEqual(s.discard.slice().reverse())
         }
         last = s
       }
@@ -309,9 +309,9 @@ describe('viewFor', () => {
     expect(JSON.stringify(viewFor(state, null))).not.toContain('"art"')
     const top = { id: 'x1', kind: 'giant-shield', art: 'full' } as const
     state.discard.push(top)
-    expect(viewFor(state, null).discardTop).toEqual(top)
+    expect(viewFor(state, null).discard).toEqual([top])
     state.discard.push({ id: 'x2', kind: 'burgle' })
-    expect(viewFor(state, null).discardTop).toStrictEqual({ id: 'x2', kind: 'burgle' })
+    expect(viewFor(state, null).discard).toStrictEqual([{ id: 'x2', kind: 'burgle' }, top])
   })
 
   test("a view's seats give the same legal targets as the state, so the table offers what the engine accepts", () => {
@@ -352,8 +352,7 @@ describe('viewFor', () => {
     }
     const view = viewFor(state, 'p0')
     expect(view.drawCount).toBe(state.drawPile.length)
-    expect(view.discardTop).toBeNull()
-    expect(view.discardCount).toBe(0)
+    expect(view.discard).toEqual([])
     expect(view.turn).toEqual({ seat: state.seats[state.turn.seat].id, bonusPlays: 0 })
     expect(view.phase).toEqual({ kind: 'play', deadline: T0 + 120_000 })
     expect(view.config).toEqual({
@@ -370,11 +369,24 @@ describe('viewFor', () => {
     const view = viewFor(state, null)
     expect(view.you).toBeNull()
     expect(view.hand).toBeNull()
-    expect(view.discardTop).toEqual(state.discard.at(-1))
-    expect(view.discardCount).toBe(state.discard.length)
+    expect(view.discard).toEqual(state.discard.slice().reverse())
     expect(view.log).toEqual(state.log.map(withoutPrivateCards))
     expect(view.finishOrder).toEqual(state.finishOrder)
     expect(idsIn(view).every((id) => seenFaceUp(state).includes(id))).toBe(true)
+  })
+
+  test('every viewer sees the whole discard pile face up, newest first, burned cards included', () => {
+    const state = findState(
+      (s) => s.discard.length > 8 && s.log.some((e) => e.type === 'burned' && e.cards.length > 1),
+    )
+    const newestFirst = state.discard.map((c) => c.id).reverse()
+    const burned = state.log.flatMap((e) => (e.type === 'burned' ? e.cards.map((c) => c.id) : []))
+    expect(newestFirst.some((id) => burned.includes(id))).toBe(true)
+    for (const seat of viewers(state)) {
+      const view = viewFor(state, seat)
+      expect(view.discard.map((c) => c.id)).toEqual(newestFirst)
+      expect(view.discard).toEqual(viewFor(state, null).discard)
+    }
   })
 
   test('refuses a seat id that is not at the table', () => {
@@ -607,7 +619,7 @@ describe('views are plain data', () => {
         const view = viewFor(state, seat)
         expect([...objectsIn(view)].filter((o) => inState.has(o))).toEqual([])
         view.hand?.forEach((c) => (c.kind = 'edited'))
-        if (view.discardTop) view.discardTop.id = 'edited'
+        view.discard.forEach((c) => (c.id = 'edited'))
         view.log.forEach((e) => (e.at = -1))
         view.finishOrder.forEach((g) => g.push('edited'))
         if (view.phase.kind === 'choice' && view.phase.mine?.kind === 'cards') {
@@ -627,8 +639,7 @@ test('a view holds only the agreed fields', () => {
     const view = viewFor(state, seat)
     expect(Object.keys(view).sort()).toEqual([
       'config',
-      'discardCount',
-      'discardTop',
+      'discard',
       'drawCount',
       'finishOrder',
       'hand',

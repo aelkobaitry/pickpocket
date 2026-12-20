@@ -484,6 +484,178 @@ button.card:focus-visible {
   color: var(--on-felt);
 }
 
+/* The discard pile opens a look through it. The button keeps a 44px target round a shrunk pile. */
+.pile-open {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pile-open:disabled {
+  cursor: default;
+}
+
+.pile-open:not(:disabled):hover .card {
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 3px 8px rgb(0 0 0 / 0.3);
+}
+
+.pile-open-face {
+  display: block;
+}
+
+.discard-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background: rgb(10 6 2 / 0.55);
+  animation: discard-fade 0.14s ease-out;
+}
+
+@keyframes discard-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.discard-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(100%, 46rem);
+  max-height: 100%;
+  min-height: 0;
+  padding: 8px 12px 12px;
+  border-radius: 14px;
+  background:
+    radial-gradient(
+      ellipse at 50% 30%,
+      var(--felt-light) 0%,
+      var(--felt) 55%,
+      var(--felt-dark) 100%
+    ),
+    var(--felt);
+  box-shadow:
+    0 0 0 3px var(--wood),
+    0 0 0 5px var(--wood-dark),
+    0 12px 40px rgb(0 0 0 / 0.55);
+}
+
+.discard-panel:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 6px;
+}
+
+.discard-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.discard-heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.discard-count {
+  margin-left: 0.4em;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--on-felt-soft);
+}
+
+.discard-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--on-felt-soft);
+}
+
+.discard-body {
+  display: flex;
+  gap: 12px;
+  min-height: 0;
+}
+
+/* Room above each row for a pressed card, which rises like one picked in your hand. */
+.discard-cards {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(44px, var(--card-w)), 1fr));
+  justify-items: center;
+  align-content: start;
+  gap: calc(var(--card-w) * 0.2) 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: calc(var(--card-w) * 0.2) 4px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.discard-cards > .card {
+  --w: max(44px, var(--card-w));
+}
+
+/* A narrow screen enlarges a card over everything; tapping it again, or anywhere else, shrinks it. */
+.discard-detail {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgb(10 6 2 / 0.6);
+  pointer-events: none;
+  animation: discard-fade 0.12s ease-out;
+}
+
+.discard-detail:not([data-shown]) {
+  display: none;
+}
+
+.discard-detail[data-picked] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.discard-detail > .card {
+  --w: min(var(--card-w-large), 80vw, calc((100dvh - 32px) / var(--card-ratio)));
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.45));
+}
+
+/* With room, the enlarged card sits beside the others so it never covers the one pointed at. */
+@media (min-width: 700px) and (min-height: 500px) {
+  .discard-detail,
+  .discard-detail:not([data-shown]) {
+    position: static;
+    display: block;
+    flex: none;
+    align-self: start;
+    background: none;
+    animation: none;
+  }
+
+  .discard-detail > .card {
+    --w: min(var(--card-w-large), calc((100dvh - 140px) / var(--card-ratio)));
+  }
+}
+
 /* Seats */
 
 .seat {

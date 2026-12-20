@@ -84,7 +84,7 @@ test('every player sees the table and their own hand, and a latecomer watches', 
         await expect(seat.locator('.stack-count')).toHaveText(/^[78]$/)
       }
       await expect(player.getByRole('img', { name: /^Draw pile, \d+ cards$/ })).toBeVisible()
-      await expect(player.getByRole('img', { name: 'Discard pile, 0 cards' })).toBeVisible()
+      await expect(player.getByRole('button', { name: 'Discard pile, 0 cards' })).toBeVisible()
       await noSidewaysScroll(player)
     }
     expect(handSizes.sort()).toEqual([7, 7, 8])

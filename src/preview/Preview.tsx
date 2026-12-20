@@ -55,6 +55,7 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
       ready={answers}
       hand={hand}
       onArrange={game.hand ? setOrder : undefined}
+      showDiscard={props.discardShown !== undefined}
       header={<PreviewHeader />}
       note={props.watching ? <p className="watch-note">Someone watching sees no hand.</p> : null}
       status={
@@ -280,6 +281,8 @@ function PreviewHeader() {
       <a href="?preview=blind-explosion">Explosion pick</a>
       <a href="?preview=blind-wait">Picked from you</a>
       <a href="?preview=loot-again">Loot again</a>
+      <a href="?preview=discard-pile">Discard pile</a>
+      <a href="?preview=discard-pile-empty">Empty discard pile</a>
       <a href="?preview=over">Game over</a>
       <a href="?preview=over-tie">Tie</a>
       <a href="?preview=over-host">Play again</a>

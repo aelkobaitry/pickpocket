@@ -13,6 +13,8 @@ interface TableFrameProps {
   hand: ReactNode
   // For your cards in front, which `center` holds and the middle makes room for.
   centerStyle?: CSSProperties
+  // While a panel over the table is open, nothing under it can be pressed or focused.
+  inert?: boolean
 }
 
 const SIDES: RingSide[] = ['left', 'top', 'right']
@@ -24,6 +26,7 @@ export function TableFrame({
   status,
   hand,
   centerStyle,
+  inert = false,
 }: TableFrameProps) {
   const seats = opponents.slice(0, MAX_OPPONENTS)
   const places = ringPlaces(seats.length)
@@ -55,7 +58,7 @@ export function TableFrame({
     )
   }
   return (
-    <div className="table-frame" data-opponents={seats.length}>
+    <div className="table-frame" data-opponents={seats.length} inert={inert || undefined}>
       {header && <header className="table-header">{header}</header>}
       <div className="table-rail">
         <div className="table-surface">

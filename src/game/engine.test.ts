@@ -1048,7 +1048,7 @@ describe('shield and cancel', () => {
     expect(s.discard).toEqual([])
     for (const seat of [null, 'p0', 'p1']) {
       expect(viewFor(s, seat).seats[0].inFront).toEqual([mine[0]])
-      expect(viewFor(s, seat).discardTop).toBeNull()
+      expect(viewFor(s, seat).discard).toEqual([])
     }
     s = settled(s, play('p1', hand(s, 1)[0]), T0 + 2 * windowMs)
     expect(s.seats[0].inFront).toEqual([mine[0]])

@@ -6,6 +6,7 @@ import {
   PHONE_SIZES,
   audit,
   cardArt,
+  discardViewerChecks,
   facesFit,
   frontCards,
   readyCards,
@@ -209,6 +210,69 @@ test.describe('on a phone', () => {
     expect(problems).toEqual([])
   })
 
+  test('the discard pile opens over the table, and a tapped card in it shows enlarged', async ({
+    page,
+  }, testInfo) => {
+    const problems: string[] = []
+    for (const size of PHONE_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto('/?preview=discard-pile')
+      await expect(page.locator('.discard-panel')).toBeVisible()
+      const checks = discardViewerChecks(seatsIn('discard-pile'), true)
+      problems.push(...(await audit(page, size, checks)))
+      problems.push(...(await cardArt(page, size)))
+      await screenshot(page, testInfo, `layout-discard-pile-${size.width}x${size.height}`)
+
+      // The third card is a full-art copy.
+      for (const nth of [2, 6]) {
+        const card = page.locator('.discard-cards > .card').nth(nth)
+        await card.tap()
+        const kind = (await card.getAttribute('data-kind'))!
+        const detail = page.locator('.discard-detail[data-shown]')
+        await expect(detail).toHaveAttribute('data-card-kind', kind)
+        problems.push(
+          ...(await audit(
+            page,
+            { ...size, name: `${size.name} enlarged` },
+            {
+              ...checks,
+              touch: false,
+            },
+          )),
+        )
+        problems.push(...(await facesFit(page, size)))
+        await screenshot(
+          page,
+          testInfo,
+          `layout-discard-enlarged-${nth}-${size.width}x${size.height}`,
+        )
+        await detail.tap()
+        await expect(detail).toHaveCount(0)
+      }
+      await page.locator('.discard-close').tap()
+      await expect(page.locator('.discard-panel')).toHaveCount(0)
+      await expect(page.locator('.pile-open')).toBeFocused()
+    }
+    expect(problems).toEqual([])
+  })
+
+  test('the empty discard pile preview fits a phone', async ({ page }, testInfo) => {
+    const problems: string[] = []
+    for (const size of PHONE_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto('/?preview=discard-pile-empty')
+      await expect(page.locator('.discard-panel')).toContainText('The discard pile is empty.')
+      problems.push(
+        ...(await audit(page, size, discardViewerChecks(seatsIn('discard-pile-empty'), true))),
+      )
+      await screenshot(page, testInfo, `layout-discard-pile-empty-${size.width}x${size.height}`)
+      await page.locator('.discard-viewer').tap({ position: { x: 4, y: 4 } })
+      await expect(page.locator('.discard-panel')).toHaveCount(0)
+      await expect(page.locator('.pile-open')).toBeDisabled()
+    }
+    expect(problems).toEqual([])
+  })
+
   test('the cards preview never scrolls sideways and every face fits', async ({
     page,
   }, testInfo) => {
@@ -407,6 +471,56 @@ test.describe('on a desktop', () => {
       await expect
         .poll(() => handOrder(page))
         .toEqual([before[1], before[2], before[0], ...before.slice(3)])
+    }
+    expect(problems).toEqual([])
+  })
+
+  test('the discard pile opens over the table, a hovered card enlarged beside the others', async ({
+    page,
+  }, testInfo) => {
+    const problems: string[] = []
+    for (const size of DESKTOP_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto('/?preview=discard-pile')
+      await expect(page.locator('.discard-panel')).toBeVisible()
+      const checks = discardViewerChecks(seatsIn('discard-pile'), false)
+      problems.push(...(await audit(page, size, checks)))
+      for (const nth of [2, 6]) {
+        const card = page.locator('.discard-cards > .card').nth(nth)
+        await card.hover()
+        const kind = (await card.getAttribute('data-kind'))!
+        const detail = page.locator('.discard-detail[data-shown]')
+        await expect(detail).toHaveAttribute('data-card-kind', kind)
+        const big = (await detail.locator('.card').boundingBox())!
+        const small = (await card.boundingBox())!
+        const apart =
+          big.x >= small.x + small.width ||
+          small.x >= big.x + big.width ||
+          big.y >= small.y + small.height ||
+          small.y >= big.y + big.height
+        if (!apart) problems.push(`${size.name}: the enlarged card covers the one pointed at`)
+        problems.push(...(await audit(page, size, checks)))
+        problems.push(...(await cardArt(page, size)))
+        problems.push(...(await facesFit(page, size)))
+        if (size.width === 1280) {
+          await screenshot(
+            page,
+            testInfo,
+            `layout-discard-enlarged-${nth}-${size.width}x${size.height}`,
+          )
+        }
+      }
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.discard-panel')).toHaveCount(0)
+
+      await page.goto('/?preview=discard-pile-empty')
+      await expect(page.locator('.discard-panel')).toContainText('The discard pile is empty.')
+      problems.push(
+        ...(await audit(page, size, discardViewerChecks(seatsIn('discard-pile-empty'), false))),
+      )
+      if (size.width === 1280) {
+        await screenshot(page, testInfo, `layout-discard-pile-empty-${size.width}x${size.height}`)
+      }
     }
     expect(problems).toEqual([])
   })

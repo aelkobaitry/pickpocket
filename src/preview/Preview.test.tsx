@@ -56,6 +56,22 @@ test('the watching table has every seat and no hand', () => {
   expect(document.querySelectorAll('.seat')).toHaveLength(6)
 })
 
+test('the discard pile previews open the pile, fifteen cards or empty', () => {
+  const { unmount } = render(<Preview mode="discard-pile" />)
+  const dialog = screen.getByRole('dialog', { name: /^Discard pile/ })
+  const cards = within(dialog).getAllByRole('button', { pressed: false })
+  expect(cards).toHaveLength(15)
+  expect(cards[0]).toHaveAttribute('data-card-id', 'c91')
+  expect(dialog.querySelector('[data-art="full"]')).not.toBeNull()
+  expect(screen.getByRole('button', { name: /^Discard pile, 15 cards, / })).toBeInTheDocument()
+  unmount()
+  render(<Preview mode="discard-pile-empty" />)
+  expect(screen.getByRole('dialog', { name: /^Discard pile/ })).toHaveTextContent(
+    'The discard pile is empty.',
+  )
+  expect(screen.getByRole('button', { name: 'Discard pile, 0 cards' })).toBeDisabled()
+})
+
 test('the cards page shows each card, and each full-art copy, in every look', () => {
   render(<Preview mode="cards" />)
   const fullArt = CARD_DEFS.filter((def) => def.fullArt).length
