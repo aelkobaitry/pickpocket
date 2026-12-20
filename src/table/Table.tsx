@@ -5,7 +5,7 @@ import { PlayerHand } from './PlayerHand.tsx'
 import { InFront, Seat } from './Seat.tsx'
 import { TableFrame } from './TableFrame.tsx'
 import { plural } from './cardLook.ts'
-import { seatTags } from './seating.ts'
+import { frontCount, seatTags } from './seating.ts'
 import type { SeatInfo, Seating } from './seating.ts'
 
 interface TableProps {
@@ -30,6 +30,7 @@ export function Table({ game, seating, header, note, status, onPlay, ready }: Ta
         {note}
       </div>
     )
+  const mine = (seating.you && game.hand && seating.you.inFront) || []
   return (
     <TableFrame
       header={header}
@@ -40,10 +41,10 @@ export function Table({ game, seating, header, note, status, onPlay, ready }: Ta
         <>
           <Pile kind="draw" count={game.drawCount} />
           <Pile kind="discard" count={game.discardCount} top={game.discardTop} />
-          {/* Yours lies on the felt between the piles and your hand. */}
-          {seating.you && game.hand && <InFront cards={seating.you.inFront} />}
+          <InFront cards={mine} />
         </>
       }
+      centerStyle={frontCount(mine)}
       status={status}
       hand={bottom}
     />

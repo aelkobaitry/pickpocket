@@ -104,7 +104,7 @@ test.describe('on a phone', () => {
     })
   }
 
-  test('with reduced motion the cards that can answer stay put, outlined', async ({
+  test('with reduced motion the cards that can answer rise and glow without sliding', async ({
     page,
   }, testInfo) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })

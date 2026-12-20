@@ -40,7 +40,7 @@ export interface PreviewOptions {
   more?: boolean
   // Your optional second play of a No Retreat turn, with End turn.
   retreat?: boolean
-  // A Giant Shield lies in front of every seat still in, yours included.
+  // A Giant Shield lies in front of every seat still in, and two in front of you and Magpie.
   shield?: boolean
   choice?: PreviewChoice
   // Cards held by the player after you, to show how a big hand fans out.
@@ -82,7 +82,7 @@ export function previewGame(
           i === 0 ? hand.length : i === 1 && nextCount !== undefined ? nextCount : COUNTS[i - 1],
         out: i === 5,
         shielded,
-        inFront: shielded ? [shieldAt(i)] : [],
+        inFront: shielded ? shieldsAt(i, shield) : [],
         away: i === 4,
         ...NO_MARKS,
         ...(marks ? PREVIEW_MARKS[i] : {}),
@@ -131,7 +131,14 @@ export function previewGame(
     )
   }
   if (shield) {
-    game.log.splice(4, 2, { at: 4, type: 'play', seat: ids[0], card: game.seats[0].inFront[0] })
+    const yours = game.log.findIndex((entry) => entry.type === 'play' && entry.seat === ids[0])
+    const plays = game.seats[0].inFront.map((laid, k): LogEntry => ({
+      at: game.log[yours + k].at,
+      type: 'play',
+      seat: ids[0],
+      card: laid,
+    }))
+    game.log.splice(yours, plays.length, ...plays)
   }
   if (more) {
     game.phase = { kind: 'play', deadline: PREVIEW_NOW + 42_000, optional: true }
@@ -152,9 +159,12 @@ export function previewGame(
 
 const card = (id: string, kind: string): Card => ({ id, kind })
 const rush = (): Card => ({ ...card('c96', 'adrenaline-rush'), art: 'full' })
-// Magpie's is a full-art copy, so the shield previews show both faces.
-const shieldAt = (i: number): Card =>
-  i === 1 ? { ...card(`c7${i}`, SHIELD_KIND), art: 'full' } : card(`c7${i}`, SHIELD_KIND)
+// Magpie's first is a full-art copy, so the shield previews show both faces. Two at once come from
+// No Retreat's second play.
+const shieldsAt = (i: number, two: boolean): Card[] => {
+  const first: Card = { ...card(`c7${i}`, SHIELD_KIND), ...(i === 1 ? { art: 'full' } : {}) }
+  return two && i < 2 ? [first, card(`c7${i + 6}`, SHIELD_KIND)] : [first]
+}
 const kindFor = (effect: string) => CARD_DEFS.find((def) => def.effect.type === effect)!.kind
 const CANCEL_KIND = kindFor('cancel')
 const COUNTER_KIND = kindFor('reflect')

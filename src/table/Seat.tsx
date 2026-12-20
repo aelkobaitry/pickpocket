@@ -2,7 +2,7 @@ import type { Card as CardData } from '../game/index.js'
 import { Card } from './Card.tsx'
 import { CardFan } from './CardFan.tsx'
 import { cardLook, plural } from './cardLook.ts'
-import { seatTags } from './seating.ts'
+import { frontCount, seatTags } from './seating.ts'
 import type { SeatMarks } from './seating.ts'
 
 interface SeatProps extends Partial<SeatMarks> {
@@ -30,6 +30,7 @@ export function Seat({ id, name, count, inFront = [], ...marks }: SeatProps) {
       data-extra-turns={marks.extraTurns || undefined}
       data-you={marks.you || undefined}
       data-front={inFront.length > 0 || undefined}
+      style={frontCount(inFront)}
     >
       <div className="seat-cards">
         <CardFan count={count} />

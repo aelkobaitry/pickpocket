@@ -47,12 +47,13 @@ test('a player sees the others around the table, the piles and their own hand', 
 
 test('a Giant Shield lies face up in front of the seat it protects, yours included', () => {
   const game = fakeGame(IDS, 'c')
-  const shield = (id: string) => [{ id, kind: 'giant-shield' }]
-  game.seats[0] = { ...game.seats[0], shielded: true, inFront: shield('c60') }
+  const shield = (...ids: string[]) => ids.map((id) => ({ id, kind: 'giant-shield' }))
+  game.seats[0] = { ...game.seats[0], shielded: true, inFront: shield('c60', 'c62') }
   game.seats[2] = { ...game.seats[2], shielded: true, inFront: shield('c61') }
   renderTable(game, { names: NAMES })
   const fox = screen.getByRole('group', { name: 'Fox, 8 cards, Their turn, Giant Shield' })
   expect(fox).toHaveAttribute('data-front', 'true')
+  expect(fox.style.getPropertyValue('--front-n')).toBe('2')
   const theirs = fox.querySelector('.seat-cards > .seat-front > .seat-front-card')
   expect(theirs).toHaveAttribute('data-effect', 'shield')
   expect(theirs).toHaveAttribute('data-art', 'card')
@@ -66,8 +67,12 @@ test('a Giant Shield lies face up in front of the seat it protects, yours includ
   const yours = document.querySelector('.table-center > .seat-front > .seat-front-card')
   expect(yours).toHaveAttribute('title', 'Giant Shield')
   expect(yours!.closest('[aria-hidden="true"]')).not.toBeNull()
-  expect(document.querySelectorAll('.seat-front-card')).toHaveLength(2)
+  expect(
+    document.querySelector<HTMLElement>('.table-center')!.style.getPropertyValue('--front-n'),
+  ).toBe('1')
+  expect(document.querySelectorAll('.seat-front-card')).toHaveLength(3)
   expect(owl).not.toHaveAttribute('data-front')
+  expect(owl.style.getPropertyValue('--front-n')).toBe('')
 })
 
 test('the seats run clockwise from the one after yours', () => {

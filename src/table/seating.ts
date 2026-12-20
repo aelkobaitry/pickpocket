@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { Card, PlayerView } from '../game/index.js'
 import { effectName } from './cardLook.ts'
 
@@ -129,6 +130,11 @@ export function towardPiles({ side, at }: RingPlace): 'left' | 'right' {
   if (side === 'left') return 'right'
   if (side === 'right') return 'left'
   return at > 0.5 ? 'left' : 'right'
+}
+
+// table.css sizes the room for cards in front by their count.
+export function frontCount(cards: readonly Card[]): CSSProperties | undefined {
+  return cards.length > 0 ? ({ '--front-n': cards.length } as CSSProperties) : undefined
 }
 
 function round(n: number): number {

@@ -427,6 +427,8 @@ function frontPage({ ring }: { ring: boolean }): string[] {
     }
     for (const { selector, el } of others) {
       if (el === card || el.contains(card)) continue
+      // Cards laid down together overlap like a hand.
+      if (el.parentElement === card.parentElement) continue
       const q = el.getBoundingClientRect()
       const x = Math.min(box.right, q.right) - Math.max(box.left, q.left)
       const y = Math.min(box.bottom, q.bottom) - Math.max(box.top, q.top)
@@ -436,12 +438,21 @@ function frontPage({ ring }: { ring: boolean }): string[] {
     }
     const fan = seat.querySelector('.fan')
     const piles = document.querySelector('.table-center')
-    if (ring && fan && piles && seat.closest('.seat-slot')) {
-      const f = middle(fan.getBoundingClientRect())
-      const c = middle(box)
-      const p = middle(piles.getBoundingClientRect())
-      if ((c.x - f.x) * (p.x - f.x) + (c.y - f.y) * (p.y - f.y) <= 0) {
-        problems.push(`${who} card in front lies on the far side of the fan from the piles`)
+    const toward = seat.closest('.seat-slot')?.getAttribute('data-toward')
+    if (ring && fan && piles && toward !== undefined) {
+      if (toward !== 'left' && toward !== 'right') {
+        problems.push(`${who} seat has no side toward the piles (${toward})`)
+        continue
+      }
+      const sign = toward === 'left' ? -1 : 1
+      const f = fan.getBoundingClientRect()
+      const across = middle(f).x
+      if ((middle(box).x - across) * sign <= 0) {
+        problems.push(`${who} card in front should lie ${toward} of the fan, nearer the piles`)
+      }
+      // A seat straight across from you has the piles below it, so either side will do there.
+      if ((middle(piles.getBoundingClientRect()).x - across) * sign < -f.width / 2) {
+        problems.push(`${who} seat lays its cards ${toward}, but the piles lie the other way`)
       }
     }
   }
@@ -458,22 +469,29 @@ export async function frontCards(page: Page, size: Size): Promise<string[]> {
 // Runs in the page, like auditPage.
 function readyPage({ want, still }: { want: number; still: boolean }): string[] {
   const problems: string[] = []
-  const cards = [...document.querySelectorAll('.hand > .card[data-ready]')]
+  const cards = [...document.querySelectorAll<HTMLElement>('.hand > .card[data-ready]')]
   if (cards.length !== want) problems.push(`${cards.length} cards rise and glow, expected ${want}`)
   const panel = document.querySelector('.window-panel')?.getBoundingClientRect()
   for (const card of cards) {
     const name = card.getAttribute('aria-label')?.split(/[,:]/)[0]
-    const style = getComputedStyle(card)
-    const lifted = style.transform !== 'none'
-    const glowing = style.animationName === 'ready-glow'
-    if (still) {
-      if (lifted || glowing) problems.push(`${name} moves although motion is reduced`)
-      if (!/\b255, 226, 150\b/.test(style.boxShadow)) problems.push(`${name} has no outline`)
-    } else {
-      if (!lifted) problems.push(`${name} is ready but doesn't rise`)
-      if (!glowing) problems.push(`${name} is ready but doesn't glow`)
-    }
+    const { boxShadow, animationName, transitionDuration } = getComputedStyle(card)
+    // The fan places a card with translate and rotate, so taking transform off leaves it at rest.
+    card.style.transition = 'none'
     const box = card.getBoundingClientRect()
+    card.style.transform = 'none'
+    const rest = card.getBoundingClientRect()
+    card.style.removeProperty('transform')
+    card.getBoundingClientRect()
+    card.style.removeProperty('transition')
+    const rise = rest.top - box.top
+    if (rise < rest.height * 0.05) {
+      problems.push(`${name} is ready but rises ${Math.round(rise)}px out of the fan`)
+    }
+    if (!/\b255, 150, 40\b/.test(boxShadow)) problems.push(`${name} is ready but doesn't glow`)
+    if (animationName !== 'none') problems.push(`${name} glows with an animation, ${animationName}`)
+    if (still && transitionDuration.split(',').some((d) => parseFloat(d) > 0)) {
+      problems.push(`${name} slides up although motion is reduced`)
+    }
     if (
       panel &&
       Math.min(box.right, panel.right) - Math.max(box.left, panel.left) > 1 &&
@@ -485,8 +503,8 @@ function readyPage({ want, still }: { want: number; still: boolean }): string[] 
   return problems
 }
 
-// The hand cards that can answer an open window rise a little and glow, clear of the window's
-// buttons; with reduced motion they keep a still outline.
+// The hand cards that can answer an open window rise a little out of the fan with a still amber
+// glow, clear of the window's buttons. With reduced motion they rise the same, without sliding.
 export async function readyCards(
   page: Page,
   size: Size,

@@ -537,8 +537,15 @@ button.card:focus-visible {
   margin-inline-start: calc(var(--w) * -0.6);
 }
 
+/* Seat.tsx and Table.tsx set --front-n. With the margins above, the first card takes 1.1
+   widths and each one after it 0.45. */
+.seat[data-front],
+.table-center {
+  --front-span: calc(var(--front-w) * (1.1 + 0.45 * (var(--front-n, 1) - 1)));
+}
+
 .seat[data-front] {
-  --front-room: calc(var(--front-w) * 1.1 + 3px);
+  --front-room: calc(var(--front-span) + 3px);
 }
 
 .table-surface {
@@ -634,43 +641,26 @@ button.card:focus-visible {
   margin-inline-start: clamp(calc(var(--w) * (var(--peek) - 1)), var(--fit), 6px);
 }
 
-/* A card that can answer the open window rises a little out of the fan and glows. */
 .hand > [data-ready] {
   transform: translateY(-10%);
 }
 
+/* Amber, so it reads apart from the gold of a picked card, the focus ring and a legendary's border. */
 .hand > .card[data-ready] {
+  --ready-glow: 0 0 12px 3px rgb(255 150 40 / 0.5);
   box-shadow:
-    0 0 0 1.5px rgb(255 226 150 / 0.9),
-    0 0 10px 2px rgb(255 196 92 / 0.5),
-    0 3px 8px rgb(0 0 0 / 0.25);
-  animation: ready-glow 1.6s ease-in-out infinite alternate;
+    var(--ready-glow),
+    0 1px 2px rgb(0 0 0 / 0.35),
+    0 3px 8px rgb(0 0 0 / 0.2);
 }
 
-@keyframes ready-glow {
-  from {
-    box-shadow:
-      0 0 0 1.5px rgb(255 226 150 / 0.75),
-      0 0 6px 1px rgb(255 196 92 / 0.35),
-      0 3px 8px rgb(0 0 0 / 0.25);
-  }
-
-  to {
-    box-shadow:
-      0 0 0 1.5px rgb(255 226 150 / 0.95),
-      0 0 14px 3px rgb(255 196 92 / 0.6),
-      0 3px 8px rgb(0 0 0 / 0.25);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hand > [data-ready] {
-    transform: none;
-  }
-
-  .hand > .card[data-ready] {
-    animation: none;
-  }
+.hand > .card-face[data-ready]:not([data-art]) {
+  box-shadow:
+    inset 0 0 0 calc(var(--w) * 0.03) var(--card),
+    inset 0 0 0 calc(var(--w) * 0.03 + 1px) color-mix(in srgb, var(--accent) 35%, transparent),
+    var(--ready-glow),
+    0 1px 2px rgb(0 0 0 / 0.35),
+    0 3px 8px rgb(0 0 0 / 0.2);
 }
 
 /* On touch a picked card stays under its neighbour, which would otherwise lose part of its strip. */
@@ -1094,7 +1084,7 @@ button.card:focus-visible {
   /* The piles here have room across but none to spare below. */
   .table-center:has(> .seat-front) {
     padding-bottom: 0;
-    padding-left: calc(var(--front-w) * 1.1 + var(--gap));
+    padding-left: calc(var(--front-span) + var(--gap));
   }
 
   .table-center > .seat-front {

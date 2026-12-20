@@ -11,11 +11,20 @@ interface TableFrameProps {
   center: ReactNode
   status?: ReactNode
   hand: ReactNode
+  // For your cards in front, which `center` holds and the middle makes room for.
+  centerStyle?: CSSProperties
 }
 
 const SIDES: RingSide[] = ['left', 'top', 'right']
 
-export function TableFrame({ header, opponents, center, status, hand }: TableFrameProps) {
+export function TableFrame({
+  header,
+  opponents,
+  center,
+  status,
+  hand,
+  centerStyle,
+}: TableFrameProps) {
   const seats = opponents.slice(0, MAX_OPPONENTS)
   const places = ringPlaces(seats.length)
   const side = (name: RingSide) => {
@@ -52,7 +61,9 @@ export function TableFrame({ header, opponents, center, status, hand }: TableFra
         <div className="table-surface">
           {/* Clockwise from your left; a short landscape screen lines all seats up in one row. */}
           <div className="seats-ring">{SIDES.map(side)}</div>
-          <div className="table-center">{center}</div>
+          <div className="table-center" style={centerStyle}>
+            {center}
+          </div>
           {status && <div className="table-status">{status}</div>}
           <div className="table-hand">{hand}</div>
         </div>
