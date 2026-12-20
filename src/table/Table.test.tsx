@@ -52,10 +52,22 @@ test('a Giant Shield lies face up in front of the seat it protects, yours includ
   game.seats[2] = { ...game.seats[2], shielded: true, inFront: shield('c61') }
   renderTable(game, { names: NAMES })
   const fox = screen.getByRole('group', { name: 'Fox, 8 cards, Their turn, Giant Shield' })
-  expect(fox.querySelector('.seat-front-card')).toHaveAttribute('data-effect', 'shield')
-  const mine = screen.getByRole('group', { name: 'Cat, 7 cards, You, Giant Shield' })
-  expect(mine.querySelector('.seat-front-card')).toHaveAttribute('title', 'Giant Shield')
+  expect(fox).toHaveAttribute('data-front', 'true')
+  const theirs = fox.querySelector('.seat-cards > .seat-front > .seat-front-card')
+  expect(theirs).toHaveAttribute('data-effect', 'shield')
+  expect(theirs).toHaveAttribute('data-art', 'card')
+  expect(theirs).toHaveAttribute('data-face', 'up')
+  // Fox sits straight across; Owl, on the right, would lay a card on the left of the fan.
+  expect(fox.closest('.seat-slot')).toHaveAttribute('data-toward', 'right')
+  const owl = screen.getByRole('group', { name: 'Owl, 7 cards' })
+  expect(owl.closest('.seat-slot')).toHaveAttribute('data-toward', 'left')
+  expect(screen.getByRole('group', { name: 'Cat, 7 cards, You, Giant Shield' })).toBeInTheDocument()
+  // Yours lies between the piles and your hand.
+  const yours = document.querySelector('.table-center > .seat-front > .seat-front-card')
+  expect(yours).toHaveAttribute('title', 'Giant Shield')
+  expect(yours!.closest('[aria-hidden="true"]')).not.toBeNull()
   expect(document.querySelectorAll('.seat-front-card')).toHaveLength(2)
+  expect(owl).not.toHaveAttribute('data-front')
 })
 
 test('the seats run clockwise from the one after yours', () => {

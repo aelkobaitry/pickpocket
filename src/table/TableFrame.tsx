@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { ringPlaces } from './seating.ts'
+import { ringPlaces, towardPiles } from './seating.ts'
 import type { RingSide } from './seating.ts'
 
 export const MAX_OPPONENTS = 5
@@ -28,7 +28,7 @@ export function TableFrame({ header, opponents, center, status, hand }: TableFra
     for (const { at, i } of here) {
       nodes.push(<Gap key={`gap-${i}`} grow={at - from} />)
       nodes.push(
-        <div className="seat-slot" key={i} data-seat-index={i}>
+        <div className="seat-slot" key={i} data-seat-index={i} data-toward={towardPiles(places[i])}>
           {seats[i]}
         </div>,
       )

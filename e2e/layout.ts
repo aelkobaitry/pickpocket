@@ -368,11 +368,132 @@ function shapePage({ ring, log: wantLog }: { ring: boolean; log: boolean }): str
   return problems
 }
 
+// A phone on its side lines the seats up in a row above the piles instead of around them.
+const ringAt = (size: Size) => !(size.width > size.height && size.height <= 500)
+
 // Where things sit, which the box checks above can't see: a fan per seat facing the piles, seats
-// evenly around the piles, the log at the bottom right. A phone on its side lines the seats up in a row instead.
+// evenly around the piles, the log at the bottom right.
 export async function tableShape(page: Page, size: Size, { log = false } = {}): Promise<string[]> {
-  const ring = !(size.width > size.height && size.height <= 500)
-  const problems = await page.evaluate(shapePage, { ring, log })
+  const problems = await page.evaluate(shapePage, { ring: ringAt(size), log })
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}
+
+// Runs in the page, like auditPage.
+function frontPage({ ring }: { ring: boolean }): string[] {
+  const problems: string[] = []
+  const shown = (el: Element) => {
+    const box = el.getBoundingClientRect()
+    return el.checkVisibility() && box.width > 1 && box.height > 1
+  }
+  const round = (n: number) => Math.round(n)
+  const place = (box: DOMRect) =>
+    `at ${round(box.left)},${round(box.top)} ${round(box.width)}x${round(box.height)}`
+  const middle = (box: DOMRect) => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
+  const parts = [
+    '.table-header',
+    '.seat',
+    '.fan',
+    '.seat-name',
+    '.seat-tags',
+    '.pile',
+    '.hand > .card',
+    '.hand-empty',
+    '.your-seat',
+    '.table-status',
+    '.window-panel',
+    '.event-log',
+    '.seat-front-card',
+  ]
+  const others = parts.flatMap((selector) =>
+    [...document.querySelectorAll(selector)].filter(shown).map((el) => ({ selector, el })),
+  )
+  for (const card of [...document.querySelectorAll('.seat-front-card')].filter(shown)) {
+    const box = card.getBoundingClientRect()
+    // Yours lies under the piles, or beside them on a phone on its side.
+    const seat = card.closest('.seat') ?? card.closest('.table-center')
+    const who = seat?.querySelector('.seat-name')?.textContent ?? 'your'
+    if (!seat) {
+      problems.push(`a card in front ${place(box)} has no seat`)
+      continue
+    }
+    const s = seat.getBoundingClientRect()
+    if (
+      box.left < s.left - 1 ||
+      box.top < s.top - 1 ||
+      box.right > s.right + 1 ||
+      box.bottom > s.bottom + 1
+    ) {
+      problems.push(`${who} card in front ${place(box)} spills out of its seat ${place(s)}`)
+    }
+    for (const { selector, el } of others) {
+      if (el === card || el.contains(card)) continue
+      const q = el.getBoundingClientRect()
+      const x = Math.min(box.right, q.right) - Math.max(box.left, q.left)
+      const y = Math.min(box.bottom, q.bottom) - Math.max(box.top, q.top)
+      if (x > 1 && y > 1) {
+        problems.push(`${who} card in front ${place(box)} overlaps ${selector} ${place(q)}`)
+      }
+    }
+    const fan = seat.querySelector('.fan')
+    const piles = document.querySelector('.table-center')
+    if (ring && fan && piles && seat.closest('.seat-slot')) {
+      const f = middle(fan.getBoundingClientRect())
+      const c = middle(box)
+      const p = middle(piles.getBoundingClientRect())
+      if ((c.x - f.x) * (p.x - f.x) + (c.y - f.y) * (p.y - f.y) <= 0) {
+        problems.push(`${who} card in front lies on the far side of the fan from the piles`)
+      }
+    }
+  }
+  return problems
+}
+
+// A card laid down in front of a seat sits inside that seat, clear of everything else, and around
+// the table it lies on the fan's side nearer the piles.
+export async function frontCards(page: Page, size: Size): Promise<string[]> {
+  const problems = await page.evaluate(frontPage, { ring: ringAt(size) })
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}
+
+// Runs in the page, like auditPage.
+function readyPage({ want, still }: { want: number; still: boolean }): string[] {
+  const problems: string[] = []
+  const cards = [...document.querySelectorAll('.hand > .card[data-ready]')]
+  if (cards.length !== want) problems.push(`${cards.length} cards rise and glow, expected ${want}`)
+  const panel = document.querySelector('.window-panel')?.getBoundingClientRect()
+  for (const card of cards) {
+    const name = card.getAttribute('aria-label')?.split(/[,:]/)[0]
+    const style = getComputedStyle(card)
+    const lifted = style.transform !== 'none'
+    const glowing = style.animationName === 'ready-glow'
+    if (still) {
+      if (lifted || glowing) problems.push(`${name} moves although motion is reduced`)
+      if (!style.boxShadow.includes('rgb(255, 226, 150)')) problems.push(`${name} has no outline`)
+    } else {
+      if (!lifted) problems.push(`${name} is ready but doesn't rise`)
+      if (!glowing) problems.push(`${name} is ready but doesn't glow`)
+    }
+    const box = card.getBoundingClientRect()
+    if (
+      panel &&
+      Math.min(box.right, panel.right) - Math.max(box.left, panel.left) > 1 &&
+      Math.min(box.bottom, panel.bottom) - Math.max(box.top, panel.top) > 1
+    ) {
+      problems.push(`${name}, raised, covers the window panel`)
+    }
+  }
+  return problems
+}
+
+// The hand cards that can answer an open window rise a little and glow, clear of the window's
+// buttons; with reduced motion they keep a still outline.
+export async function readyCards(
+  page: Page,
+  size: Size,
+  want: number,
+  { still = false } = {},
+): Promise<string[]> {
+  const problems = await page.evaluate(readyPage, { want, still })
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 

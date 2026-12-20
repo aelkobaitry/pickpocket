@@ -120,6 +120,11 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
     }
     const counter = target.locator('.window-counter')
     await expect(counter).toBeEnabled()
+    const reflects = target.locator('.player-hand button.card[data-effect="reflect"]')
+    await expect(reflects.first()).toHaveAttribute('data-ready', '')
+    await expect(
+      target.locator('.player-hand button.card[data-effect="reflect"]:not([data-ready])'),
+    ).toHaveCount(0)
     await screenshot(target, testInfo, 'table-counter-window')
     await counter.click(CLICK)
 
@@ -130,6 +135,9 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
 
     await expect(mover.locator('.window-panel')).toHaveCount(0, LATER)
     await expect(mover.getByRole('log')).toContainText('was turned back on you', SOON)
+    for (const player of players) {
+      await expect(player.locator('.player-hand [data-ready]')).toHaveCount(0, SOON)
+    }
     await expect(target.getByRole('log')).toContainText(`You took 2 cards from ${moverName}`, SOON)
   } finally {
     for (const context of contexts) await context.close()

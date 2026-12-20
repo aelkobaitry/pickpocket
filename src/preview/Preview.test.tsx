@@ -81,6 +81,30 @@ test('the Counterattack preview offers both answers to the seat the card hits', 
   expect(panel.querySelector('.window-alibi')).not.toBeNull()
 })
 
+test.each([
+  ['window', ['decoy-trap']],
+  ['counter', ['counterattack', 'decoy-trap']],
+  ['6', []],
+])('the %s preview lifts and lights the cards that can answer', (mode, kinds) => {
+  render(<Preview mode={mode} />)
+  const ready = document.querySelectorAll('.hand > [data-ready]')
+  expect([...ready].map((card) => card.getAttribute('data-kind'))).toEqual(kinds)
+})
+
+test.each([
+  ['shield', 6, 5],
+  ['shield-2', 2, 2],
+  ['shield-3', 3, 3],
+  ['shield-4', 4, 4],
+  ['shield-5', 5, 5],
+])('the %s preview lays a Giant Shield in front of every seat still in', (mode, seats, shields) => {
+  render(<Preview mode={mode} />)
+  expect(document.querySelectorAll('.seat-slot')).toHaveLength(seats - 1)
+  expect(document.querySelectorAll('.seat-front-card[data-effect="shield"]')).toHaveLength(shields)
+  expect(document.querySelector('.table-center .seat-front-card')).not.toBeNull()
+  expect(screen.getByRole('group', { name: /^Wren, 7 cards, .*Giant Shield/ })).toBeInTheDocument()
+})
+
 test('the Dual Wield preview asks for the card to play with it', () => {
   render(<Preview mode="pair" />)
   const prompt = screen.getByRole('group', {

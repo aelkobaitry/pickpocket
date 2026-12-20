@@ -7,7 +7,14 @@ import { EventLog } from '../play/EventLog.tsx'
 import { GameOverPanel } from '../play/GameOverPanel.tsx'
 import { WindowPanel } from '../play/WindowPanel.tsx'
 import { PlayStatus } from '../play/PlayStatus.tsx'
-import { cancelCards, counterCards, logLines, startPlay, waitingText } from '../play/playText.ts'
+import {
+  answerCardIds,
+  cancelCards,
+  counterCards,
+  logLines,
+  startPlay,
+  waitingText,
+} from '../play/playText.ts'
 import { describeLobby } from '../lobby/lobbyText.ts'
 import { Card, CardStack, Pile, Table, seatingFor } from '../table/index.ts'
 import { PREVIEW_NOW, previewGame, previewOver, previewSetup } from './previewGame.ts'
@@ -24,10 +31,12 @@ const CARD_ROWS = [
 
 function TablePreview(props: Parameters<typeof previewGame>[1] & { players: number }) {
   const { game, names, hostId } = previewGame(props.players, props)
+  const answers = answerCardIds(game)
   return (
     <Table
       game={game}
       seating={seatingFor(game, { names, hostId })}
+      ready={answers}
       header={<PreviewHeader />}
       note={props.watching ? <p className="watch-note">Someone watching sees no hand.</p> : null}
       status={
@@ -43,6 +52,7 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
                   counters: counterCards(game).length,
                   sending: false,
                   ready: true,
+                  answers,
                   error: null,
                   play() {},
                   counter() {},
@@ -218,7 +228,11 @@ function PreviewHeader() {
       <a href="?preview=rarity">Pick a rarity</a>
       <a href="?preview=more">Play another</a>
       <a href="?preview=retreat">No Retreat</a>
-      <a href="?preview=shield">Shield in front</a>
+      <a href="?preview=shield">Shields in front</a>
+      <a href="?preview=shield-2">Shields, 2 players</a>
+      <a href="?preview=shield-3">Shields, 3 players</a>
+      <a href="?preview=shield-4">Shields, 4 players</a>
+      <a href="?preview=shield-5">Shields, 5 players</a>
       <a href="?preview=pick-wait">Someone picking</a>
       <a href="?preview=over">Game over</a>
       <a href="?preview=over-tie">Tie</a>

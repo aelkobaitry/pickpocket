@@ -38,6 +38,7 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
       game={game}
       seating={seating}
       onPlay={onCard}
+      ready={playing ? alibi.answers : undefined}
       header={
         <>
           <p className="table-turn">

@@ -334,6 +334,12 @@ export function counterCards(game: PlayerView): Card[] {
   return (game.hand ?? []).filter((card) => cardLook(card.kind).effect === 'reflect')
 }
 
+// These rise and glow in your hand.
+export function answerCardIds(game: PlayerView): string[] {
+  const answers = new Set([...cancelCards(game), ...counterCards(game)].map((card) => card.id))
+  return (game.hand ?? []).filter((card) => answers.has(card.id)).map((card) => card.id)
+}
+
 export interface WindowSummary {
   played: string
   stack: string

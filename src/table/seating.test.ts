@@ -1,5 +1,5 @@
 import { fakeGame } from '../test/fakeRoom'
-import { ringPlaces, seatTags, seatingFor, turnText } from './seating'
+import { ringPlaces, seatTags, seatingFor, towardPiles, turnText } from './seating'
 
 const IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 const NAMES = Object.fromEntries(IDS.map((id) => [id, id.toUpperCase()]))
@@ -91,6 +91,14 @@ test('seats spread evenly around the table for every player count', () => {
 
 test('with two players the other sits straight across', () => {
   expect(ringPlaces(1)).toEqual([{ side: 'top', at: 0.5 }])
+})
+
+test('cards laid down go on the side of the fan nearer the piles', () => {
+  const toward = (opponents: number) => ringPlaces(opponents).map(towardPiles)
+  expect(toward(1)).toEqual(['right'])
+  expect(toward(3)).toEqual(['right', 'right', 'left'])
+  expect(toward(4)).toEqual(['right', 'right', 'left', 'left'])
+  expect(toward(5)).toEqual(['right', 'right', 'right', 'left', 'left'])
 })
 
 test('three players sit upper left and upper right', () => {

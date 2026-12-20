@@ -4,6 +4,7 @@ import { ApiError } from '../live/index.js'
 import { fakeGame, strikeOf } from '../test/fakeRoom'
 import {
   alibiErrorText,
+  answerCardIds,
   canPlay,
   cancelCards,
   choiceClock,
@@ -725,6 +726,25 @@ describe('the new legendaries', () => {
     expect(counterCards(windowOf([], 'cat', tax))).toHaveLength(1)
     expect(counterCards(windowOf([], 'owl', tax))).toEqual([])
     expect(counterCards(game())).toEqual([])
+  })
+
+  test('the cards that glow are the ones that could answer the window now', () => {
+    // Fox holds h0 Counterattack, h1 Decoy Trap and h2 Burn.
+    expect(answerCardIds(windowOf())).toEqual(['h0', 'h1'])
+    expect(answerCardIds(windowOf([], 'cat'))).toEqual(['h1'])
+    expect(answerCardIds(windowOf([answer('cat', 'c91', 'decoy-trap')]))).toEqual(['h1'])
+    expect(answerCardIds(windowOf([answer('fox', 'c91', 'counterattack')], 'owl'))).toEqual([
+      'h0',
+      'h1',
+    ])
+    const out = windowOf()
+    out.seats[0].out = true
+    expect(answerCardIds(out)).toEqual([])
+    const watching = windowOf()
+    watching.you = null
+    watching.hand = null
+    expect(answerCardIds(watching)).toEqual([])
+    expect(answerCardIds(game({ hand: withCards(['counterattack', 'decoy-trap']) }))).toEqual([])
   })
 
   test('the window says when a card is turned, and what a Decoy Trap on it does', () => {

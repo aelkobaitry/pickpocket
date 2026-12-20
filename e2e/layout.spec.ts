@@ -7,6 +7,8 @@ import {
   audit,
   cardArt,
   facesFit,
+  frontCards,
+  readyCards,
   tableChecks,
   tableShape,
 } from './layout.ts'
@@ -45,6 +47,10 @@ const PREVIEWS = [
   'more',
   'retreat',
   'shield',
+  'shield-2',
+  'shield-3',
+  'shield-4',
+  'shield-5',
   'pick-wait',
   'over',
   'over-tie',
@@ -62,6 +68,12 @@ function seatsIn(mode: string): number {
 function inFrontOf(mode: string): number {
   return previewView(mode)?.seats.reduce((sum, seat) => sum + seat.inFront.length, 0) ?? 0
 }
+
+// The window previews hold a Decoy Trap, and the Counterattack one a Counterattack too.
+const READY: Partial<Record<string, number>> = { window: 1, counter: 2 }
+
+// Desktop screenshots of the states this layout check was written for.
+const SHOWN_ON_DESKTOP = new Set(['window', 'counter', 'shield', 'shield-3'])
 
 // Turn entries print no line, so a log of only those shows nothing.
 function logShown(mode: string): boolean {
@@ -83,12 +95,30 @@ test.describe('on a phone', () => {
           ...(await audit(page, size, tableChecks(seatsIn(mode), true, inFrontOf(mode)))),
         )
         problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
+        problems.push(...(await frontCards(page, size)))
+        problems.push(...(await readyCards(page, size, READY[mode] ?? 0)))
         problems.push(...(await cardArt(page, size)))
         await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
       }
       expect(problems).toEqual([])
     })
   }
+
+  test('with reduced motion the cards that can answer stay put, outlined', async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const problems: string[] = []
+    for (const size of PHONE_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto('/?preview=counter')
+      await expect(page.locator('.window-panel')).toBeVisible()
+      problems.push(...(await readyCards(page, size, READY.counter!, { still: true })))
+      problems.push(...(await audit(page, size, tableChecks(seatsIn('counter')))))
+      await screenshot(page, testInfo, `layout-counter-still-${size.width}x${size.height}`)
+    }
+    expect(problems).toEqual([])
+  })
 
   test('a tapped card shows enlarged on screen', async ({ page }, testInfo) => {
     const problems: string[] = []
@@ -242,7 +272,7 @@ test.describe('on a desktop', () => {
   test.skip(({ isMobile }) => !!isMobile, 'Desktop layout checks run in the desktop project.')
 
   for (const mode of PREVIEWS) {
-    test(`preview ${mode} fits a desktop`, async ({ page }) => {
+    test(`preview ${mode} fits a desktop`, async ({ page }, testInfo) => {
       const problems: string[] = []
       for (const size of DESKTOP_SIZES) {
         await page.setViewportSize(size)
@@ -252,6 +282,12 @@ test.describe('on a desktop', () => {
           ...(await audit(page, size, tableChecks(seatsIn(mode), false, inFrontOf(mode)))),
         )
         problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
+        problems.push(...(await frontCards(page, size)))
+        problems.push(...(await readyCards(page, size, READY[mode] ?? 0)))
+        if (SHOWN_ON_DESKTOP.has(mode)) {
+          problems.push(...(await cardArt(page, size)))
+          await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
+        }
       }
       expect(problems).toEqual([])
     })

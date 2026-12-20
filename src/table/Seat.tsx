@@ -1,4 +1,5 @@
-import type { Card } from '../game/index.js'
+import type { Card as CardData } from '../game/index.js'
+import { Card } from './Card.tsx'
 import { CardFan } from './CardFan.tsx'
 import { cardLook, plural } from './cardLook.ts'
 import { seatTags } from './seating.ts'
@@ -8,10 +9,10 @@ interface SeatProps extends Partial<SeatMarks> {
   id?: string
   name: string
   count: number
-  inFront?: readonly Card[]
+  inFront?: readonly CardData[]
 }
 
-export function Seat({ id, name, count, inFront, ...marks }: SeatProps) {
+export function Seat({ id, name, count, inFront = [], ...marks }: SeatProps) {
   const tags = seatTags(marks)
   const shown = tags.filter((tag) => tag !== 'Their turn' && tag !== 'Your turn')
   return (
@@ -28,39 +29,38 @@ export function Seat({ id, name, count, inFront, ...marks }: SeatProps) {
       data-no-draw={marks.noDraw || undefined}
       data-extra-turns={marks.extraTurns || undefined}
       data-you={marks.you || undefined}
+      data-front={inFront.length > 0 || undefined}
     >
-      <CardFan count={count} />
+      <div className="seat-cards">
+        <CardFan count={count} />
+        <InFront cards={inFront} />
+      </div>
       <span className="seat-name">{name}</span>
       {shown.length > 0 && (
         <span className="seat-tags" aria-hidden="true" title={shown.join(' · ')}>
           {shown.join(' · ')}
         </span>
       )}
-      <InFront cards={inFront} />
     </div>
   )
 }
 
 // The seat's label already names the shield, so this only shows the card. A view from a server
 // older than this bundle has no cards in front.
-export function InFront({ cards = [] }: { cards?: readonly Card[] }) {
+export function InFront({ cards = [] }: { cards?: readonly CardData[] }) {
   if (cards.length === 0) return null
   return (
-    <span className="seat-front" aria-hidden="true">
-      {cards.map((card) => {
-        const look = cardLook(card.kind)
-        return (
-          <span
-            key={card.id}
-            className="seat-front-card"
-            data-kind={card.kind}
-            data-effect={look.effect}
-            title={look.name}
-          >
-            {look.glyph}
-          </span>
-        )
-      })}
-    </span>
+    <div className="seat-front" aria-hidden="true">
+      {cards.map((card) => (
+        <Card
+          key={card.id}
+          kind={card.kind}
+          art={card.art}
+          size="small"
+          className="seat-front-card"
+          title={cardLook(card.kind).name}
+        />
+      ))}
+    </div>
   )
 }

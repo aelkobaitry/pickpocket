@@ -606,6 +606,34 @@ describe('the cancel window', () => {
     expect(sent(t)).toEqual([])
   })
 
+  test('the cards you could answer with rise and glow until you answer or time runs out', async () => {
+    let answer: (response: Response) => void = () => {}
+    const t = setup({ action: () => new Promise((resolve) => (answer = resolve)) })
+    const user = userEvent.setup()
+    const ready = () =>
+      [...document.querySelectorAll<HTMLElement>('.hand > [data-ready]')].map(
+        (card) => card.dataset.cardId,
+      )
+    act(() => t.room.push(room('Owl', fakeGame(['fox', 'owl', 'cat'], 'owl'))))
+    expect(ready()).toEqual([])
+
+    const game = windowGame('owl')
+    game.hand!.push({ id: 'c40', kind: 'counterattack' })
+    act(() => t.room.push(room('Owl', game)))
+    expect(ready()).toEqual(['c7', 'c40'])
+    await user.click(within(panel()).getByRole('button', { name: /^Play .* to cancel/ }))
+    expect(ready()).toEqual([])
+    await act(async () => answer(json({ version: 4 })))
+    expect(ready()).toEqual([])
+
+    cleanup()
+    const other = setup()
+    act(() => other.room.push(room('Cat', windowGame('cat'))))
+    expect(ready()).toEqual(['c7'])
+    act(() => other.room.push(room('Cat', windowGame('cat', [], 1000))))
+    expect(ready()).toEqual([])
+  })
+
   test('only a holder is told, in an always-present live region, that they can answer', () => {
     const t = setup()
     act(() => t.room.push(room('Owl', fakeGame(['fox', 'owl', 'cat'], 'owl'))))

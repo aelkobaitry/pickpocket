@@ -23,6 +23,8 @@ import type { HandFocus, PressVia } from './handFocus.ts'
 interface PlayerHandProps {
   cards: readonly CardData[]
   onPlay?: (cardId: string) => void
+  // Cards that can answer the open window now; they lift out of the fan and glow.
+  ready?: readonly string[]
 }
 
 // A double-click or a quick extra tap must not play the same card twice.
@@ -33,7 +35,7 @@ function cardIdOf(target: EventTarget | null): string | null {
   return target.closest<HTMLElement>('[data-card-id]')?.dataset.cardId ?? null
 }
 
-export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
+export function PlayerHand({ cards, onPlay, ready = [] }: PlayerHandProps) {
   const [focus, setFocusState] = useState(NO_FOCUS)
   // Events in one gesture (pointerdown, focus, click) each see the state the one before left.
   const current = useRef(NO_FOCUS)
@@ -132,6 +134,7 @@ export function PlayerHand({ cards, onPlay }: PlayerHandProps) {
             kind={card.kind}
             art={card.art}
             selected={picked === card.id}
+            ready={ready.includes(card.id)}
             style={{ '--i': i } as CSSProperties}
             onClick={(event) => onCardClick(card.id, event)}
           />

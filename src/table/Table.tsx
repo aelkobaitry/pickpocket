@@ -16,12 +16,14 @@ interface TableProps {
   note?: ReactNode
   status?: ReactNode
   onPlay?: (cardId: string) => void
+  // Hand cards that can answer the open window now.
+  ready?: readonly string[]
 }
 
-export function Table({ game, seating, header, note, status, onPlay }: TableProps) {
+export function Table({ game, seating, header, note, status, onPlay, ready }: TableProps) {
   const bottom =
     seating.you && game.hand ? (
-      <YourPlace seat={seating.you} hand={game.hand} onPlay={onPlay} />
+      <YourPlace seat={seating.you} hand={game.hand} onPlay={onPlay} ready={ready} />
     ) : (
       <div className="watch-place">
         {seating.bottom && <Seat {...seating.bottom} />}
@@ -38,6 +40,8 @@ export function Table({ game, seating, header, note, status, onPlay }: TableProp
         <>
           <Pile kind="draw" count={game.drawCount} />
           <Pile kind="discard" count={game.discardCount} top={game.discardTop} />
+          {/* Yours lies on the felt between the piles and your hand. */}
+          {seating.you && game.hand && <InFront cards={seating.you.inFront} />}
         </>
       }
       status={status}
@@ -50,17 +54,19 @@ function YourPlace({
   seat,
   hand,
   onPlay,
+  ready,
 }: {
   seat: SeatInfo
   hand: readonly CardData[]
   onPlay?: (cardId: string) => void
+  ready?: readonly string[]
 }) {
   const tags = seatTags(seat)
   const shown = tags.filter((tag) => tag !== 'You' && tag !== 'Your turn')
   return (
     <div className="your-place">
       {hand.length > 0 ? (
-        <PlayerHand cards={hand} onPlay={onPlay} />
+        <PlayerHand cards={hand} onPlay={onPlay} ready={ready} />
       ) : (
         <p className="hand-empty">{seat.out ? 'You’re out of cards.' : 'No cards in your hand.'}</p>
       )}
@@ -72,7 +78,6 @@ function YourPlace({
       >
         <span className="your-name">{seat.name}</span>
         <span aria-hidden="true">{[plural(seat.count), ...shown].join(' · ')}</span>
-        <InFront cards={seat.inFront} />
       </p>
     </div>
   )

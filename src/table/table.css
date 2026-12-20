@@ -512,32 +512,49 @@ button.card:focus-visible {
   color: var(--on-felt-soft);
 }
 
-.seat-front {
-  position: absolute;
-  top: 2px;
-  left: 2px;
+/* A card a player has laid down, such as a Giant Shield, lies face up beside their fan on the side
+   nearer the piles. Its margin is room for the tilt, which the layout doesn't count. */
+.seat-cards {
   display: flex;
-  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
 }
 
-.your-seat .seat-front {
-  position: static;
-  align-self: center;
+.seat-front {
+  flex: none;
+  display: flex;
 }
 
-.seat-front-card {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 22px;
-  border: 1px solid var(--card-edge);
-  border-radius: 3px;
-  background: var(--card);
-  color: var(--ink);
-  font-family: var(--font-card);
-  font-size: 0.75rem;
-  line-height: 1;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+.seat-front > .card {
+  --w: var(--front-w);
+  margin: calc(var(--w) * 0.05);
+  rotate: var(--front-tilt, 4deg);
+}
+
+.seat-front > .card + .card {
+  margin-inline-start: calc(var(--w) * -0.6);
+}
+
+.seat[data-front] {
+  --front-room: calc(var(--front-w) * 1.1 + 3px);
+}
+
+.table-surface {
+  --front-w: calc(var(--card-w-small) * 0.65);
+}
+
+/* Room under the piles for your own card in front, so the piles shrink rather than cover it. */
+.table-center:has(> .seat-front) {
+  padding-bottom: calc(var(--front-w) * 1.5 + var(--gap));
+}
+
+.table-center > .seat-front {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
 }
 
 .seat[data-turn] {
@@ -557,6 +574,7 @@ button.card:focus-visible {
 @media (min-width: 768px) and (min-height: 600px) {
   .table-surface {
     --seat-w: 140px;
+    --front-w: calc(var(--card-w-small) * 0.6);
   }
 
   /* A second line of tags would make the side seats taller than the space beside the hand. */
@@ -614,6 +632,45 @@ button.card:focus-visible {
 
 .hand > * + * {
   margin-inline-start: clamp(calc(var(--w) * (var(--peek) - 1)), var(--fit), 6px);
+}
+
+/* A card that can answer the open window rises a little out of the fan and glows. */
+.hand > [data-ready] {
+  transform: translateY(-10%);
+}
+
+.hand > .card[data-ready] {
+  box-shadow:
+    0 0 0 1.5px rgb(255 226 150 / 0.9),
+    0 0 10px 2px rgb(255 196 92 / 0.5),
+    0 3px 8px rgb(0 0 0 / 0.25);
+  animation: ready-glow 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes ready-glow {
+  from {
+    box-shadow:
+      0 0 0 1.5px rgb(255 226 150 / 0.75),
+      0 0 6px 1px rgb(255 196 92 / 0.35),
+      0 3px 8px rgb(0 0 0 / 0.25);
+  }
+
+  to {
+    box-shadow:
+      0 0 0 1.5px rgb(255 226 150 / 0.95),
+      0 0 14px 3px rgb(255 196 92 / 0.6),
+      0 3px 8px rgb(0 0 0 / 0.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hand > [data-ready] {
+    transform: none;
+  }
+
+  .hand > .card[data-ready] {
+    animation: none;
+  }
 }
 
 /* On touch a picked card stays under its neighbour, which would otherwise lose part of its strip. */
@@ -841,7 +898,11 @@ button.card:focus-visible {
   --room: calc((100cqb - 2 * var(--seats) * var(--gap)) / var(--seats) - 2.2rem - 24px);
   --w: max(
     calc(var(--card-w-small) * 0.6),
-    min(var(--card-w-small), calc(var(--room) / (2 * var(--pad))))
+    min(
+      var(--card-w-small),
+      calc(var(--room) / (2 * var(--pad))),
+      calc((var(--seat-w, 84px) - 4px - var(--front-room, 0px)) / (var(--top) + var(--bottom)))
+    )
   );
   --fan-max: var(--room);
   width: var(--thick);
@@ -871,6 +932,7 @@ button.card:focus-visible {
 .table-center {
   --pile-gap: clamp(8px, calc(var(--card-w) * 0.45), 4vw);
   --pile-w: var(--card-w);
+  position: relative;
   grid-area: center;
   container-type: size;
   display: flex;
@@ -916,6 +978,33 @@ button.card:focus-visible {
       'status status status'
       'hand hand hand';
   }
+
+  .seat-slot[data-toward='left'] .seat-cards {
+    flex-direction: row-reverse;
+  }
+
+  .seat-slot[data-toward='left'] .seat-front > .card {
+    --front-tilt: -4deg;
+  }
+
+  /* A fan lying across a seat keeps its length, so the seat widens for the card in front. */
+  .seats-top .seat[data-front],
+  .watch-place .seat[data-front] {
+    width: calc(var(--seat-w, 84px) + var(--front-room));
+  }
+
+  .seats-top .seat[data-front] .fan,
+  .watch-place .seat[data-front] .fan {
+    --fan-max: calc(100% - var(--front-room));
+  }
+
+  .seats-top .seat-cards {
+    align-items: flex-end;
+  }
+
+  .watch-place .seat-cards {
+    align-items: flex-start;
+  }
 }
 
 @media (max-width: 379px) {
@@ -939,6 +1028,7 @@ button.card:focus-visible {
   }
 
   .table-surface {
+    --front-w: var(--card-w-small);
     grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
@@ -988,9 +1078,30 @@ button.card:focus-visible {
     container-type: normal;
   }
 
-  .seat > .fan {
-    --fan-max: 64px;
+  .seat > .seat-cards {
     grid-row: span 2;
+    width: auto;
+  }
+
+  .seat-cards > .fan {
+    --fan-max: 64px;
+  }
+
+  .seat[data-front] {
+    max-width: calc(8.5rem + var(--front-room));
+  }
+
+  /* The piles here have room across but none to spare below. */
+  .table-center:has(> .seat-front) {
+    padding-bottom: 0;
+    padding-left: calc(var(--front-w) * 1.1 + var(--gap));
+  }
+
+  .table-center > .seat-front {
+    top: 50%;
+    bottom: auto;
+    left: 0;
+    translate: 0 -50%;
   }
 
   /* Every seat sits above the piles here. */

@@ -124,6 +124,13 @@ export function ringPlaces(opponents: number): RingPlace[] {
   })
 }
 
+// Which way the piles lie from a seat, so the cards it lays down go on that side of its fan.
+export function towardPiles({ side, at }: RingPlace): 'left' | 'right' {
+  if (side === 'left') return 'right'
+  if (side === 'right') return 'left'
+  return at > 0.5 ? 'left' : 'right'
+}
+
 function round(n: number): number {
   return Math.round(n * 1000) / 1000
 }

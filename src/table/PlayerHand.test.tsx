@@ -29,6 +29,15 @@ test('every card is a face-up button in your hand', () => {
   expect(detail()).toBeNull()
 })
 
+test('only the cards that can answer the window are marked to rise and glow', () => {
+  const { rerender } = render(<PlayerHand cards={HAND} ready={['c2']} />)
+  expect(cardButton('burn')).toHaveAttribute('data-ready')
+  expect(cardButton('burgle', 0)).not.toHaveAttribute('data-ready')
+  expect(cardButton('burgle', 1)).not.toHaveAttribute('data-ready')
+  rerender(<PlayerHand cards={HAND} />)
+  expect(document.querySelectorAll('[data-ready]')).toHaveLength(0)
+})
+
 test('a tap enlarges a card with its text above, and a second tap plays it', () => {
   const onPlay = vi.fn()
   render(<PlayerHand cards={HAND} onPlay={onPlay} />)

@@ -99,6 +99,13 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
     }
     const answer = target.locator('.window-alibi')
     await expect(answer).toBeEnabled()
+    // Every cancel card the target holds rises and glows, and nothing they can't answer with.
+    const hand = target.locator('.player-hand')
+    await expect(hand.locator('button.card[data-ready]')).not.toHaveCount(0)
+    await expect(hand.locator('button.card[data-effect="cancel"]:not([data-ready])')).toHaveCount(0)
+    await expect(
+      hand.locator('button.card[data-ready]:not([data-effect="cancel"], [data-effect="reflect"])'),
+    ).toHaveCount(0)
     await screenshot(target, testInfo, 'table-alibi-window')
     await answer.click()
 
@@ -124,6 +131,9 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
     // Two cancels leave the card standing, so it takes cards once the window closes.
     await expect(mover.locator('.window-panel')).toHaveCount(0, LATER)
     await expect(mover.getByRole('log')).toContainText(`You took `, SOON)
+    for (const player of players) {
+      await expect(player.locator('.player-hand [data-ready]')).toHaveCount(0, SOON)
+    }
   } finally {
     for (const context of contexts) await context.close()
     await resetRoom(request)
