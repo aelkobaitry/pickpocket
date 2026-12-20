@@ -44,7 +44,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-`test:e2e` serves the built app and the API locally on a fresh database and saves screenshots to `e2e-results/screenshots/`, so run `npm run build` first. The specs share one room; each empties it through `POST /__e2e/reset`, which only the local test server (`scripts/e2e-server.ts`) answers; that server alone also answers `POST /__e2e/rig`, which hands a seat a card of a given effect and can lengthen the cancel window, so a spec doesn't depend on the deal.
+`test:e2e` serves the built app and the API locally on a fresh database and saves screenshots to `e2e-results/screenshots/`, so run `npm run build` first. The specs share one room; each empties it through `POST /__e2e/reset`, which only the local test server (`scripts/e2e-server.ts`) answers; that server alone also answers `POST /__e2e/rig`, which hands a seat a card of a given effect, deals hands down, empties the draw pile and sets the cancel and pick times, so a spec doesn't depend on the deal. `e2e/game.spec.ts` uses it to play a whole three-player game to its result.
 
 CI runs the same checks on every pull request.
 

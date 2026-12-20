@@ -37,6 +37,7 @@ export interface Rig {
   emptyDraw?: boolean
   windowMs?: number
   choiceMs?: number
+  ownChoiceMs?: number
 }
 
 // Only scripts/e2e-server.ts answers this; it hands seats the cards a test needs.
