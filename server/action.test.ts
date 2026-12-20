@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_ID_LENGTH, MAX_PICKS, parsePlayerAction } from './action.js'
+import { MAX_HAND, MAX_ID_LENGTH, MAX_PICKS, parsePlayerAction } from './action.js'
 import { ApiError } from './errors.js'
 
 function refusal(value: unknown): string | undefined {
@@ -55,6 +55,19 @@ describe('parsePlayerAction', () => {
       type: 'pickRarity',
       rarity: 'rare',
     })
+    expect(parsePlayerAction({ type: 'arrange', order: ['c2', 'c1'], seat: 'x' })).toEqual({
+      type: 'arrange',
+      order: ['c2', 'c1'],
+    })
+    expect(parsePlayerAction({ type: 'arrange', order: [] })).toEqual({
+      type: 'arrange',
+      order: [],
+    })
+    const most = Array.from({ length: MAX_HAND }, (_, i) => `c${i}`)
+    expect(parsePlayerAction({ type: 'arrange', order: most })).toEqual({
+      type: 'arrange',
+      order: most,
+    })
   })
 
   it('refuses anything else as a bad request', () => {
@@ -87,6 +100,12 @@ describe('parsePlayerAction', () => {
       { type: 'pickRarity', rarity: ['rare'] },
       { type: 'choose', cardIds: ['c1', 2] },
       { type: 'choose', cardIds: Array.from({ length: MAX_PICKS + 1 }, (_, i) => `c${i}`) },
+      { type: 'arrange' },
+      { type: 'arrange', order: 'c1' },
+      { type: 'arrange', order: ['c1', 2] },
+      { type: 'arrange', order: ['c1', ''] },
+      { type: 'arrange', order: [long] },
+      { type: 'arrange', order: Array.from({ length: MAX_HAND + 1 }, (_, i) => `c${i}`) },
     ]
     for (const value of bad) expect(refusal(value), JSON.stringify(value)).toBe('400 bad-request')
   })

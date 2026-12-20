@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { CARD_DEFS } from '../game/index.js'
 import type { Card } from '../game/index.js'
 import { PlayerHand } from './PlayerHand'
@@ -268,4 +269,246 @@ test('the row checks its fit again when it changes size, not only when the windo
     style.mockRestore()
     vi.unstubAllGlobals()
   }
+})
+
+describe('arranging', () => {
+  const FIVE: Card[] = ['c1', 'c2', 'c3', 'c4', 'c5'].map((id, i) => ({
+    id,
+    kind: ['burgle', 'burn', 'pickpocket', 'scavenge', 'city-tax'][i],
+  }))
+  const button = (id: string) => document.querySelector<HTMLElement>(`[data-card-id="${id}"]`)!
+  const order = () =>
+    [...document.querySelectorAll<HTMLElement>('.hand > [data-card-id]')].map(
+      (el) => el.dataset.cardId,
+    )
+  // Cards 40px apart, 60px wide: c1's middle at 30, c2's at 70, and so on.
+  let spies: { mockRestore(): void }[] = []
+  beforeEach(() => {
+    spies = [
+      vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        const id = this.dataset.cardId
+        return id ? (Number(id.slice(1)) - 1) * 40 : 0
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(60),
+    ]
+  })
+  afterEach(() => {
+    for (const spy of spies) spy.mockRestore()
+    vi.useRealTimers()
+  })
+
+  function pointer(type: 'mouse' | 'touch', pointerId = 1) {
+    return {
+      down(el: HTMLElement, x: number, y = 100) {
+        fireEvent.pointerDown(el, {
+          pointerType: type,
+          pointerId,
+          isPrimary: true,
+          clientX: x,
+          clientY: y,
+        })
+      },
+      move(el: HTMLElement, x: number, y = 100) {
+        fireEvent.pointerMove(el, {
+          pointerType: type,
+          pointerId,
+          isPrimary: true,
+          clientX: x,
+          clientY: y,
+        })
+      },
+      up(el: HTMLElement, x: number, y = 100) {
+        fireEvent.pointerUp(el, {
+          pointerType: type,
+          pointerId,
+          isPrimary: true,
+          clientX: x,
+          clientY: y,
+        })
+      },
+    }
+  }
+
+  test('a mouse drags a card to a new place, the others open a gap, and the drop sends the order', () => {
+    const onArrange = vi.fn()
+    const onPlay = vi.fn()
+    render(<PlayerHand cards={FIVE} onPlay={onPlay} onArrange={onArrange} />)
+    const mouse = pointer('mouse')
+    mouse.down(button('c1'), 30)
+    mouse.move(button('c1'), 33)
+    expect(document.querySelector('.hand')).not.toHaveAttribute('data-dragging')
+    mouse.move(button('c1'), 125, 90)
+    const hand = screen.getByRole('group', { name: 'Your hand' })
+    expect(hand).toHaveAttribute('data-dragging')
+    expect(button('c1')).toHaveClass('card-dragging')
+    expect(button('c1').style.getPropertyValue('--drag-x')).toBe('95px')
+    expect(button('c1').style.getPropertyValue('--drag-y')).toBe('-10px')
+    // Its middle is at 125, past c2 (70), c3 (110), not c4 (150): it lands third.
+    expect(button('c1').style.getPropertyValue('--i')).toBe('2')
+    expect(['c2', 'c3', 'c4'].map((id) => button(id).style.getPropertyValue('--shift'))).toEqual([
+      '-40px',
+      '-40px',
+      '0px',
+    ])
+    expect(detail()).toBeNull()
+    mouse.up(hand, 125, 90)
+    fireEvent.click(button('c1'), { detail: 1 })
+    expect(onArrange).toHaveBeenCalledExactlyOnceWith(['c2', 'c3', 'c1', 'c4', 'c5'])
+    expect(onPlay).not.toHaveBeenCalled()
+    expect(hand).not.toHaveAttribute('data-dragging')
+    expect(button('c1')).not.toHaveClass('card-dragging')
+  })
+
+  test('a drag back to where it started sends nothing, and a wobbly click still plays', () => {
+    const onArrange = vi.fn()
+    const onPlay = vi.fn()
+    render(<PlayerHand cards={FIVE} onPlay={onPlay} onArrange={onArrange} />)
+    const mouse = pointer('mouse')
+    mouse.down(button('c3'), 110)
+    mouse.move(button('c3'), 140)
+    mouse.move(button('c3'), 112)
+    mouse.up(button('c3'), 112)
+    expect(onArrange).not.toHaveBeenCalled()
+
+    mouse.down(button('c3'), 300)
+    mouse.move(button('c3'), 303, 102)
+    mouse.up(button('c3'), 303, 102)
+    fireEvent.click(button('c3'), { detail: 1 })
+    expect(onPlay).toHaveBeenCalledExactlyOnceWith('c3')
+    expect(onArrange).not.toHaveBeenCalled()
+  })
+
+  test('a touch held still picks the card up, then it drags; a quick tap still enlarges', () => {
+    vi.useFakeTimers()
+    const onArrange = vi.fn()
+    const onPlay = vi.fn()
+    render(<PlayerHand cards={FIVE} onPlay={onPlay} onArrange={onArrange} />)
+    const finger = pointer('touch')
+
+    finger.down(button('c2'), 70)
+    finger.up(button('c2'), 70)
+    fireEvent.click(button('c2'), { detail: 1 })
+    expect(button('c2')).toHaveAttribute('aria-pressed', 'true')
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(document.querySelector('.card-dragging')).toBeNull()
+
+    finger.down(button('c5'), 190)
+    act(() => vi.advanceTimersByTime(349))
+    expect(document.querySelector('.card-dragging')).toBeNull()
+    act(() => vi.advanceTimersByTime(1))
+    expect(button('c5')).toHaveClass('card-dragging')
+    expect(button('c5')).toHaveAttribute('aria-pressed', 'false')
+    finger.move(button('c5'), 20)
+    expect(button('c5').style.getPropertyValue('--i')).toBe('0')
+    finger.up(button('c5'), 20)
+    fireEvent.click(button('c5'), { detail: 1 })
+    expect(onArrange).toHaveBeenCalledExactlyOnceWith(['c5', 'c1', 'c2', 'c3', 'c4'])
+    expect(onPlay).not.toHaveBeenCalled()
+    expect(button('c5')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  test('a finger that moves before the hold is a swipe, not a drag', () => {
+    vi.useFakeTimers()
+    const onArrange = vi.fn()
+    render(<PlayerHand cards={FIVE} onArrange={onArrange} />)
+    const finger = pointer('touch')
+    finger.down(button('c2'), 70)
+    finger.move(button('c2'), 90)
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(document.querySelector('.card-dragging')).toBeNull()
+    finger.up(button('c2'), 90)
+    expect(onArrange).not.toHaveBeenCalled()
+  })
+
+  test('the page does not scroll under a card being dragged', () => {
+    vi.useFakeTimers()
+    render(<PlayerHand cards={FIVE} onArrange={vi.fn()} />)
+    const scroll = () => {
+      const event = new Event('touchmove', { bubbles: true, cancelable: true })
+      button('c2').dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(scroll()).toBe(false)
+    pointer('touch').down(button('c2'), 70)
+    act(() => vi.advanceTimersByTime(350))
+    expect(scroll()).toBe(true)
+  })
+
+  test('Escape or a cancelled pointer puts the card back and sends nothing', () => {
+    const onArrange = vi.fn()
+    render(<PlayerHand cards={FIVE} onArrange={onArrange} />)
+    const mouse = pointer('mouse')
+    mouse.down(button('c1'), 30)
+    mouse.move(button('c1'), 200)
+    fireEvent.keyDown(button('c1'), { key: 'Escape' })
+    expect(document.querySelector('.card-dragging')).toBeNull()
+    mouse.up(button('c1'), 200)
+
+    mouse.down(button('c1'), 30)
+    mouse.move(button('c1'), 200)
+    fireEvent.pointerCancel(button('c1'), { pointerType: 'mouse', pointerId: 1 })
+    expect(document.querySelector('.card-dragging')).toBeNull()
+    expect(onArrange).not.toHaveBeenCalled()
+  })
+
+  test('a hand that changes mid-drag drops the drag', () => {
+    const onArrange = vi.fn()
+    const { rerender } = render(<PlayerHand cards={FIVE} onArrange={onArrange} />)
+    const mouse = pointer('mouse')
+    mouse.down(button('c1'), 30)
+    mouse.move(button('c1'), 200)
+    rerender(<PlayerHand cards={FIVE.slice(1)} onArrange={onArrange} />)
+    expect(document.querySelector('.card-dragging')).toBeNull()
+    mouse.up(screen.getByRole('group', { name: 'Your hand' }), 200)
+    expect(onArrange).not.toHaveBeenCalled()
+  })
+
+  test('without onArrange, or with one card, nothing drags', () => {
+    const { rerender } = render(<PlayerHand cards={FIVE} />)
+    const mouse = pointer('mouse')
+    mouse.down(button('c1'), 30)
+    mouse.move(button('c1'), 200)
+    expect(document.querySelector('.card-dragging')).toBeNull()
+    mouse.up(button('c1'), 200)
+    const onArrange = vi.fn()
+    rerender(<PlayerHand cards={FIVE.slice(0, 1)} onArrange={onArrange} />)
+    mouse.down(button('c1'), 30)
+    mouse.move(button('c1'), 200)
+    expect(document.querySelector('.card-dragging')).toBeNull()
+  })
+
+  test('Alt with an arrow key moves the focused card one place and keeps it focused', async () => {
+    const user = userEvent.setup()
+    function Arranged() {
+      const [cards, setCards] = useState(FIVE)
+      return (
+        <PlayerHand
+          cards={cards}
+          onArrange={(next) => setCards(next.map((id) => FIVE.find((c) => c.id === id)!))}
+        />
+      )
+    }
+    render(<Arranged />)
+    await user.tab()
+    expect(button('c1')).toHaveFocus()
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}')
+    expect(order()).toEqual(['c2', 'c1', 'c3', 'c4', 'c5'])
+    expect(button('c1')).toHaveFocus()
+    expect(screen.getByText(`${cardLabel('burgle')} moved to place 2 of 5.`)).toBeInTheDocument()
+    await user.keyboard('{Alt>}{ArrowLeft}{/Alt}{Alt>}{ArrowLeft}{/Alt}')
+    expect(order()).toEqual(['c1', 'c2', 'c3', 'c4', 'c5'])
+    expect(button('c1')).toHaveFocus()
+    await user.keyboard('{ArrowRight}')
+    expect(order()).toEqual(['c1', 'c2', 'c3', 'c4', 'c5'])
+  })
+
+  test('the hand tells screen readers how to rearrange it', () => {
+    const { rerender } = render(<PlayerHand cards={FIVE} onArrange={vi.fn()} />)
+    const hand = screen.getByRole('group', { name: 'Your hand' })
+    expect(hand.getAttribute('aria-description')).toMatch(/Alt with an arrow key/)
+    rerender(<PlayerHand cards={FIVE} />)
+    expect(hand).not.toHaveAttribute('aria-description')
+  })
 })

@@ -608,6 +608,10 @@ button.card:focus-visible {
   align-items: flex-end;
   width: 100%;
   padding-top: calc(var(--card-w) * 0.3);
+  /* Holding a card picks it up to move it, so a long press mustn't select text or open a menu. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 /* Only a hand too big for even the smallest cards scrolls; Hand.tsx decides when. */
@@ -633,7 +637,7 @@ button.card:focus-visible {
 /* Turning about the outer top corner keeps the end cards inside the row and each strip whole. */
 .hand > .card {
   rotate: calc(var(--d) * var(--hand-tilt, 1.5deg));
-  translate: 0 calc((1 - var(--d) * var(--d)) * var(--w) * -0.07);
+  translate: var(--shift, 0px) calc((1 - var(--d) * var(--d)) * var(--w) * -0.07);
   transform-origin: clamp(0%, 50% + var(--d) * 1000%, 100%) 0;
 }
 
@@ -684,7 +688,8 @@ button.card:focus-visible {
     margin-inline-start: clamp(calc(var(--w) * (var(--peek) - 1)), var(--fit), 10px);
   }
 
-  .hand:has(:focus-visible) > * + * {
+  .hand:has(:focus-visible) > * + *,
+  .hand[data-dragging] > * + * {
     margin-inline-start: clamp(calc(var(--w) * (var(--peek) - 1)), var(--fit), 10px);
   }
 
@@ -702,7 +707,8 @@ button.card:focus-visible {
   }
 
   /* Kept apart from :hover so browsers without :has() still fan on hover. */
-  .hand:has(:focus-visible) > .card {
+  .hand:has(:focus-visible) > .card,
+  .hand[data-dragging] > .card {
     rotate: calc((var(--i) - (var(--n) - 1) / 2) * min(2.5deg, 24deg / var(--n)));
   }
 
@@ -710,6 +716,35 @@ button.card:focus-visible {
   .hand > button.card:focus-visible {
     z-index: 1;
     transform: translateY(-22%) scale(1.2);
+  }
+}
+
+/* Arranging your hand: the held card follows the pointer, lifted, and the cards it passes slide
+   over by one place to open the gap where it will land. */
+.hand[data-dragging] > .card {
+  transition:
+    translate 0.15s ease-out,
+    rotate 0.15s ease-out;
+}
+
+.hand[data-dragging] > .card.card-dragging,
+.hand[data-dragging] > button.card.card-dragging:not(:disabled):hover {
+  z-index: 3;
+  cursor: grabbing;
+  rotate: 0deg;
+  translate: var(--drag-x, 0px) var(--drag-y, 0px);
+  transform: translateY(-12%) scale(1.1);
+  transition: transform 0.12s ease-out;
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 10px 22px rgb(0 0 0 / 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hand[data-dragging] > .card,
+  .hand[data-dragging] > .card.card-dragging,
+  .hand[data-dragging] > button.card.card-dragging:not(:disabled):hover {
+    transition: none;
   }
 }
 

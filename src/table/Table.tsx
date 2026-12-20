@@ -18,19 +18,38 @@ interface TableProps {
   onPlay?: (cardId: string) => void
   // Hand cards that can answer the open window now.
   ready?: readonly string[]
+  // Your hand in the order you set, when it is ahead of the game view.
+  hand?: readonly CardData[] | null
+  onArrange?: (order: string[]) => void
 }
 
-export function Table({ game, seating, header, note, status, onPlay, ready }: TableProps) {
+export function Table({
+  game,
+  seating,
+  header,
+  note,
+  status,
+  onPlay,
+  ready,
+  hand = game.hand,
+  onArrange,
+}: TableProps) {
   const bottom =
-    seating.you && game.hand ? (
-      <YourPlace seat={seating.you} hand={game.hand} onPlay={onPlay} ready={ready} />
+    seating.you && hand ? (
+      <YourPlace
+        seat={seating.you}
+        hand={hand}
+        onPlay={onPlay}
+        ready={ready}
+        onArrange={onArrange}
+      />
     ) : (
       <div className="watch-place">
         {seating.bottom && <Seat {...seating.bottom} />}
         {note}
       </div>
     )
-  const mine = (seating.you && game.hand && seating.you.inFront) || []
+  const mine = (seating.you && hand && seating.you.inFront) || []
   return (
     <TableFrame
       header={header}
@@ -56,18 +75,20 @@ function YourPlace({
   hand,
   onPlay,
   ready,
+  onArrange,
 }: {
   seat: SeatInfo
   hand: readonly CardData[]
   onPlay?: (cardId: string) => void
   ready?: readonly string[]
+  onArrange?: (order: string[]) => void
 }) {
   const tags = seatTags(seat)
   const shown = tags.filter((tag) => tag !== 'You' && tag !== 'Your turn')
   return (
     <div className="your-place">
       {hand.length > 0 ? (
-        <PlayerHand cards={hand} onPlay={onPlay} ready={ready} />
+        <PlayerHand cards={hand} onPlay={onPlay} ready={ready} onArrange={onArrange} />
       ) : (
         <p className="hand-empty">{seat.out ? 'You’re out of cards.' : 'No cards in your hand.'}</p>
       )}

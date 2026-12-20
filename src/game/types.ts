@@ -184,6 +184,13 @@ export interface SetAwayAction {
   away: boolean
 }
 
+// Puts the seat's hand in this order; allowed any time the game runs, and never logged.
+export interface ArrangeAction {
+  type: 'arrange'
+  seat: string
+  order: string[]
+}
+
 export type Action =
   | PlayAction
   | EndTurnAction
@@ -192,6 +199,7 @@ export type Action =
   | ChooseAction
   | PickRarityAction
   | SetAwayAction
+  | ArrangeAction
 
 export type EngineError =
   | 'game-over'
@@ -213,6 +221,7 @@ export type EngineError =
   | 'wrong-count'
   | 'duplicate-card'
   | 'bad-rarity'
+  | 'bad-order'
   | 'unknown-action'
 
 export type ActionResult = { ok: true; state: GameState } | { ok: false; error: EngineError }

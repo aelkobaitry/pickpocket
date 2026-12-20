@@ -12,7 +12,16 @@ import {
   tableChecks,
   tableShape,
 } from './layout.ts'
-import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
+import {
+  guard,
+  handDragPoints,
+  handOrder,
+  mouseDrag,
+  newContextLike,
+  resetRoom,
+  screenshot,
+  touchDrag,
+} from './support.ts'
 
 let unexpected: string[] = []
 
@@ -141,6 +150,38 @@ test.describe('on a phone', () => {
         problems.push(...(await facesFit(page, size)))
         await screenshot(page, testInfo, `layout-enlarged-${nth}-${size.width}x${size.height}`)
       }
+    }
+    expect(problems).toEqual([])
+  })
+
+  test('a card held and dragged in the hand stays on screen and the page stays put', async ({
+    page,
+  }, testInfo) => {
+    const problems: string[] = []
+    for (const size of PHONE_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto('/?preview=6')
+      await expect(page.locator('.hand > .card')).not.toHaveCount(0)
+      const before = await handOrder(page)
+      const { start, end } = await handDragPoints(page, 0, [2, 3])
+      const lift = await touchDrag(page, start, end, { release: false })
+      await expect(page.locator('.hand')).toHaveAttribute('data-dragging', '')
+      // The held card covers its neighbours, so touch targets are checked once it is down.
+      problems.push(
+        ...(await audit(page, size, {
+          ...tableChecks(seatsIn('6'), false, inFrontOf('6')),
+          touch: false,
+        })),
+      )
+      await screenshot(page, testInfo, `layout-dragging-${size.width}x${size.height}`)
+      await lift()
+      await expect
+        .poll(() => handOrder(page))
+        .toEqual([before[1], before[2], before[0], ...before.slice(3)])
+      await expect(page.locator('.hand-detail')).toHaveCount(0)
+      const scrolled = await page.evaluate(() => [window.scrollX, window.scrollY])
+      if (scrolled.some((n) => n !== 0)) problems.push(`${size.name}: page scrolled ${scrolled}`)
+      problems.push(...(await audit(page, size, tableChecks(seatsIn('6'), true, inFrontOf('6')))))
     }
     expect(problems).toEqual([])
   })
@@ -316,6 +357,33 @@ test.describe('on a desktop', () => {
           await screenshot(page, testInfo, `layout-enlarged-${nth}-${size.width}x${size.height}`)
         }
       }
+    }
+    expect(problems).toEqual([])
+  })
+
+  test('a card dragged across the hand stays on screen and lands where the gap was', async ({
+    page,
+  }, testInfo) => {
+    const problems: string[] = []
+    for (const size of DESKTOP_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto('/?preview=6')
+      const first = page.locator('.hand > .card').first()
+      await first.hover()
+      await page.waitForTimeout(400)
+      const before = await handOrder(page)
+      const { start, end } = await handDragPoints(page, 0, [2, 3])
+      const lift = await mouseDrag(page, start, end, { release: false })
+      await expect(page.locator('.hand')).toHaveAttribute('data-dragging', '')
+      await expect(page.locator('.hand-detail')).toHaveCount(0)
+      problems.push(...(await audit(page, size, tableChecks(seatsIn('6'), false, inFrontOf('6')))))
+      if (size.width === 1280) {
+        await screenshot(page, testInfo, `layout-dragging-${size.width}x${size.height}`)
+      }
+      await lift()
+      await expect
+        .poll(() => handOrder(page))
+        .toEqual([before[1], before[2], before[0], ...before.slice(3)])
     }
     expect(problems).toEqual([])
   })

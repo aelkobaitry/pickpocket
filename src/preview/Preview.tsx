@@ -17,6 +17,7 @@ import {
 } from '../play/playText.ts'
 import { describeLobby } from '../lobby/lobbyText.ts'
 import { Card, CardStack, Pile, Table, seatingFor } from '../table/index.ts'
+import { reconcileOrder } from '../table/handOrder.ts'
 import {
   PREVIEW_FIRST_TARGET,
   PREVIEW_NOW,
@@ -38,11 +39,22 @@ const CARD_ROWS = [
 function TablePreview(props: Parameters<typeof previewGame>[1] & { players: number }) {
   const { game, names, hostId } = previewGame(props.players, props)
   const answers = answerCardIds(game)
+  // Arranging works here too, kept in the page only.
+  const [order, setOrder] = useState<string[] | null>(null)
+  const hand =
+    game.hand && order
+      ? reconcileOrder(
+          order,
+          game.hand.map((card) => card.id),
+        ).map((id) => game.hand!.find((card) => card.id === id)!)
+      : game.hand
   return (
     <Table
       game={game}
       seating={seatingFor(game, { names, hostId })}
       ready={answers}
+      hand={hand}
+      onArrange={game.hand ? setOrder : undefined}
       header={<PreviewHeader />}
       note={props.watching ? <p className="watch-note">Someone watching sees no hand.</p> : null}
       status={

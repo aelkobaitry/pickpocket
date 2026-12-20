@@ -225,6 +225,36 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     expect(await version()).toBe(before)
   })
 
+  it('arranges a hand through the action endpoint, off turn, and broadcasts the new version', async () => {
+    const players = await startWith('ace', 'bea', 'cy')
+    const view = await gameOf(players[0])
+    const idle = players.find((p) => p.id !== view.turn.seat)!
+    const before = await gameOf(idle)
+    const order = before.hand!.map((c) => c.id).reverse()
+    const version0 = await version()
+
+    expect(expectOk(await act(idle, { type: 'arrange', order })).body).toEqual({
+      version: version0 + 1,
+    })
+    const after = await gameOf(idle)
+    expect(after.hand!.map((c) => c.id)).toEqual(order)
+    expect(after.phase).toEqual(before.phase)
+    expect(after.log).toEqual(before.log)
+
+    expect(expectOk(await act(idle, { type: 'arrange', order })).body).toEqual({
+      version: version0 + 1,
+    })
+    expect(await act(idle, { type: 'arrange', order: order.slice(1) })).toEqual({
+      status: 409,
+      body: { error: 'bad-order' },
+    })
+    expect(await act(idle, { type: 'arrange', order: 'x' })).toEqual({
+      status: 400,
+      body: { error: 'bad-request' },
+    })
+    expect(await version()).toBe(version0 + 1)
+  })
+
   it('changes nothing on a tick before the deadline and saves once when ticks race after it', async () => {
     const players = await startWith('ace', 'bea', 'cy')
     const view = await gameOf(players[0])

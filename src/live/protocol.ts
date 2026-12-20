@@ -1,5 +1,6 @@
 import type {
   AlibiAction,
+  ArrangeAction,
   ChooseAction,
   CounterAction,
   EndTurnAction,
@@ -50,5 +51,11 @@ type WithoutSeat<A> = A extends unknown ? Omit<A, 'seat'> : never
 
 // The server sets the seat from the token, so the browser never sends one.
 export type ClientAction = WithoutSeat<
-  PlayAction | EndTurnAction | AlibiAction | CounterAction | ChooseAction | PickRarityAction
+  | PlayAction
+  | EndTurnAction
+  | AlibiAction
+  | CounterAction
+  | ChooseAction
+  | PickRarityAction
+  | ArrangeAction
 >

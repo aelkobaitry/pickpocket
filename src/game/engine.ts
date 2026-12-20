@@ -15,6 +15,7 @@ import type {
   Action,
   ActionResult,
   AlibiAction,
+  ArrangeAction,
   CardChoice,
   Choice,
   ChooseAction,
@@ -118,6 +119,8 @@ export function applyAction(state: GameState, action: Action, now: number): Acti
       return pickRarity(current, action, now)
     case 'setAway':
       return setAway(current, action, now)
+    case 'arrange':
+      return arrange(current, action)
     default:
       return { ok: false, error: 'unknown-action' }
   }
@@ -335,6 +338,27 @@ function setAway(state: GameState, action: SetAwayAction, now: number): ActionRe
   ) {
     finishChoice(draft, phase, now)
   }
+  return { ok: true, state: draft }
+}
+
+function arrange(state: GameState, action: ArrangeAction): ActionResult {
+  if (state.phase.kind === 'over') return { ok: false, error: 'game-over' }
+  const seat = state.seats.find((s) => s.id === action.seat)
+  if (!seat) return { ok: false, error: 'unknown-seat' }
+  if (seat.out) return { ok: false, error: 'seat-out' }
+  const order = action.order
+  const byId = new Map(seat.hand.map((card) => [card.id, card]))
+  if (
+    !Array.isArray(order) ||
+    order.length !== seat.hand.length ||
+    new Set(order).size !== order.length ||
+    !order.every((id) => byId.has(id))
+  ) {
+    return { ok: false, error: 'bad-order' }
+  }
+  if (order.every((id, i) => seat.hand[i].id === id)) return { ok: true, state }
+  const draft = draftOf(state)
+  seatById(draft, seat.id).hand = order.map((id) => byId.get(id)!)
   return { ok: true, state: draft }
 }
 

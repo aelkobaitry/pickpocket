@@ -7,6 +7,8 @@ export type PlayerAction = ClientAction
 
 export const MAX_ID_LENGTH = 64
 export const MAX_PICKS = 16
+// Well above the most cards one hand can hold: every card dealt to a full table.
+export const MAX_HAND = 128
 
 export function parsePlayerAction(value: unknown): PlayerAction {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw badRequest()
@@ -35,6 +37,11 @@ export function parsePlayerAction(value: unknown): PlayerAction {
       const ids = raw.cardIds
       if (!Array.isArray(ids) || ids.length > MAX_PICKS) throw badRequest()
       return { type: 'choose', cardIds: ids.map(id) }
+    }
+    case 'arrange': {
+      const order = raw.order
+      if (!Array.isArray(order) || order.length > MAX_HAND) throw badRequest()
+      return { type: 'arrange', order: order.map(id) }
     }
     default:
       throw badRequest()

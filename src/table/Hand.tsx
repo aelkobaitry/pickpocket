@@ -3,10 +3,14 @@ import type { CSSProperties, ReactNode, RefObject } from 'react'
 
 interface HandProps {
   label?: string
+  // A card is being dragged to a new place.
+  dragging?: boolean
+  // How to rearrange the hand, for screen readers.
+  hint?: string
   children: ReactNode
 }
 
-export function Hand({ label = 'Your hand', children }: HandProps) {
+export function Hand({ label = 'Your hand', dragging = false, hint, children }: HandProps) {
   const count = Children.count(children)
   const row = useRef<HTMLDivElement>(null)
   const scrolls = useOverfull(row, count)
@@ -16,7 +20,9 @@ export function Hand({ label = 'Your hand', children }: HandProps) {
       className="hand"
       role="group"
       aria-label={label}
+      aria-description={hint}
       data-scroll={scrolls || undefined}
+      data-dragging={dragging || undefined}
       style={{ '--n': count } as CSSProperties}
     >
       {children}

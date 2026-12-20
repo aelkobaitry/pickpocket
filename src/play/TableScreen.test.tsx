@@ -279,6 +279,30 @@ describe('playing a card', () => {
     expect(sent(t)).toEqual([])
   })
 
+  test('off turn you can still arrange your hand; the new order is sent and shown at once', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Owl', fakeGame(['fox', 'owl', 'cat'], 'owl'))))
+    await user.tab()
+    while (!document.activeElement?.closest('.hand')) await user.tab()
+    const first = (document.activeElement as HTMLElement).dataset.cardId!
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}')
+    const order = ['c2', 'c1', 'c3', 'c4', 'c5', 'c6', 'c7']
+    expect(first).toBe('c1')
+    expect(sent(t)).toEqual([{ action: { type: 'arrange', order } }])
+    const shown = [...document.querySelectorAll<HTMLElement>('.hand > [data-card-id]')]
+    expect(shown.map((el) => el.dataset.cardId)).toEqual(order)
+  })
+
+  test('a finished game offers no arranging', () => {
+    const t = setup()
+    const over = fakeGame(['fox', 'owl', 'cat'], 'owl', {
+      phase: { kind: 'over', winners: ['owl'], tie: false },
+    })
+    act(() => t.room.push(room('Owl', over)))
+    expect(screen.getByRole('group', { name: 'Your hand' })).not.toHaveAttribute('aria-description')
+  })
+
   test.each([
     [() => json({ error: 'card-not-in-hand' }, 409), 'That card isn’t in your hand any more.'],
     [() => json({ error: 'not-playing' }, 403), 'You’re not playing in this game.'],
