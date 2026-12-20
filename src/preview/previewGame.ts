@@ -347,7 +347,7 @@ function previewChoice(ids: string[], choice: PreviewChoice, hand: Card[]) {
         { seat: ids[0], kind: 'rarity' as const, count: 1, own: false, answered: false },
       ]
       const mine = { kind: 'rarity' as const, from: ids[2], options: RARITIES.slice() }
-      return { ...phase, choices, mine }
+      return { ...phase, choices, mine, again: true as const }
     }
     case 'discard': {
       const discarders = ids.filter((_, i) => i !== 3 && i !== 5)

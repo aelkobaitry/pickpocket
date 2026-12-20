@@ -74,6 +74,8 @@ export type PhaseView =
       mine?: MyChoiceView
       // Corpse Explosion's round, counted from 1.
       round?: number
+      // Looting Spree's rarity pick after a pull that matched.
+      again?: true
       deadline: number
     }
   | { kind: 'over'; winners: string[]; tie: boolean }
@@ -176,6 +178,7 @@ function phaseView(state: GameState, me: Seat | undefined): PhaseView {
         choices: phase.choices.map(choiceView),
         ...(mine ? { mine } : {}),
         ...(phase.step?.kind === 'explode' ? { round: phase.step.round } : {}),
+        ...(phase.step?.kind === 'pull' && phase.step.again ? { again: true as const } : {}),
         deadline: phase.deadline,
       }
     }

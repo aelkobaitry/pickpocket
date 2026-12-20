@@ -117,7 +117,6 @@ export function useChoice(game: PlayerView): ChoiceControls {
   }
 }
 
-// A one-card pick swaps on a press; a bigger one fills up to its count.
 function toggled<T>(chosen: readonly T[], item: T, count: number): T[] | null {
   if (chosen.includes(item)) return chosen.filter((x) => x !== item)
   if (count === 1) return [item]

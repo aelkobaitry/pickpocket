@@ -420,18 +420,24 @@ describe('a choice', () => {
       { seat: 'fox', kind: 'rarity' as const, count: 1, own: false, answered: false },
     ]
     const options = ['common', 'rare', 'legendary'] as const
-    const again = (you: string) => {
+    const ask = (you: string, again: boolean) => {
       const g = choiceOf(loot, choices, you, {
         kind: 'rarity',
         from: 'cat',
         options: [...options],
       })
+      if (again && g.phase.kind === 'choice') g.phase.again = true
       g.log = [{ at: 1, type: 'took', seat: 'fox', from: 'cat', count: 1 }]
       return choiceSummary(g, NAMES)
     }
-    expect(again('fox')?.ask).toBe('It matched. Pick a rarity again to loot from Cat’s hand.')
-    expect(again('cat')?.waiting).toBe(
+    expect(ask('fox', true)?.ask).toBe('It matched. Pick a rarity again to loot from Cat’s hand.')
+    expect(ask('cat', true)?.waiting).toBe(
       'Waiting for Fox to pick a rarity again to loot from your hand…',
+    )
+    // The second strike of a doubled Looting Spree opens on a pull from the first.
+    expect(ask('fox', false)?.ask).toBe('Pick a rarity to loot from Cat’s hand.')
+    expect(ask('cat', false)?.waiting).toBe(
+      'Waiting for Fox to pick a rarity to loot from your hand…',
     )
   })
 

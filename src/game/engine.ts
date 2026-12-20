@@ -509,7 +509,6 @@ interface Stage {
 }
 
 interface Settled {
-  // Cards that face-down picks moved, and the seats they came from.
   moved: Card[]
   from: string[]
   rarity?: Rarity
@@ -635,7 +634,7 @@ function begin(draft: GameState, card: Card, strike: Strike, at: number): Stage 
       if (!target || target.hand.length === 0) return NONE
       return { choices: [{ kind: 'rarity', seat: player.id }], step: { kind: 'pull' } }
     case 'explode':
-      return explosion(draft, card, strike, 1, at)
+      return explosion(draft, card, strike, lastRound(draft, card) + 1, at)
     case 'draw-discard': {
       if (effect.dropHand && player.hand.length > 0) {
         discardCards(draft, player, inIdOrder(player.hand), at)
@@ -741,7 +740,7 @@ function follow(
     case 'match': {
       if (!target || target.hand.length === 0) return NONE
       if (!settled.moved.some((c) => cardDef(c.kind).rarity === step.rarity)) return NONE
-      return { choices: [{ kind: 'rarity', seat: player.id }], step: { kind: 'pull' } }
+      return { choices: [{ kind: 'rarity', seat: player.id }], step: { kind: 'pull', again: true } }
     }
     case 'explode': {
       const emptied = settled.from.some((id) => seatById(draft, id).hand.length === 0)
@@ -774,7 +773,16 @@ function follow(
   }
 }
 
-// One round: a face-down card from each seat it hits that still holds one.
+// A doubled Corpse Explosion counts its second strike's rounds on from the first's.
+function lastRound(draft: GameState, card: Card): number {
+  for (let i = draft.log.length - 1; i >= 0; i--) {
+    const entry = draft.log[i]
+    if (entry.type === 'explosion' && entry.card.id === card.id) return entry.round
+    if (entry.type === 'play' && entry.card.id === card.id) return 0
+  }
+  return 0
+}
+
 function explosion(draft: GameState, card: Card, strike: Strike, round: number, at: number): Stage {
   const effect = cardDef(card.kind).effect
   if (effect.type !== 'explode') return NONE

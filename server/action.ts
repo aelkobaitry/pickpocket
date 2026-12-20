@@ -7,7 +7,8 @@ export type PlayerAction = ClientAction
 
 export const MAX_ID_LENGTH = 64
 export const MAX_PICKS = 16
-export const MAX_SEATS = 8
+// Well above the hands one face-down pick can reach (a Corpse Explosion round: every other seat).
+export const MAX_PICK_HANDS = 8
 // Well above the most cards one hand can hold: every card dealt to a full table.
 export const MAX_HAND = 128
 
@@ -55,7 +56,8 @@ export function parsePlayerAction(value: unknown): PlayerAction {
 
 // One list of places per hand picked from; the engine checks them against the hands.
 function spots(value: unknown): number[][] {
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_SEATS) throw badRequest()
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_PICK_HANDS)
+    throw badRequest()
   return value.map((row: unknown) => {
     if (!Array.isArray(row) || row.length > MAX_PICKS) throw badRequest()
     return row.map((spot: unknown) => {

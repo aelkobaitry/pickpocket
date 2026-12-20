@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_HAND, MAX_ID_LENGTH, MAX_PICKS, MAX_SEATS, parsePlayerAction } from './action.js'
+import { MAX_HAND, MAX_ID_LENGTH, MAX_PICKS, MAX_PICK_HANDS, parsePlayerAction } from './action.js'
 import { ApiError } from './errors.js'
 
 function refusal(value: unknown): string | undefined {
@@ -116,7 +116,7 @@ describe('parsePlayerAction', () => {
       { type: 'choose', spots: [['0']] },
       { type: 'choose', spots: [[MAX_HAND]] },
       { type: 'choose', spots: [Array.from({ length: MAX_PICKS + 1 }, (_, i) => i)] },
-      { type: 'choose', spots: Array.from({ length: MAX_SEATS + 1 }, () => [0]) },
+      { type: 'choose', spots: Array.from({ length: MAX_PICK_HANDS + 1 }, () => [0]) },
       { type: 'choose', spots: 'all' },
       { type: 'arrange' },
       { type: 'arrange', order: 'c1' },

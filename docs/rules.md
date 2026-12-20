@@ -36,7 +36,7 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 - Tactical Planning: no extra turn now. When your turn next comes round, you take two turns in a row, each with its own draw (if the pile has cards) and its own full time. Apprehended before then, you lose one of the two and still get the other. Two Tactical Plannings stack (three turns in a row), and one played with a Dual Wield counts as two. One played during those turns plans for the rotation after.
 - Apprehend: the player's next turn is skipped, draw included.
 - Scavenge and Raise Dead: if the discard pile holds fewer cards than they draw, take what is there.
-- Corpse Explosion: goes off in rounds, shown one at a time as Explosion 1, 2, 3. Each round you pick one face-down card from each player it hits, and they go to the discard pile. If a round leaves someone with no cards, it goes off again.
+- Corpse Explosion: goes off in rounds, shown one at a time as Explosion 1, 2, 3. Each round you pick one face-down card from each player it hits, and they go to the discard pile. If a round leaves someone with no cards, it goes off again. With a Dual Wield, the second run keeps counting from the first.
 - Looting Spree: pick a rarity (15 seconds), then pick one face-down card from the player. If it matches the rarity and they still hold cards, pick a rarity again, then another card, and so on. You can't stop early.
 - Rough 'Em Up: pick 2 face-down cards to discard; then, if they still hold more cards than you, pick 1 to steal.
 - Purify: you pick only as many face-down cards as leave them 3.

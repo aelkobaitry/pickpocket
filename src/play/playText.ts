@@ -521,10 +521,7 @@ export function choiceSummary(game: PlayerView, names: Names): ChoiceSummary | n
     purpose = ` to loot from ${whose(game, names, owner)} hand`
   }
 
-  // Looting Spree asks again after each card that matched, which its last pull logs.
-  const last = game.log.at(-1)
-  const again =
-    effect === 'loot' && last?.type === 'took' && last.seat === strike.seat ? ' again' : ''
+  const again = phase.again ? ' again' : ''
   const open = choices.filter((c) => !c.answered)
   const done = choices.filter((c) => c.answered).map((c) => c.seat)
   let waiting = 'Waiting for the cards to move…'

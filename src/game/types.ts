@@ -100,7 +100,7 @@ export type Choice = CardChoice | RarityChoice | BlindChoice
 export type Step =
   | { kind: 'skip' }
   | { kind: 'steal' }
-  | { kind: 'pull' }
+  | { kind: 'pull'; again?: true }
   | { kind: 'match'; rarity: Rarity }
   | { kind: 'explode'; round: number }
   | { kind: 'chain' }

@@ -434,10 +434,49 @@ describe('the cards that pick face down', () => {
     const discarding = ok(applyAction(opened, spots('p0', [[0]]), AT + 1))
     expect(blinds(discarding)).toMatchObject([{ from: 'p1', count: 1 }])
     const after = ok(applyAction(discarding, spots('p0', [[0]]), AT + 2))
-    expect(after.discard.at(-1)?.id === theirs[1].id || hand(after, 0).includes(theirs[1].id)).toBe(
-      true,
-    )
+    expect(after.log.filter((e) => e.type === 'burned')).toEqual([
+      { at: AT + 2, type: 'burned', seat: 'p1', cards: [theirs[1]] },
+    ])
     expect(hand(after, 1)).toEqual([theirs[2].id])
+  })
+})
+
+describe("Rough 'Em Up", () => {
+  test('turned, the Counterattacker discards from and steals from the original player', () => {
+    const mine = [...cards(ROUGH), ...cards(SELF, 5)]
+    const theirs = [...cards(COUNTER), ...cards(SELF)]
+    let s = ok(applyAction(table([mine, theirs, cards(SELF, 2)]), play('p0', mine[0].id, 'p1'), T0))
+    s = ok(applyAction(s, { type: 'counter', seat: 'p1', cardId: theirs[0].id }, T0 + 1))
+    s = advance(s, T0 + 1 + windowMs)
+    const at = T0 + 1 + windowMs
+    expect(choiceOf(s)).toMatchObject({ strike: { player: 'p1', target: 'p0', turned: true } })
+    expect(blinds(s)).toEqual([{ kind: 'blind', seat: 'p1', from: 'p0', count: 2, discard: true }])
+    s = ok(applyAction(s, spots('p1', [[0, 1]]), at + 1))
+    expect(choiceOf(s).step).toBeUndefined()
+    expect(blinds(s)).toEqual([{ kind: 'blind', seat: 'p1', from: 'p0', count: 1 }])
+    s = ok(applyAction(s, spots('p1', [[0]]), at + 2))
+    expect(s.phase.kind).toBe('play')
+    expect(s.log.filter((e) => e.type === 'burned' || e.type === 'took')).toEqual([
+      { at: at + 1, type: 'burned', seat: 'p0', cards: [mine[1], mine[2]] },
+      { at: at + 2, type: 'took', seat: 'p1', from: 'p0', count: 1, cards: [mine[3]] },
+    ])
+  })
+
+  test('a target it empties stays in until the turn ends, then is out', () => {
+    const mine = cards(ROUGH)
+    const theirs = cards(SELF, 3)
+    const state = { ...table([mine, theirs, cards(SELF, 2)]), turn: { seat: 0, bonusPlays: 1 } }
+    let s = resolve(state, play('p0', mine[0].id, 'p1'))
+    s = ok(applyAction(s, spots('p0', [[0, 2]]), AT + 1))
+    // The steal takes p1's last card with no pick.
+    expect(hand(s, 0)).toEqual([theirs[1].id])
+    expect(hand(s, 1)).toEqual([])
+    expect(s.phase).toMatchObject({ kind: 'play', optional: true })
+    expect(s.seats[1].out).toBe(false)
+    expect(s.finishOrder).toEqual([])
+    s = ok(applyAction(s, { type: 'endTurn', seat: 'p0' }, AT + 2))
+    expect(s.seats[1].out).toBe(true)
+    expect(s.finishOrder).toEqual([['p1']])
   })
 })
 
@@ -453,11 +492,62 @@ describe('Looting Spree', () => {
     s = ok(applyAction(s, { type: 'pickRarity', seat: 'p0', rarity: 'legendary' }, AT + 1))
     s = ok(applyAction(s, spots('p0', [[0]]), AT + 2))
     // A miss ends the first run; the second starts with its own rarity.
-    expect(choiceOf(s)).toMatchObject({ repeats: 0, choices: [{ kind: 'rarity' }] })
+    expect(choiceOf(s)).toMatchObject({
+      repeats: 0,
+      choices: [{ kind: 'rarity' }],
+      step: { kind: 'pull' },
+    })
+    expect(choiceOf(s).step).not.toHaveProperty('again')
+    expect(viewFor(s, 'p0').phase).not.toHaveProperty('again')
     s = ok(applyAction(s, { type: 'pickRarity', seat: 'p0', rarity: 'legendary' }, AT + 3))
     s = ok(applyAction(s, spots('p0', [[0]]), AT + 4))
     expect(s.phase.kind).toBe('play')
     expect(hand(s, 1)).toHaveLength(2)
+  })
+
+  test('only the rarity pick after a match is marked again, in every view', () => {
+    const mine = cards(LOOT, 2)
+    let s = resolve(table([mine, cards(COMMON, 3), cards(SELF, 2)]), play('p0', mine[0].id, 'p1'))
+    expect(viewFor(s, 'p0').phase).not.toHaveProperty('again')
+    s = ok(applyAction(s, { type: 'pickRarity', seat: 'p0', rarity: 'common' }, AT + 1))
+    s = ok(applyAction(s, spots('p0', [[0]]), AT + 2))
+    expect(choiceOf(s).step).toEqual({ kind: 'pull', again: true })
+    for (const seat of ['p0', 'p1', 'p2', null]) {
+      expect(viewFor(s, seat).phase).toMatchObject({ kind: 'choice', again: true })
+    }
+  })
+
+  test('turned, the Counterattacker picks every rarity and every pull from the original player', () => {
+    const mine = [...cards(LOOT), ...cards(COMMON, 3)]
+    const theirs = [...cards(COUNTER), ...cards(SELF, 2)]
+    let s = ok(applyAction(table([mine, theirs, cards(SELF, 2)]), play('p0', mine[0].id, 'p1'), T0))
+    s = ok(applyAction(s, { type: 'counter', seat: 'p1', cardId: theirs[0].id }, T0 + 1))
+    s = advance(s, T0 + 1 + windowMs)
+    const at = T0 + 1 + windowMs
+    expect(choiceOf(s)).toMatchObject({
+      strike: { player: 'p1', target: 'p0', turned: true },
+      choices: [{ kind: 'rarity', seat: 'p1' }],
+    })
+    expect(viewFor(s, 'p1').phase).toMatchObject({ mine: { kind: 'rarity', from: 'p0' } })
+    expect(errorOf(applyAction(s, { type: 'pickRarity', seat: 'p0', rarity: 'common' }, at))).toBe(
+      'not-your-choice',
+    )
+    s = ok(applyAction(s, { type: 'pickRarity', seat: 'p1', rarity: 'common' }, at + 1))
+    expect(blinds(s)).toEqual([{ kind: 'blind', seat: 'p1', from: 'p0', count: 1 }])
+    s = ok(applyAction(s, spots('p1', [[0]]), at + 2))
+    expect(choiceOf(s)).toMatchObject({
+      choices: [{ kind: 'rarity', seat: 'p1' }],
+      step: { kind: 'pull', again: true },
+    })
+    s = ok(applyAction(s, { type: 'pickRarity', seat: 'p1', rarity: 'legendary' }, at + 3))
+    expect(blinds(s)).toEqual([{ kind: 'blind', seat: 'p1', from: 'p0', count: 1 }])
+    s = ok(applyAction(s, spots('p1', [[1]]), at + 4))
+    expect(s.phase.kind).toBe('play')
+    expect(s.log.filter((e) => e.type === 'took')).toEqual([
+      { at: at + 2, type: 'took', seat: 'p1', from: 'p0', count: 1, cards: [mine[1]] },
+      { at: at + 4, type: 'took', seat: 'p1', from: 'p0', count: 1, cards: [mine[3]] },
+    ])
+    expect(hand(s, 0)).toEqual([mine[2].id])
   })
 })
 
@@ -530,6 +620,41 @@ describe('Corpse Explosion', () => {
     ])
     expect(three.finishOrder).toEqual([['p1', 'p2', 'p3']])
     expect(three.phase).toEqual({ kind: 'over', winners: ['p0'], tie: false })
+  })
+
+  test('doubled, the second strike counts its rounds on from the first', () => {
+    const mine = [...cards(EXPLODE), ...cards(WIELD), ...cards(SELF)]
+    const p2 = cards(SELF, 3)
+    let s = resolve(
+      table([mine, cards(SELF, 1), p2, cards(SELF, 5)]),
+      play('p0', mine[0].id, undefined, { with: mine[1].id }),
+    )
+    expect(choiceOf(s)).toMatchObject({ repeats: 1, step: { kind: 'explode', round: 1 } })
+    // Round 1 empties p1, so round 2 follows from p2 and p3.
+    s = ok(applyAction(s, spots('p0', [[0], [0]]), AT + 1))
+    expect(choiceOf(s)).toMatchObject({ repeats: 1, step: { kind: 'explode', round: 2 } })
+    s = ok(applyAction(s, spots('p0', [[0], [0]]), AT + 2))
+    // Round 2 empties nobody: the second strike opens as round 3, not round 1.
+    expect(choiceOf(s)).toMatchObject({ repeats: 0, step: { kind: 'explode', round: 3 } })
+    expect(viewFor(s, 'p2').phase).toMatchObject({ kind: 'choice', round: 3 })
+    // p2's last card goes with no pick, which empties p2, so round 4 picks from p3 alone.
+    s = ok(applyAction(s, spots('p0', [[0]]), AT + 3))
+    expect(choiceOf(s)).toMatchObject({ repeats: 0, step: { kind: 'explode', round: 4 } })
+    s = ok(applyAction(s, spots('p0', [[0]]), AT + 4))
+    const rounds = s.log.flatMap((e) => (e.type === 'explosion' ? [e.round] : []))
+    expect(rounds).toEqual([1, 2, 3, 4])
+    expect(s.phase.kind).toBe('play')
+  })
+
+  test('a later play of the same card counts from 1 again', () => {
+    const mine = [...cards(EXPLODE), ...cards(SELF, 2)]
+    const state = table([mine, cards(SELF, 3), cards(SELF, 3)])
+    const earlier: LogEntry[] = [
+      { at: 1, type: 'play', seat: 'p0', card: mine[0] },
+      { at: 1, type: 'explosion', seat: 'p0', card: mine[0], round: 2 },
+    ]
+    const opened = resolve({ ...state, log: earlier }, play('p0', mine[0].id))
+    expect(choiceOf(opened)).toMatchObject({ step: { kind: 'explode', round: 1 } })
   })
 
   test('a round where every hand goes with no pick runs straight through', () => {

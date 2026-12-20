@@ -1269,7 +1269,7 @@ describe('loot', () => {
     expect(s.phase).toMatchObject({
       kind: 'choice',
       choices: [{ kind: 'rarity', seat: 'p0' }],
-      step: { kind: 'pull' },
+      step: { kind: 'pull', again: true },
       deadline: T0 + 5 + choiceMs,
     })
     s = ok(applyAction(s, pick('p0', 'common'), T0 + 6))
@@ -1488,8 +1488,9 @@ describe('choice deadlines', () => {
       const state = table([mine, cards(SELF, 4), cards(SELF, 4)], 0)
       const opened = unpicked(state, play('p0', mine[0].id, 'p1'), T0)
       expect(opened.phase).toMatchObject({ kind: 'choice', deadline: T0 + choiceMs })
-      // Looting Spree's pull is a second 15-second pick, and it misses on a Dual Wield.
-      const after = advance(opened, T0 + 2 * choiceMs)
+      // Looting Spree follows its rarity with a pull, and each match opens another pair of picks.
+      let after = opened
+      while (after.phase.kind === 'choice') after = advance(after, after.phase.deadline)
       expect(after.phase.kind).toBe('play')
       expect(after.seats.map((s) => s.away)).toEqual([false, false, false])
     }
