@@ -45,7 +45,7 @@ export interface PreviewOptions {
   more?: boolean
   // Your optional second play of a No Retreat turn, with End turn.
   retreat?: boolean
-  // Your Giant Shield lies in front of you while the others play.
+  // A Giant Shield lies in front of every seat still in, and two in front of you and Magpie.
   shield?: boolean
   choice?: PreviewChoice
   // Cards held by the player after you, to show how a big hand fans out.
@@ -75,21 +75,21 @@ export function previewGame(
       ? { ...card(`c${i + 1}`, kindAt(i)), art: 'full' }
       : card(`c${i + 1}`, kindAt(i)),
   )
-  if (counter) hand.splice(0, 2, card('c1', COUNTER_KIND), card('c2', CANCEL_KIND))
+  if (counter) hand.splice(0, 1, card('c1', COUNTER_KIND))
   if (pair) hand.splice(0, 1, card('c1', DOUBLE_KIND))
   if (combo) hand.splice(0, 1, card('c1', COMBO_KIND))
   const game: PlayerView = {
     you: watching ? null : 'p0',
     hand: watching ? null : hand,
     seats: ids.map((id, i) => {
-      const shielded = i === 3 || (shield && i === 0)
+      const shielded = shield ? i !== 5 : i === 3
       return {
         id,
         cardCount:
           i === 0 ? hand.length : i === 1 && nextCount !== undefined ? nextCount : COUNTS[i - 1],
         out: i === 5,
         shielded,
-        inFront: shielded ? [card(`c7${i}`, SHIELD_KIND)] : [],
+        inFront: shielded ? shieldsAt(i, shield) : [],
         away: i === 4,
         ...NO_MARKS,
         ...(marks ? PREVIEW_MARKS[i] : {}),
@@ -141,7 +141,14 @@ export function previewGame(
     )
   }
   if (shield) {
-    game.log.splice(4, 2, { at: 4, type: 'play', seat: ids[0], card: game.seats[0].inFront[0] })
+    const yours = game.log.findIndex((entry) => entry.type === 'play' && entry.seat === ids[0])
+    const plays = game.seats[0].inFront.map((laid, k): LogEntry => ({
+      at: game.log[yours + k].at,
+      type: 'play',
+      seat: ids[0],
+      card: laid,
+    }))
+    game.log.splice(yours, plays.length, ...plays)
   }
   if (more) {
     game.phase = { kind: 'play', deadline: PREVIEW_NOW + 42_000, optional: true }
@@ -162,6 +169,12 @@ export function previewGame(
 
 const card = (id: string, kind: string): Card => ({ id, kind })
 const rush = (): Card => ({ ...card('c96', 'adrenaline-rush'), art: 'full' })
+// Magpie's first is a full-art copy, so the shield previews show both faces. Two at once come from
+// No Retreat's second play.
+const shieldsAt = (i: number, two: boolean): Card[] => {
+  const first: Card = { ...card(`c7${i}`, SHIELD_KIND), ...(i === 1 ? { art: 'full' } : {}) }
+  return two && i < 2 ? [first, card(`c7${i + 6}`, SHIELD_KIND)] : [first]
+}
 const kindFor = (effect: string) => CARD_DEFS.find((def) => def.effect.type === effect)!.kind
 const CANCEL_KIND = kindFor('cancel')
 const COUNTER_KIND = kindFor('reflect')
@@ -457,7 +470,9 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'combo') return table(4, { combo: true })
   if (mode === 'more') return table(4, { more: true })
   if (mode === 'retreat') return table(4, { retreat: true })
-  if (mode === 'shield') return table(4, { shield: true })
+  if (mode === 'shield') return table(6, { shield: true })
+  const shields = /^shield-([2-5])$/.exec(mode)
+  if (shields) return table(Number(shields[1]), { shield: true })
   const over = OVER_MODES[mode]
   if (over) return { kind: 'over', variant: over }
   const choice = CHOICE_MODES[mode]

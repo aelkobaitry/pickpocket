@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { Card, PlayerView } from '../game/index.js'
 import { effectName } from './cardLook.ts'
 
@@ -122,6 +123,18 @@ export function ringPlaces(opponents: number): RingPlace[] {
     if (degrees > 225) return { side: 'right', at: round((1 + Math.cos(angle)) / 2) }
     return { side: 'top', at: round((1 - Math.sin(angle)) / 2) }
   })
+}
+
+// Which way the piles lie from a seat, so the cards it lays down go on that side of its fan.
+export function towardPiles({ side, at }: RingPlace): 'left' | 'right' {
+  if (side === 'left') return 'right'
+  if (side === 'right') return 'left'
+  return at > 0.5 ? 'left' : 'right'
+}
+
+// table.css sizes the room for cards in front by their count.
+export function frontCount(cards: readonly Card[]): CSSProperties | undefined {
+  return cards.length > 0 ? ({ '--front-n': cards.length } as CSSProperties) : undefined
 }
 
 function round(n: number): number {

@@ -81,6 +81,36 @@ test('the Counterattack preview offers both answers to the seat the card hits', 
   expect(panel.querySelector('.window-alibi')).not.toBeNull()
 })
 
+test.each([
+  ['window', ['decoy-trap']],
+  ['counter', ['counterattack', 'decoy-trap']],
+  ['6', []],
+])('the %s preview lifts and lights the cards that can answer', (mode, kinds) => {
+  render(<Preview mode={mode} />)
+  const ready = document.querySelectorAll('.hand > [data-ready]')
+  expect([...ready].map((card) => card.getAttribute('data-kind'))).toEqual(kinds)
+})
+
+test.each([
+  ['shield', 6, 7],
+  ['shield-2', 2, 4],
+  ['shield-3', 3, 5],
+  ['shield-4', 4, 6],
+  ['shield-5', 5, 7],
+])('the %s preview lays a Giant Shield in front of every seat still in', (mode, seats, shields) => {
+  render(<Preview mode={mode} />)
+  expect(document.querySelectorAll('.seat-slot')).toHaveLength(seats - 1)
+  expect(document.querySelectorAll('.seat-front-card[data-effect="shield"]')).toHaveLength(shields)
+  expect(screen.getByRole('group', { name: /^Wren, 7 cards, .*Giant Shield/ })).toBeInTheDocument()
+  // You and Magpie lay two, and the room around them counts both.
+  const center = document.querySelector<HTMLElement>('.table-center')!
+  expect(center.querySelectorAll('.seat-front-card')).toHaveLength(2)
+  expect(center.style.getPropertyValue('--front-n')).toBe('2')
+  const magpie = screen.getByRole('group', { name: /^Magpie, / })
+  expect(magpie.querySelectorAll('.seat-front-card')).toHaveLength(2)
+  expect(magpie.style.getPropertyValue('--front-n')).toBe('2')
+})
+
 test('the Dual Wield preview asks for the card to play with it', () => {
   render(<Preview mode="pair" />)
   const prompt = screen.getByRole('group', {

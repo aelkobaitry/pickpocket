@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PlayerView } from '../game/index.js'
 import { useRoom } from '../room/context.ts'
-import { alibiErrorText, cancelCards, counterCards, counterErrorText } from './playText.ts'
+import {
+  alibiErrorText,
+  answerCardIds,
+  cancelCards,
+  counterCards,
+  counterErrorText,
+} from './playText.ts'
 import { useRenderAt } from './useRenderAt.ts'
 
 interface Marked<T> {
@@ -17,6 +23,8 @@ export interface AlibiControls {
   sending: boolean
   // False while one is on its way, and after it's accepted until the view shows it.
   ready: boolean
+  // The hand cards that could answer right now: none unless ready.
+  answers: string[]
   error: string | null
   play(): void
   counter(): void
@@ -68,6 +76,7 @@ export function useAlibi(game: PlayerView): AlibiControls {
     counters: counters.length,
     sending,
     ready,
+    answers: ready ? answerCardIds(game) : [],
     error: error !== null && error.at === at ? error.value : null,
     play() {
       if (ready && cards.length > 0 && open() && !busy.current) void send(cards[0].id, 'alibi')

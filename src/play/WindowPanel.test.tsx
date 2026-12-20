@@ -14,6 +14,7 @@ function controls(held: number): AlibiControls {
     counters: 0,
     sending: false,
     ready: true,
+    answers: [],
     error: null,
     play: vi.fn(),
     counter: vi.fn(),

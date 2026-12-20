@@ -21,7 +21,10 @@ interface CardProps {
   disabled?: boolean
   unavailable?: boolean
   selected?: boolean
+  // A card in your hand that can answer the open window now.
+  ready?: boolean
   label?: string
+  title?: string
   className?: string
   style?: CSSProperties
   // Set on a card in a hand, so the hand can tell which card an event came from.
@@ -38,7 +41,9 @@ export function Card({
   disabled = false,
   unavailable = false,
   selected,
+  ready = false,
   label,
+  title,
   className,
   style,
   cardId,
@@ -56,6 +61,7 @@ export function Card({
     ...(look?.rarity ? { 'data-rarity': look.rarity } : {}),
     ...(pic ? { 'data-art': pic.full ? 'full' : 'card' } : {}),
     ...(pic && named ? { 'data-named': '' } : {}),
+    ...(ready ? { 'data-ready': '' } : {}),
   }
   let content: ReactNode = null
   if (look && pic) {
@@ -105,6 +111,7 @@ export function Card({
         type="button"
         className={classes}
         aria-label={ariaLabel}
+        title={title}
         aria-pressed={selected}
         disabled={disabled}
         aria-disabled={unavailable || undefined}
@@ -117,7 +124,14 @@ export function Card({
     )
   }
   return (
-    <div className={classes} role="img" aria-label={ariaLabel} style={style} {...data}>
+    <div
+      className={classes}
+      role="img"
+      aria-label={ariaLabel}
+      title={title}
+      style={style}
+      {...data}
+    >
       {content}
     </div>
   )
