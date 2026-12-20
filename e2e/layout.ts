@@ -468,7 +468,7 @@ function readyPage({ want, still }: { want: number; still: boolean }): string[] 
     const glowing = style.animationName === 'ready-glow'
     if (still) {
       if (lifted || glowing) problems.push(`${name} moves although motion is reduced`)
-      if (!style.boxShadow.includes('rgb(255, 226, 150)')) problems.push(`${name} has no outline`)
+      if (!/\b255, 226, 150\b/.test(style.boxShadow)) problems.push(`${name} has no outline`)
     } else {
       if (!lifted) problems.push(`${name} is ready but doesn't rise`)
       if (!glowing) problems.push(`${name} is ready but doesn't glow`)

@@ -114,7 +114,9 @@ test.describe('on a phone', () => {
       await page.goto('/?preview=counter')
       await expect(page.locator('.window-panel')).toBeVisible()
       problems.push(...(await readyCards(page, size, READY.counter!, { still: true })))
-      problems.push(...(await audit(page, size, tableChecks(seatsIn('counter')))))
+      problems.push(
+        ...(await audit(page, size, tableChecks(seatsIn('counter'), true, inFrontOf('counter')))),
+      )
       await screenshot(page, testInfo, `layout-counter-still-${size.width}x${size.height}`)
     }
     expect(problems).toEqual([])
