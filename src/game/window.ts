@@ -6,12 +6,14 @@ export interface WindowCard {
   seat: string
   card: Card
   target?: string
+  secondTarget?: string
 }
 
 export interface WindowOutcome {
   stands: boolean
   player: string
   target?: string
+  secondTarget?: string
   turned: boolean
 }
 
@@ -24,8 +26,9 @@ export function windowOutcome(played: WindowCard, answers: readonly WindowCard[]
     if (i === 0) playedStands = !cancels
     else standing[i - 1] = !cancels
   }
+  const second = played.secondTarget === undefined ? {} : { secondTarget: played.secondTarget }
   if (!playedStands) {
-    return { stands: false, player: played.seat, target: played.target, turned: false }
+    return { stands: false, player: played.seat, target: played.target, ...second, turned: false }
   }
   let player = played.seat
   let target = played.target
@@ -36,7 +39,9 @@ export function windowOutcome(played: WindowCard, answers: readonly WindowCard[]
     player = answer.seat
     turned = true
   }
-  return { stands: true, player, target, turned }
+  return turned
+    ? { stands: true, player, target, turned }
+    : { stands: true, player, target, ...second, turned }
 }
 
 export function hitSeatsAmong(
@@ -49,7 +54,10 @@ export function hitSeatsAmong(
   const open = (id: string | undefined) => seats.find((s) => s.id === id && !s.out && !s.shielded)
   if (outcome.turned) return open(outcome.target) ? [outcome.target!] : []
   const targeting = targetingOf(played.card.kind)
-  if (targeting === 'player') return open(outcome.target) ? [outcome.target!] : []
+  if (targeting === 'player') {
+    const aimed = new Set([outcome.target, outcome.secondTarget])
+    return [...aimed].filter((id): id is string => open(id) !== undefined)
+  }
   if (targeting === 'everyone-else') {
     return seats.filter((s) => s.id !== outcome.player && !s.out && !s.shielded).map((s) => s.id)
   }

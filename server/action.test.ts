@@ -29,6 +29,9 @@ describe('parsePlayerAction', () => {
       target: 's2',
       with: 'c4',
     })
+    expect(
+      parsePlayerAction({ type: 'play', cardId: 'c1', target: 's2', secondTarget: 's3' }),
+    ).toEqual({ type: 'play', cardId: 'c1', target: 's2', secondTarget: 's3' })
     expect(parsePlayerAction({ type: 'counter', cardId: 'c9', target: 's2', seat: 'x' })).toEqual({
       type: 'counter',
       cardId: 'c9',
@@ -76,6 +79,8 @@ describe('parsePlayerAction', () => {
       { type: 'play', cardId: 'c1', with: '' },
       { type: 'play', cardId: 'c1', with: ['c2'] },
       { type: 'play', cardId: 'c1', with: long },
+      { type: 'play', cardId: 'c1', target: 's2', secondTarget: '' },
+      { type: 'play', cardId: 'c1', target: 's2', secondTarget: ['s3'] },
       { type: 'choose', cardIds: 'c1' },
       { type: 'pickRarity' },
       { type: 'pickRarity', rarity: 'epic' },

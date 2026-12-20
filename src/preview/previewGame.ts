@@ -1,9 +1,12 @@
+import deckFile from '../../config/deck.json' with { type: 'json' }
 import { CARD_DEFS, RARITIES } from '../game/index.js'
 import type { Card, LogEntry, PlayedView, PlayerView } from '../game/index.js'
 
 export const PREVIEW_NAMES = ['Wren', 'Magpie', 'Fox', 'Raven', 'Otter', 'Badger', 'Heron', 'Lynx']
 const COUNTS = [7, 5, 8, 3, 0]
-const KINDS = CARD_DEFS.map((def) => def.kind)
+// The starting pool's cards, so a switched-off card never shows in a table preview's hands.
+const POOL: Readonly<Record<string, number>> = deckFile.cards
+const KINDS = CARD_DEFS.map((def) => def.kind).filter((kind) => (POOL[kind] ?? 0) > 0)
 // One of each rarity and the cancel card, so a 7-card hand shows them all.
 const HAND = [
   'pickpocket',
@@ -24,7 +27,7 @@ export interface PreviewGame {
   hostId: string
 }
 
-export type PreviewChoice = 'pickpocket' | 'give' | 'rarity' | 'wait'
+export type PreviewChoice = 'pickpocket' | 'give' | 'rarity' | 'wait' | 'discard'
 
 export interface PreviewOptions {
   handSize?: number
@@ -36,6 +39,8 @@ export interface PreviewOptions {
   marks?: boolean
   // The Dual Wield prompt, picking the card to play with it.
   pair?: boolean
+  // The prompt for a card's second player, the first already picked.
+  combo?: boolean
   // Your optional play after an Adrenaline Rush, with End turn.
   more?: boolean
   // Your optional second play of a No Retreat turn, with End turn.
@@ -56,6 +61,7 @@ export function previewGame(
     counter = false,
     marks = false,
     pair = false,
+    combo = false,
     more = false,
     retreat = false,
     shield = false,
@@ -71,6 +77,7 @@ export function previewGame(
   )
   if (counter) hand.splice(0, 1, card('c1', COUNTER_KIND))
   if (pair) hand.splice(0, 1, card('c1', DOUBLE_KIND))
+  if (combo) hand.splice(0, 1, card('c1', COMBO_KIND))
   const game: PlayerView = {
     you: watching ? null : 'p0',
     hand: watching ? null : hand,
@@ -101,7 +108,10 @@ export function previewGame(
     discardCount: 3 + (window ? 2 : 0) + (choice || more ? 1 : 0) + (retreat ? 4 : 0),
     drawCount: 9,
     turn: {
-      seat: choice === 'pickpocket' || choice === 'rarity' || more || pair || retreat ? 'p0' : 'p1',
+      seat:
+        choice === 'pickpocket' || choice === 'rarity' || more || pair || combo || retreat
+          ? 'p0'
+          : 'p1',
       bonusPlays: 0,
     },
     finishOrder: [],
@@ -116,7 +126,7 @@ export function previewGame(
     game.log.push({ at: 9, type: 'play', ...game.phase.played })
   }
   if (marks) game.log.push(...marksLog(ids))
-  if (pair) game.phase = { kind: 'play', deadline: PREVIEW_NOW + 38_000 }
+  if (pair || combo) game.phase = { kind: 'play', deadline: PREVIEW_NOW + 38_000 }
   if (retreat) {
     game.phase = { kind: 'play', deadline: PREVIEW_NOW + 51_000, optional: true }
     game.log.push(
@@ -170,6 +180,9 @@ const CANCEL_KIND = kindFor('cancel')
 const COUNTER_KIND = kindFor('reflect')
 const DOUBLE_KIND = kindFor('double')
 const SHIELD_KIND = kindFor('shield')
+const COMBO_KIND = kindFor('combo')
+const RECYCLE_KIND = kindFor('all-discard')
+export const PREVIEW_FIRST_TARGET = 'p2'
 const NO_MARKS = { skipNext: false, extraTurns: 0, noDraw: false, turnPlays: 1 }
 const PREVIEW_CONFIG = {
   turnMs: 60_000,
@@ -225,18 +238,20 @@ const CHOICE_PLAYS: Record<PreviewChoice, (ids: string[]) => PlayedView> = {
   give: (ids) => ({ seat: ids[1], card: card('c95', 'city-tax') }),
   rarity: (ids) => ({ seat: ids[0], card: card('c95', 'looting-spree'), target: ids[2] }),
   wait: (ids) => ({ seat: ids[1], card: card('c95', 'pickpocket'), target: ids[2] }),
+  discard: (ids) => ({ seat: ids[1], card: card('c95', RECYCLE_KIND) }),
 }
 
 function previewChoice(ids: string[], choice: PreviewChoice, hand: Card[]) {
   const played = CHOICE_PLAYS[choice](ids)
-  const deadline = PREVIEW_NOW + (choice === 'give' ? 252_000 : 11_000)
+  const own = choice === 'give' || choice === 'discard'
+  const deadline = PREVIEW_NOW + (own ? 252_000 : 11_000)
   const strike = { seat: played.seat, ...(played.target ? { target: played.target } : {}) }
   const phase = { kind: 'choice' as const, played, strike, deadline }
   const one = (seat: string, count: number, answered = false) => ({
     seat,
     kind: 'cards' as const,
     count,
-    own: choice === 'give',
+    own,
     answered,
   })
   switch (choice) {
@@ -266,6 +281,15 @@ function previewChoice(ids: string[], choice: PreviewChoice, hand: Card[]) {
     }
     case 'wait':
       return { ...phase, choices: [one(ids[2], 1)] }
+    case 'discard': {
+      const discarders = ids.filter((_, i) => i !== 3 && i !== 5)
+      const choices = discarders.map((id) => one(id, 1, id === ids[2]))
+      return {
+        ...phase,
+        choices,
+        mine: { kind: 'cards' as const, count: 1, from: ids[0], cards: hand },
+      }
+    }
   }
 }
 
@@ -417,6 +441,7 @@ const CHOICE_MODES: Partial<Record<string, PreviewChoice>> = {
   choice: 'pickpocket',
   pickpocket: 'pickpocket',
   give: 'give',
+  discard: 'discard',
   rarity: 'rarity',
   'pick-wait': 'wait',
 }
@@ -442,6 +467,7 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'counter') return table(4, { counter: true })
   if (mode === 'marks') return table(6, { marks: true })
   if (mode === 'pair') return table(4, { pair: true })
+  if (mode === 'combo') return table(4, { combo: true })
   if (mode === 'more') return table(4, { more: true })
   if (mode === 'retreat') return table(4, { retreat: true })
   if (mode === 'shield') return table(6, { shield: true })

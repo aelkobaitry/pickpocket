@@ -12,7 +12,9 @@ The cards in the deck, and how many copies of each, live in the `deck_cards` tab
 
 Every start checks the pool, and a mistake (an unknown card id or too few cards to deal 7 to everyone) stops the start with a message in the lobby that names the row to fix. A card that has no row isn't in the deck, so a new card needs a row (its migration adds one). What each card does lives in `src/game/cards.ts`, along with the list of card ids.
 
-[`config/deck.json`](config/deck.json) holds the starting values the table was seeded with, and the server falls back to it if the table can't be read or is empty. A test keeps it and the seed the same.
+Six deprecated cards from the slides are in the table switched off: `recycle`, `rapid-strikes`, `wildfire`, `blazing-uppercut`, `switcheroo` and `full-combo`. Their rows already have copies (common 4, rare 3, legendary 2), so ticking `enabled` on a row is enough to put that card in the next game. Their rules are in [`docs/rules.md`](docs/rules.md).
+
+[`config/deck.json`](config/deck.json) holds the deck the table was seeded with, the switched-off cards at 0 copies, and the server falls back to it if the table can't be read or is empty. A test keeps it and the seed the same.
 
 ## Run it locally
 

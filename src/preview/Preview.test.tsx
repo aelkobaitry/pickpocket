@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { CARD_DEFS } from '../game/index.js'
 import Preview from './Preview'
 
@@ -117,6 +117,37 @@ test('the Dual Wield preview asks for the card to play with it', () => {
     name: /pick a card from your hand to play with it\.$/,
   })
   expect(prompt).toHaveTextContent('Cancel')
+})
+
+test('the two-player preview asks for Full Combo’s second player', () => {
+  render(<Preview mode="combo" />)
+  const prompt = screen.getByRole('group', {
+    name: /^Full Combo at Fox: pick a player to discard a card from/,
+  })
+  expect(
+    within(prompt)
+      .getAllByRole('button')
+      .map((b) => b.textContent),
+  ).toEqual(['Magpie7', 'Fox5', 'Cancel'])
+})
+
+test('the discard preview asks for a card of your own to discard', () => {
+  render(<Preview mode="discard" />)
+  const panel = screen.getByRole('region', { name: 'Pick 1 card to discard.' })
+  expect(panel).toHaveTextContent('Magpie played Recycle.')
+  expect(panel).toHaveTextContent('Fox has picked.')
+  expect(panel.querySelectorAll('.choice-cards button.card')).toHaveLength(7)
+})
+
+test('the table previews deal only cards the starting pool holds', () => {
+  render(<Preview mode="huge" />)
+  const hand = screen.getByRole('group', { name: 'Your hand' })
+  const kinds = new Set(
+    [...hand.querySelectorAll<HTMLElement>('[data-kind]')].map((c) => c.dataset.kind),
+  )
+  expect(kinds.size).toBe(18)
+  expect(kinds).not.toContain('recycle')
+  expect(kinds).not.toContain('switcheroo')
 })
 
 test('the seat marks preview shows each mark and its log line', () => {

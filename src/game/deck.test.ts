@@ -5,6 +5,15 @@ import { DeckError, MAX_COPIES, checkDeal, dealGame, deckTotal, parseDeck } from
 import { seedFrom } from './rng'
 
 const SEED = seedFrom([1, 2, 3, 4])
+// Off until the owner switches them on in deck_cards.
+const DEPRECATED = [
+  'recycle',
+  'rapid-strikes',
+  'wildfire',
+  'blazing-uppercut',
+  'switcheroo',
+  'full-combo',
+]
 
 test('every card kind is unique and has a name, text and rarity', () => {
   const kinds = CARD_DEFS.map((d) => d.kind)
@@ -29,12 +38,13 @@ describe('config/deck.json', () => {
     expect(deal.drawPile).toHaveLength(Math.min(12, deckTotal(deck) - players * 7))
   })
 
-  test('lists the cards with the template counts', () => {
+  test('lists the cards with the template counts, the deprecated ones at 0', () => {
     const deck = parseDeck(deckFile)
     expect(deckTotal(deck)).toBe(7 * 4 + 6 * 3 + 5 * 2)
     expect(Object.keys(deck).sort()).toEqual(CARD_DEFS.map((d) => d.kind).sort())
     for (const [kind, copies] of Object.entries(deck)) {
-      expect(copies).toBe({ common: 4, rare: 3, legendary: 2 }[cardDef(kind).rarity])
+      const template = { common: 4, rare: 3, legendary: 2 }[cardDef(kind).rarity]
+      expect(copies).toBe(DEPRECATED.includes(kind) ? 0 : template)
     }
   })
 })

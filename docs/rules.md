@@ -19,7 +19,7 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 ## Picks
 
 - Picking a card from another player's hand (Pickpocket) or a rarity (Looting Spree): 15 seconds.
-- Picking a card from your own hand to give up (City Tax): 5 minutes, so it can be a tactical choice.
+- Picking a card from your own hand to give up (City Tax) or to discard (Recycle): 5 minutes, so it can be a tactical choice.
 - When a pick runs out, it is made at random.
 - Letting a pick from your own hand run out counts as a missed turn, the same as letting your turn run out: you are marked away, and your turns and picks are made at random after a moment until you are back at the table.
 
@@ -35,3 +35,16 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 - Apprehend: the player's next turn is skipped, draw included.
 - Scavenge and Raise Dead: if the discard pile holds fewer cards than they draw, take what is there.
 - Corpse Explosion: repeats each time it leaves someone with no cards.
+
+## Deprecated cards (switched off)
+
+Six cards from the slides' deprecated section are in the game but switched off in the card pool: Recycle, Rapid Strikes, Wildfire, Blazing Uppercut, Switcheroo and Full Combo. They play by every rule above (Decoy Trap, Counterattack, Giant Shield, Dual Wield, out only at the end of a turn). The slides give them no rarity, so these were picked from what each card does, and are open points for the owner: Rapid Strikes, Wildfire and Blazing Uppercut common; Recycle and Full Combo rare; Switcheroo legendary.
+
+Where a card's text left a choice, the engine reads it as below. Each is an open point for the owner, not a ruling.
+
+- Recycle: everyone still in and not shielded, you included, discards a card of their own choice, all at once (the 5-minute pick); someone holding one card discards it straight away. Then you shuffle the discard pile and draw 3, or what is there. A Counterattack makes it the Counterattacker's Recycle aimed at you alone: the two of you each discard one and the Counterattacker draws 3; nobody else discards. Under No Retreat everyone still discards, but you draw nothing.
+- Rapid Strikes: it repeats while you hold another card of the same kind as the one just taken. Cards taken earlier in the same Rapid Strikes count as copies.
+- Wildfire: it repeats while you hold a card of the same kind as each card just discarded. Two discarded cards of the same kind need only one copy in your hand.
+- Blazing Uppercut: "8 or more" is counted before anything is discarded.
+- Switcheroo: you and the other player swap whole hands; a Giant Shield lying in front of someone isn't part of their hand. Turned by a Counterattack it swaps the same two hands (minus the Counterattack), so only a Decoy Trap stops it. With a Dual Wield it swaps twice with the same player, which puts the hands back.
+- Full Combo: you pick two players when you play it, one to take a random card from and one to discard a random card from; it may be the same player twice. Both are hit, so either may Counterattack it; turned, both parts land on you alone. Then you shuffle the discard pile and draw 1, which can be the Full Combo itself. Under No Retreat you draw nothing. If you turn it back with a Counterattack of your own, both parts land on the player who turned it, and the other player you picked is not hit at all.

@@ -289,10 +289,13 @@ describe('Counterattack', () => {
     expect(after.seats[3].hand).toHaveLength(3)
   })
 
+  // A swap, and a card its player discards for too, also take from the Counterattacker's own hand;
+  // deprecated.test.ts covers them.
+  const OWN_HAND_EFFECTS: Effect['type'][] = ['swap', 'all-discard']
   test.each(
-    CARD_DEFS.filter((d) => d.targeting === 'player' || d.targeting === 'everyone-else').map(
-      (d) => d.kind,
-    ),
+    CARD_DEFS.filter((d) => d.targeting === 'player' || d.targeting === 'everyone-else')
+      .filter((d) => !OWN_HAND_EFFECTS.includes(d.effect.type))
+      .map((d) => d.kind),
   )('a Counterattack on %s spares everyone else and hits only its player', (kind) => {
     const mine = [...cards(kind), ...cards(BURGLE, 6)]
     const theirs = [...cards(COUNTER), ...cards(BURGLE, 4)]
@@ -302,7 +305,9 @@ describe('Counterattack', () => {
     ]
     const state = table([mine, theirs, ...others], 0, [])
     const target = cardDef(kind).targeting === 'player' ? 'p1' : undefined
-    const opened = ok(applyAction(state, play('p0', mine[0].id, target), T0))
+    // A second player, hit until the Counterattack turns the card.
+    const second = cardDef(kind).secondTarget ? { secondTarget: 'p2' } : {}
+    const opened = ok(applyAction(state, { ...play('p0', mine[0].id, target), ...second }, T0))
     const countered = ok(applyAction(opened, counter('p1', theirs[0].id), T0 + 1))
     for (const [i, seat] of ['p2', 'p3'].entries()) {
       const tried = applyAction(countered, counter(seat, others[i][0].id), T0 + 2)

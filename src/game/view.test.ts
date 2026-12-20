@@ -90,7 +90,9 @@ function step(s: GameState, r: (n: number) => number): GameState {
       cardId: card.id,
       ...(wield && r(2) === 0 ? { with: wield.id } : {}),
     }
-    return ok(applyAction(s, target === undefined ? action : { ...action, target }, at))
+    if (target === undefined) return ok(applyAction(s, action, at))
+    const second = cardDef(card.kind).secondTarget ? { secondTarget: legal[r(legal.length)] } : {}
+    return ok(applyAction(s, { ...action, target, ...second }, at))
   }
   if (phase.kind === 'window') {
     const counters = s.seats.filter(
@@ -372,7 +374,13 @@ describe('viewFor', () => {
   })
 
   test('only the Pickpocket chooser sees the target hand', () => {
-    const state = findState((s) => s.phase.kind === 'choice' && effectOf(s.phase) === 'take-chosen')
+    // Cards drawn back from the discard pile landed face up once, so the test needs others too.
+    const state = findState((s) => {
+      if (s.phase.kind !== 'choice' || effectOf(s.phase) !== 'take-chosen') return false
+      const faceUp = new Set(seenFaceUp(s))
+      const target = s.seats.find((seat) => seat.id === (s.phase as ChoicePhase).played.target)!
+      return target.hand.some((c) => !faceUp.has(c.id))
+    })
     const phase = state.phase as ChoicePhase
     const chooser = phase.choices[0].seat
     const target = phase.played.target!
@@ -391,7 +399,10 @@ describe('viewFor', () => {
       if (view.phase.kind !== 'choice') throw new Error('Expected a choice view')
       expect(view.phase.mine).toBeUndefined()
       const seen = idsIn(view)
-      const visible = seat === target ? [] : targetHand.map((c) => c.id)
+      const known = new Set([...seenFaceUp(state), ...heldBefore(state, seat)])
+      const hidden = targetHand.map((c) => c.id).filter((id) => !known.has(id))
+      const visible = seat === target ? [] : hidden
+      if (seat === null) expect(hidden.length).toBeGreaterThan(0)
       expect(seen.filter((id) => visible.includes(id))).toEqual([])
     }
   })

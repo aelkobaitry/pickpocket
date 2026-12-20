@@ -4,6 +4,7 @@ import {
   canDouble,
   isCancelCard,
   legalTargetsAmong,
+  needsSecondTarget,
   needsTarget,
   windowOutcome,
 } from '../game/index.js'
@@ -20,10 +21,18 @@ const nameFor = (effect: string, fallback: string) =>
 export const COUNTER_NAME = nameFor('reflect', 'counter card')
 export const DOUBLE_NAME = nameFor('double', 'double card')
 
-// `with` is the Dual Wield played alongside the card.
+// `with` is the Dual Wield played alongside the card; `first` is the player already picked
+// for a card that takes two.
 export type PlayStart =
   | { kind: 'send'; action: ClientAction }
-  | { kind: 'pick'; cardId: string; cardKind: string; targets: string[]; with?: string }
+  | {
+      kind: 'pick'
+      cardId: string
+      cardKind: string
+      targets: string[]
+      with?: string
+      first?: string
+    }
   | { kind: 'no-target'; cardId: string; cardKind: string; with?: string }
   | { kind: 'pair'; cardId: string; cardKind: string }
 
@@ -38,7 +47,12 @@ export function canPlay(game: PlayerView): boolean {
   )
 }
 
-export function startPlay(game: PlayerView, cardId: string, withId?: string): PlayStart | null {
+export function startPlay(
+  game: PlayerView,
+  cardId: string,
+  withId?: string,
+  first?: string,
+): PlayStart | null {
   if (!canPlay(game)) return null
   const hand = game.hand ?? []
   const card = hand.find((c) => c.id === cardId)
@@ -53,7 +67,17 @@ export function startPlay(game: PlayerView, cardId: string, withId?: string): Pl
   if (!needsTarget(card.kind)) return { kind: 'send', action: { type: 'play', cardId, ...paired } }
   const targets = legalTargetsAmong(game.seats, game.you!)
   if (targets.length === 0) return { kind: 'no-target', cardId, cardKind: card.kind, ...paired }
-  return { kind: 'pick', cardId, cardKind: card.kind, targets, ...paired }
+  const picked = first !== undefined && targets.includes(first) ? { first } : {}
+  return { kind: 'pick', cardId, cardKind: card.kind, targets, ...paired, ...picked }
+}
+
+export function aimText(cardKind: string, first?: string): string {
+  if (!needsSecondTarget(cardKind)) return 'pick a player'
+  const combo = effectOf(cardKind) === 'combo'
+  if (first === undefined) return combo ? 'pick a player to take a card from' : 'pick a player'
+  return combo
+    ? 'pick a player to discard a card from, the same one or another'
+    : 'pick a second player, the same one or another'
 }
 
 const ENGINE_ERRORS: Record<string, string> = {
@@ -191,7 +215,7 @@ export function logText(
         : null
     case 'play': {
       const card = cardName(entry.card.kind)
-      const at = entry.target === undefined ? '' : ` at ${who(entry.target)}`
+      const at = aimedAt(entry.target, entry.secondTarget, who)
       const none = entry.target === undefined && needsTarget(entry.card.kind)
       const auto = entry.auto ? ' when time ran out' : ''
       const paired = entry.with ? ` with ${cardName(entry.with.kind)}` : ''
@@ -406,10 +430,20 @@ export function windowSummary(game: PlayerView, names: Names): WindowSummary | n
   }
 }
 
+function aimedAt(
+  target: string | undefined,
+  second: string | undefined,
+  who: (id: string) => string,
+): string {
+  if (target === undefined) return ''
+  if (second === undefined || second === target) return ` at ${who(target)}`
+  return ` at ${who(target)} and ${who(second)}`
+}
+
 function playedLine(game: PlayerView, names: Names, played: PlayedView): string {
   const card = cardName(played.card.kind)
   const paired = played.with ? ` with ${cardName(played.with.kind)}` : ''
-  const at = played.target === undefined ? '' : ` at ${nameOf(game, names, played.target)}`
+  const at = aimedAt(played.target, played.secondTarget, (id) => nameOf(game, names, id))
   const none =
     played.target === undefined && needsTarget(played.card.kind) ? ' Nobody could be targeted.' : ''
   return `${nameOf(game, names, played.seat, true)} played ${card}${paired}${at}.${none}`
@@ -477,6 +511,7 @@ export function choiceSummary(game: PlayerView, names: Names): ChoiceSummary | n
   if (effect === 'take-chosen' && owner !== undefined) {
     purpose = ` to take from ${whose(game, names, owner)} hand`
   } else if (effect === 'collect') purpose = ` to give to ${who(strike.seat)}`
+  else if (effect === 'all-discard') purpose = ' to discard'
   else if (effect === 'loot' && owner !== undefined) {
     purpose = ` to loot from ${whose(game, names, owner)} hand`
   }

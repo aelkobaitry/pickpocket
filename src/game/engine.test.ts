@@ -908,6 +908,15 @@ describe('draw-discard', () => {
     expect(allCardIds(after)).toEqual(allCardIds(state))
   })
 
+  test('Raise Dead lays the hand down in id order, not in the order its cards arrived', () => {
+    const mine = [...cards(RAISE.kind, 1), ...cards(SELF, 3).reverse()]
+    const pile = cards(PLAYER, 10)
+    const state = { ...table([mine, cards(SELF, 2), cards(SELF, 2)], 0, []), discard: pile }
+    const after = settled(state, play('p0', mine[0].id), T0)
+    const burned = after.log.find((e) => e.type === 'burned' && e.seat === 'p0')
+    expect(burned).toMatchObject({ cards: mine.slice(1).reverse() })
+  })
+
   test('Raise Dead with a small discard pile draws everything there', () => {
     const mine = [...cards(RAISE.kind, 1), ...cards(SELF, 1)]
     const state = table([mine, cards(SELF, 2), cards(SELF, 2)], 0, [])
@@ -1645,8 +1654,12 @@ function firstLegalPlay(state: GameState): PlayAction {
   const seat = state.seats[state.turn.seat]
   const card = seat.hand[0]
   const targets = legalTargets(state, seat.id)
-  const needsTarget = CARD_DEFS.find((d) => d.kind === card.kind)!.targeting === 'player'
-  return play(seat.id, card.id, needsTarget ? targets[0] : undefined)
+  const def = CARD_DEFS.find((d) => d.kind === card.kind)!
+  const target = def.targeting === 'player' ? targets[0] : undefined
+  const action = play(seat.id, card.id, target)
+  return def.secondTarget && target !== undefined
+    ? { ...action, secondTarget: targets.at(-1) }
+    : action
 }
 
 function firstChoice(state: GameState): ChooseAction | PickRarityAction {
