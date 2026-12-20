@@ -179,9 +179,28 @@ test.describe('on a phone', () => {
         .poll(() => handOrder(page))
         .toEqual([before[1], before[2], before[0], ...before.slice(3)])
       await expect(page.locator('.hand-detail')).toHaveCount(0)
+      // Let the cards settle where they rest before measuring them.
+      await page.waitForTimeout(400)
       const scrolled = await page.evaluate(() => [window.scrollX, window.scrollY])
       if (scrolled.some((n) => n !== 0)) problems.push(`${size.name}: page scrolled ${scrolled}`)
-      problems.push(...(await audit(page, size, tableChecks(seatsIn('6'), true, inFrontOf('6')))))
+      const rest = await audit(page, size, tableChecks(seatsIn('6'), true, inFrontOf('6')))
+      if (rest.length > 0) {
+        const facts = await page.evaluate(() => {
+          const row = document.querySelector('.hand')!
+          const surface = document.querySelector('.table-surface')!.getBoundingClientRect()
+          const cards = [...row.querySelectorAll<HTMLElement>(':scope > .card')].map((c) => {
+            const s = getComputedStyle(c)
+            const b = c.getBoundingClientRect()
+            return `${c.dataset.cardId} ${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.width)}x${Math.round(b.height)} i=${c.style.getPropertyValue('--i')} tr=${s.transform} tl=${s.translate} rot=${s.rotate} pressed=${c.getAttribute('aria-pressed')} cls=${c.className}`
+          })
+          return [
+            `surface ${JSON.stringify(surface)} row scrollLeft=${row.scrollLeft} attrs=${[...row.attributes].map((a) => a.name + '=' + a.value).join(' ')} active=${document.activeElement?.className}`,
+            ...cards,
+          ]
+        })
+        console.log(facts.join('\n'))
+      }
+      problems.push(...rest)
     }
     expect(problems).toEqual([])
   })
