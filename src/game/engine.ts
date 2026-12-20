@@ -346,19 +346,23 @@ function arrange(state: GameState, action: ArrangeAction): ActionResult {
   const seat = state.seats.find((s) => s.id === action.seat)
   if (!seat) return { ok: false, error: 'unknown-seat' }
   if (seat.out) return { ok: false, error: 'seat-out' }
-  const order = action.order
-  const byId = new Map(seat.hand.map((card) => [card.id, card]))
+  const order: unknown = action.order
   if (
     !Array.isArray(order) ||
-    order.length !== seat.hand.length ||
-    new Set(order).size !== order.length ||
-    !order.every((id) => byId.has(id))
+    !order.every((id) => typeof id === 'string') ||
+    new Set(order).size !== order.length
   ) {
     return { ok: false, error: 'bad-order' }
   }
-  if (order.every((id, i) => seat.hand[i].id === id)) return { ok: true, state }
+  // The order was set against the hand the player last saw; cards that changed since then
+  // (played, taken, drawn) mustn't make the server throw the player's arrangement away.
+  const byId = new Map(seat.hand.map((card) => [card.id, card]))
+  const listed = (order as string[]).filter((id) => byId.has(id))
+  const kept = new Set(listed)
+  const next = [...listed.map((id) => byId.get(id)!), ...seat.hand.filter((c) => !kept.has(c.id))]
+  if (next.every((card, i) => seat.hand[i] === card)) return { ok: true, state }
   const draft = draftOf(state)
-  seatById(draft, seat.id).hand = order.map((id) => byId.get(id)!)
+  seatById(draft, seat.id).hand = next
   return { ok: true, state: draft }
 }
 

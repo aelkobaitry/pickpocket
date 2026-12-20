@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type {
   CSSProperties,
   KeyboardEvent,
@@ -85,7 +85,9 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
   const dragRef = useRef<Drag | null>(null)
   const dragEndedAt = useRef<number | null>(null)
   const refocus = useRef<string | null>(null)
-  const [announce, setAnnounce] = useState('')
+  // The count gives each announcement a fresh node, so the same words are read out again.
+  const [announce, setAnnounce] = useState({ text: '', n: 0 })
+  const hintId = useId()
   const ids = cards.map((card) => card.id)
   const idsKey = ids.join('\n')
   // A held finger picks the card up from a timer, after the hand may have changed.
@@ -151,6 +153,16 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
   }, [idsKey])
 
   useEffect(() => () => endPress(), [])
+
+  // Switching apps mid-drag can swallow the pointerup.
+  useEffect(() => {
+    const onBlur = () => {
+      endPress()
+      dropDrag()
+    }
+    window.addEventListener('blur', onBlur)
+    return () => window.removeEventListener('blur', onBlur)
+  }, [])
 
   // A held card follows the finger instead of the page scrolling; only a cancelable listener can stop it.
   useEffect(() => {
@@ -258,7 +270,13 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
 
   function onPointerMove(event: ReactPointerEvent) {
     const d = dragRef.current
+    // A mouse released outside the window, with capture lost, never sends its pointerup here.
+    const released = event.pointerType === 'mouse' && event.buttons === 0
     if (d && event.pointerId === d.pointerId) {
+      if (released) {
+        dropDrag()
+        return
+      }
       const dx = event.clientX - d.startX
       const to = insertionIndex(d.centers, d.from, d.centers[d.from] + dx)
       setDrag({ ...d, dx, dy: event.clientY - d.startY, to })
@@ -266,6 +284,10 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
     }
     const p = press.current
     if (!p || event.pointerId !== p.pointerId) return
+    if (released) {
+      endPress()
+      return
+    }
     p.lastX = event.clientX
     p.lastY = event.clientY
     const moved = Math.hypot(p.lastX - p.x, p.lastY - p.y)
@@ -285,12 +307,21 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
     }
     setDrag(null)
     dragEndedAt.current = event.timeStamp
+    // The places were measured on a hand that has changed since.
+    if (ids[d.from] !== d.id) return
     if (d.to !== d.from) onArrange?.(moveCard(ids, d.from, d.to))
   }
 
   function onPointerCancel(event: ReactPointerEvent) {
     endPress()
     if (dragRef.current?.pointerId === event.pointerId) dropDrag()
+  }
+
+  function onLostPointerCapture(event: ReactPointerEvent) {
+    // A touch's implicit capture on the card moves to the row when the drag begins; only the
+    // row losing it means the drag is over.
+    const row = root.current?.querySelector('.hand')
+    if (event.target === row && dragRef.current?.pointerId === event.pointerId) dropDrag()
   }
 
   function moveBy(id: string, by: number) {
@@ -300,7 +331,10 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
     refocus.current = id
     onArrange(moveCard(ids, from, to))
     const card = cards[from]
-    setAnnounce(`${cardLabel(card.kind)} moved to place ${to + 1} of ${ids.length}.`)
+    setAnnounce((a) => ({
+      text: `${cardLabel(card.kind)} moved to place ${to + 1} of ${ids.length}.`,
+      n: a.n + 1,
+    }))
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -312,8 +346,10 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
     if (event.key === 'Enter' && event.repeat) event.preventDefault()
     if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       const id = cardIdOf(event.target)
-      if (id === null || !canArrange()) return
+      if (id === null) return
+      // Alt with an arrow is Back or Forward in some browsers, even when the card can't move.
       event.preventDefault()
+      if (!canArrange()) return
       moveBy(id, event.key === 'ArrowLeft' ? -1 : 1)
     }
   }
@@ -333,6 +369,7 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
+      onLostPointerCapture={onLostPointerCapture}
       onContextMenu={(event) => {
         // A long press would open the phone's menu over the card being picked up.
         if (press.current?.touch || dragRef.current) event.preventDefault()
@@ -343,7 +380,7 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
           <Card kind={enlarged.kind} art={enlarged.art} size="large" named />
         </div>
       )}
-      <Hand dragging={drag !== null} hint={onArrange ? ARRANGE_HINT : undefined}>
+      <Hand dragging={drag !== null} describedBy={onArrange ? hintId : undefined}>
         {cards.map((card, i) => (
           <Card
             key={card.id}
@@ -358,8 +395,13 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
           />
         ))}
       </Hand>
+      {onArrange && (
+        <span id={hintId} className="visually-hidden">
+          {ARRANGE_HINT}
+        </span>
+      )}
       <span className="visually-hidden" aria-live="polite">
-        {announce}
+        {announce.text && <span key={announce.n}>{announce.text}</span>}
       </span>
     </div>
   )

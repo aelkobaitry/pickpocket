@@ -184,7 +184,7 @@ export interface SetAwayAction {
   away: boolean
 }
 
-// Puts the seat's hand in this order; allowed any time the game runs, and never logged.
+// Allowed any time the game runs, and never logged.
 export interface ArrangeAction {
   type: 'arrange'
   seat: string

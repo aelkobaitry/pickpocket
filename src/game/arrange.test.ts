@@ -138,27 +138,29 @@ describe('arrange', () => {
     expect(ok(applyAction(state, arrange('p1', hand(state, 1)), T0))).toBe(state)
   })
 
-  test('refuses anything but the seat’s own hand in some order', () => {
+  test('refuses an order that is not a list of distinct ids', () => {
     const mine = cards(SELF, 3)
-    const theirs = cards(SELF, 2)
-    const state = table([theirs, mine, cards(SELF, 2)], 0)
-    const [a, b, c] = idsOf(mine)
-    const bad: unknown[] = [
-      [a, b],
-      [a, b, c, theirs[0].id],
-      [a, b, b],
-      [a, b, theirs[0].id],
-      [a, b, 'nope'],
-      [],
-      'abc',
-      undefined,
-      [a, b, 3],
-    ]
+    const state = table([cards(SELF, 2), mine, cards(SELF, 2)], 0)
+    const [a, b] = idsOf(mine)
+    const bad: unknown[] = [[a, b, b], ['x', 'x'], 'abc', undefined, null, { 0: a }, [a, b, 3]]
     for (const order of bad) {
       const action = { type: 'arrange', seat: 'p1', order } as unknown as ArrangeAction
       expect(errorOf(applyAction(state, action, T0)), JSON.stringify(order)).toBe('bad-order')
     }
     expect(errorOf(applyAction(state, arrange('nobody', [a]), T0))).toBe('unknown-seat')
+  })
+
+  test('merges a stale order: ids no longer held are ignored, held cards left out go right', () => {
+    const mine = cards(SELF, 4)
+    const theirs = cards(SELF, 2)
+    const state = table([theirs, mine, cards(SELF, 2)], 0)
+    const [a, b, c, d] = idsOf(mine)
+    const merged = ok(applyAction(state, arrange('p1', [c, 'gone', theirs[0].id, a]), T0))
+    expect(hand(merged, 1)).toEqual([c, a, b, d])
+    expect(hand(merged, 0)).toEqual(idsOf(theirs))
+    expect(ok(applyAction(state, arrange('p1', [a, b]), T0))).toBe(state)
+    expect(ok(applyAction(state, arrange('p1', []), T0))).toBe(state)
+    expect(ok(applyAction(state, arrange('p1', ['gone']), T0))).toBe(state)
   })
 
   test('refuses an out seat and a finished game', () => {
@@ -173,11 +175,16 @@ describe('arrange', () => {
     expect(ok(applyAction(state, arrange('p2', []), T0))).toBe(state)
   })
 
-  test('settles passed deadlines first and judges the order against the hand that leaves', () => {
+  test('settles passed deadlines first and merges the order into the hand that is left', () => {
     const state = table([cards(SELF, 3), cards(SELF, 3)], 0, [])
-    // p0's turn timed out: a random card was played for it, so its old order no longer fits.
+    // p0's turn timed out: a random card was played for it, so its old order has one card too many.
     const late = T0 + turnMs + 1
-    expect(errorOf(applyAction(state, arrange('p0', hand(state, 0)), late))).toBe('bad-order')
+    const order = hand(state, 0).reverse()
+    const after = ok(applyAction(state, arrange('p0', order), late))
+    const left = hand(after, 0)
+    expect(left).toHaveLength(2)
+    expect(left).toEqual(order.filter((id) => left.includes(id)))
+    expect(after.phase).toEqual(advance(state, late).phase)
   })
 
   test('never mutates its input', () => {

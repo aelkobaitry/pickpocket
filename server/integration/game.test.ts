@@ -244,7 +244,7 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     expect(expectOk(await act(idle, { type: 'arrange', order })).body).toEqual({
       version: version0 + 1,
     })
-    expect(await act(idle, { type: 'arrange', order: order.slice(1) })).toEqual({
+    expect(await act(idle, { type: 'arrange', order: [order[0], order[0]] })).toEqual({
       status: 409,
       body: { error: 'bad-order' },
     })

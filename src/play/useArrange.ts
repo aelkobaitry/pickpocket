@@ -35,7 +35,7 @@ export function useArrange(game: PlayerView): ArrangeControls {
       try {
         await api.action({ type: 'arrange', order })
       } catch {
-        // Refused (the hand changed meanwhile) or unsent: the server's order stands.
+        // Refused (the game ended or you're out) or unsent: the server's order stands.
         if (!queued.current) setLocal(null)
       }
     }

@@ -300,7 +300,7 @@ describe('playing a card', () => {
       phase: { kind: 'over', winners: ['owl'], tie: false },
     })
     act(() => t.room.push(room('Owl', over)))
-    expect(screen.getByRole('group', { name: 'Your hand' })).not.toHaveAttribute('aria-description')
+    expect(screen.getByRole('group', { name: 'Your hand' })).not.toHaveAttribute('aria-describedby')
   })
 
   test.each([

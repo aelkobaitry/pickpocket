@@ -1,6 +1,3 @@
-// Arranging your hand: where a dragged card lands, how the others make room for it, and how an
-// order you set is kept while the server catches up.
-
 export function moveCard(ids: readonly string[], from: number, to: number): string[] {
   const next = ids.slice()
   if (from < 0 || from >= ids.length) return next

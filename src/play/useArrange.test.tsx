@@ -79,20 +79,28 @@ test('shows your order at once, sends it, and lets the server lead once it shows
   expect(ids(result.current.hand)).toEqual(START)
 })
 
-test('a card that arrives while the order is on its way lands at the right end', async () => {
+test('a draw that lands while the order is on its way keeps your order, new card at the right end', async () => {
   const { result, rerender, sent } = setup(GAME)
   act(() => result.current.arrange(MOVED))
   const drawn = { id: 'c99', kind: 'burn' }
-  rerender({
-    game: withHand(
-      GAME,
-      START.filter((id) => id !== 'c2'),
-      [drawn],
-    ),
-  })
-  expect(ids(result.current.hand)).toEqual(['c3', 'c1', 'c4', 'c5', 'c6', 'c7', 'c99'])
-  await act(async () => sent[0].answer(409))
-  expect(ids(result.current.hand)).toEqual(['c1', 'c3', 'c4', 'c5', 'c6', 'c7', 'c99'])
+  // The server played c2 for you and dealt c99 before your order reached it.
+  const raced = withHand(
+    GAME,
+    START.filter((id) => id !== 'c2'),
+    [drawn],
+  )
+  rerender({ game: raced })
+  const merged = ['c3', 'c1', 'c4', 'c5', 'c6', 'c7', 'c99']
+  expect(ids(result.current.hand)).toEqual(merged)
+  await act(async () => sent[0].answer())
+  expect(ids(result.current.hand)).toEqual(merged)
+  // The view from before the order landed still doesn't undo it.
+  rerender({ game: { ...raced } })
+  expect(ids(result.current.hand)).toEqual(merged)
+  const settled = withHand(raced, merged)
+  rerender({ game: settled })
+  expect(result.current.hand).toBe(settled.hand)
+  expect(sent).toHaveLength(1)
 })
 
 test('a refused order falls back to the server’s order', async () => {

@@ -541,8 +541,18 @@ describe('takeAction', () => {
     expect(takeAction(same, { type: 'arrange', order: current }, NOW)).toBeNull()
     expect(hasChanges(same)).toBe(false)
 
+    // An order from before a card arrived keeps that card at the right end.
+    const stale = draftOf(room(game), seated(3), other.id)
+    expect(
+      takeAction(stale, { type: 'arrange', order: [...order.slice(1), 'gone'] }, NOW),
+    ).toBeNull()
+    expect(stale.room.game!.seats.find((s) => s.id === other.id)!.hand.map((c) => c.id)).toEqual([
+      ...order.slice(1),
+      order[0],
+    ])
+
     const bad = draftOf(room(game), seated(3), other.id)
-    expect(takeAction(bad, { type: 'arrange', order: order.slice(1) }, NOW)).toMatchObject({
+    expect(takeAction(bad, { type: 'arrange', order: [order[0], order[0]] }, NOW)).toMatchObject({
       status: 409,
       code: 'bad-order',
     })

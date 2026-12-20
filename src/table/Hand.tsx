@@ -5,12 +5,12 @@ interface HandProps {
   label?: string
   // A card is being dragged to a new place.
   dragging?: boolean
-  // How to rearrange the hand, for screen readers.
-  hint?: string
+  // The id of an element that tells screen readers how to rearrange the hand.
+  describedBy?: string
   children: ReactNode
 }
 
-export function Hand({ label = 'Your hand', dragging = false, hint, children }: HandProps) {
+export function Hand({ label = 'Your hand', dragging = false, describedBy, children }: HandProps) {
   const count = Children.count(children)
   const row = useRef<HTMLDivElement>(null)
   const scrolls = useOverfull(row, count)
@@ -20,9 +20,9 @@ export function Hand({ label = 'Your hand', dragging = false, hint, children }: 
       className="hand"
       role="group"
       aria-label={label}
-      aria-description={hint}
+      aria-describedby={describedBy}
       data-scroll={scrolls || undefined}
-      data-dragging={dragging || undefined}
+      data-dragging={dragging ? '' : undefined}
       style={{ '--n': count } as CSSProperties}
     >
       {children}
