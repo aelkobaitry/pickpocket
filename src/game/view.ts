@@ -1,6 +1,7 @@
 import { RARITIES } from './cards.js'
 import type { Rarity } from './cards.js'
 import type { Card } from './deck.js'
+import { inIdOrder } from './deck.js'
 import type { CardChoice, GameState, LogEntry, Phase, Played, Seat } from './types.js'
 
 export interface SeatView {
@@ -159,14 +160,8 @@ function phaseView(state: GameState, me: Seat | undefined): PhaseView {
 function myCards(state: GameState, choice: CardChoice): MyChoiceView {
   const from = choice.pickFrom === 'own-hand' ? choice.seat : choice.pickFrom.seat
   const source = state.seats.find((s) => s.id === from)!
-  const cards = cardsOf(source.hand)
-  // Another seat's hand is in arrival order, which would reveal its draws and earlier picks.
-  if (from !== choice.seat) cards.sort((a, b) => byId(a.id, b.id))
+  const cards = cardsOf(from === choice.seat ? source.hand : inIdOrder(source.hand))
   return { kind: 'cards', count: choice.count, from, cards }
-}
-
-function byId(a: string, b: string): number {
-  return Number(a.slice(1)) - Number(b.slice(1)) || a.localeCompare(b)
 }
 
 function playedView(played: Played): PlayedView {

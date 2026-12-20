@@ -39,7 +39,7 @@ export interface PreviewOptions {
   marks?: boolean
   // The Dual Wield prompt, picking the card to play with it.
   pair?: boolean
-  // Full Combo's prompt for its second player, the first already picked.
+  // The prompt for a card's second player, the first already picked.
   combo?: boolean
   // Your optional play after an Adrenaline Rush, with End turn.
   more?: boolean
@@ -169,7 +169,6 @@ const DOUBLE_KIND = kindFor('double')
 const SHIELD_KIND = kindFor('shield')
 const COMBO_KIND = kindFor('combo')
 const RECYCLE_KIND = kindFor('all-discard')
-// The seat Full Combo's preview has already picked to take from.
 export const PREVIEW_FIRST_TARGET = 'p2'
 const NO_MARKS = { skipNext: false, extraTurns: 0, noDraw: false, turnPlays: 1 }
 const PREVIEW_CONFIG = {
@@ -270,7 +269,6 @@ function previewChoice(ids: string[], choice: PreviewChoice, hand: Card[]) {
     case 'wait':
       return { ...phase, choices: [one(ids[2], 1)] }
     case 'discard': {
-      // Magpie, who played it, discards too; Raven is shielded, and Fox has picked.
       const discarders = ids.filter((_, i) => i !== 3 && i !== 5)
       const choices = discarders.map((id) => one(id, 1, id === ids[2]))
       return {

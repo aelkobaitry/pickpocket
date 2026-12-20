@@ -8,6 +8,13 @@ export interface Card {
   art?: 'full'
 }
 
+// Ids are shuffled labels, so this order shows nothing; a hand's own order shows what arrived when.
+export function inIdOrder(cards: readonly Card[]): Card[] {
+  return cards
+    .slice()
+    .sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)) || a.id.localeCompare(b.id))
+}
+
 export interface DeckConfig {
   handSize: number
   pileSize: number

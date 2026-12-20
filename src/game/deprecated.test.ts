@@ -416,6 +416,26 @@ describe('Switcheroo', () => {
     expect(p0.map((e) => e.type === 'took' && e.cards?.length)).toEqual([5, undefined])
   })
 
+  test('each side gets the other hand in id order, not in the order its cards arrived', () => {
+    const mine = [...cards(SWITCHEROO), ...cards(BURGLE, 3).reverse()]
+    const theirs = cards(BURN, 4).reverse()
+    const state = table([mine, theirs, cards(BURGLE, 3)], 0, [])
+    const after = close(ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0)))
+    const gotTheirs = [...theirs].reverse()
+    const gotMine = mine.slice(1).reverse()
+    expect(hand(after, 0)).toEqual(ids(gotTheirs))
+    expect(hand(after, 1)).toEqual(ids(gotMine))
+    for (const [seat, got] of [
+      ['p0', gotTheirs],
+      ['p1', gotMine],
+    ] as const) {
+      const view = viewFor(after, seat)
+      expect(view.hand).toEqual(got)
+      const took = view.log.find((e) => e.type === 'took' && e.seat === seat)
+      expect(took).toMatchObject({ cards: got })
+    }
+  })
+
   test('played as the last card, it leaves the target empty, out when the turn ends', () => {
     const mine = cards(SWITCHEROO)
     const state = table([mine, cards(BURN, 4), cards(BURGLE, 3)], 0, [])
@@ -527,6 +547,21 @@ describe('Full Combo', () => {
     expect(since(turned, after)[0]).toMatchObject({ type: 'turned', seat: 'p2', target: 'p0' })
     expect(after.seats[0].hand).toHaveLength(2 - combo.take - combo.discard)
     expect(after.seats[2].hand).toHaveLength(3 + combo.take + combo.draw)
+    expect(hand(after, 1)).toEqual(ids(first))
+    expect(hand(after, 3)).toEqual(ids(fourth))
+  })
+
+  test('turned back by its player, both parts land on the Counterattacker, and the other player is left alone', () => {
+    const { first, second, fourth, state } = comboTable()
+    const mine = [...cards(COMBO.kind), ...cards(COUNTER), ...cards(BURGLE, 2)]
+    const start = patch(state, { p0: { hand: mine } })
+    const opened = ok(applyAction(start, play('p0', mine[0].id, 'p1', { secondTarget: 'p2' }), T0))
+    const turned = ok(applyAction(opened, counter('p2', second[0].id), T0 + 1))
+    const back = ok(applyAction(turned, counter('p0', mine[1].id), T0 + 2))
+    const after = close(back)
+    expect(since(back, after)[0]).toMatchObject({ type: 'turned', seat: 'p0', target: 'p2' })
+    expect(after.seats[2].hand).toHaveLength(3 - combo.take - combo.discard)
+    expect(after.seats[0].hand).toHaveLength(2 + combo.take + combo.draw)
     expect(hand(after, 1)).toEqual(ids(first))
     expect(hand(after, 3)).toEqual(ids(fourth))
   })

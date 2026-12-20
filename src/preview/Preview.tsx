@@ -122,7 +122,6 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
   )
 }
 
-// The prompt the first card in your hand opens; its buttons do nothing here.
 function PreviewPrompt({
   game,
   names,

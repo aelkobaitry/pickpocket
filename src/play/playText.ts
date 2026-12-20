@@ -71,7 +71,6 @@ export function startPlay(
   return { kind: 'pick', cardId, cardKind: card.kind, targets, ...paired, ...picked }
 }
 
-// What the target buttons pick: a card that takes two players asks for each in turn.
 export function aimText(cardKind: string, first?: string): string {
   if (!needsSecondTarget(cardKind)) return 'pick a player'
   const combo = effectOf(cardKind) === 'combo'
@@ -425,7 +424,6 @@ export function windowSummary(game: PlayerView, names: Names): WindowSummary | n
   }
 }
 
-// Full Combo aimed twice at one player names them once.
 function aimedAt(
   target: string | undefined,
   second: string | undefined,

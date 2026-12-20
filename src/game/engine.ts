@@ -9,7 +9,7 @@ import {
 } from './cards.js'
 import type { Rarity } from './cards.js'
 import type { Card, DeckList } from './deck.js'
-import { dealGame } from './deck.js'
+import { dealGame, inIdOrder } from './deck.js'
 import { nextInt, pickSome, seedFrom, shuffle } from './rng.js'
 import type {
   Action,
@@ -187,7 +187,7 @@ function play(state: GameState, action: PlayAction, now: number): ActionResult {
       return { ok: false, error: 'no-target-allowed' }
     }
     const legal = legalTargets(state, seat.id)
-    // Full Combo's second player may be the first one again.
+    // The rules let the second player be the first one again.
     for (const target of def.secondTarget
       ? [action.target, action.secondTarget]
       : [action.target]) {
@@ -479,7 +479,7 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
     case 'take-chosen': {
       if (!target || target.hand.length === 0) return []
       if (target.hand.length <= effect.count) {
-        moveCards(draft, target, player, target.hand, at)
+        moveCards(draft, target, player, inIdOrder(target.hand), at)
         return []
       }
       return [
@@ -493,7 +493,9 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
     case 'collect': {
       const givers = victims().filter((s) => s.hand.length > 0)
       for (const giver of givers) {
-        if (giver.hand.length <= effect.each) moveCards(draft, giver, player, giver.hand, at)
+        if (giver.hand.length <= effect.each) {
+          moveCards(draft, giver, player, inIdOrder(giver.hand), at)
+        }
       }
       return givers
         .filter((s) => s.hand.length > 0)
@@ -531,7 +533,7 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
     }
     case 'draw-discard': {
       if (effect.dropHand && player.hand.length > 0) {
-        discardCards(draft, player, player.hand, at)
+        discardCards(draft, player, inIdOrder(player.hand), at)
       }
       drawFromDiscard(draft, player, effect.count, at)
       return []
@@ -567,11 +569,10 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
       draft.log.push({ at, type: 'marked', seat: player.id, mark: 'extra-turn' })
       return []
     case 'all-discard': {
-      // The player discards too, a turned card's new player included.
       const hit = new Set([player, ...victims()])
       const discarders = draft.seats.filter((s) => hit.has(s) && s.hand.length > 0)
       for (const seat of discarders) {
-        if (seat.hand.length <= effect.each) discardCards(draft, seat, seat.hand, at)
+        if (seat.hand.length <= effect.each) discardCards(draft, seat, inIdOrder(seat.hand), at)
       }
       const choices: Choice[] = discarders
         .filter((s) => s.hand.length > 0)
@@ -590,8 +591,8 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
       return []
     case 'swap': {
       if (!target) return []
-      const mine = player.hand
-      const theirs = target.hand
+      const mine = inIdOrder(player.hand)
+      const theirs = inIdOrder(target.hand)
       if (theirs.length > 0) moveCards(draft, target, player, theirs, at)
       if (mine.length > 0) moveCards(draft, player, target, mine, at)
       return []

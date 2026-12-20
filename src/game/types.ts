@@ -43,7 +43,7 @@ export interface Played {
   seat: string
   card: Card
   target?: string
-  // Full Combo's player to discard from.
+  // The player to discard from, on a card that takes two players.
   secondTarget?: string
   // A Dual Wield played with the card, as one play.
   with?: Card
