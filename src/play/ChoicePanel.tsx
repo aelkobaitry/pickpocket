@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Card as CardData, PlayerView, Rarity } from '../game/index.js'
+import type { BlindPickView, Card as CardData, PlayerView, Rarity } from '../game/index.js'
 import { Card, RARITY_NAMES } from '../table/index.ts'
 import { CountdownBar } from './CountdownBar.tsx'
 import { choiceClock, choiceLength, choiceSummary, clockText, secondsLeftText } from './playText.ts'
@@ -86,6 +86,15 @@ export function ChoicePanel({ game, names, now, choice }: ChoicePanelProps) {
         />
       ) : mine?.kind === 'rarity' && choice ? (
         <RarityPick options={mine.options} played={summary.played} choice={choice} over={over} />
+      ) : mine?.kind === 'blind' && choice ? (
+        <BlindPick
+          picks={mine.picks}
+          game={game}
+          names={names}
+          played={summary.played}
+          choice={choice}
+          over={over}
+        />
       ) : (
         <p className="choice-waiting">{summary.waiting}</p>
       )}
@@ -162,8 +171,8 @@ function RarityPick({
   return (
     <>
       <p className="choice-played">
-        {played} You keep stealing while the card matches. At 0:00 a random rarity is picked for
-        you.
+        {played} Then you pick a face-down card, and if it matches you go again. At 0:00 a random
+        rarity is picked for you.
       </p>
       <div className="choice-rarities" role="group" aria-label="Rarities">
         {options.map((rarity) => (
@@ -184,6 +193,75 @@ function RarityPick({
           {choice.sent ? 'Sent. Waiting for the cards to move…' : 'Sending…'}
         </p>
       )}
+    </>
+  )
+}
+
+// Card backs in the order their owner arranged them; the view never says which card is where.
+function BlindPick({
+  picks,
+  game,
+  names,
+  played,
+  choice,
+  over,
+}: {
+  picks: readonly BlindPickView[]
+  game: PlayerView
+  names: Readonly<Record<string, string>>
+  played: string
+  choice: ChoiceControls
+  over: boolean
+}) {
+  const locked = choice.sending || choice.sent || over
+  const wanted = picks.reduce((sum, pick) => sum + pick.count, 0)
+  const done = choice.spots.reduce((sum, row) => sum + row.length, 0)
+  let state = `${done} of ${wanted} picked`
+  if (choice.sent) state = 'Sent. Waiting for the cards to move…'
+  return (
+    <>
+      <p className="choice-played">
+        {played} Face down, in the order their owner arranged them. At 0:00 a random pick is made
+        for you.
+      </p>
+      <div className="blind-rows">
+        {picks.map((pick, i) => {
+          const owner = pick.from === game.you ? 'Your' : `${names[pick.from] ?? 'Player'}’s`
+          const row = choice.spots[i] ?? []
+          const full = pick.count > 1 && row.length >= pick.count
+          return (
+            <div key={pick.from} className="blind-row" data-from={pick.from}>
+              <p className="blind-row-label">
+                {owner} hand: pick {pick.count} of {pick.size}
+              </p>
+              <div className="blind-cards" role="group" aria-label={`${owner} face-down cards`}>
+                {Array.from({ length: pick.size }, (_, spot) => (
+                  <Card
+                    key={spot}
+                    size="small"
+                    label={`${owner} card ${spot + 1} of ${pick.size}, face down`}
+                    selected={row.includes(spot)}
+                    disabled={locked}
+                    unavailable={full && !row.includes(spot)}
+                    onClick={() => choice.toggleSpot(i, spot)}
+                  />
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <div className="choice-actions">
+        <span className="choice-count">{state}</span>
+        <button
+          type="button"
+          className="button button-small button-primary"
+          disabled={!choice.ready || over}
+          onClick={choice.confirm}
+        >
+          {choice.sending ? 'Sending…' : 'Confirm'}
+        </button>
+      </div>
     </>
   )
 }

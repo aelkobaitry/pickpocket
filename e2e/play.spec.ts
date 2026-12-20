@@ -28,22 +28,15 @@ async function join(page: Page, nickname: string): Promise<void> {
 }
 
 // Not Adrenaline Rush, whose optional second play would hold the turn for another minute, nor
-// City Tax, whose givers get a minute to pick. A Giant Shield leaves the discard pile once it resolves.
-const TARGETED = [
-  'burgle',
-  'pickpocket',
-  'burn',
-  'purify',
-  'rough-em-up',
-  'looting-spree',
-  'apprehend',
-]
+// City Tax, whose givers get a minute to pick, nor the cards that can pick again and again
+// (Rough 'Em Up, Looting Spree, Corpse Explosion). A Giant Shield leaves the discard pile once it
+// resolves.
+const TARGETED = ['burgle', 'pickpocket', 'burn', 'purify', 'apprehend']
 const PREFERRED = [
   ...TARGETED,
   'decoy-trap',
   'counterattack',
   'scavenge',
-  'corpse-explosion',
   'raise-dead',
   'giant-shield',
 ]

@@ -12,11 +12,14 @@ interface Marked<T> {
 
 export interface ChoiceControls {
   picked: string[]
+  // A face-down pick: the places picked in each hand, in the order the view lists the hands.
+  spots: number[][]
   sending: boolean
   sent: boolean
   ready: boolean
   error: string | null
   toggle(cardId: string): void
+  toggleSpot(pick: number, spot: number): void
   confirm(): void
   // For a rarity pick, which is sent on the press.
   pickRarity(rarity: Rarity): void
@@ -31,6 +34,7 @@ export function keyOf(game: PlayerView): string {
 export function useChoice(game: PlayerView): ChoiceControls {
   const { api, serverNow } = useRoom()
   const [picked, setPicked] = useState<Marked<string[]> | null>(null)
+  const [spots, setSpots] = useState<Marked<number[][]> | null>(null)
   const [error, setError] = useState<Marked<string> | null>(null)
   const [sent, setSent] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -47,11 +51,21 @@ export function useChoice(game: PlayerView): ChoiceControls {
   const open = () => deadline !== null && deadline > serverNow()
   useRenderAt(deadline, serverNow)
 
+  const blind = asked?.kind === 'blind' ? asked : undefined
   const ids = new Set(mine?.cards.map((card) => card.id))
   const chosen = picked !== null && picked.at === at ? picked.value.filter((id) => ids.has(id)) : []
+  const places = (blind?.picks ?? []).map((pick, i) =>
+    spots !== null && spots.at === at
+      ? (spots.value[i] ?? []).filter((spot) => spot < pick.size)
+      : [],
+  )
   const done = sent === at
-  const free = mine !== undefined && !sending && !done && open()
-  const ready = free && chosen.length === mine.count
+  const free = (mine !== undefined || blind !== undefined) && !sending && !done && open()
+  const ready =
+    free &&
+    (mine
+      ? chosen.length === mine.count
+      : blind!.picks.every((pick, i) => places[i].length === pick.count))
 
   async function send(action: ClientAction) {
     if (busy.current) return
@@ -72,28 +86,41 @@ export function useChoice(game: PlayerView): ChoiceControls {
 
   return {
     picked: chosen,
+    spots: places,
     sending,
     sent: done,
     ready,
     error: error !== null && error.at === at ? error.value : null,
     toggle(cardId) {
-      if (!free || busy.current || !ids.has(cardId)) return
-      let next: string[]
-      if (chosen.includes(cardId)) next = chosen.filter((id) => id !== cardId)
-      else if (mine.count === 1) next = [cardId]
-      else if (chosen.length < mine.count) next = [...chosen, cardId]
-      else return
+      if (!free || !mine || busy.current || !ids.has(cardId)) return
+      const next = toggled(chosen, cardId, mine.count)
+      if (next === null) return
       setPicked({ value: next, at })
       setError(null)
     },
+    toggleSpot(pick, spot) {
+      const hand = blind?.picks[pick]
+      if (!free || !hand || busy.current || spot < 0 || spot >= hand.size) return
+      const next = toggled(places[pick], spot, hand.count)
+      if (next === null) return
+      setSpots({ value: places.map((row, i) => (i === pick ? next : row)), at })
+      setError(null)
+    },
     confirm() {
-      if (ready && open() && !busy.current && latest.current === at) {
-        void send({ type: 'choose', cardIds: chosen })
-      }
+      if (!ready || !open() || busy.current || latest.current !== at) return
+      void send(blind ? { type: 'choose', spots: places } : { type: 'choose', cardIds: chosen })
     },
     pickRarity(rarity) {
       if (asked?.kind !== 'rarity' || sending || done || !open() || busy.current) return
       if (latest.current === at) void send({ type: 'pickRarity', rarity })
     },
   }
+}
+
+// A one-card pick swaps on a press; a bigger one fills up to its count.
+function toggled<T>(chosen: readonly T[], item: T, count: number): T[] | null {
+  if (chosen.includes(item)) return chosen.filter((x) => x !== item)
+  if (count === 1) return [item]
+  if (chosen.length < count) return [...chosen, item]
+  return null
 }

@@ -199,6 +199,44 @@ test.each([
   expect(screen.getByRole('region', { name: heading })).toHaveTextContent(text)
 })
 
+test('the face-down previews let you pick places and show the waiting side', () => {
+  const { unmount } = render(<Preview mode="blind" />)
+  const panel = screen.getByRole('region', { name: 'Pick 2 cards from Fox’s hand.' })
+  const backs = within(panel).getAllByRole('button', { name: /^Fox’s card / })
+  expect(backs).toHaveLength(5)
+  act(() => backs[0].click())
+  act(() => backs[4].click())
+  expect(backs[4]).toHaveAttribute('aria-pressed', 'true')
+  expect(within(panel).getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  unmount()
+
+  render(<Preview mode="blind-wait" />)
+  expect(screen.getByRole('region', { name: 'Magpie played Burgle at you.' })).toHaveTextContent(
+    'Magpie is picking from your hand…',
+  )
+})
+
+test('the explosion preview picks from each hand in its second round', () => {
+  render(<Preview mode="blind-explosion" />)
+  const panel = screen.getByRole('region', {
+    name: 'Explosion 2: pick 1 card from each player to discard.',
+  })
+  expect(within(panel).getAllByRole('button', { name: /^Magpie’s card / })).toHaveLength(7)
+  expect(within(panel).getAllByRole('button', { name: /^Fox’s card / })).toHaveLength(5)
+  expect(
+    screen.getByText(/^Explosion 2: Your Corpse Explosion goes off again\./),
+  ).toBeInTheDocument()
+})
+
+test('the loot-again preview asks for a rarity after a match', () => {
+  render(<Preview mode="loot-again" />)
+  expect(
+    screen.getByRole('region', {
+      name: 'It matched. Pick a rarity again to loot from Fox’s hand.',
+    }),
+  ).toBeInTheDocument()
+})
+
 test('the game-over previews show the result and the next game', () => {
   const { unmount } = render(<Preview mode="over" />)
   expect(screen.getByRole('heading', { name: 'Fox won the game.' })).toBeInTheDocument()

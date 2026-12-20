@@ -453,6 +453,50 @@ button.card[aria-disabled='true'] {
   filter: saturate(0.6) brightness(0.9);
 }
 
+/* Face-down picks scroll sideways inside the panel, so a big hand never widens the page. */
+.blind-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-height: min(40dvh, 16rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* One row and a peek at the next, as for face-up picks. */
+@media (max-width: 767px), (max-height: 599px) {
+  .blind-rows {
+    max-height: calc(max(44px, var(--card-w-small)) * 1.9 + 44px);
+  }
+}
+
+.blind-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.blind-row-label {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--on-felt);
+}
+
+.blind-cards {
+  display: flex;
+  gap: 6px;
+  contain: inline-size;
+  padding: calc(var(--card-w) * 0.18) 4px 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.blind-cards > .card {
+  --w: max(44px, var(--card-w-small));
+}
+
 .choice-rarities {
   display: flex;
   flex-wrap: wrap;
@@ -568,6 +612,12 @@ button.card[aria-disabled='true'] {
 
   .play-status > .choice-panel,
   .play-status > .over-panel {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .blind-rows {
     flex: 0 1 auto;
     min-height: 0;
     max-height: none;

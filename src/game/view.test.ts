@@ -9,7 +9,15 @@ import {
 } from './cards'
 import type { DeckList } from './deck'
 import { advance, applyAction, legalTargets, legalTargetsAmong, newGame } from './engine'
-import type { ActionResult, CardChoice, Choice, GameState, LogEntry, Phase } from './types'
+import type {
+  ActionResult,
+  BlindChoice,
+  CardChoice,
+  Choice,
+  GameState,
+  LogEntry,
+  Phase,
+} from './types'
 import type { PhaseView, PlayerView } from './view'
 import { viewFor } from './view'
 import { canCounterAmong } from './window'
@@ -120,6 +128,21 @@ function step(s: GameState, r: (n: number) => number): GameState {
     if (choice.kind === 'rarity') {
       const rarity = RARITIES[r(RARITIES.length)]
       return ok(applyAction(s, { type: 'pickRarity', seat: choice.seat, rarity }, at))
+    }
+    if (choice.kind === 'blind') {
+      const mine = phase.choices.filter(
+        (c): c is BlindChoice => c.kind === 'blind' && !c.picked && c.seat === choice.seat,
+      )
+      const spots = mine.map((c) => {
+        const size = handOf(s, c.from).length
+        const places: number[] = []
+        while (places.length < c.count) {
+          const spot = r(size)
+          if (!places.includes(spot)) places.push(spot)
+        }
+        return places
+      })
+      return ok(applyAction(s, { type: 'choose', seat: choice.seat, spots }, at))
     }
     const pool = handOf(s, sourceSeat(choice))
     const cardIds: string[] = []

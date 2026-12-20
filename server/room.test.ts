@@ -562,7 +562,8 @@ describe('takeAction', () => {
   it('settles the room in the same save when a pick ends the game', () => {
     const base = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const loot = { id: 't', kind: 'looting-spree' }
-    const hand = ['a', 'b', 'c', 'd'].map((id) => ({ id, kind: 'burgle' }))
+    // A last card is pulled without a face-down pick, so the rarity pick ends the game.
+    const hand = [{ id: 'a', kind: 'burgle' }]
     const game: GameState = {
       ...base,
       seats: [
@@ -577,6 +578,7 @@ describe('takeAction', () => {
         strike: { player: 's0', target: 's1', turned: false },
         repeats: 0,
         choices: [{ kind: 'rarity', seat: 's0' }],
+        step: { kind: 'pull' },
         deadline: NOW + 10_000,
       },
     }

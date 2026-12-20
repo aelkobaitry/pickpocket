@@ -25,7 +25,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
 }
 
 // Bumped when a stored game can no longer be read by this code, so the server clears it.
-export const RULES = 5
+export const RULES = 6
 
 export interface Seat {
   id: string
@@ -81,7 +81,31 @@ export interface RarityChoice {
   picked?: Rarity
 }
 
-export type Choice = CardChoice | RarityChoice
+// A face-down pick from another seat's hand: the picker gets the cards at the places they pick,
+// in the order that seat arranged its hand.
+export interface BlindChoice {
+  kind: 'blind'
+  seat: string
+  from: string
+  count: number
+  // Card ids, fixed when the pick arrives so a later arrange can't change them.
+  picked?: string[]
+  // The picked cards go to the discard pile instead of to the strike's player.
+  discard?: true
+}
+
+export type Choice = CardChoice | RarityChoice | BlindChoice
+
+// What a card does once the open picks are in, for effects that run in several picks.
+export type Step =
+  | { kind: 'skip' }
+  | { kind: 'steal' }
+  | { kind: 'pull' }
+  | { kind: 'match'; rarity: Rarity }
+  | { kind: 'explode'; round: number }
+  | { kind: 'chain' }
+  | { kind: 'combo-discard' }
+  | { kind: 'draw' }
 
 export type Phase =
   | { kind: 'play'; deadline: number; optional?: true }
@@ -93,6 +117,8 @@ export type Phase =
       // Strikes still to run after this one.
       repeats: number
       choices: Choice[]
+      // Left out when the picks end the effect.
+      step?: Step
       deadline: number
     }
   | { kind: 'over'; winners: string[]; tie: boolean }
@@ -119,6 +145,7 @@ export type LogEntry = { at: number } & (
   | { type: 'took'; seat: string; from: string; count: number; cards?: Card[] }
   | { type: 'drew'; seat: string; count: number; cards?: Card[] }
   | { type: 'burned'; seat: string; cards: Card[] }
+  | { type: 'explosion'; seat: string; card: Card; round: number }
   | { type: 'out'; seats: string[] }
   | { type: 'over'; winners: string[]; tie: boolean }
 )
@@ -154,11 +181,21 @@ export interface EndTurnAction {
   seat: string
 }
 
-export interface ChooseAction {
+export interface ChooseCardsAction {
   type: 'choose'
   seat: string
   cardIds: string[]
 }
+
+// A face-down pick: for each of the seat's open face-down picks, in the order the view lists
+// them, the places picked in that hand, counted from 0 at its left end.
+export interface ChooseSpotsAction {
+  type: 'choose'
+  seat: string
+  spots: number[][]
+}
+
+export type ChooseAction = ChooseCardsAction | ChooseSpotsAction
 
 export interface PickRarityAction {
   type: 'pickRarity'
@@ -222,6 +259,7 @@ export type EngineError =
   | 'duplicate-card'
   | 'bad-rarity'
   | 'bad-order'
+  | 'bad-spot'
   | 'unknown-action'
 
 export type ActionResult = { ok: true; state: GameState } | { ok: false; error: EngineError }

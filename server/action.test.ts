@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_HAND, MAX_ID_LENGTH, MAX_PICKS, parsePlayerAction } from './action.js'
+import { MAX_HAND, MAX_ID_LENGTH, MAX_PICKS, MAX_SEATS, parsePlayerAction } from './action.js'
 import { ApiError } from './errors.js'
 
 function refusal(value: unknown): string | undefined {
@@ -47,6 +47,14 @@ describe('parsePlayerAction', () => {
     expect(parsePlayerAction({ type: 'choose', cardIds: [] })).toEqual({
       type: 'choose',
       cardIds: [],
+    })
+    expect(parsePlayerAction({ type: 'choose', spots: [[0, 3]], seat: 'x' })).toEqual({
+      type: 'choose',
+      spots: [[0, 3]],
+    })
+    expect(parsePlayerAction({ type: 'choose', spots: [[1], [MAX_HAND - 1]] })).toEqual({
+      type: 'choose',
+      spots: [[1], [MAX_HAND - 1]],
     })
     expect(parsePlayerAction({ type: 'endTurn', seat: 'x', cardId: 'c1' })).toEqual({
       type: 'endTurn',
@@ -100,6 +108,16 @@ describe('parsePlayerAction', () => {
       { type: 'pickRarity', rarity: ['rare'] },
       { type: 'choose', cardIds: ['c1', 2] },
       { type: 'choose', cardIds: Array.from({ length: MAX_PICKS + 1 }, (_, i) => `c${i}`) },
+      { type: 'choose', spots: [] },
+      { type: 'choose', spots: [0, 1] },
+      { type: 'choose', spots: [[0]], cardIds: ['c1'] },
+      { type: 'choose', spots: [[-1]] },
+      { type: 'choose', spots: [[1.5]] },
+      { type: 'choose', spots: [['0']] },
+      { type: 'choose', spots: [[MAX_HAND]] },
+      { type: 'choose', spots: [Array.from({ length: MAX_PICKS + 1 }, (_, i) => i)] },
+      { type: 'choose', spots: Array.from({ length: MAX_SEATS + 1 }, () => [0]) },
+      { type: 'choose', spots: 'all' },
       { type: 'arrange' },
       { type: 'arrange', order: 'c1' },
       { type: 'arrange', order: ['c1', 2] },
