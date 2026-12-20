@@ -11,7 +11,7 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 ## A turn
 
 - Draw a card if the pile has any, then play exactly one card, unless a card lets you play more.
-- A turn lasts 60 seconds. If it runs out, a random card is played at a random player.
+- A turn lasts 60 seconds, except each player's first turn of the game, which lasts 2 minutes. A skipped turn doesn't count as that first turn. If a turn runs out, a random card is played at a random player.
 - Hands are hidden; everyone sees how many cards each player holds.
 - Every card played opens a 7-second window, in which anyone may cancel it with a Decoy Trap, and a player it hits may turn it with a Counterattack.
 - Running out of cards in the middle of a turn isn't out. Anyone with no cards when a turn ends is out. The last player holding cards wins; players who go out together at the end tie.
@@ -19,7 +19,7 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 ## Picks
 
 - Picking a card from another player's hand (Pickpocket) or a rarity (Looting Spree): 15 seconds.
-- Picking a card from your own hand to give up (City Tax) or to discard (Recycle): 5 minutes, so it can be a tactical choice.
+- Picking a card from your own hand to give up (City Tax) or to discard (Recycle): 1 minute, so it can be a tactical choice.
 - When a pick runs out, it is made at random.
 - Letting a pick from your own hand run out counts as a missed turn, the same as letting your turn run out: you are marked away, and your turns and picks are made at random after a moment until you are back at the table.
 
@@ -31,7 +31,7 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 - Dual Wield: another card's effect runs twice, at the same player if it can. It can't be paired with a Decoy Trap, a Counterattack or another Dual Wield.
 - No Retreat: for the rest of the game you draw from neither pile, and you may play two cards a turn, this one counting as the first. The second play is optional: you may end your turn after one.
 - No Retreat played as an extra play (after Adrenaline Rush, say) still gives its own extra play that turn, so that turn can have three plays. Open point for the owner: this is how the game plays today, not a ruling.
-- Tactical Planning: you take an extra turn straight after this one, with its own draw.
+- Tactical Planning: no extra turn now. When your turn next comes round, you take two turns in a row, each with its own draw (if the pile has cards) and its own full time. Apprehended before then, you lose one of the two and still get the other. Two Tactical Plannings stack (three turns in a row), and one played with a Dual Wield counts as two. One played during those turns plans for the rotation after.
 - Apprehend: the player's next turn is skipped, draw included.
 - Scavenge and Raise Dead: if the discard pile holds fewer cards than they draw, take what is there.
 - Corpse Explosion: repeats each time it leaves someone with no cards.
@@ -42,7 +42,7 @@ Six cards from the slides' deprecated section are in the game but switched off i
 
 Where a card's text left a choice, the engine reads it as below. Each is an open point for the owner, not a ruling.
 
-- Recycle: everyone still in and not shielded, you included, discards a card of their own choice, all at once (the 5-minute pick); someone holding one card discards it straight away. Then you shuffle the discard pile and draw 3, or what is there. A Counterattack makes it the Counterattacker's Recycle aimed at you alone: the two of you each discard one and the Counterattacker draws 3; nobody else discards. Under No Retreat everyone still discards, but you draw nothing.
+- Recycle: everyone still in and not shielded, you included, discards a card of their own choice, all at once (the 1-minute pick); someone holding one card discards it straight away. Then you shuffle the discard pile and draw 3, or what is there. A Counterattack makes it the Counterattacker's Recycle aimed at you alone: the two of you each discard one and the Counterattacker draws 3; nobody else discards. Under No Retreat everyone still discards, but you draw nothing.
 - Rapid Strikes: it repeats while you hold another card of the same kind as the one just taken. Cards taken earlier in the same Rapid Strikes count as copies.
 - Wildfire: it repeats while you hold a card of the same kind as each card just discarded. Two discarded cards of the same kind need only one copy in your hand.
 - Blazing Uppercut: "8 or more" is counted before anything is discarded.

@@ -58,6 +58,8 @@ export function newGame(
       away: false,
       skipNext: false,
       extraTurns: 0,
+      plannedTurns: 0,
+      firstTurnOver: false,
       noDraw: false,
       turnPlays: 1,
     })),
@@ -145,7 +147,7 @@ type WindowPhase = Extract<Phase, { kind: 'window' }>
 type ChoicePhase = Extract<Phase, { kind: 'choice' }>
 
 // The owner's away rule: letting an own-hand pick run out counts as a missed turn, so a player
-// who walked off doesn't hold up each later pick for its full 5 minutes.
+// who walked off doesn't hold up each later pick for its full length.
 function markMissedOwnPicks(draft: GameState, phase: ChoicePhase): void {
   for (const choice of phase.choices) {
     if (choice.picked === undefined && choice.kind === 'cards' && choice.pickFrom === 'own-hand') {
@@ -565,7 +567,7 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
       return []
     }
     case 'extra-turn':
-      player.extraTurns += 1
+      player.plannedTurns += 1
       draft.log.push({ at, type: 'marked', seat: player.id, mark: 'extra-turn' })
       return []
     case 'all-discard': {
@@ -786,6 +788,7 @@ function passTurn(draft: GameState, at: number, auto: boolean): void {
 }
 
 function endOfTurn(draft: GameState, openedAt: number): void {
+  draft.seats[draft.turn.seat].firstTurnOver = true
   const emptied = draft.seats.filter((s) => !s.out && s.hand.length === 0)
   if (emptied.length > 0) {
     for (const seat of emptied) {
@@ -823,6 +826,8 @@ function endOfTurn(draft: GameState, openedAt: number): void {
       return
     }
     seat.skipNext = false
+    // A skip costs one turn: turns planned for this rotation still follow it.
+    if (!extra) planTurns(seat)
     dropShield(draft, seat)
     draft.log.push({ at: openedAt, type: 'skipped', seat: seat.id })
   }
@@ -831,6 +836,7 @@ function endOfTurn(draft: GameState, openedAt: number): void {
 function startTurn(draft: GameState, index: number, openedAt: number, extra = false): void {
   const seat = draft.seats[index]
   dropShield(draft, seat)
+  if (!extra) planTurns(seat)
   draft.turn = { seat: index, bonusPlays: seat.turnPlays - 1 }
   const drawn: Card | undefined = seat.noDraw ? undefined : draft.drawPile[0]
   if (drawn) {
@@ -845,6 +851,11 @@ function startTurn(draft: GameState, index: number, openedAt: number, extra = fa
     ...(extra ? { extra } : {}),
   })
   draft.phase = { kind: 'play', deadline: openedAt + playLength(draft, seat) }
+}
+
+function planTurns(seat: Seat): void {
+  seat.extraTurns += seat.plannedTurns
+  seat.plannedTurns = 0
 }
 
 function dropShield(draft: GameState, seat: Seat): void {
@@ -869,7 +880,8 @@ function toPlayed(
 }
 
 function playLength(state: GameState, seat: Seat): number {
-  return seat.away ? state.config.botDelayMs : state.config.turnMs
+  if (seat.away) return state.config.botDelayMs
+  return seat.firstTurnOver ? state.config.turnMs : state.config.firstTurnMs
 }
 
 function seatById(state: GameState, id: string): Seat {

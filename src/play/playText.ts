@@ -239,7 +239,7 @@ export function logText(
         return `${possessive(game, names, entry.seat)} next turn will be skipped.`
       }
       if (entry.mark === 'extra-turn') {
-        return `${who(entry.seat, true)} will take an extra turn.`
+        return `${who(entry.seat, true)} will take an extra turn next time round.`
       }
       const plays = game.seats.find((s) => s.id === entry.seat)?.turnPlays ?? 2
       return `${who(entry.seat, true)} can’t draw for the rest of the game, but may play ${plays} cards a turn.`

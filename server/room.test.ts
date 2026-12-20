@@ -192,7 +192,7 @@ describe('applyPresence', () => {
     const turn = game.seats[game.turn.seat].id
     const people = seated(3).map((p) => (p.id === turn ? { ...p, away: true } : p))
     const caller = people.find((p) => p.id !== turn)!.id
-    const deadline = NOW + game.config.turnMs
+    const deadline = NOW + game.config.firstTurnMs
     expect(game.phase).toEqual({ kind: 'play', deadline })
 
     const early = draftOf(room(game), people, caller)
@@ -212,7 +212,7 @@ describe('applyPresence', () => {
     const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const turn = game.seats[game.turn.seat].id
     const caller = game.seats.find((s) => s.id !== turn)!.id
-    const deadline = NOW + game.config.turnMs
+    const deadline = NOW + game.config.firstTurnMs
     const timedOut = draftOf(room(game), seated(3), caller)
     applyPresence(timedOut, deadline)
     const missed = timedOut.room.game!

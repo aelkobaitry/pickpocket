@@ -155,7 +155,7 @@ test('the seat marks preview shows each mark and its log line', () => {
   expect(screen.getByRole('group', { name: /^Magpie, .*No Retreat/ })).toBeInTheDocument()
   expect(screen.getByRole('group', { name: /^Fox, .*Skips turn/ })).toBeInTheDocument()
   expect(screen.getByRole('group', { name: /^Raven, .*Extra turn/ })).toBeInTheDocument()
-  expect(screen.getByText('Raven will take an extra turn.')).toBeInTheDocument()
+  expect(screen.getByText('Raven will take an extra turn next time round.')).toBeInTheDocument()
 })
 
 test('the choice previews ask the picker, with cards to pick that can be tried', () => {

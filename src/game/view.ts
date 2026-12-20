@@ -12,6 +12,7 @@ export interface SeatView {
   inFront: Card[]
   away: boolean
   skipNext: boolean
+  // Turns still to come back to back: those due now plus those planned for the next rotation.
   extraTurns: number
   noDraw: boolean
   turnPlays: number
@@ -107,7 +108,7 @@ function seatView(seat: Seat): SeatView {
     inFront: cardsOf(seat.inFront),
     away: seat.away,
     skipNext: seat.skipNext,
-    extraTurns: seat.extraTurns,
+    extraTurns: seat.extraTurns + seat.plannedTurns,
     noDraw: seat.noDraw,
     turnPlays: seat.turnPlays,
   }

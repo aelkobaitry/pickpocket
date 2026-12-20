@@ -5,6 +5,8 @@ import type { RngState } from './rng.js'
 
 export interface GameConfig extends DeckConfig {
   turnMs: number
+  // Each seat's first turn of the game, so a new player can read their cards.
+  firstTurnMs: number
   windowMs: number
   choiceMs: number
   // A pick from your own hand, such as which card to give up, is worth thinking over.
@@ -15,14 +17,15 @@ export interface GameConfig extends DeckConfig {
 export const DEFAULT_GAME_CONFIG: GameConfig = {
   ...DEFAULT_DECK_CONFIG,
   turnMs: 60_000,
+  firstTurnMs: 120_000,
   windowMs: 7_000,
   choiceMs: 15_000,
-  ownChoiceMs: 300_000,
+  ownChoiceMs: 60_000,
   botDelayMs: 1_500,
 }
 
 // Bumped when a stored game can no longer be read by this code, so the server clears it.
-export const RULES = 4
+export const RULES = 5
 
 export interface Seat {
   id: string
@@ -34,6 +37,10 @@ export interface Seat {
   away: boolean
   skipNext: boolean
   extraTurns: number
+  // Tactical Planning: added to extraTurns when this seat's next turn in rotation starts or is skipped.
+  plannedTurns: number
+  // Set when this seat's first turn ends; a skipped turn never started, so it doesn't count.
+  firstTurnOver: boolean
   noDraw: boolean
   // Plays each turn allows; only the first is required.
   turnPlays: number

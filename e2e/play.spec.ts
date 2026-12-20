@@ -27,8 +27,8 @@ async function join(page: Page, nickname: string): Promise<void> {
   await box.press('Enter')
 }
 
-// Not Adrenaline Rush, whose optional second play would hold the turn for a minute, nor City Tax,
-// whose givers get minutes to pick. A Giant Shield leaves the discard pile once it resolves.
+// Not Adrenaline Rush, whose optional second play would hold the first turn for two minutes, nor
+// City Tax, whose givers get a minute to pick. A Giant Shield leaves the discard pile once it resolves.
 const TARGETED = [
   'burgle',
   'pickpocket',
@@ -95,7 +95,7 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
     const mover = players[turn]
     const others = players.filter((_, i) => i !== turn)
     await expect(mover.getByText('Your turn: play a card.')).toBeVisible()
-    await expect(mover.getByRole('timer')).toHaveText(/^[01]:\d\d$/)
+    await expect(mover.getByRole('timer')).toHaveText(/^[0-2]:\d\d$/)
     for (const other of others) {
       await expect(other.getByText(`Waiting for ${names[turn]} to play a card…`)).toBeVisible(SOON)
     }
