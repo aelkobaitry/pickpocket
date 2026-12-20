@@ -133,7 +133,7 @@ function step(s: GameState, r: (n: number) => number): GameState {
 }
 
 const GAMES: [number, number][] = [2, 3, 4, 5, 6].flatMap((players) =>
-  [0, 1, 2, 3].map((seed): [number, number] => [players, seed]),
+  [0, 1, 2, 3, 4, 5].map((seed): [number, number] => [players, seed]),
 )
 
 function* states(players: number, seed: number): Generator<GameState> {
@@ -332,12 +332,12 @@ describe('viewFor', () => {
     expect(view.discardTop).toBeNull()
     expect(view.discardCount).toBe(0)
     expect(view.turn).toEqual({ seat: state.seats[state.turn.seat].id, bonusPlays: 0 })
-    expect(view.phase).toEqual({ kind: 'play', deadline: T0 + 60_000 })
+    expect(view.phase).toEqual({ kind: 'play', deadline: T0 + 120_000 })
     expect(view.config).toEqual({
       turnMs: 60_000,
       windowMs: 7_000,
       choiceMs: 15_000,
-      ownChoiceMs: 300_000,
+      ownChoiceMs: 60_000,
       botDelayMs: 1_500,
     })
   })

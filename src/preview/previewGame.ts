@@ -188,7 +188,7 @@ const PREVIEW_CONFIG = {
   turnMs: 60_000,
   windowMs: 7_000,
   choiceMs: 15_000,
-  ownChoiceMs: 300_000,
+  ownChoiceMs: 60_000,
   botDelayMs: 1_500,
 }
 // Magpie is under No Retreat, Fox skips their next turn and Raven has an extra turn coming.

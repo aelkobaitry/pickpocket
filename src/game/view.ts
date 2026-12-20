@@ -12,6 +12,7 @@ export interface SeatView {
   inFront: Card[]
   away: boolean
   skipNext: boolean
+  // Extra turns due now plus those Tactical Planning has planned for the seat's next rotation.
   extraTurns: number
   noDraw: boolean
   turnPlays: number
@@ -106,8 +107,8 @@ function seatView(seat: Seat): SeatView {
     shielded: seat.shielded,
     inFront: cardsOf(seat.inFront),
     away: seat.away,
-    skipNext: seat.skipNext,
-    extraTurns: seat.extraTurns,
+    skipNext: !seat.out && seat.skipNext,
+    extraTurns: seat.out ? 0 : seat.extraTurns + seat.plannedTurns,
     noDraw: seat.noDraw,
     turnPlays: seat.turnPlays,
   }

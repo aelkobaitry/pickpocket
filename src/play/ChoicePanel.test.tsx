@@ -71,7 +71,7 @@ test('the countdown runs on the given clock, and at zero nothing can be picked',
   for (const button of picks()) expect(button).toBeDisabled()
 })
 
-test('a card to give up from your own hand gets five minutes, shown as minutes and seconds', () => {
+test('a card to give up from your own hand gets a minute, shown as minutes and seconds', () => {
   vi.useFakeTimers()
   let now = 0
   const tax = { seat: 'fox', card: { id: 'c91', kind: 'city-tax' } }
@@ -84,17 +84,17 @@ test('a card to give up from your own hand gets five minutes, shown as minutes a
       strike: strikeOf(tax),
       choices: [{ seat: 'owl', kind: 'cards', count: 1, own: true, answered: false }],
       mine: { kind: 'cards', count: 1, from: 'owl', cards },
-      deadline: 300_000,
+      deadline: 60_000,
     },
   })
   render(<ChoicePanel game={game} names={NAMES} now={() => now} choice={controls()} />)
   const timer = screen.getByRole('timer')
-  expect(timer).toHaveTextContent('5:00')
-  expect(timer).toHaveAccessibleName('Pick countdown, 5 minutes left')
+  expect(timer).toHaveTextContent('1:00')
+  expect(timer).toHaveAccessibleName('Pick countdown, 1 minute left')
   now = 47_500
   act(() => vi.advanceTimersByTime(250))
-  expect(timer).toHaveTextContent('4:13')
-  expect(timer).toHaveAccessibleName('Pick countdown, 4 minutes 13 seconds left')
+  expect(timer).toHaveTextContent('0:13')
+  expect(timer).toHaveAccessibleName('Pick countdown, 13 seconds left')
 })
 
 test('a choice left only to away givers starts its bar full on the bot delay', () => {

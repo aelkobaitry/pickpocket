@@ -20,7 +20,7 @@ import { viewFor } from './view'
 
 const T0 = 1_000_000
 const SEED = [1, 2, 3, 4]
-const { turnMs, windowMs, botDelayMs, ownChoiceMs } = DEFAULT_GAME_CONFIG
+const { turnMs, firstTurnMs, windowMs, botDelayMs, ownChoiceMs } = DEFAULT_GAME_CONFIG
 
 const DECK: DeckList = Object.fromEntries(CARD_DEFS.map((d) => [d.kind, 4]))
 const DECK_TOTAL = CARD_DEFS.length * 4
@@ -42,7 +42,13 @@ function table(hands: Card[][], turn = 0, drawPile: Card[] = cards(SELF, 5)): Ga
   const base = newGame(ids(hands.length), SEED, T0, DECK)
   return {
     ...base,
-    seats: base.seats.map((s, i) => ({ ...s, hand: hands[i], out: hands[i].length === 0 })),
+    // A table mid-game: every seat has had its first, longer turn.
+    seats: base.seats.map((s, i) => ({
+      ...s,
+      hand: hands[i],
+      out: hands[i].length === 0,
+      firstTurnOver: true,
+    })),
     drawPile,
     turn: { seat: turn, bonusPlays: 0 },
     phase: { kind: 'play', deadline: T0 + turnMs },
@@ -85,10 +91,10 @@ describe('newGame', () => {
     const first = state.turn.seat
     state.seats.forEach((s, i) => expect(s.hand).toHaveLength(i === first ? 8 : 7))
     expect(state.drawPile).toHaveLength(12 - 1)
-    expect(state.rules).toBe(4)
+    expect(state.rules).toBe(5)
     expect(state.discard).toEqual([])
     expect(state.turn.bonusPlays).toBe(0)
-    expect(state.phase).toEqual({ kind: 'play', deadline: T0 + turnMs })
+    expect(state.phase).toEqual({ kind: 'play', deadline: T0 + firstTurnMs })
     expect(state.log).toEqual([{ at: T0, type: 'turn', seat: `p${first}`, drew: true }])
   })
 
@@ -144,8 +150,9 @@ describe('newGame', () => {
   })
 
   test('takes config overrides', () => {
-    const state = newGame(ids(3), SEED, T0, DECK, { turnMs: 5_000 })
+    const state = newGame(ids(3), SEED, T0, DECK, { firstTurnMs: 5_000, turnMs: 9_000 })
     expect(state.phase).toEqual({ kind: 'play', deadline: T0 + 5_000 })
+    expect(state.config.turnMs).toBe(9_000)
     expect(state.config.windowMs).toBe(DEFAULT_GAME_CONFIG.windowMs)
   })
 })
@@ -287,6 +294,78 @@ describe('turns', () => {
   })
 })
 
+describe('first turns', () => {
+  test('lengths: a first turn is 2 minutes, a later one 1 minute', () => {
+    expect(firstTurnMs).toBe(120_000)
+    expect(turnMs).toBe(60_000)
+  })
+
+  test("each seat's first turn gets firstTurnMs, and its later turns turnMs", () => {
+    let s = newGame(ids(3), SEED, T0, { [SELF]: 40 })
+    const first = s.turn.seat
+    let at = T0
+    for (let k = 0; k < 3; k++) {
+      expect(s.phase).toEqual({ kind: 'play', deadline: at + firstTurnMs })
+      const seat = s.seats[s.turn.seat]
+      s = resolved(s, play(seat.id, seat.hand[0].id), at + 5)
+      at += 5 + windowMs
+    }
+    expect(s.turn.seat).toBe(first)
+    expect(s.phase).toEqual({ kind: 'play', deadline: at + turnMs })
+    expect(s.seats.every((seat) => seat.firstTurnOver)).toBe(true)
+  })
+
+  test('an optional play in a first turn gets turnMs', () => {
+    const state: GameState = {
+      ...patch(table([cards(SELF, 3), cards(SELF, 2), cards(SELF, 2)], 0), {
+        p0: { firstTurnOver: false },
+      }),
+      turn: { seat: 0, bonusPlays: 1 },
+    }
+    const after = resolved(state, play('p0', hand(state, 0)[0]), T0)
+    expect(after.phase).toEqual({
+      kind: 'play',
+      deadline: T0 + windowMs + turnMs,
+      optional: true,
+    })
+  })
+
+  test('a skipped first turn is not used up: the next turn the seat starts is its first', () => {
+    const state = patch(table([cards(SELF, 3), cards(SELF, 3), cards(SELF, 3)], 0), {
+      p1: { firstTurnOver: false, skipNext: true },
+    })
+    let s = resolved(state, play('p0', hand(state, 0)[0]), T0)
+    expect(s.log.map((e) => e.type)).toEqual(['play', 'skipped', 'turn'])
+    expect(s.turn.seat).toBe(2)
+    expect(s.seats[1].firstTurnOver).toBe(false)
+    s = resolved(s, play('p2', hand(s, 2)[0]), T0 + windowMs)
+    s = resolved(s, play('p0', hand(s, 0)[0]), T0 + 2 * windowMs)
+    expect(s.turn.seat).toBe(1)
+    expect(s.phase).toEqual({ kind: 'play', deadline: T0 + 3 * windowMs + firstTurnMs })
+  })
+
+  test('an away seat still gets the bot delay on its first turn', () => {
+    const state = patch(table([cards(SELF, 2), cards(SELF, 2), cards(SELF, 2)], 0), {
+      p1: { firstTurnOver: false, away: true },
+    })
+    const after = resolved(state, play('p0', hand(state, 0)[0]), T0)
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + windowMs + botDelayMs })
+    // The turn played for them counts as their first: back at the table, they get turnMs.
+    const played = advance(
+      advance(after, T0 + windowMs + botDelayMs),
+      T0 + 2 * windowMs + botDelayMs,
+    )
+    expect(played.seats[1].firstTurnOver).toBe(true)
+  })
+
+  test('a first turn that runs out auto-plays at firstTurnMs', () => {
+    const state = newGame(ids(3), SEED, T0, { [SELF]: 40 })
+    expect(advance(state, T0 + firstTurnMs - 1)).toBe(state)
+    const after = advance(state, T0 + firstTurnMs)
+    expect(after.log.at(-1)).toMatchObject({ at: T0 + firstTurnMs, type: 'play', auto: true })
+  })
+})
+
 describe('going out and winning', () => {
   test('a seat that plays its last card goes out and the turn moves on', () => {
     const state = table([cards(SELF, 1), cards(SELF, 2), cards(SELF, 2), cards(SELF, 2)], 0)
@@ -386,7 +465,7 @@ describe('going out and winning', () => {
 describe('advance', () => {
   test('returns the same state while no deadline has passed', () => {
     const state = newGame(ids(3), SEED, T0, DECK)
-    expect(advance(state, T0 + turnMs - 1)).toBe(state)
+    expect(advance(state, T0 + firstTurnMs - 1)).toBe(state)
     const over: GameState = { ...state, phase: { kind: 'over', winners: ['p0'], tie: false } }
     expect(advance(over, T0 + 10 * turnMs)).toBe(over)
   })
@@ -493,8 +572,8 @@ describe('advance', () => {
     const state = newGame(ids(3), SEED, T0, { [SELF]: 40 })
     const seat = state.seats[state.turn.seat]
     const late = play(seat.id, seat.hand[0].id)
-    expect(errorOf(applyAction(state, late, T0 + turnMs))).toBe('wrong-phase')
-    expect(errorOf(applyAction(state, late, T0 + turnMs + windowMs))).toBe('not-your-turn')
+    expect(errorOf(applyAction(state, late, T0 + firstTurnMs))).toBe('wrong-phase')
+    expect(errorOf(applyAction(state, late, T0 + firstTurnMs + windowMs))).toBe('not-your-turn')
   })
 })
 
@@ -1290,6 +1369,7 @@ describe('isCurrentGame', () => {
     expect(isCurrentGame({})).toBe(false)
     const { rules: _, ...older } = game
     expect(isCurrentGame(older)).toBe(false)
+    expect(isCurrentGame({ ...game, rules: game.rules - 1 })).toBe(false)
     const oldCards = patch(game, { p1: { hand: [{ id: 'c1', kind: 'rummage' }] } })
     expect(isCurrentGame(oldCards)).toBe(false)
     expect(isCurrentGame({ ...game, discard: [{ id: 'c2', kind: 'alibi' }] })).toBe(false)
@@ -1373,6 +1453,11 @@ describe('choice deadlines', () => {
       }),
     )
     expect(results.size).toBeGreaterThan(1)
+  })
+
+  test('a pick from your own hand lasts 1 minute', () => {
+    expect(ownChoiceMs).toBe(60_000)
+    expect(cityTaxTable().phase).toMatchObject({ kind: 'choice', deadline: T0 + 60_000 })
   })
 
   test('a choice waiting only on away seats uses the bot delay', () => {
@@ -1948,11 +2033,15 @@ describe('setAway', () => {
   })
 
   test('a present player who times out auto-plays at exactly turnMs', () => {
-    const state = newGame(ids(4), SEED, T0, DECK)
+    const state = table([cards(SELF, 3), cards(SELF, 3), cards(SELF, 3)], 0)
     expect(advance(state, T0 + turnMs - 1)).toBe(state)
     const after = advance(state, T0 + turnMs)
-    const seat = state.seats[state.turn.seat].id
-    expect(after.log.at(-1)).toMatchObject({ at: T0 + turnMs, type: 'play', seat, auto: true })
+    expect(after.log.at(-1)).toMatchObject({
+      at: T0 + turnMs,
+      type: 'play',
+      seat: 'p0',
+      auto: true,
+    })
     expect(after.phase).toMatchObject({ kind: 'window', deadline: T0 + turnMs + windowMs })
   })
 
@@ -2034,7 +2123,9 @@ function phaseLength(state: GameState): number {
   const isAway = (id: string) => state.seats.find((seat) => seat.id === id)!.away
   if (phase.kind === 'window') return config.windowMs
   if (phase.kind === 'play') {
-    return isAway(state.seats[state.turn.seat].id) ? config.botDelayMs : config.turnMs
+    const seat = state.seats[state.turn.seat]
+    if (isAway(seat.id)) return config.botDelayMs
+    return seat.firstTurnOver || phase.optional ? config.turnMs : config.firstTurnMs
   }
   if (phase.kind === 'choice') {
     if (phase.choices.every((c) => isAway(c.seat))) return config.botDelayMs
@@ -2082,7 +2173,7 @@ describe('away players in whole games', () => {
     const until = T0 + 40 * (turnMs + windowMs)
     const atOnce = advance(start, until)
     let stepped = start
-    let elapsed = turnMs
+    let elapsed = firstTurnMs
     while (stepped.phase.kind !== 'over' && deadlineOf(stepped) <= until) {
       const passed = deadlineOf(stepped)
       expect(passed).toBe(T0 + elapsed)

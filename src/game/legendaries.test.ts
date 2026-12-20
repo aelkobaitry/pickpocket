@@ -44,7 +44,13 @@ function table(hands: Card[][], turn = 0, drawPile: Card[] = cards(SHIELD, 5)): 
   )
   return {
     ...base,
-    seats: base.seats.map((s, i) => ({ ...s, hand: hands[i], out: hands[i].length === 0 })),
+    // A table mid-game: every seat has had its first, longer turn.
+    seats: base.seats.map((s, i) => ({
+      ...s,
+      hand: hands[i],
+      out: hands[i].length === 0,
+      firstTurnOver: true,
+    })),
     drawPile,
     turn: { seat: turn, bonusPlays: 0 },
     phase: { kind: 'play', deadline: T0 + turnMs },
@@ -598,49 +604,126 @@ describe('Dual Wield', () => {
     expect(after.turn.seat).toBe(2)
   })
 
-  test('with Tactical Planning: two extra turns', () => {
-    const mine = [...cards(WIELD), ...cards(PLANNING), ...cards(SHIELD, 3)]
+  test('with Tactical Planning: three turns in a row next rotation', () => {
+    const mine = [...cards(WIELD), ...cards(PLANNING), ...cards(SHIELD, 4)]
     const state = table([mine, cards(SHIELD, 2), cards(SHIELD, 2)], 0)
     let s = close(ok(applyAction(state, play('p0', mine[1].id, undefined, mine[0].id), T0)))
-    expect(s.turn.seat).toBe(0)
-    expect(s.seats[0].extraTurns).toBe(1)
-    s = close(ok(applyAction(s, play('p0', mine[2].id), T0 + windowMs)))
-    expect(s.turn.seat).toBe(0)
-    s = close(ok(applyAction(s, play('p0', mine[3].id), T0 + 2 * windowMs)))
     expect(s.turn.seat).toBe(1)
+    expect(s.seats[0]).toMatchObject({ plannedTurns: 2, extraTurns: 0 })
+    s = close(ok(applyAction(s, play('p1', hand(s, 1)[0]), T0 + windowMs)))
+    s = close(ok(applyAction(s, play('p2', hand(s, 2)[0]), T0 + 2 * windowMs)))
+    expect(turnsIn(s).slice(-3)).toEqual([['p1'], ['p2'], ['p0']])
+    for (let k = 0; k < 3; k++) {
+      expect(s.turn.seat).toBe(0)
+      s = close(ok(applyAction(s, play('p0', hand(s, 0)[0]), T0 + (3 + k) * windowMs)))
+    }
+    expect(s.turn.seat).toBe(1)
+    expect(turnsIn(s).slice(-4)).toEqual([['p0'], ['p0', true], ['p0', true], ['p1']])
   })
 })
 
+function turnsIn(state: GameState): [string, true?][] {
+  return state.log.flatMap((e): [string, true?][] =>
+    e.type === 'turn' ? [e.extra ? [e.seat, true] : [e.seat]] : [],
+  )
+}
+
 describe('Tactical Planning', () => {
-  test('the player takes another full turn right after, with its own draw', () => {
-    const mine = [...cards(PLANNING), ...cards(SHIELD)]
-    const pile = cards(SHIELD, 3)
-    const state = table([mine, cards(SHIELD, 2), cards(SHIELD, 2)], 0, pile)
-    const after = close(ok(applyAction(state, play('p0', mine[0].id), T0)))
-    expect(since(state, after).slice(1)).toEqual([
+  test('no turn now: the next rotation gives two turns in a row, each with its own draw', () => {
+    const mine = [...cards(PLANNING), ...cards(SHIELD, 2), ...cards(PLANNING)]
+    const pile = cards(SHIELD, 6)
+    const state = table([mine, cards(SHIELD, 3), cards(SHIELD, 3)], 0, pile)
+    let s = close(ok(applyAction(state, play('p0', mine[0].id), T0)))
+    expect(since(state, s).slice(1)).toEqual([
       { at: T0 + windowMs, type: 'marked', seat: 'p0', mark: 'extra-turn' },
-      { at: T0 + windowMs, type: 'turn', seat: 'p0', drew: true, extra: true },
+      { at: T0 + windowMs, type: 'turn', seat: 'p1', drew: true },
     ])
-    expect(hand(after, 0)).toEqual([mine[1].id, pile[0].id])
-    expect(after.seats[0].extraTurns).toBe(0)
-    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + windowMs + turnMs })
-    expect(viewFor(after, 'p2').log.at(-1)).toEqual({
-      at: T0 + windowMs,
-      type: 'turn',
-      seat: 'p0',
-      drew: true,
-      extra: true,
-    })
+    expect(s.seats[0]).toMatchObject({ plannedTurns: 1, extraTurns: 0 })
+    expect(viewFor(s, 'p2').seats[0].extraTurns).toBe(1)
+
+    s = close(ok(applyAction(s, play('p1', hand(s, 1)[0]), T0 + windowMs)))
+    const before = s
+    s = close(ok(applyAction(s, play('p2', hand(s, 2)[0]), T0 + 2 * windowMs)))
+    let at = T0 + 3 * windowMs
+    expect(since(before, s).at(-1)).toEqual({ at, type: 'turn', seat: 'p0', drew: true })
+    expect(s.seats[0]).toMatchObject({ plannedTurns: 0, extraTurns: 1 })
+    expect(viewFor(s, 'p2').seats[0].extraTurns).toBe(1)
+    expect(s.phase).toEqual({ kind: 'play', deadline: at + turnMs })
+
+    s = close(ok(applyAction(s, play('p0', mine[1].id), at)))
+    at += windowMs
+    expect(s.log.at(-1)).toEqual({ at, type: 'turn', seat: 'p0', drew: true, extra: true })
+    expect(viewFor(s, 'p2').log.at(-1)).toEqual(s.log.at(-1))
+    expect(s.seats[0].extraTurns).toBe(0)
+    expect(s.phase).toEqual({ kind: 'play', deadline: at + turnMs })
+    expect(hand(s, 0)).toEqual([mine[2].id, mine[3].id, pile[2].id, pile[3].id])
+
+    // Planned during one of those turns, it waits for the rotation after.
+    s = close(ok(applyAction(s, play('p0', mine[3].id), at)))
+    expect(s.turn.seat).toBe(1)
+    expect(s.seats[0]).toMatchObject({ plannedTurns: 1, extraTurns: 0 })
   })
 
-  test('cancelled, it gives no extra turn', () => {
+  test('two in one turn stack: three turns in a row next rotation', () => {
+    const mine = [...cards(PLANNING, 2), ...cards(SHIELD, 3)]
+    const state: GameState = {
+      ...table([mine, cards(SHIELD, 2), cards(SHIELD, 2)], 0),
+      turn: { seat: 0, bonusPlays: 1 },
+    }
+    let s = close(ok(applyAction(state, play('p0', mine[0].id), T0)))
+    s = close(ok(applyAction(s, play('p0', mine[1].id), T0 + windowMs)))
+    expect(s.turn.seat).toBe(1)
+    expect(s.seats[0].plannedTurns).toBe(2)
+    s = close(ok(applyAction(s, play('p1', hand(s, 1)[0]), T0 + 2 * windowMs)))
+    s = close(ok(applyAction(s, play('p2', hand(s, 2)[0]), T0 + 3 * windowMs)))
+    for (let k = 0; k < 3; k++) {
+      expect(s.turn.seat).toBe(0)
+      s = close(ok(applyAction(s, play('p0', hand(s, 0)[0]), T0 + (4 + k) * windowMs)))
+    }
+    expect(s.turn.seat).toBe(1)
+    expect(turnsIn(s).slice(-4)).toEqual([['p0'], ['p0', true], ['p0', true], ['p1']])
+  })
+
+  test('Apprehended before those turns, the player loses one and still gets the other', () => {
+    const mine = [...cards(PLANNING), ...cards(SHIELD, 3)]
+    const theirs = [...cards(APPREHEND), ...cards(SHIELD)]
+    const pile = cards(SHIELD, 6)
+    const state = table([mine, theirs, cards(SHIELD, 3)], 0, pile)
+    let s = close(ok(applyAction(state, play('p0', mine[0].id), T0)))
+    s = close(ok(applyAction(s, play('p1', theirs[0].id, 'p0'), T0 + windowMs)))
+    expect(s.seats[0]).toMatchObject({ skipNext: true, plannedTurns: 1 })
+    const before = s
+    s = close(ok(applyAction(s, play('p2', hand(s, 2)[0]), T0 + 2 * windowMs)))
+    const at = T0 + 3 * windowMs
+    expect(since(before, s).slice(1)).toEqual([
+      { at, type: 'skipped', seat: 'p0' },
+      { at, type: 'turn', seat: 'p0', drew: true, extra: true },
+    ])
+    expect(s.seats[0]).toMatchObject({ skipNext: false, plannedTurns: 0, extraTurns: 0 })
+    expect(s.phase).toEqual({ kind: 'play', deadline: at + turnMs })
+    s = close(ok(applyAction(s, play('p0', hand(s, 0)[0]), at)))
+    expect(s.turn.seat).toBe(1)
+  })
+
+  test('played as the last card, the player goes out and takes no planned turn', () => {
+    const mine = cards(PLANNING)
+    const state = table([mine, cards(SHIELD, 3), cards(SHIELD, 3)], 0, [])
+    let s = close(ok(applyAction(state, play('p0', mine[0].id), T0)))
+    expect(s.seats[0].out).toBe(true)
+    expect(viewFor(s, 'p1').seats[0].extraTurns).toBe(0)
+    s = close(ok(applyAction(s, play('p1', hand(s, 1)[0]), T0 + windowMs)))
+    s = close(ok(applyAction(s, play('p2', hand(s, 2)[0]), T0 + 2 * windowMs)))
+    expect(s.turn.seat).toBe(1)
+  })
+
+  test('cancelled, it plans no turn', () => {
     const mine = [...cards(PLANNING), ...cards(SHIELD)]
     const theirs = [...cards(DECOY), ...cards(SHIELD)]
     const state = table([mine, theirs, cards(SHIELD, 2)], 0)
     const s = ok(applyAction(state, play('p0', mine[0].id), T0))
     const after = close(ok(applyAction(s, alibi('p1', theirs[0].id), T0 + 1)))
     expect(after.turn.seat).toBe(1)
-    expect(after.seats[0].extraTurns).toBe(0)
+    expect(after.seats[0]).toMatchObject({ plannedTurns: 0, extraTurns: 0 })
   })
 })
 

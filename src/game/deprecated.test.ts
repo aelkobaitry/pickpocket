@@ -49,7 +49,13 @@ function table(hands: Card[][], turn = 0, drawPile: Card[] = cards(SHIELD, 5)): 
   )
   return {
     ...base,
-    seats: base.seats.map((s, i) => ({ ...s, hand: hands[i], out: hands[i].length === 0 })),
+    // A table mid-game: every seat has had its first, longer turn.
+    seats: base.seats.map((s, i) => ({
+      ...s,
+      hand: hands[i],
+      out: hands[i].length === 0,
+      firstTurnOver: true,
+    })),
     drawPile,
     turn: { seat: turn, bonusPlays: 0 },
     phase: { kind: 'play', deadline: T0 + turnMs },

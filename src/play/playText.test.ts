@@ -859,7 +859,7 @@ describe('the new legendaries', () => {
     ).toEqual([
       'Owl’s next turn will be skipped.',
       'Owl’s turn was skipped.',
-      'You will take an extra turn.',
+      'You will take an extra turn next time round.',
       'You take an extra turn.',
       null,
       'Cat can’t draw for the rest of the game, but may play 2 cards a turn.',
