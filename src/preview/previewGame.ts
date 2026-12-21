@@ -1,6 +1,7 @@
 import deckFile from '../../config/deck.json' with { type: 'json' }
 import { CARD_DEFS, RARITIES } from '../game/index.js'
 import type { Card, LogEntry, PlayedView, PlayerView } from '../game/index.js'
+import { motionScript } from './motionScript.ts'
 
 export const PREVIEW_NAMES = ['Wren', 'Magpie', 'Fox', 'Raven', 'Otter', 'Badger', 'Heron', 'Lynx']
 const COUNTS = [7, 5, 8, 3, 0]
@@ -61,6 +62,8 @@ export interface PreviewOptions {
   nextCount?: number
   // The discard pile's cards on show, with this many in the pile.
   discardShown?: number
+  // Your turn has just started: you drew and have a card to play.
+  yours?: boolean
 }
 
 export function previewGame(
@@ -79,6 +82,7 @@ export function previewGame(
     choice,
     nextCount,
     discardShown,
+    yours = false,
   }: PreviewOptions = {},
 ) {
   const ids = Array.from({ length: players }, (_, i) => `p${i}`)
@@ -138,6 +142,11 @@ export function previewGame(
     game.log.push({ at: 9, type: 'play', ...game.phase.played })
   }
   if (marks) game.log.push(...marksLog(ids))
+  if (yours) {
+    game.turn = { seat: ids[0], bonusPlays: 0 }
+    game.phase = { kind: 'play', deadline: PREVIEW_NOW + 42_000 }
+    game.log.push({ at: 9, type: 'turn', seat: ids[0], drew: true })
+  }
   if (pair || combo) game.phase = { kind: 'play', deadline: PREVIEW_NOW + 38_000 }
   if (retreat) {
     game.phase = { kind: 'play', deadline: PREVIEW_NOW + 51_000, optional: true }
@@ -515,6 +524,7 @@ export function previewOver(variant: PreviewOver): PreviewOverGame {
 
 export type PreviewSetup =
   | { kind: 'cards' }
+  | { kind: 'motion' }
   | { kind: 'table'; players: number; options: PreviewOptions }
   | { kind: 'over'; variant: PreviewOver }
 
@@ -545,6 +555,8 @@ export function previewSetup(mode: string): PreviewSetup {
     options,
   })
   if (mode === 'cards') return { kind: 'cards' }
+  if (mode === 'motion') return { kind: 'motion' }
+  if (mode === 'your-turn') return table(4, { yours: true })
   if (mode === 'hand') return table(4, { handSize: 20, nextCount: 16 })
   if (mode === 'huge') return table(4, { handSize: 45, nextCount: 30 })
   if (mode === 'watch') return table(6, { watching: true })
@@ -568,8 +580,13 @@ export function previewSetup(mode: string): PreviewSetup {
   return table(Math.min(6, Math.max(2, Number.parseInt(mode, 10) || 6)))
 }
 
+export function previewMotion() {
+  return motionScript(previewGame(4), PREVIEW_NOW)
+}
+
 export function previewView(mode: string): PlayerView | null {
   const setup = previewSetup(mode)
+  if (setup.kind === 'motion') return previewMotion().beats[0].game
   if (setup.kind === 'over') return previewOver(setup.variant).game
   if (setup.kind === 'table') return previewGame(setup.players, setup.options).game
   return null

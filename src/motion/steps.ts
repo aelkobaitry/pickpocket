@@ -1,0 +1,206 @@
+import type { Card, LogEntry, PlayerView } from '../game/index.js'
+
+// Where a card is on the table. A seat that is you means your hand.
+export type Spot =
+  { at: 'deck' } | { at: 'discard' } | { at: 'seat'; seat: string } | { at: 'front'; seat: string }
+
+export interface Flight {
+  from: Spot
+  to: Spot
+  // The face this viewer may see; null flies a back the whole way.
+  card: Card | null
+  // Starts as a back and turns face up on the way.
+  turn?: true
+  // One of your own cards leaving your hand, so it lifts from its place there.
+  fromCard?: string
+  // One arriving in your hand, so it lands on its place there.
+  toCard?: string
+}
+
+export type MotionStep =
+  | { kind: 'move'; flights: Flight[]; bursts?: string[] }
+  // A card played: it lifts from the player, shows large in the middle, then lands.
+  | { kind: 'play'; flight: Flight; with?: Flight }
+  | { kind: 'banner'; text: string }
+
+const DECK: Spot = { at: 'deck' }
+const DISCARD: Spot = { at: 'discard' }
+const seatSpot = (seat: string): Spot => ({ at: 'seat', seat })
+
+// The steps that show how the table got from one view to the next, from the log entries added in
+// between. Only what the newer view lets this viewer see is used.
+export function motionSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
+  if (prev.you !== next.you || !continues(prev.log, next.log)) return []
+  const added = next.log.slice(prev.log.length)
+  if (added.length === 0) return []
+  const you = next.you
+  const known = new Set((prev.hand ?? []).map((c) => c.id))
+  const held = new Set((next.hand ?? []).map((c) => c.id))
+  const named = new Set<string>()
+  for (const entry of added) {
+    if (entry.type === 'took' || entry.type === 'drew') entry.cards?.forEach((c) => named.add(c.id))
+    if (entry.type === 'play' || entry.type === 'alibi' || entry.type === 'counter') {
+      named.add(entry.card.id)
+      if (entry.type === 'play' && entry.with) named.add(entry.with.id)
+    }
+    if (entry.type === 'burned') entry.cards.forEach((c) => named.add(c.id))
+  }
+  // Your draws from the deck are the new cards in your hand that no entry names.
+  const drawn = (next.hand ?? []).filter((c) => !known.has(c.id) && !named.has(c.id))
+  // Cards that left your hand to another player, whose entries don't name them for you.
+  const given = (prev.hand ?? []).filter((c) => !held.has(c.id) && !named.has(c.id))
+
+  const steps: MotionStep[] = []
+  const shieldsDropped = droppedShields(prev, next)
+  let dropsPlaced = shieldsDropped.length === 0
+  const placeDrops = () => {
+    if (dropsPlaced) return
+    dropsPlaced = true
+    steps.push({ kind: 'move', flights: shieldsDropped })
+  }
+
+  const start = prev.log.length
+  for (let i = 0; i < added.length; i++) {
+    const entry = added[i]
+    switch (entry.type) {
+      case 'turn':
+        placeDrops()
+        if (entry.drew) steps.push({ kind: 'move', flights: [draw(entry.seat, you, drawn)] })
+        break
+      case 'skipped':
+        placeDrops()
+        break
+      case 'play':
+      case 'alibi':
+      case 'counter': {
+        const shielded = next.seats.some(
+          (s) => s.id === entry.seat && s.inFront.some((c) => c.id === entry.card.id),
+        )
+        const to: Spot = shielded ? { at: 'front', seat: entry.seat } : DISCARD
+        const flight = leave(entry.seat, you, entry.card, to)
+        const step: MotionStep = { kind: 'play', flight }
+        if (entry.type === 'play' && entry.with) {
+          step.with = leave(entry.seat, you, entry.with, DISCARD)
+        }
+        steps.push(step)
+        break
+      }
+      case 'explosion':
+        steps.push({ kind: 'banner', text: `Explosion ${entry.round}` })
+        break
+      case 'took':
+      case 'drew':
+      case 'burned': {
+        // Entries of one kind in a row happened at once, so they move together.
+        const run: LogEntry[] = [entry]
+        while (i + 1 < added.length && added[i + 1].type === entry.type) run.push(added[++i])
+        const flights = run.flatMap((e) => moves(e, you, given))
+        const step: MotionStep = { kind: 'move', flights }
+        if (entry.type === 'burned' && next.log[start + i - run.length]?.type === 'explosion') {
+          step.bursts = [...new Set(run.map((e) => ('seat' in e ? e.seat : '')))]
+        }
+        if (flights.length > 0) steps.push(step)
+        break
+      }
+    }
+  }
+  placeDrops()
+  return steps
+}
+
+// The newer log carries on from the older one, so its new entries are what happened in between.
+export function continues(prev: readonly LogEntry[], next: readonly LogEntry[]): boolean {
+  if (next.length < prev.length) return false
+  if (prev.length === 0) return true
+  const a = prev[prev.length - 1]
+  const b = next[prev.length - 1]
+  return a.at === b.at && a.type === b.type
+}
+
+function draw(seat: string, you: string | null, drawn: Card[]): Flight {
+  if (seat !== you) return { from: DECK, to: seatSpot(seat), card: null }
+  const card = drawn.shift()
+  if (!card) return { from: DECK, to: seatSpot(seat), card: null }
+  return { from: DECK, to: seatSpot(seat), card, turn: true, toCard: card.id }
+}
+
+// A card everyone sees, leaving a player's hand: a back from another player's fan turns face up.
+function leave(seat: string, you: string | null, card: Card, to: Spot): Flight {
+  if (seat === you) return { from: seatSpot(seat), to, card, fromCard: card.id }
+  return { from: seatSpot(seat), to, card, turn: true }
+}
+
+function moves(entry: LogEntry, you: string | null, given: Card[]): Flight[] {
+  switch (entry.type) {
+    case 'took':
+      return Array.from({ length: entry.count }, (_, k): Flight => {
+        const flight: Flight = { from: seatSpot(entry.from), to: seatSpot(entry.seat), card: null }
+        const mine = entry.seat === you ? entry.cards?.[k] : undefined
+        if (mine) Object.assign(flight, { card: mine, turn: true, toCard: mine.id })
+        const gone = entry.from === you ? given.shift() : undefined
+        if (gone) flight.fromCard = gone.id
+        return flight
+      })
+    case 'drew':
+      return Array.from({ length: entry.count }, (_, k): Flight => {
+        const mine = entry.seat === you ? entry.cards?.[k] : undefined
+        return mine
+          ? { from: DISCARD, to: seatSpot(entry.seat), card: mine, toCard: mine.id }
+          : { from: DISCARD, to: seatSpot(entry.seat), card: null }
+      })
+    case 'burned':
+      return entry.cards.map((card) => leave(entry.seat, you, card, DISCARD))
+    default:
+      return []
+  }
+}
+
+// A Giant Shield goes from in front of its seat to the discard pile when that seat's turn comes.
+function droppedShields(prev: PlayerView, next: PlayerView): Flight[] {
+  const onPile = new Set(next.discard.map((c) => c.id))
+  return prev.seats.flatMap((before) => {
+    const after = next.seats.find((s) => s.id === before.id)
+    const still = new Set(after?.inFront.map((c) => c.id) ?? [])
+    return before.inFront
+      .filter((c) => !still.has(c.id) && onPile.has(c.id))
+      .map((card): Flight => ({ from: { at: 'front', seat: before.id }, to: DISCARD, card }))
+  })
+}
+
+// Every flight in the steps, in order.
+export function flightsOf(step: MotionStep): Flight[] {
+  if (step.kind === 'banner') return []
+  if (step.kind === 'move') return step.flights
+  return step.with ? [step.flight, step.with] : [step.flight]
+}
+
+// What the table holds back until the steps land: cards on their way to a seat's fan, your hand or
+// the discard pile.
+export interface Held {
+  seats: Record<string, number>
+  hand: string[]
+  discard: number
+}
+
+export const NOTHING_HELD: Held = { seats: {}, hand: [], discard: 0 }
+
+export function heldBy(steps: readonly MotionStep[], you: string | null): Held {
+  const held: Held = { seats: {}, hand: [], discard: 0 }
+  for (const flight of steps.flatMap(flightsOf)) addHeld(held, flight, you, 1)
+  return held
+}
+
+export function addHeld(held: Held, flight: Flight, you: string | null, sign: 1 | -1): Held {
+  const { to } = flight
+  if (to.at === 'discard') held.discard = Math.max(0, held.discard + sign)
+  else if (to.at === 'seat' && to.seat === you) {
+    if (flight.toCard) {
+      held.hand =
+        sign > 0 ? [...held.hand, flight.toCard] : held.hand.filter((id) => id !== flight.toCard)
+    }
+  } else if (to.at === 'seat') {
+    const n = Math.max(0, (held.seats[to.seat] ?? 0) + sign)
+    held.seats = { ...held.seats, [to.seat]: n }
+  }
+  return held
+}

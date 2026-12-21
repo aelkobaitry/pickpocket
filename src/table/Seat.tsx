@@ -10,9 +10,11 @@ interface SeatProps extends Partial<SeatMarks> {
   name: string
   count: number
   inFront?: readonly CardData[]
+  // Cards on their way to this seat, not yet in its fan.
+  held?: number
 }
 
-export function Seat({ id, name, count, inFront = [], ...marks }: SeatProps) {
+export function Seat({ id, name, count, inFront = [], held = 0, ...marks }: SeatProps) {
   const tags = seatTags(marks)
   const shown = tags.filter((tag) => tag !== 'Their turn' && tag !== 'Your turn')
   return (
@@ -33,7 +35,7 @@ export function Seat({ id, name, count, inFront = [], ...marks }: SeatProps) {
       style={frontCount(inFront)}
     >
       <div className="seat-cards">
-        <CardFan count={count} />
+        <CardFan count={count} held={held} />
         <InFront cards={inFront} />
       </div>
       <span className="seat-name">{name}</span>

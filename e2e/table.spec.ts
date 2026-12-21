@@ -72,7 +72,9 @@ test('every player sees the table and their own hand, and a latecomer watches', 
       const cards = hand.locator('button.card[data-face="up"]')
       await expect(cards).toHaveCount(myTurn ? 8 : 7)
       handSizes.push(myTurn ? 8 : 7)
-      await expect(player.locator('.table-turn')).toContainText(myTurn ? 'Your turn' : /’s turn$/)
+      // Your turn shows over your hand while you have a card to play; anyone else's in the header.
+      if (myTurn) await expect(player.locator('.turn-pill')).toContainText('Your turn')
+      else await expect(player.locator('.table-turn')).toContainText(/’s turn$/)
 
       const seats = player.locator('.seat-slot .seat')
       await expect(seats).toHaveCount(2)

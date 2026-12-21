@@ -1147,6 +1147,36 @@ describe('turn timer', () => {
     expect(timer.parentElement).toHaveTextContent('10 seconds left to play')
   })
 
+  test('sits over your hand with your turn while you have a card to play, glowing the table', () => {
+    const t = setup()
+    act(() => t.room.push(at({ phase: { kind: 'play', deadline: 1234 + 42_000 } })))
+    const pill = document.querySelector('.turn-pill')!
+    expect(pill).toHaveTextContent(/^Your turn0:42/)
+    expect(document.querySelector('.your-place')).toContainElement(pill as HTMLElement)
+    // Not said twice: the header keeps only the game number.
+    expect(document.querySelector('.table-turn')).toHaveTextContent(/^Game 2\s*$/)
+    expect(screen.getAllByRole('timer')).toHaveLength(1)
+    expect(document.querySelector('.turn-aura')).toHaveAttribute('data-on')
+  })
+
+  test('goes back to the header for someone else’s turn, with no glow', () => {
+    const t = setup()
+    act(() =>
+      t.room.push(
+        room(
+          'Owl',
+          fakeGame(['fox', 'owl', 'cat'], 'owl', {
+            phase: { kind: 'play', deadline: 1234 + 42_000 },
+          }),
+        ),
+      ),
+    )
+    expect(document.querySelector('.turn-pill')).toBeNull()
+    expect(document.querySelector('.table-turn')).toHaveTextContent('Fox’s turn')
+    expect(screen.getByRole('timer')).toHaveTextContent('0:42')
+    expect(document.querySelector('.turn-aura')).not.toHaveAttribute('data-on')
+  })
+
   test('shows paused while a window is open', () => {
     const t = setup()
     const played = { seat: 'fox', card: { id: 'c9', kind: 'giant-shield' } }
@@ -1154,6 +1184,9 @@ describe('turn timer', () => {
       t.room.push(at({ phase: { kind: 'window', played, alibis: [], deadline: 1234 + 5_000 } })),
     )
     expect(screen.getByRole('timer', { name: 'Turn timer paused' })).toHaveTextContent('Paused')
+    // Still your turn, so the glow stays; the pill waits for your next play.
+    expect(document.querySelector('.turn-pill')).toBeNull()
+    expect(document.querySelector('.turn-aura')).toHaveAttribute('data-on')
   })
 })
 

@@ -29,6 +29,8 @@ interface PlayerHandProps {
   ready?: readonly string[]
   // Your whole hand in its new order, after a card is dragged or moved with the keyboard.
   onArrange?: (order: string[]) => void
+  // Cards still flying in to your hand; each shows once it lands.
+  arriving?: readonly string[]
 }
 
 // A mouse or pen press that moves this far is a drag, so a click that wobbles still plays.
@@ -72,7 +74,13 @@ function cardIdOf(target: EventTarget | null): string | null {
   return target.closest<HTMLElement>('[data-card-id]')?.dataset.cardId ?? null
 }
 
-export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandProps) {
+export function PlayerHand({
+  cards,
+  onPlay,
+  ready = [],
+  onArrange,
+  arriving = [],
+}: PlayerHandProps) {
   const [focus, setFocusState] = useState(NO_FOCUS)
   // Events in one gesture (pointerdown, focus, click) each see the state the one before left.
   const current = useRef(NO_FOCUS)
@@ -389,7 +397,13 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
             art={card.art}
             selected={picked === card.id}
             ready={ready.includes(card.id)}
-            className={drag?.id === card.id ? 'card-dragging' : undefined}
+            className={
+              drag?.id === card.id
+                ? 'card-dragging'
+                : arriving.includes(card.id)
+                  ? 'card-arriving'
+                  : undefined
+            }
             style={cardStyle(i, drag)}
             onClick={(event) => onCardClick(card.id, event)}
           />

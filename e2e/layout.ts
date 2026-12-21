@@ -617,3 +617,33 @@ export async function facesFit(page: Page, size: Size): Promise<string[]> {
   const problems = await page.evaluate(facePage)
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
+
+// Runs in the page. Presses must reach the table: nothing the motion draws (flying cards, bursts,
+// banners, the turn glow) may be what a point on a control hits.
+function clearPage(): string[] {
+  const problems: string[] = []
+  const controls = '.hand > .card, .button, .pile-open, .seat, .turn-pill, .event-more'
+  for (const el of document.querySelectorAll(controls)) {
+    const box = el.getBoundingClientRect()
+    if (box.width < 2 || box.height < 2) continue
+    const x = box.left + box.width / 2
+    const y = box.top + Math.min(box.height / 2, 10)
+    if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) continue
+    const hit = document.elementFromPoint(x, y)
+    if (hit?.closest('.motion-layer, .turn-aura')) {
+      problems.push(
+        `${el.className} at ${Math.round(x)},${Math.round(y)} is covered by ${hit.className}`,
+      )
+    }
+  }
+  const layer = document.querySelector('.motion-layer')
+  if (layer && getComputedStyle(layer).pointerEvents !== 'none') {
+    problems.push('the motion layer takes presses')
+  }
+  return problems
+}
+
+export async function motionClear(page: Page, size: Size): Promise<string[]> {
+  const problems = await page.evaluate(clearPage)
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}

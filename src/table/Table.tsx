@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Card as CardData, PlayerView } from '../game/index.js'
+import { MotionLayer, NOTHING_HELD, TurnAura } from '../motion/index.ts'
+import type { Held } from '../motion/index.ts'
 import { DiscardViewer } from './DiscardViewer.tsx'
 import { Pile } from './Pile.tsx'
 import { PlayerHand } from './PlayerHand.tsx'
@@ -25,6 +27,8 @@ interface TableProps {
   onArrange?: (order: string[]) => void
   // Opens with the discard pile's cards on show, for the previews.
   showDiscard?: boolean
+  // Over your hand while it is your turn to play: whose turn and the time left.
+  turn?: ReactNode
 }
 
 export function Table({
@@ -38,8 +42,15 @@ export function Table({
   hand = game.hand,
   onArrange,
   showDiscard = false,
+  turn,
 }: TableProps) {
   const [viewing, setViewing] = useState(showDiscard)
+  const [held, setHeld] = useState<Held>(NOTHING_HELD)
+  const scope = useRef<HTMLDivElement>(null)
+  const yourTurn =
+    !!seating.you && game.you !== null && game.turn.seat === game.you && game.phase.kind !== 'over'
+  // Each of your turns, extra ones too, starts the glow's pulse again.
+  const yourTurns = game.log.filter((e) => e.type === 'turn' && e.seat === game.you).length
   const needsYou = [
     !!ready?.length && 'answer',
     game.phase.kind === 'play' && !!seating.turn?.you && 'play',
@@ -66,29 +77,34 @@ export function Table({
         onPlay={onPlay}
         ready={ready}
         onArrange={onArrange}
+        arriving={held.hand}
+        turn={turn}
       />
     ) : (
       <div className="watch-place">
-        {seating.bottom && <Seat {...seating.bottom} />}
+        {seating.bottom && <Seat {...seating.bottom} held={held.seats[seating.bottom.id]} />}
         {note}
       </div>
     )
   const mine = (seating.you && hand && seating.you.inFront) || []
+  // Cards still flying to the pile land on it before they show there.
+  const landed = Math.min(held.discard, game.discard.length)
   return (
-    <>
+    <div className="table-scope" ref={scope}>
       <TableFrame
         inert={viewing}
         header={header}
+        aura={<TurnAura key={yourTurns} on={yourTurn} />}
         opponents={seating.opponents.map((seat) => (
-          <Seat key={seat.id} {...seat} />
+          <Seat key={seat.id} {...seat} held={held.seats[seat.id]} />
         ))}
         center={
           <>
             <Pile kind="draw" count={game.drawCount} />
             <Pile
               kind="discard"
-              count={game.discard.length}
-              top={game.discard[0]}
+              count={game.discard.length - landed}
+              top={game.discard[landed]}
               onOpen={() => setViewing(true)}
               open={viewing}
               openRef={pileButton}
@@ -101,7 +117,8 @@ export function Table({
         hand={bottom}
       />
       {viewing && <DiscardViewer cards={game.discard} onClose={() => setViewing(false)} />}
-    </>
+      <MotionLayer game={game} scope={scope} onHeld={setHeld} />
+    </div>
   )
 }
 
@@ -111,19 +128,30 @@ function YourPlace({
   onPlay,
   ready,
   onArrange,
+  arriving,
+  turn,
 }: {
   seat: SeatInfo
   hand: readonly CardData[]
   onPlay?: (cardId: string) => void
   ready?: readonly string[]
   onArrange?: (order: string[]) => void
+  arriving: readonly string[]
+  turn?: ReactNode
 }) {
   const tags = seatTags(seat)
   const shown = tags.filter((tag) => tag !== 'You' && tag !== 'Your turn')
   return (
     <div className="your-place">
+      {turn}
       {hand.length > 0 ? (
-        <PlayerHand cards={hand} onPlay={onPlay} ready={ready} onArrange={onArrange} />
+        <PlayerHand
+          cards={hand}
+          onPlay={onPlay}
+          ready={ready}
+          onArrange={onArrange}
+          arriving={arriving}
+        />
       ) : (
         <p className="hand-empty">{seat.out ? 'You’re out of cards.' : 'No cards in your hand.'}</p>
       )}

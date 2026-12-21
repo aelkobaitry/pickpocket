@@ -4,10 +4,12 @@ import { fanShape } from './fan.ts'
 
 // Another player's hand: one back per card, so the count shows at a glance. The table turns the
 // cards to face the piles; the count stays upright.
-export function CardFan({ count }: { count: number }) {
-  const shape = fanShape(count)
+// `held` cards are still on their way, so the fan shows them once they land.
+export function CardFan({ count, held = 0 }: { count: number; held?: number }) {
+  const shown = Math.max(0, count - held)
+  const shape = fanShape(shown)
   const style = {
-    '--n': Math.max(1, count),
+    '--n': Math.max(1, shown),
     '--pad': shape.pad,
     '--top': shape.top,
     '--bottom': shape.bottom,
@@ -15,7 +17,7 @@ export function CardFan({ count }: { count: number }) {
   return (
     <div className="fan" role="img" aria-label={plural(count)} style={style}>
       <div className="fan-cards">
-        {count === 0 && <span className="card card-empty" data-size="small" />}
+        {shown === 0 && <span className="card card-empty" data-size="small" />}
         {shape.cards.map((card, i) => (
           <span
             key={i}
@@ -28,7 +30,7 @@ export function CardFan({ count }: { count: number }) {
         ))}
       </div>
       <span className="stack-count" aria-hidden="true">
-        {count}
+        {shown}
       </span>
     </div>
   )

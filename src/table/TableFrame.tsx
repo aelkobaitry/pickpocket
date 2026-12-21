@@ -15,6 +15,8 @@ interface TableFrameProps {
   centerStyle?: CSSProperties
   // While a panel over the table is open, nothing under it can be pressed or focused.
   inert?: boolean
+  // Drawn on the felt, under everything on it.
+  aura?: ReactNode
 }
 
 const SIDES: RingSide[] = ['left', 'top', 'right']
@@ -27,6 +29,7 @@ export function TableFrame({
   hand,
   centerStyle,
   inert = false,
+  aura,
 }: TableFrameProps) {
   const seats = opponents.slice(0, MAX_OPPONENTS)
   const places = ringPlaces(seats.length)
@@ -62,6 +65,7 @@ export function TableFrame({
       {header && <header className="table-header">{header}</header>}
       <div className="table-rail">
         <div className="table-surface">
+          {aura}
           {/* Clockwise from your left; a short landscape screen lines all seats up in one row. */}
           <div className="seats-ring">{SIDES.map(side)}</div>
           <div className="table-center" style={centerStyle}>

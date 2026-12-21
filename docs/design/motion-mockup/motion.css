@@ -1,0 +1,135 @@
+/* Shared motion for every mock. The app gets the same names. */
+:root {
+  --dur-quick: 160ms;
+  --dur-move: 520ms;
+  --dur-reveal: 380ms;
+  --dur-settle: 900ms;
+  --stagger: 70ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.6, 0, 0.3, 1);
+  /* Close to a spring with a little overshoot. */
+  --spring: linear(0, 0.22 9%, 0.69 22%, 1.06 38%, 1.1 46%, 1.03 62%, 0.99 78%, 1);
+  --gold: #f2c75c;
+}
+
+.pop {
+  animation: pop var(--dur-reveal) var(--spring) both;
+  animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+.fade {
+  animation: fade var(--dur-reveal) var(--ease-out) both;
+}
+.rise {
+  animation: rise var(--dur-reveal) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Your turn, option A: a gold glow round the screen edge, a strong pulse then a slow breath. */
+@keyframes aura-in {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0.7;
+  }
+}
+@keyframes aura-breathe {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* Your turn, option C: one bright flash of the edge when the token lands. */
+@keyframes edge-flash {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Corpse Explosion: one burst per seat hit, per round. */
+@keyframes burst {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  70% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.6);
+  }
+}
+@keyframes banner {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.7);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+  30% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop,
+  .fade,
+  .rise {
+    animation: none;
+  }
+}
