@@ -15,8 +15,6 @@ interface CardProps {
   art?: CardData['art']
   faceDown?: boolean
   size?: CardSize
-  // A card the player can't enlarge shows its name over the art.
-  named?: boolean
   onClick?: (event: MouseEvent<HTMLButtonElement>) => void
   disabled?: boolean
   unavailable?: boolean
@@ -36,7 +34,6 @@ export function Card({
   art,
   faceDown = false,
   size = 'normal',
-  named = false,
   onClick,
   disabled = false,
   unavailable = false,
@@ -60,7 +57,6 @@ export function Card({
     ...(look ? { 'data-kind': kind, 'data-effect': look.effect } : {}),
     ...(look?.rarity ? { 'data-rarity': look.rarity } : {}),
     ...(pic ? { 'data-art': pic.full ? 'full' : 'card' } : {}),
-    ...(pic && named ? { 'data-named': '' } : {}),
     ...(ready ? { 'data-ready': '' } : {}),
   }
   let content: ReactNode = null

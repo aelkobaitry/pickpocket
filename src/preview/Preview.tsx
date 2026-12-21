@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { CSSProperties } from 'react'
 import { CARD_DEFS } from '../game/index.js'
 import type { PlayerView } from '../game/index.js'
 import './preview.css'
@@ -17,6 +18,7 @@ import {
 } from '../play/playText.ts'
 import { describeLobby } from '../lobby/lobbyText.ts'
 import { Card, CardStack, Pile, Table, seatingFor } from '../table/index.ts'
+import type { CardSize } from '../table/index.ts'
 import { reconcileOrder } from '../table/handOrder.ts'
 import {
   PREVIEW_FIRST_TARGET,
@@ -29,12 +31,14 @@ import type { PreviewOver } from './previewGame.ts'
 
 const KINDS = CARD_DEFS.map((def) => def.kind)
 const FULL_ART = CARD_DEFS.filter((def) => def.fullArt).map((def) => def.kind)
-const CARD_ROWS = [
-  { size: 'large', named: true, label: 'Large cards' },
-  { size: 'normal', named: false, label: 'Cards in your hand' },
-  { size: 'normal', named: true, label: 'Named cards' },
-  { size: 'small', named: true, label: 'Small cards' },
-] as const
+// The widths are a phone hand's biggest cards and a card in front of a seat (table.css).
+const CARD_ROWS: { size: CardSize; w?: string; label: string }[] = [
+  { size: 'large', label: 'Large cards' },
+  { size: 'normal', w: '72px', label: 'Cards in a phone hand' },
+  { size: 'normal', label: 'Cards in your hand' },
+  { size: 'small', label: 'Small cards' },
+  { size: 'small', w: 'calc(var(--card-w-small) * 0.65)', label: 'Cards in front of a seat' },
+]
 
 function TablePreview(props: Parameters<typeof previewGame>[1] & { players: number }) {
   const { game, names, hostId } = previewGame(props.players, props)
@@ -228,17 +232,20 @@ function CardsPreview() {
   return (
     <main className="preview-cards felt">
       <PreviewHeader />
-      {CARD_ROWS.map(({ size, named, label }) => (
-        <section key={label} aria-label={label}>
-          {KINDS.map((kind) => (
-            <Card key={kind} kind={kind} size={size} named={named} />
-          ))}
-          {FULL_ART.map((kind) => (
-            <Card key={`${kind}-full`} kind={kind} art="full" size={size} named={named} />
-          ))}
-          <Card size={size} />
-        </section>
-      ))}
+      {CARD_ROWS.map(({ size, w, label }) => {
+        const style = w === undefined ? undefined : ({ '--w': w } as CSSProperties)
+        return (
+          <section key={label} aria-label={label}>
+            {KINDS.map((kind) => (
+              <Card key={kind} kind={kind} size={size} style={style} />
+            ))}
+            {FULL_ART.map((kind) => (
+              <Card key={`${kind}-full`} kind={kind} art="full" size={size} style={style} />
+            ))}
+            <Card size={size} style={style} />
+          </section>
+        )
+      })}
       <section aria-label="Stacks and piles">
         <CardStack count={0} />
         <CardStack count={1} />

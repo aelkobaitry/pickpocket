@@ -106,15 +106,46 @@ test('a full-art copy shows the full-art picture', () => {
   expect(card.querySelector('img')).toHaveAttribute('src', artFor('giant-shield', 'full')!.src)
 })
 
-test('a card is named over its art only when asked', () => {
+test.each(['small', 'normal', 'large'] as const)(
+  'a %s face shows its art, then its name, then its rules',
+  (size) => {
+    render(
+      <>
+        <Card kind="burgle" size={size} label="card" />
+        <Card kind="giant-shield" art="full" size={size} label="full" />
+      </>,
+    )
+    for (const [label, kind] of [
+      ['card', 'burgle'],
+      ['full', 'giant-shield'],
+    ] as const) {
+      const face = screen.getByRole('img', { name: label })
+      const def = CARD_DEFS.find((d) => d.kind === kind)!
+      const parts = [...face.children].map((child) => child.className)
+      expect(parts.indexOf('card-art')).toBe(0)
+      expect(parts.indexOf('card-name')).toBeLessThan(parts.indexOf('card-text'))
+      expect(face.querySelector('.card-name')).toHaveTextContent(def.name)
+      expect(face.querySelector('.card-text')).toHaveTextContent(def.text)
+      expect(face).toHaveAttribute('data-size', size)
+    }
+  },
+)
+
+test('the face in your hand, on the discard pile and in front of a seat is the same', () => {
   render(
     <>
-      <Card kind="burgle" label="plain" />
-      <Card kind="burgle" label="named" named />
+      <Card kind="burgle" label="hand" onClick={() => {}} />
+      <Card kind="burgle" label="pile" />
+      <Card kind="burgle" label="front" size="small" className="seat-front-card" />
     </>,
   )
-  expect(screen.getByRole('img', { name: 'plain' })).not.toHaveAttribute('data-named')
-  expect(screen.getByRole('img', { name: 'named' })).toHaveAttribute('data-named')
+  const faces = ['hand', 'pile', 'front'].map((name) =>
+    screen.getByRole(name === 'hand' ? 'button' : 'img', { name }),
+  )
+  for (const face of faces) {
+    expect(face).toHaveAttribute('data-art', 'card')
+    expect(face).toHaveTextContent(burgle.text)
+  }
 })
 
 test('a card with no picture keeps the glyph look', () => {

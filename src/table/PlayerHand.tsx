@@ -377,7 +377,7 @@ export function PlayerHand({ cards, onPlay, ready = [], onArrange }: PlayerHandP
     >
       {enlarged && !drag && (
         <div className="hand-detail" aria-hidden="true" data-card-kind={enlarged.kind}>
-          <Card kind={enlarged.kind} art={enlarged.art} size="large" named />
+          <Card kind={enlarged.kind} art={enlarged.art} size="large" />
         </div>
       )}
       <Hand dragging={drag !== null} describedBy={onArrange ? hintId : undefined}>

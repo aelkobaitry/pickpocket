@@ -33,7 +33,7 @@ export function Pile(props: PileProps) {
   const face = (named?: string) =>
     top ? (
       <div className="pile-discard">
-        <Card kind={top.kind} art={top.art} size="normal" label={named} named />
+        <Card kind={top.kind} art={top.art} size="normal" label={named} />
         <span className="stack-count" aria-hidden="true">
           {count}
         </span>
