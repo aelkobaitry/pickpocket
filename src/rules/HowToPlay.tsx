@@ -3,17 +3,15 @@ import type { Ref } from 'react'
 import { Card } from '../table/Card.tsx'
 import { RARITY_NAMES } from '../table/cardLook.ts'
 import { DECK_BY_RARITY, STANDARD_DECK, copiesText } from './standardDeck.ts'
-import { RULE_SECTIONS } from './rulesText.ts'
+import { CARD_RULINGS, RULE_SECTIONS } from './rulesText.ts'
 
 const DECK_SIZE = STANDARD_DECK.reduce((sum, entry) => sum + entry.copies, 0)
 
 export function HowToPlayButton({
   ref,
-  open,
   onOpen,
 }: {
   ref: Ref<HTMLButtonElement>
-  open: boolean
   onOpen: () => void
 }) {
   return (
@@ -22,7 +20,6 @@ export function HowToPlayButton({
       type="button"
       className="button button-small rules-open"
       aria-haspopup="dialog"
-      aria-expanded={open}
       onClick={onOpen}
     >
       How to play
@@ -31,7 +28,7 @@ export function HowToPlayButton({
 }
 
 export function HowToPlayDialog({ onClose }: { onClose: () => void }) {
-  const panel = useRef<HTMLElement>(null)
+  const body = useRef<HTMLDivElement>(null)
   const pressedBackdrop = useRef(false)
   const close = useRef(onClose)
   useLayoutEffect(() => {
@@ -39,7 +36,7 @@ export function HowToPlayDialog({ onClose }: { onClose: () => void }) {
   })
 
   useEffect(() => {
-    panel.current?.focus()
+    body.current?.focus()
   }, [])
 
   useEffect(() => {
@@ -64,12 +61,10 @@ export function HowToPlayDialog({ onClose }: { onClose: () => void }) {
       }}
     >
       <section
-        ref={panel}
         className="rules-panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby="rules-heading"
-        tabIndex={-1}
       >
         <div className="rules-top">
           <h2 id="rules-heading" className="rules-heading">
@@ -79,7 +74,14 @@ export function HowToPlayDialog({ onClose }: { onClose: () => void }) {
             Close
           </button>
         </div>
-        <div className="rules-body">
+        {/* Focusable so arrow keys and Page Down scroll the rules. */}
+        <div
+          ref={body}
+          className="rules-body"
+          role="region"
+          aria-labelledby="rules-heading"
+          tabIndex={0}
+        >
           {RULE_SECTIONS.map((section) => (
             <section key={section.title} className="rules-section">
               <h3>{section.title}</h3>
@@ -107,6 +109,9 @@ export function HowToPlayDialog({ onClose }: { onClose: () => void }) {
                     <li key={def.kind} data-kind={def.kind}>
                       <Card kind={def.kind} size="large" />
                       <span className="rules-copies">{copiesText(copies)}</span>
+                      {CARD_RULINGS[def.kind] && (
+                        <p className="rules-ruling">{CARD_RULINGS[def.kind]}</p>
+                      )}
                     </li>
                   ))}
                 </ul>

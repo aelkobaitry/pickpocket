@@ -19,11 +19,6 @@ export const STANDARD_DECK: readonly DeckEntry[] = CARD_DEFS.filter(
   (def) => (COPIES[def.kind] ?? 0) > 0,
 ).map((def) => ({ def, copies: COPIES[def.kind] }))
 
-// Switched off in the standard deck, but still cards the game knows.
-export const SWITCHED_OFF: readonly CardDef[] = CARD_DEFS.filter(
-  (def) => (COPIES[def.kind] ?? 0) === 0,
-)
-
 export const DECK_BY_RARITY: readonly RarityGroup[] = RARITIES.map((rarity) => ({
   rarity,
   cards: STANDARD_DECK.filter((entry) => entry.def.rarity === rarity),

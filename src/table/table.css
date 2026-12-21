@@ -576,8 +576,7 @@ button.card:focus-visible {
     0 12px 40px rgb(0 0 0 / 0.55);
 }
 
-.discard-panel:focus-visible,
-.rules-panel:focus-visible {
+.discard-panel:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 6px;
 }

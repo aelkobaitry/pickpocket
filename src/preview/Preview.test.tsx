@@ -294,7 +294,7 @@ test('the how-to-play preview opens the rules over the join screen, sending noth
   const fetchSpy = vi.spyOn(globalThis, 'fetch')
   render(<Preview mode="how-to-play" />)
   const dialog = screen.getByRole('dialog', { name: 'How to play' })
-  expect(dialog).toHaveFocus()
+  expect(within(dialog).getByRole('region', { name: 'How to play' })).toHaveFocus()
   expect(document.querySelector('main')).toHaveAttribute('inert')
   expect(document.querySelector('main')).toHaveTextContent('FoxhostOwlCat')
   expect(within(dialog).getAllByRole('img').length).toBeGreaterThan(0)

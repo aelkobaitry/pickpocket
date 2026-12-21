@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { HowToPlayButton, HowToPlayDialog } from './HowToPlay.tsx'
 
-// The button, its dialog and whether it is open. The screen marks itself inert while it is.
+// The caller marks its screen inert while `open` is true.
 export function useHowToPlay(startOpen = false) {
   const [open, setOpen] = useState(startOpen)
   const button = useRef<HTMLButtonElement>(null)
@@ -12,7 +12,7 @@ export function useHowToPlay(startOpen = false) {
   }, [open])
   return {
     open,
-    button: <HowToPlayButton ref={button} open={open} onOpen={() => setOpen(true)} />,
+    button: <HowToPlayButton ref={button} onOpen={() => setOpen(true)} />,
     dialog: open ? <HowToPlayDialog onClose={() => setOpen(false)} /> : null,
   }
 }

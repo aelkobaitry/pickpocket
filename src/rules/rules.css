@@ -72,3 +72,17 @@
   text-align: center;
   color: var(--on-felt-soft);
 }
+
+.rules-body:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.rules-cards .rules-ruling {
+  margin: 0;
+  font-size: 0.8rem;
+  font-style: italic;
+  text-align: center;
+  color: var(--on-felt);
+}

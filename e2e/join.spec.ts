@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
+import { CARD_RULINGS } from '../src/rules/rulesText.ts'
 import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
 
 // This flow joins and leaves, but only on the local server.
@@ -97,12 +98,15 @@ test('How to play opens from the join screen and closes again', async ({ page },
   const dialog = page.getByRole('dialog', { name: 'How to play' })
   await open.click()
   await expect(dialog).toBeVisible()
-  await expect(dialog).toBeFocused()
+  await expect(dialog.getByRole('region', { name: 'How to play' })).toBeFocused()
   await expect(page.locator('main')).toHaveAttribute('inert', '')
   await expect(dialog.getByRole('heading', { name: 'Your turn' })).toBeVisible()
   await expect(dialog.locator('li[data-kind]')).toHaveCount(STANDARD_DECK.length)
   for (const { def } of STANDARD_DECK) {
     await expect(dialog.locator(`li[data-kind="${def.kind}"]`)).toContainText(def.name)
+    await expect(dialog.locator(`li[data-kind="${def.kind}"]`)).toContainText(
+      CARD_RULINGS[def.kind],
+    )
   }
   await screenshot(page, testInfo, 'join-how-to-play')
 

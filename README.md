@@ -2,7 +2,7 @@
 
 Play: https://pickpocket-seven.vercel.app
 
-An online card game for 2 to 6 friends at one table. Everyone starts with 7 cards. On your turn you draw one and play one, and most cards steal, burn or trade cards with other players. Anyone with no cards when a turn ends is out. The last player holding cards wins.
+An online card game for 2 to 6 friends at one table. Everyone starts with 7 cards. On your turn you draw one and play one, and most cards steal or burn other players' cards. Anyone with no cards when a turn ends is out. The last player holding cards wins.
 
 ## How to play
 
@@ -25,7 +25,7 @@ The same rules are in the game: press **How to play** on the join screen or in t
 
 - Draw a card if the draw pile has any, then play exactly one card, unless a card lets you play more.
 - A turn lasts 60 seconds. Your first turn of each game lasts 2 minutes. An extra play in a turn (after Adrenaline Rush, say) gets the usual 60 seconds.
-- If your time runs out, a random card from your hand is played at a random player, and you are marked away: your turns and picks are made for you at random until you are back at the table.
+- If your time runs out before you've played, a random card from your hand is played at a random player, and you are marked away: your turns and picks are made for you at random until you are back at the table. If an extra play runs out, your turn just ends.
 - On a phone, tap a card to see it larger, then tap it again to play it. With a mouse, point at a card to see it larger and click to play it. A card aimed at a player then asks you which one.
 
 ### Answering a card: the 7-second window
@@ -56,7 +56,7 @@ The discard pile is face up. Tap or click it to look through every card in it, n
 
 ## The cards
 
-The standard deck holds 56 cards: 7 common cards with 4 copies each, 6 rare cards with 3 copies each and 5 legendary cards with 2 copies each. A card's border shows its rarity. Each card below has its text as printed, then a ruling in italics where [`docs/rules.md`](docs/rules.md) has one.
+The standard deck holds 56 cards: 7 common cards with 4 copies each, 6 rare cards with 3 copies each and 5 legendary cards with 2 copies each. A card's border shows its rarity. Each card below has its text as printed, then in italics its ruling from [`docs/rules.md`](docs/rules.md), the same one How to play shows under the card.
 
 ### Common: 4 copies each
 
@@ -71,7 +71,7 @@ The standard deck holds 56 cards: 7 common cards with 4 copies each, 6 rare card
 ### Rare: 3 copies each
 
 - **Adrenaline Rush**: Steal 1 random card from another player. You may play another card this turn. _A face-down pick; the extra play gets its own 60 seconds._
-- **Looting Spree**: Choose a card rarity, then steal 1 random card from another player. If it matches, repeat this effect on the same player. _Pick a rarity, then a face-down card, again and again while it matches and they hold cards. You can't stop early._
+- **Looting Spree**: Choose a card rarity, then steal 1 random card from another player. If it matches, repeat this effect on the same player. _Pick a rarity, then a face-down card, again and again while it matches and they hold cards. You can’t stop early._
 - **Apprehend**: Steal 1 random card from another player, then skip their next turn. _A face-down pick; the skipped turn includes its draw._
 - **Rough ’Em Up**: Take 2 random cards from another player and discard them. If they still have more cards than you, steal 1 random card from them. _Pick 2 face down to discard, then, if they still hold more than you, 1 to steal._
 - **Purify**: Take up to 4 random cards from another player and discard them. This cannot reduce their hand below 3 cards. _You pick only as many face-down cards as leave them 3._
@@ -80,9 +80,9 @@ The standard deck holds 56 cards: 7 common cards with 4 copies each, 6 rare card
 ### Legendary: 2 copies each
 
 - **Raise Dead**: Discard your hand, then shuffle the discard pile and draw 6 cards. _If the pile holds fewer, you take what is there._
-- **Counterattack**: Play this when targeted by another player's card. That player becomes the target of their card as if you played it. _Its player becomes the only target, even of a group card, and you make the card's choices. They may Counterattack back._
+- **Counterattack**: Play this when targeted by another player's card. That player becomes the target of their card as if you played it. _Its player becomes the only target, even of a group card, and you make the card’s choices. They may Counterattack back._
 - **No Retreat**: For the rest of game, you cannot draw cards from the draw or discard pile, but you can play two cards a turn (including this one). _The second play is optional: you may end your turn after one._
-- **Dual Wield**: Play this with another card to trigger that card's effect twice (target the same player if possible). _It can't be paired with a Decoy Trap, a Counterattack or another Dual Wield._
+- **Dual Wield**: Play this with another card to trigger that card's effect twice (target the same player if possible). _It can’t be paired with a Decoy Trap, a Counterattack or another Dual Wield._
 - **Tactical Planning**: Next turn, take an extra turn. _No extra turn now: next time round you take two turns in a row, each with its own draw and full time. Two of them stack._
 
 ### Switched-off cards

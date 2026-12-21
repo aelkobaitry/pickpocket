@@ -359,7 +359,7 @@ test.describe('on a phone', () => {
       await page.setViewportSize(size)
       await page.goto('/?preview=how-to-play')
       await expect(page.locator('.rules-panel')).toBeVisible()
-      await expect(page.locator('.rules-panel')).toBeFocused()
+      await expect(page.locator('.rules-body')).toBeFocused()
       problems.push(...(await audit(page, size, rulesDialogChecks(true, STANDARD_DECK.length))))
       problems.push(...(await rulesFit(page, size)))
       problems.push(...(await cardArt(page, size)))
