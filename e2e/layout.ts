@@ -569,9 +569,8 @@ export async function cardArt(page: Page, size: Size): Promise<string[]> {
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
-// Every face shows its name whole, then its rules below it. A face under 120px across may cut its
-// rules at the foot, as long as at least a line of them shows. Offsets are measured inside the
-// card, so a tilted card in a fanned hand measures as if it stood straight.
+// Offsets are measured inside the card, so a tilted card in a fanned hand measures as if it stood
+// straight. An enlarged card must show its rules whole even when it is narrow.
 function facePage(): string[] {
   const problems: string[] = []
   for (const card of document.querySelectorAll<HTMLElement>('.card[data-art]')) {
@@ -598,7 +597,7 @@ function facePage(): string[] {
       problems.push(`${label}: rules hidden`)
       continue
     }
-    const small = card.clientWidth < 120
+    const small = card.clientWidth < 120 && card.dataset.size !== 'large'
     if (!small && text.scrollHeight > text.clientHeight + 1) {
       problems.push(`${label}: rules cut off, ${text.scrollHeight}px in ${text.clientHeight}px`)
     }

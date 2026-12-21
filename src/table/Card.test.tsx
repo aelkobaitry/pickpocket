@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CARD_DEFS } from '../game/index.js'
 import { Card } from './Card'
+import { Pile } from './Pile'
 import { artFor } from './cardArt'
 import { cardLabel } from './cardLook'
 
@@ -154,4 +155,11 @@ test('a card with no picture keeps the glyph look', () => {
   expect(card).not.toHaveAttribute('data-art')
   expect(card.querySelector('img')).toBeNull()
   expect(card.querySelector('.card-glyph')).not.toBeNull()
+})
+
+test('the discard pile shows its top card with its rules', () => {
+  const { container } = render(<Pile kind="discard" count={3} top={{ kind: 'burgle' }} />)
+  const face = container.querySelector('.card-face[data-kind="burgle"]')
+  expect(face?.querySelector('.card-name')).toHaveTextContent(burgle.name)
+  expect(face?.querySelector('.card-text')).toHaveTextContent(burgle.text)
 })

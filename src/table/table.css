@@ -143,9 +143,8 @@
   }
 }
 
-/* Every face follows the slides, with the art on top and the name and rules below. Under 120px
-   the type is bigger for its size so the name stays legible, and the rules fade out where they
-   run past the foot; pointing at or tapping a card shows them whole. */
+/* Under 120px the type is bigger for its size so names stay legible; pointing at or tapping a
+   card shows its rules whole. */
 
 .card-face[data-art] {
   --tier-hi: var(--card);
@@ -308,9 +307,8 @@
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.85);
 }
 
-/* Sizes in cqi lay every small face out alike, so a name wraps the same on a seat's tiny card as
-   in a phone's hand. The fade covers under a line at the foot, which rules reach only when cut.
-   An enlarged card keeps the slides' type even when short of room, so its rules show whole. */
+/* cqi sizes make a name wrap the same on a seat's tiny card as in a phone's hand. An enlarged
+   card keeps the slides' type even when short of room. */
 @container (width < 120px) {
   .card-face[data-art]:not([data-size='large']) .card-name {
     margin-top: 3cqi;
