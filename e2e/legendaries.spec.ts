@@ -109,7 +109,7 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
     if (!touch) await pairing.hover(CLICK)
     await expect(mover.locator('.hand-detail')).toHaveCount(0)
     await screenshot(mover, testInfo, 'table-dual-wield-pair')
-    await press(mover.locator('.player-hand button.card[data-effect="take-random"]'), touch)
+    await press(mover.locator('.player-hand button.card[data-kind="burgle"]'), touch)
     const picker = mover.getByRole('group', { name: / with .*: pick a player\.$/ })
     await expect(picker).toBeVisible()
     if (!touch) await picker.hover(CLICK)

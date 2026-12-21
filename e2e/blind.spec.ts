@@ -75,7 +75,7 @@ test('a Burgle picks two face-down places and gets exactly those cards', async (
       windowMs: WINDOW_MS,
       choiceMs: CHOICE_MS,
     })
-    const burgle = mover.locator('.player-hand button.card[data-effect="take-random"]').first()
+    const burgle = mover.locator('.player-hand button.card[data-kind="burgle"]').first()
     await expect(burgle).toBeVisible(SOON)
     await expect(hand(target)).toHaveCount(7)
     if (touch) {
