@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import type { Card as CardData } from '../game/index.js'
 import { Card } from './Card.tsx'
 import { CardStack } from './CardStack.tsx'
@@ -5,7 +6,14 @@ import { cardLook, plural } from './cardLook.ts'
 
 type PileProps =
   | { kind: 'draw'; count: number }
-  | { kind: 'discard'; count: number; top?: Pick<CardData, 'kind' | 'art'> | null }
+  | {
+      kind: 'discard'
+      count: number
+      top?: Pick<CardData, 'kind' | 'art'> | null
+      onOpen?: () => void
+      open?: boolean
+      openRef?: Ref<HTMLButtonElement>
+    }
 
 export function Pile(props: PileProps) {
   const { kind, count } = props
@@ -21,19 +29,40 @@ export function Pile(props: PileProps) {
   const label = top
     ? `Discard pile, ${plural(count)}, ${cardLook(top.kind).name} on top`
     : `Discard pile, ${plural(count)}`
+  const { onOpen } = props
+  const face = (named?: string) =>
+    top ? (
+      <div className="pile-discard">
+        <Card kind={top.kind} art={top.art} size="normal" label={named} named />
+        <span className="stack-count" aria-hidden="true">
+          {count}
+        </span>
+      </div>
+    ) : (
+      <div className="stack" data-size="normal" role="img" aria-label={named}>
+        <span className="card card-empty" data-size="normal" />
+      </div>
+    )
   return (
     <figure className="pile" data-pile="discard">
-      {top ? (
-        <div className="pile-discard">
-          <Card kind={top.kind} art={top.art} size="normal" label={label} named />
-          <span className="stack-count" aria-hidden="true">
-            {count}
+      {onOpen ? (
+        <button
+          ref={props.openRef}
+          type="button"
+          className="pile-open"
+          aria-label={top ? `${label}: look through it` : label}
+          aria-haspopup="dialog"
+          aria-expanded={props.open ?? false}
+          // Not disabled: the pile can empty while its viewer is open, and focus comes back here.
+          aria-disabled={!top || undefined}
+          onClick={top ? onOpen : undefined}
+        >
+          <span className="pile-open-face" aria-hidden="true">
+            {face()}
           </span>
-        </div>
+        </button>
       ) : (
-        <div className="stack" data-size="normal" role="img" aria-label={label}>
-          <span className="card card-empty" data-size="normal" />
-        </div>
+        face(label)
       )}
       <figcaption className="pile-caption">Discard</figcaption>
     </figure>

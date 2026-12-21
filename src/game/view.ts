@@ -84,10 +84,9 @@ export interface PlayerView {
   you: string | null
   hand: Card[] | null
   seats: SeatView[]
-  // Only the top: Scavenge and Raise Dead draw from the pile at random, and the whole pile before
-  // and after would show what they drew.
-  discardTop: Card | null
-  discardCount: number
+  // Newest first. Public by the owner's ruling, though it lets anyone work out what Scavenge and
+  // Raise Dead drew.
+  discard: Card[]
   drawCount: number
   // bonusPlays: optional plays still to come after the one now due.
   turn: { seat: string; bonusPlays: number }
@@ -107,13 +106,11 @@ export function viewFor(state: GameState, seatId: string | null): PlayerView {
   const me = seatId === null ? undefined : state.seats.find((s) => s.id === seatId)
   if (seatId !== null && !me) throw new Error(`Unknown seat: ${seatId}`)
   const { turnMs, windowMs, choiceMs, ownChoiceMs, botDelayMs } = state.config
-  const top = state.discard.at(-1)
   return {
     you: me ? me.id : null,
     hand: me ? cardsOf(me.hand) : null,
     seats: state.seats.map(seatView),
-    discardTop: top ? cardOf(top) : null,
-    discardCount: state.discard.length,
+    discard: cardsOf(state.discard).reverse(),
     drawCount: state.drawPile.length,
     turn: { seat: state.seats[state.turn.seat].id, bonusPlays: state.turn.bonusPlays },
     finishOrder: state.finishOrder.map((group) => group.slice()),

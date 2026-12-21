@@ -18,8 +18,10 @@ const seatNames = () =>
 
 test('a player sees the others around the table, the piles and their own hand', () => {
   const game = fakeGame(IDS, 'c', {
-    discardTop: { id: 'c51', kind: 'giant-shield' },
-    discardCount: 2,
+    discard: [
+      { id: 'c51', kind: 'giant-shield' },
+      { id: 'c50', kind: 'burgle' },
+    ],
     drawCount: 17,
   })
   game.seats[0].shielded = true
@@ -37,8 +39,10 @@ test('a player sees the others around the table, the piles and their own hand', 
   )
   expect(screen.getByRole('img', { name: 'Draw pile, 17 cards' })).toBeInTheDocument()
   expect(
-    screen.getByRole('img', { name: 'Discard pile, 2 cards, Giant Shield on top' }),
-  ).toBeInTheDocument()
+    screen.getByRole('button', {
+      name: 'Discard pile, 2 cards, Giant Shield on top: look through it',
+    }),
+  ).toBeEnabled()
 
   const hand = screen.getByRole('group', { name: 'Your hand' })
   expect(within(hand).getAllByRole('button')).toHaveLength(7)
@@ -101,7 +105,9 @@ test('someone not playing sees every seat with card backs and no hand', () => {
   const ids = ['a', 'b', 'c', 'd', 'e', 'f']
   renderTable(fakeGame(ids, null), { names: {}, left: ['f'] }, <p>You’re watching.</p>)
   expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
-  expect(screen.queryAllByRole('button')).toHaveLength(0)
+  // A watcher can look through the discard pile too; this one is still empty.
+  expect(screen.getByRole('button')).toHaveAccessibleName('Discard pile, 0 cards')
+  expect(screen.getByRole('button')).toHaveAttribute('aria-disabled', 'true')
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(5)
   expect(document.querySelectorAll('.seat')).toHaveLength(6)
   expect(document.querySelectorAll('.card-face')).toHaveLength(0)

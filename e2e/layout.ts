@@ -34,6 +34,8 @@ export interface AuditArgs {
   pageScrolls: boolean
   // Touch targets matter only under a coarse pointer, which the phone project emulates.
   touch: boolean
+  // Only controls inside this box get the touch check, such as a panel open over the table.
+  touchIn?: string
 }
 
 // Runs in the page, so it can't use anything from this module.
@@ -46,6 +48,7 @@ function auditPage({
   apart,
   pageScrolls,
   touch,
+  touchIn,
 }: AuditArgs): string[] {
   const problems: string[] = []
   const doc = document.documentElement
@@ -173,7 +176,8 @@ function auditPage({
   const controls = document.querySelectorAll(
     'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"]',
   )
-  for (const el of touch ? [...controls].filter(shown) : []) {
+  const touched = [...controls].filter((el) => shown(el) && (!touchIn || el.closest(touchIn)))
+  for (const el of touch ? touched : []) {
     // The preview's own links never appear in the game.
     if (el.closest('.preview-nav')) continue
     // A control in a scrolling list counts once scrolled to; whether the list fits is checked above.
@@ -252,6 +256,19 @@ export function tableChecks(seats: number, touch = true, inFront = 0) {
     apart: ['.table-header', '.seat', '.pile', '.table-status', '.table-hand'],
     pageScrolls: false,
     touch,
+  }
+}
+
+// The discard pile's viewer, open over the table: the table stays laid out under it, the panel
+// fits the screen, and only its controls take a touch.
+export function discardViewerChecks(seats: number, touch = true, inFront = 0) {
+  const table = tableChecks(seats, touch, inFront)
+  const panel = ['.discard-panel', '.discard-top', '.discard-hint', '.discard-close']
+  return {
+    ...table,
+    required: [...table.required, ...panel],
+    inView: [...table.inView, ...panel, '.discard-cards', '.discard-detail[data-shown] > .card'],
+    touchIn: '.discard-panel',
   }
 }
 

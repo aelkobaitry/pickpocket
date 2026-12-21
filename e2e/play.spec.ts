@@ -81,7 +81,7 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
     let turn = -1
     for (const [i, player] of players.entries()) {
       await expect(player.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
-      await expect(player.getByRole('img', { name: 'Discard pile, 0 cards' })).toBeVisible()
+      await expect(player.getByRole('button', { name: 'Discard pile, 0 cards' })).toBeVisible()
       if ((await player.locator('.your-seat').getAttribute('data-turn')) !== null) turn = i
     }
     expect(turn).toBeGreaterThanOrEqual(0)
@@ -96,6 +96,7 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
 
     const hand = mover.getByRole('group', { name: 'Your hand' })
     const { card, targeted } = await pickCard(hand)
+    const played = await card.getAttribute('data-kind')
     if (testInfo.project.use.hasTouch) {
       await card.tap()
       await expect(card).toHaveAttribute('aria-pressed', 'true')
@@ -120,10 +121,35 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
     // A Burn sends more cards to the pile, so count at least the one played.
     for (const [i, player] of players.entries()) {
       await expect(
-        player.getByRole('img', { name: /^Discard pile, [1-9]\d* cards?, / }),
+        player.getByRole('button', { name: /^Discard pile, [1-9]\d* cards?, / }),
       ).toBeVisible(SOON)
       const who = i === turn ? 'You' : names[turn]
       await expect(player.getByRole('log')).toContainText(`${who} played `, SOON)
+    }
+
+    // Anyone can look through the discard pile, newest first, and close it again. These three can
+    // take the only card in the pile back out of it once their window closes.
+    if (!['giant-shield', 'scavenge', 'raise-dead'].includes(played ?? '')) {
+      const looker = others[0]
+      const pile = looker.getByRole('button', { name: /^Discard pile, [1-9]\d* cards?, / })
+      await pile.click()
+      const dialog = looker.getByRole('dialog', { name: /^Discard pile/ })
+      await expect(dialog).toBeVisible()
+      const shown = dialog.getByRole('group', { name: 'Cards in the discard pile, newest first' })
+      // Read together, since the pile can change while it is open.
+      const topMatches = async () => {
+        const label = (await pile.getAttribute('aria-label')) ?? ''
+        const [, count, top] = /^Discard pile, (\d+) cards?, (.+) on top/.exec(label) ?? []
+        const first = (await shown.locator('button.card').first().getAttribute('aria-label')) ?? ''
+        const total = await shown.locator('button.card').count()
+        const named = first === top || /^[,:]/.test(first.slice(top?.length ?? 0))
+        return !!top && first.startsWith(top) && named && total === Number(count)
+      }
+      await expect.poll(topMatches, SOON).toBe(true)
+      await screenshot(looker, testInfo, 'table-discard-pile')
+      await dialog.getByRole('button', { name: 'Close' }).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(pile).toBeFocused()
     }
 
     // The turn passes once the cancel window, and any choice, has run out.

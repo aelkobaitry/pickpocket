@@ -260,8 +260,7 @@ interface PlayerView {
   you: string | null // the viewer's seat id, null for a watcher
   hand: Card[] | null // the viewer's own hand, face up; null for a watcher
   seats: { id; cardCount; out; shielded; inFront; away; skipNext; extraTurns; noDraw; turnPlays }[] // clockwise; extraTurns counts planned turns too
-  discardTop: Card | null
-  discardCount: number
+  discard: Card[] // the whole pile, face up, newest first
   drawCount: number
   turn: { seat: string; bonusPlays: number } // seat id, not index
   finishOrder: string[][]
@@ -294,13 +293,13 @@ type PhaseView =
   | { kind: 'over'; winners; tie }
 ```
 
-- Only the top of the discard pile and its size are sent. Every card in it landed face up, but Scavenge and Raise Dead draw from it at random, and the whole pile before and after a draw would show which cards were drawn.
+- The whole discard pile is sent face up to every viewer, watchers included, newest first (T-45, the owner's ruling). Every card in it landed face up. Since Scavenge and Raise Dead draw from it at random, comparing the pile before and after such a draw shows which cards were drawn, even though the `drew` entry gives others only the count. That follows from the ruling and is an open point for the owner.
 - A window shows the played card (with its Dual Wield) and every Decoy Trap and Counterattack with its seat. All of them are already face up on the discard pile. Skips, extra turns, No Retreat and who a card was turned on are public: every card behind them was played face up.
 - A choice shows, for every chooser, only the seat, the kind, the count and whether they have answered. Picked card ids and the picked rarity never appear, not even to the receiver of a City Tax: picked cards stay in the giver's hand until the effect finishes, and the receiver sees them in their own hand only after that. The rarity itself is never sent, but the target knows which card left their hand: on a match they learn the rarity, and on a miss they learn it wasn't that card's. Since T-53 everyone else can tell that a pull matched (another rarity pick opens, with `again`), but not which rarity it was.
 - `mine` is only in the viewer's own view, only while their pick is open. For `cards`, `from` is the seat whose hand they pick from and `cards` is exactly that hand: their own hand for a City Tax giver or a Recycle discarder, the target's hand for a Pickpocket chooser. Nobody else ever sees the target's cards. The target's cards are sent sorted by id, so their order says nothing about when or how they arrived, or how their player arranged them. For `rarity`, `from` is the strike's target and `options` the three rarities.
 - A face-down pick shows everyone the picker, the seat picked from and whether the cards go to the discard pile. The picker's `mine` gives, for each hand, only how many to pick and how many cards it holds (`size`), never ids, kinds or which card is at which place, and the places themselves are never sent back. A taken card follows the `took` rule below; a discarded one lands face up as `burned`. A Corpse Explosion round's number is public (`round`, and the `explosion` log entry).
 - `botDelayMs` is in `config` as well as the four lengths a seat that is here uses, since an away seat's phases run on it.
 - A seat's `inFront` cards are face up on the table, so every viewer gets them.
-- The view never includes `rng`, the draw pile's cards or order, the discard pile below its top, or any other seat's cards, since any of these gives away hidden cards. Log entries are copied field by field; `play` (and its `with` and `secondTarget`), `alibi`, `counter`, `cancelled`, `turned`, `explosion` and `burned` name their cards, which landed face up. The cards of a `took` or a `drew` are sent only to the seat that got them; everyone else gets the count. A whole hand that moves or goes face up at once (Switcheroo, Raise Dead, or a hand at or under a card's count) moves in id order, so neither its new owner nor the log learns the order its cards arrived in, or the order its player arranged them in. The viewer's own `hand` is in the order they arranged it.
+- The view never includes `rng`, the draw pile's cards or order, or any other seat's cards, since any of these gives away hidden cards. Log entries are copied field by field; `play` (and its `with` and `secondTarget`), `alibi`, `counter`, `cancelled`, `turned`, `explosion` and `burned` name their cards, which landed face up. The cards of a `took` or a `drew` are sent only to the seat that got them; everyone else gets the count. A whole hand that moves or goes face up at once (Switcheroo, Raise Dead, or a hand at or under a card's count) moves in id order, so neither its new owner nor the log learns the order its cards arrived in, or the order its player arranged them in. The viewer's own `hand` is in the order they arranged it.
 - A card in a view keeps its `art: 'full'`, which only appears on a card the viewer can see face up, so a hidden hand still shows nothing but its count.
 - Every object in a view is new, so a view is plain JSON and editing it can never change the state.
