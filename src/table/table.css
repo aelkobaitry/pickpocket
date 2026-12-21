@@ -822,6 +822,10 @@ button.card:focus-visible {
   --fit: calc((100% - var(--n) * var(--w)) / max(1, var(--n) - 1));
   /* -1 at the left end of the hand, 1 at the right. */
   --d: calc((var(--i) - (var(--n) - 1) / 2) / max(1, (var(--n) - 1) / 2));
+  /* Margins snap: easing them when a card arrives or leaves pushes the end card off screen. */
+  transition:
+    transform 0.15s ease-out,
+    box-shadow 0.15s ease-out;
 }
 
 /* On touch the cards grow so their rules can nearly be read, but only while a 7-card hand keeps
@@ -896,7 +900,7 @@ button.card:focus-visible {
     transform-origin: 50% 140%;
     transition:
       transform 0.15s ease-out,
-      margin 0.15s ease-out,
+      box-shadow 0.15s ease-out,
       rotate 0.15s ease-out;
   }
 

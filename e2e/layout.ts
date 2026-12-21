@@ -241,6 +241,7 @@ const TABLE_PARTS = [
   '.play-status > :not(.visually-hidden)',
   '.table-hand > *',
   '.your-seat',
+  '.turn-pill',
   '.hand:not([data-scroll]) > .card',
   '.hand-detail > .card',
   '.seat-front-card',
@@ -253,7 +254,8 @@ export function tableChecks(seats: number, touch = true, inFront = 0) {
     required: ['.table-header', '.pile', '.table-hand > *'],
     counts: { '.seat': seats, '.seat-front-card': inFront },
     inView: TABLE_PARTS,
-    apart: ['.table-header', '.seat', '.pile', '.table-status', '.table-hand'],
+    // The pill over your hand sits outside the hand's box, so it is held apart on its own.
+    apart: ['.table-header', '.seat', '.pile', '.table-status', '.table-hand', '.turn-pill'],
     pageScrolls: false,
     touch,
   }
@@ -615,5 +617,23 @@ function facePage(): string[] {
 
 export async function facesFit(page: Page, size: Size): Promise<string[]> {
   const problems = await page.evaluate(facePage)
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}
+
+// Runs in the page. Presses must reach the table, so nothing the motion draws (flying cards,
+// bursts, banners, the turn glow) may take one. A point test can't see such layers at all, so
+// their computed pointer-events are the guard.
+function clearPage(): string[] {
+  const problems: string[] = []
+  for (const el of document.querySelectorAll('.motion-layer, .motion-layer *, .turn-aura')) {
+    if (getComputedStyle(el).pointerEvents !== 'none') {
+      problems.push(`${el.className || el.tagName} takes presses`)
+    }
+  }
+  return problems
+}
+
+export async function motionClear(page: Page, size: Size): Promise<string[]> {
+  const problems = await page.evaluate(clearPage)
   return problems.map((problem) => `${size.name}: ${problem}`)
 }

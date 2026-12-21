@@ -1,0 +1,245 @@
+/* Motion: the tokens are in index.css, the contract in docs/design/motion.md. */
+
+.table-scope {
+  display: contents;
+}
+
+/* The glow sits on the felt, under the seats, piles and hand. */
+.table-surface {
+  position: relative;
+  isolation: isolate;
+}
+
+.turn-aura {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow:
+    inset 0 0 0 3px var(--aura),
+    inset 0 0 38px 8px rgb(242 199 92 / 0.8);
+  transition: opacity var(--dur-reveal) var(--ease-out);
+}
+
+.turn-aura[data-on] {
+  opacity: 0.7;
+  animation:
+    aura-in 1.4s var(--ease-out) both,
+    aura-breathe 2.6s ease-in-out 1.4s infinite;
+}
+
+.turn-aura[data-on][data-still] {
+  animation: none;
+}
+
+@keyframes aura-in {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0.7;
+  }
+}
+
+@keyframes aura-breathe {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* Your turn and its time, over your hand. It straddles the hand's top edge, in the gap above it and
+   the room the hand keeps for raised cards, so it moves nothing as it comes and goes. */
+.your-place {
+  position: relative;
+}
+
+.turn-pill {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% calc(var(--gap) * -1);
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  width: max-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 1px 3px 1px 12px;
+  line-height: 1.15;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--aura);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.4);
+  white-space: nowrap;
+  animation: pill-pop var(--dur-reveal) var(--spring) both;
+}
+
+.turn-pill-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.turn-pill .turn-timer {
+  padding-block: 0;
+  color: var(--on-felt);
+  background: rgb(42 32 24 / 0.85);
+}
+
+.turn-pill .turn-timer[data-urgent] {
+  color: var(--card);
+  background: var(--red);
+  box-shadow: none;
+}
+
+@keyframes pill-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.6);
+  }
+}
+
+/* A phone on its side has no height to spare, so the pill shares the line under your hand. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .your-place:has(> .turn-pill) {
+    flex-flow: row wrap;
+    justify-content: center;
+    column-gap: 8px;
+  }
+
+  .turn-pill {
+    position: static;
+    translate: none;
+  }
+
+  .your-place:has(> .turn-pill) > .player-hand,
+  .your-place:has(> .turn-pill) > .hand-empty {
+    order: -1;
+    flex: 1 0 100%;
+  }
+}
+
+/* Your hand and the cards in front keep a place for a card still flying in. */
+.hand > .card.card-arriving,
+.seat-front > .card.card-arriving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Cards in flight, over the whole screen; nothing here takes a press or scrolls the page. */
+.motion-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+
+.motion-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  filter: drop-shadow(0 6px 12px rgb(0 0 0 / 0.45));
+}
+
+.motion-flip,
+.motion-flip > .card {
+  position: absolute;
+  inset: 0;
+}
+
+.motion-burst {
+  position: absolute;
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffd27a 0%, #ff7a2b 40%, rgb(255 61 31 / 0) 70%);
+  animation: burst var(--dur-burst) var(--ease-out) both;
+}
+
+.motion-banner {
+  position: absolute;
+  font: 700 1.6rem / 1.1 var(--font-card);
+  color: #ffd27a;
+  text-shadow:
+    0 2px 10px #000,
+    0 0 18px #ff6a2b;
+  white-space: nowrap;
+  animation: banner var(--dur-banner) var(--ease-out) both;
+}
+
+@keyframes burst {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  70% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.6);
+  }
+}
+
+@keyframes banner {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.7);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+  30% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes banner-still {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%);
+  }
+  15%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-aura[data-on],
+  .turn-pill {
+    animation: none;
+  }
+
+  .motion-banner {
+    animation-name: banner-still;
+  }
+}

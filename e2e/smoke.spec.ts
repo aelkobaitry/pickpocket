@@ -48,7 +48,7 @@ test('the view endpoint answers a watcher', async ({ request }) => {
   expect(body.game).toBeNull()
 })
 
-for (const name of ['3', '6', 'cards', 'combo', 'discard']) {
+for (const name of ['3', '6', 'cards', 'combo', 'discard', 'your-turn']) {
   test(`preview ${name}`, async ({ page }, testInfo) => {
     await page.goto(`/?preview=${name}`)
     await expect(page.getByRole('navigation', { name: 'Previews' })).toBeVisible()

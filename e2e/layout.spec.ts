@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 import { previewView } from '../src/preview/previewGame.ts'
+import type { Size } from './layout.ts'
 import {
   DESKTOP_SIZES,
   PHONE_SIZES,
@@ -9,6 +10,7 @@ import {
   discardViewerChecks,
   facesFit,
   frontCards,
+  motionClear,
   readyCards,
   tableChecks,
   tableShape,
@@ -68,6 +70,7 @@ const PREVIEWS = [
   'blind-explosion',
   'blind-wait',
   'loot-again',
+  'your-turn',
   'over',
   'over-tie',
   'over-host',
@@ -89,11 +92,32 @@ function inFrontOf(mode: string): number {
 const READY: Partial<Record<string, number>> = { window: 1, counter: 2 }
 
 // Desktop screenshots of the states this layout check was written for.
-const SHOWN_ON_DESKTOP = new Set(['window', 'counter', 'shield', 'shield-3'])
+const SHOWN_ON_DESKTOP = new Set(['window', 'counter', 'shield', 'shield-3', 'your-turn'])
 
 // Turn entries print no line, so a log of only those shows nothing.
 function logShown(mode: string): boolean {
   return !!previewView(mode)?.log.some((entry) => entry.type !== 'turn')
+}
+
+// The motion preview loops a short game; sampled through one loop, flying cards never scroll the
+// page or cover anything that takes a press, and the table keeps to its layout under them.
+async function watchMotion(page: Page, sizes: Size[], touch: boolean, testInfo: TestInfo) {
+  const problems: string[] = []
+  for (const size of sizes) {
+    await page.setViewportSize(size)
+    await page.goto('/?preview=motion')
+    await expect(page.locator('.table-frame')).toBeVisible()
+    let flying = 0
+    for (let i = 0; i < 18; i++) {
+      await page.waitForTimeout(450)
+      flying += await page.locator('.motion-card').count()
+      problems.push(...(await audit(page, size, tableChecks(seatsIn('motion'), touch, 0))))
+      problems.push(...(await motionClear(page, size)))
+      if (i === 4) await screenshot(page, testInfo, `layout-motion-${size.width}x${size.height}`)
+    }
+    if (flying === 0) problems.push(`${size.name}: no card flew in the motion preview`)
+  }
+  return [...new Set(problems)]
 }
 
 test.describe('on a phone', () => {
@@ -137,6 +161,27 @@ test.describe('on a phone', () => {
       await screenshot(page, testInfo, `layout-counter-still-${size.width}x${size.height}`)
     }
     expect(problems).toEqual([])
+  })
+
+  test('cards fly over the table without covering anything or scrolling the page', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000)
+    // Cards in flight are hidden in the hand on purpose; the still previews check touch targets.
+    expect(await watchMotion(page, PHONE_SIZES, false, testInfo)).toEqual([])
+  })
+
+  test('with reduced motion no card flies, and the turn glow holds still', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize(PHONE_SIZES[0])
+    await page.goto('/?preview=motion')
+    for (let i = 0; i < 16; i++) {
+      await page.waitForTimeout(500)
+      await expect(page.locator('.motion-card')).toHaveCount(0)
+    }
+    await page.goto('/?preview=your-turn')
+    await expect(page.locator('.turn-aura')).toHaveAttribute('data-on', 'true')
+    await expect(page.locator('.turn-aura')).toHaveCSS('animation-name', 'none')
   })
 
   test('a tapped card shows enlarged on screen', async ({ page }, testInfo) => {
@@ -431,6 +476,13 @@ test.describe('on a desktop', () => {
       expect(problems).toEqual([])
     })
   }
+
+  test('cards fly over the table without covering anything or scrolling the page', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000)
+    expect(await watchMotion(page, DESKTOP_SIZES.slice(1, 3), false, testInfo)).toEqual([])
+  })
 
   test('a hovered card shows enlarged, its art and rules fitting', async ({ page }, testInfo) => {
     const problems: string[] = []

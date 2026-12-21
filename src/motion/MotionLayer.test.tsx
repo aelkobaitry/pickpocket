@@ -1,0 +1,338 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { useRef } from 'react'
+import type { LogEntry, PlayerView } from '../game/index.js'
+import { MotionLayer } from './MotionLayer'
+import { NOTHING_HELD } from './steps'
+import { BANNER_LEAD_MS, BURST_MS } from './tokens'
+import { Table } from '../table/Table'
+import { seatingFor } from '../table/seating'
+import { fakeGame } from '../test/fakeRoom'
+
+const IDS = ['a', 'b', 'c']
+const NAMES = { a: 'Fox', b: 'Owl', c: 'Cat' }
+
+// jsdom has no layout or Web Animations: every box gets a size, and each animation waits to be
+// told to finish.
+let finishing: (() => void)[] = []
+beforeEach(() => {
+  finishing = []
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+    DOMRect.fromRect({ x: 20, y: 30, width: 40, height: 56 }),
+  )
+  Element.prototype.animate = vi.fn(() => {
+    let done = () => {}
+    const finished = new Promise<void>((resolve) => (done = resolve))
+    finishing.push(done)
+    return { finished, cancel: vi.fn() } as unknown as Animation
+  })
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  delete (Element.prototype as { animate?: unknown }).animate
+})
+
+async function landAll() {
+  await act(async () => {
+    for (let round = 0; round < 6; round++) {
+      finishing.splice(0).forEach((done) => done())
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+  })
+}
+
+function later(game: PlayerView, entries: LogEntry[], change: Partial<PlayerView>): PlayerView {
+  return {
+    ...game,
+    ...change,
+    log: [...game.log, ...entries.map((e, i) => ({ ...e, at: 100 + i }))],
+  }
+}
+
+function table(game: PlayerView, onPlay?: (id: string) => void) {
+  return <Table game={game} seating={seatingFor(game, { names: NAMES })} onPlay={onPlay} />
+}
+
+const fan = (name: string) =>
+  screen.getByRole('group', { name: new RegExp(`^${name},`) }).querySelector('.stack-count')!
+
+test('a card drawn by another player lands on their fan before it counts there', async () => {
+  const before = fakeGame(IDS, 'c', { log: [{ at: 1, type: 'turn', seat: 'a', drew: true }] })
+  const { rerender } = render(table(before))
+  expect(fan('Owl')).toHaveTextContent('7')
+
+  const after = later(before, [{ at: 0, type: 'turn', seat: 'b', drew: true }], {
+    seats: before.seats.map((s) => (s.id === 'b' ? { ...s, cardCount: 8 } : s)),
+    drawCount: before.drawCount - 1,
+    turn: { seat: 'b', bonusPlays: 0 },
+  })
+  rerender(table(after))
+  await act(async () => {})
+  // In flight: a back over the table, and Owl's fan still at 7, though their label has the truth.
+  expect(document.querySelectorAll('.motion-layer .motion-card .card-back')).toHaveLength(1)
+  expect(fan('Owl')).toHaveTextContent('7')
+  expect(screen.getByRole('group', { name: /^Owl, 8 cards/ })).toBeInTheDocument()
+
+  await landAll()
+  expect(fan('Owl')).toHaveTextContent('8')
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
+})
+
+test('your drawn card keeps its place hidden until it lands, and the table still takes presses', async () => {
+  const before = fakeGame(IDS, 'c', { log: [{ at: 1, type: 'turn', seat: 'b', drew: true }] })
+  const onPlay = vi.fn()
+  const { rerender } = render(table(before, onPlay))
+  const drawn = { id: 'new', kind: 'raise-dead' }
+  const after = later(before, [{ at: 0, type: 'turn', seat: 'c', drew: true }], {
+    hand: [...before.hand!, drawn],
+    seats: before.seats.map((s) => (s.id === 'c' ? { ...s, cardCount: 8 } : s)),
+    turn: { seat: 'c', bonusPlays: 0 },
+  })
+  rerender(table(after, onPlay))
+  await act(async () => {})
+
+  const layer = document.querySelector('.motion-layer') as HTMLElement
+  expect(layer).toHaveAttribute('aria-hidden', 'true')
+  expect(layer).toHaveAttribute('inert')
+  expect(layer.style.pointerEvents).toBe('none')
+  // The flying card turns face up on the way, so it carries both faces.
+  expect(layer.querySelector('.motion-back')).not.toBeNull()
+  expect(layer.querySelector('.motion-face')).toHaveAttribute('data-kind', 'raise-dead')
+
+  const arriving = document.querySelector('[data-card-id="new"]')!
+  expect(arriving).toHaveClass('card-arriving')
+  // Cards in flight never take a press meant for the table.
+  fireEvent.click(document.querySelector('[data-card-id="c1"]')!)
+  fireEvent.click(document.querySelector('[data-card-id="c1"]')!)
+  expect(onPlay).toHaveBeenCalledWith('c1')
+
+  await landAll()
+  expect(document.querySelector('[data-card-id="new"]')).not.toHaveClass('card-arriving')
+})
+
+test('a played card lands on the discard pile before it shows on top', async () => {
+  const before = fakeGame(IDS, 'c', {
+    discard: [{ id: 'old', kind: 'burgle' }],
+    log: [{ at: 1, type: 'turn', seat: 'a', drew: true }],
+  })
+  const { rerender } = render(table(before))
+  const played = { id: 'p1', kind: 'city-tax' }
+  const after = later(before, [{ at: 0, type: 'play', seat: 'a', card: played }], {
+    discard: [played, ...before.discard],
+    seats: before.seats.map((s) => (s.id === 'a' ? { ...s, cardCount: 7 } : s)),
+  })
+  rerender(table(after))
+  await act(async () => {})
+  expect(screen.getByRole('button', { name: /^Discard pile, 1 card, Burgle on top/ })).toBeVisible()
+  await landAll()
+  expect(
+    screen.getByRole('button', { name: /^Discard pile, 2 cards, City Tax on top/ }),
+  ).toBeVisible()
+})
+
+test('a Corpse Explosion round shows its banner', async () => {
+  const boom = { id: 'x', kind: 'corpse-explosion' }
+  const before = fakeGame(IDS, null, { log: [{ at: 1, type: 'play', seat: 'a', card: boom }] })
+  const { rerender } = render(table(before))
+  rerender(
+    table(later(before, [{ at: 0, type: 'explosion', seat: 'a', card: boom, round: 2 }], {})),
+  )
+  await act(async () => {})
+  expect(document.querySelector('.motion-banner')).toHaveTextContent('Explosion 2')
+})
+
+test('with reduced motion nothing flies: cards show in place at once', async () => {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query.includes('reduce'),
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as unknown as MediaQueryList,
+  )
+  const before = fakeGame(IDS, 'c', { log: [{ at: 1, type: 'turn', seat: 'a', drew: true }] })
+  const { rerender } = render(table(before))
+  const after = later(before, [{ at: 0, type: 'turn', seat: 'b', drew: true }], {
+    seats: before.seats.map((s) => (s.id === 'b' ? { ...s, cardCount: 8 } : s)),
+  })
+  rerender(table(after))
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
+  expect(fan('Owl')).toHaveTextContent('8')
+})
+
+// A draw by Owl, in flight until landAll.
+async function owlDrawing(you: string | null = 'c') {
+  const before = fakeGame(IDS, you, { log: [{ at: 1, type: 'turn', seat: 'a', drew: true }] })
+  const view = render(table(before))
+  const after = later(before, [{ at: 0, type: 'turn', seat: 'b', drew: true }], {
+    seats: before.seats.map((s) => (s.id === 'b' ? { ...s, cardCount: 8 } : s)),
+    turn: { seat: 'b', bonusPlays: 0 },
+  })
+  view.rerender(table(after))
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(1)
+  expect(fan('Owl')).toHaveTextContent('7')
+  return { ...view, after }
+}
+
+function hidden(value: boolean) {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => value })
+}
+
+test('unmounting mid-flight cancels the cards and releases every hold, with no errors', async () => {
+  const errors = vi.spyOn(console, 'error')
+  const onHeld = vi.fn()
+  const before = fakeGame(IDS, 'c', { log: [{ at: 1, type: 'turn', seat: 'a', drew: true }] })
+  function Harness({ game, layer }: { game: PlayerView; layer: boolean }) {
+    const scope = useRef<HTMLDivElement>(null)
+    return (
+      <div ref={scope}>
+        {table(game)}
+        {layer && <MotionLayer game={game} scope={scope} onHeld={onHeld} />}
+      </div>
+    )
+  }
+  const { rerender, unmount } = render(<Harness game={before} layer />)
+  const after = later(before, [{ at: 0, type: 'turn', seat: 'b', drew: true }], {
+    seats: before.seats.map((s) => (s.id === 'b' ? { ...s, cardCount: 8 } : s)),
+  })
+  rerender(<Harness game={after} layer />)
+  await act(async () => {})
+  expect(onHeld).toHaveBeenLastCalledWith(expect.objectContaining({ seats: { b: 1 } }))
+  rerender(<Harness game={after} layer={false} />)
+  expect(onHeld).toHaveBeenLastCalledWith(NOTHING_HELD)
+  unmount()
+  await landAll()
+  expect(errors).not.toHaveBeenCalled()
+})
+
+test('a new game or another seat mid-flight drops what was flying and shows the truth', async () => {
+  const { rerender } = await owlDrawing()
+  const fresh = fakeGame(IDS, 'c', {
+    seats: fakeGame(IDS, 'c').seats.map((s) => (s.id === 'b' ? { ...s, cardCount: 9 } : s)),
+    log: [{ at: 50, type: 'turn', seat: 'a', drew: true }],
+  })
+  rerender(table(fresh))
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
+  expect(fan('Owl')).toHaveTextContent('9')
+
+  const drawing = later(fresh, [{ at: 0, type: 'turn', seat: 'b', drew: true }], {
+    seats: fresh.seats.map((s) => (s.id === 'b' ? { ...s, cardCount: 10 } : s)),
+  })
+  rerender(table(drawing))
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(1)
+  expect(fan('Owl')).toHaveTextContent('9')
+  rerender(table({ ...drawing, you: 'a', hand: fakeGame(IDS, 'a').hand }))
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
+  expect(fan('Owl')).toHaveTextContent('10')
+})
+
+test('a view that comes while the tab is hidden replays nothing and holds nothing back', async () => {
+  try {
+    const { rerender, after } = await owlDrawing()
+    hidden(true)
+    const next = later(after, [{ at: 0, type: 'turn', seat: 'c', drew: true }], {
+      seats: after.seats.map((s) => (s.id === 'b' ? { ...s, cardCount: 9 } : s)),
+    })
+    rerender(table(next))
+    await act(async () => {})
+    expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
+    expect(fan('Owl')).toHaveTextContent('9')
+    expect(document.querySelectorAll('.card-arriving')).toHaveLength(0)
+  } finally {
+    hidden(false)
+  }
+})
+
+test('a step that breaks shows the truth at once, and the next one still plays', async () => {
+  const animate = Element.prototype.animate
+  Element.prototype.animate = vi.fn(() => {
+    throw new Error('no animations here')
+  })
+  const before = fakeGame(IDS, 'c', { log: [{ at: 1, type: 'turn', seat: 'a', drew: true }] })
+  const { rerender } = render(table(before))
+  const after = later(before, [{ at: 0, type: 'turn', seat: 'b', drew: true }], {
+    seats: before.seats.map((s) => (s.id === 'b' ? { ...s, cardCount: 8 } : s)),
+  })
+  rerender(table(after))
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
+  expect(fan('Owl')).toHaveTextContent('8')
+
+  Element.prototype.animate = animate
+  const next = later(after, [{ at: 0, type: 'turn', seat: 'c', drew: true }], {
+    seats: after.seats.map((s) => (s.id === 'c' ? { ...s, cardCount: 8 } : s)),
+    hand: [...after.hand!, { id: 'new', kind: 'burn' }],
+  })
+  rerender(table(next))
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(1)
+  await landAll()
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
+})
+
+test('a Giant Shield rises from the pile to in front of its player, shown there once it lands', async () => {
+  const shield = { id: 's1', kind: 'giant-shield' }
+  const before = fakeGame(IDS, 'c', {
+    discard: [shield, { id: 'old', kind: 'burgle' }],
+    log: [{ at: 1, type: 'play', seat: 'b', card: shield }],
+  })
+  const { rerender } = render(table(before))
+  rerender(
+    table({
+      ...before,
+      discard: before.discard.slice(1),
+      seats: before.seats.map((s) =>
+        s.id === 'b' ? { ...s, shielded: true, inFront: [shield] } : s,
+      ),
+    }),
+  )
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(1)
+  const front = () => document.querySelector('.seat[data-seat-id="b"] .seat-front-card')!
+  expect(front()).toHaveClass('card-arriving')
+  await landAll()
+  expect(front()).not.toHaveClass('card-arriving')
+})
+
+test('an explosion burst plays out after the burned cards land', async () => {
+  const boom = { id: 'x', kind: 'corpse-explosion' }
+  const lost = { id: 'l1', kind: 'burgle' }
+  const before = fakeGame(IDS, null, { log: [{ at: 1, type: 'play', seat: 'a', card: boom }] })
+  const { rerender } = render(table(before))
+  rerender(
+    table(
+      later(
+        before,
+        [
+          { at: 0, type: 'explosion', seat: 'a', card: boom, round: 1 },
+          { at: 0, type: 'burned', seat: 'b', cards: [lost] },
+        ],
+        {
+          discard: [lost],
+          seats: before.seats.map((s) => (s.id === 'b' ? { ...s, cardCount: 6 } : s)),
+        },
+      ),
+    ),
+  )
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, BANNER_LEAD_MS + 200))
+  })
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(1)
+  expect(document.querySelector('.motion-burst')).not.toBeNull()
+  await act(async () => {
+    finishing.splice(0).forEach((done) => done())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  })
+  // The card has landed, but the burst is still fading.
+  expect(document.querySelector('.motion-burst')).not.toBeNull()
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, BURST_MS))
+  })
+  expect(document.querySelector('.motion-burst')).toBeNull()
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
+})

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { CARD_DEFS } from '../game/index.js'
 import type { PlayerView } from '../game/index.js'
@@ -8,6 +8,7 @@ import { EventLog } from '../play/EventLog.tsx'
 import { GameOverPanel } from '../play/GameOverPanel.tsx'
 import { WindowPanel } from '../play/WindowPanel.tsx'
 import { PlayStatus } from '../play/PlayStatus.tsx'
+import { TurnPill } from '../play/TurnPill.tsx'
 import {
   answerCardIds,
   cancelCards,
@@ -17,13 +18,15 @@ import {
   waitingText,
 } from '../play/playText.ts'
 import { describeLobby } from '../lobby/lobbyText.ts'
-import { Card, CardStack, Pile, Table, seatingFor } from '../table/index.ts'
+import { Card, CardStack, Pile, Table, seatingFor, turnText } from '../table/index.ts'
+import type { Seating } from '../table/index.ts'
 import type { CardSize } from '../table/index.ts'
 import { reconcileOrder } from '../table/handOrder.ts'
 import {
   PREVIEW_FIRST_TARGET,
   PREVIEW_NOW,
   previewGame,
+  previewMotion,
   previewOver,
   previewSetup,
 } from './previewGame.ts'
@@ -52,10 +55,12 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
           game.hand.map((card) => card.id),
         ).map((id) => game.hand!.find((card) => card.id === id)!)
       : game.hand
+  const seating = seatingFor(game, { names, hostId })
   return (
     <Table
       game={game}
-      seating={seatingFor(game, { names, hostId })}
+      seating={seating}
+      turn={yourPill(game, seating)}
       ready={answers}
       hand={hand}
       onArrange={game.hand ? setOrder : undefined}
@@ -103,6 +108,42 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
                 )}
               </p>
             )}
+          </div>
+          <EventLog lines={logLines(game, names)} />
+        </>
+      }
+    />
+  )
+}
+
+// The same pill the game shows while you have a card to play.
+function yourPill(game: PlayerView, seating: Seating) {
+  if (!seating.turn?.you || game.phase.kind !== 'play') return undefined
+  return <TurnPill text={turnText(game, seating)} phase={game.phase} now={() => PREVIEW_NOW} />
+}
+
+// A short scripted game that loops, so every card movement can be watched on the real table.
+function MotionPreview() {
+  const [{ beats, names }] = useState(previewMotion)
+  const [beat, setBeat] = useState(0)
+  useEffect(() => {
+    const id = setTimeout(() => setBeat((b) => (b + 1) % beats.length), beats[beat].ms)
+    return () => clearTimeout(id)
+  }, [beat, beats])
+  const game = beats[beat].game
+  const seating = seatingFor(game, { names, hostId: 'p2' })
+  return (
+    <Table
+      game={game}
+      seating={seating}
+      turn={yourPill(game, seating)}
+      header={<PreviewHeader />}
+      status={
+        <>
+          <div className="play-status">
+            <p className="play-waiting" data-your-turn={game.turn.seat === game.you || undefined}>
+              {waitingText(game, names)}
+            </p>
           </div>
           <EventLog lines={logLines(game, names)} />
         </>
@@ -294,6 +335,8 @@ function PreviewHeader() {
       <a href="?preview=over-tie">Tie</a>
       <a href="?preview=over-host">Play again</a>
       <a href="?preview=over-watch">Over, watching</a>
+      <a href="?preview=your-turn">Your turn</a>
+      <a href="?preview=motion">Motion</a>
       <a href="?preview=cards">Cards</a>
     </nav>
   )
@@ -302,6 +345,7 @@ function PreviewHeader() {
 export default function Preview({ mode }: { mode: string }) {
   const setup = previewSetup(mode)
   if (setup.kind === 'cards') return <CardsPreview />
+  if (setup.kind === 'motion') return <MotionPreview />
   if (setup.kind === 'over') return <OverPreview variant={setup.variant} />
   return <TablePreview players={setup.players} {...setup.options} />
 }

@@ -10,6 +10,7 @@ import { Table, seatingFor, turnText } from '../table/index.ts'
 import { EventLog } from './EventLog.tsx'
 import { GameOverPanel } from './GameOverPanel.tsx'
 import { PlayStatus } from './PlayStatus.tsx'
+import { TurnPill } from './TurnPill.tsx'
 import { TurnTimer } from './TurnTimer.tsx'
 import { logLines } from './playText.ts'
 import { namesOf, watchText } from './tableText.ts'
@@ -35,6 +36,8 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const { serverNow } = useRoom()
   const over = game.phase.kind === 'over'
   const onCard = play.onPlay ?? (alibi.ready ? alibi.onCard : undefined)
+  // While you have a card to play, your turn and its time sit over your hand instead.
+  const pill = playing && !!seating.turn?.you && game.phase.kind === 'play'
   return (
     <Table
       game={game}
@@ -43,13 +46,20 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
       ready={playing ? alibi.answers : undefined}
       hand={arranged.hand}
       onArrange={playing && !over ? arranged.arrange : undefined}
+      turn={
+        pill ? (
+          <TurnPill text={turnText(game, seating)} phase={game.phase} now={serverNow} />
+        ) : undefined
+      }
       header={
         <>
           <p className="table-turn">
             <span className="table-game">Game {view.room.gameNumber}</span>{' '}
-            {turnText(game, seating)}
+            {pill ? null : turnText(game, seating)}
           </p>
-          <TurnTimer phase={game.phase} yourTurn={seating.turn?.you ?? false} now={serverNow} />
+          {!pill && (
+            <TurnTimer phase={game.phase} yourTurn={seating.turn?.you ?? false} now={serverNow} />
+          )}
           <TableConnection />
           <LeaveControl confirm={playing && !over} />
         </>
