@@ -1,6 +1,6 @@
 import { CARD_DEFS, advance, newGame, viewFor } from '../game/index.js'
 import type { Card, DeckList, GameState, LogEntry, PlayerView, SeatView } from '../game/index.js'
-import { flightsOf, heldBy, motionSteps } from './steps.ts'
+import { NOTHING_HELD, addHeld, flightsOf, heldBy, motionSteps, sameHeld } from './steps.ts'
 import type { MotionStep } from './steps.ts'
 
 const card = (id: string, kind: string): Card => ({ id, kind })
@@ -234,7 +234,13 @@ describe('motionSteps', () => {
       },
       { kind: 'banner', text: 'Explosion 1' },
     ]
-    expect(heldBy(steps, 'a')).toEqual({ seats: { c: 1 }, hand: ['h1'], discard: 1 })
+    const held = heldBy(steps, 'a')
+    expect(held).toEqual({ seats: { c: 1 }, hand: ['h1'], discard: ['h2'], front: [] })
+    // Landing takes one card back each, by id.
+    const landed = steps.flatMap(flightsOf).reduce((h, f) => addHeld({ ...h }, f, 'a', -1), held)
+    expect(sameHeld(landed, NOTHING_HELD)).toBe(true)
+    expect(sameHeld(held, NOTHING_HELD)).toBe(false)
+    expect(sameHeld({ ...NOTHING_HELD, seats: { c: 0 } }, NOTHING_HELD)).toBe(true)
   })
 })
 

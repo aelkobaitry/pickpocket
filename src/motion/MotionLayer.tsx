@@ -5,12 +5,21 @@ import { Card } from '../table/Card.tsx'
 import { MotionQueue } from './queue.ts'
 import { centerPlace, handPlaces, placeOf } from './places.ts'
 import type { Place } from './places.ts'
-import { NOTHING_HELD, addHeld, continues, flightsOf, heldBy, motionSteps } from './steps.ts'
+import {
+  NOTHING_HELD,
+  addHeld,
+  continues,
+  flightsOf,
+  heldBy,
+  motionSteps,
+  sameHeld,
+} from './steps.ts'
 import type { Flight, Held, MotionStep } from './steps.ts'
 import { prefersReducedMotion } from './useReducedMotion.ts'
 import {
   BANNER_LEAD_MS,
   BANNER_MS,
+  BURST_MS,
   LAND_MS,
   LIFT_MS,
   MOVE_MS,
@@ -42,6 +51,7 @@ interface Sprite {
 interface Scene {
   sprites: Sprite[]
   bursts: { key: string; x: number; y: number }[]
+  burstMs: number
 }
 
 interface Banner {
@@ -78,12 +88,15 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
   // Made here rather than in render, and dropped with everything in flight when the table goes.
   useLayoutEffect(() => {
     let counter = 0
+    // Bumped by every flush, so a step cut short doesn't clear a scene that came after it.
+    let generation = 0
     const setHeld = (next: Held) => {
       held.current = next
       report.current(next)
     }
     const land = (flight: Flight) => {
-      setHeld(addHeld({ ...held.current }, flight, youRef.current, -1))
+      const next = addHeld({ ...held.current }, flight, youRef.current, -1)
+      if (!sameHeld(next, held.current)) setHeld(next)
     }
     const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
     let bannerTimer: ReturnType<typeof setTimeout> | undefined
@@ -143,16 +156,23 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
           String(++counter),
         )
         for (const flight of built.skipped) land(flight)
-        if (built.scene.sprites.length === 0 && built.scene.bursts.length === 0) return
+        const { scene } = built
+        if (scene.sprites.length === 0 && scene.bursts.length === 0) return
+        const mine = generation
         await new Promise<void>((done) => {
           shown.current = done
-          setScene(built.scene)
+          setScene(scene)
         })
-        const flying = built.scene.sprites.map(fly)
-        await Promise.allSettled(flying)
-        setScene(null)
+        if (mine !== generation) return
+        // A burst outlasts the cards landing on the pile, so the scene stays until it fades.
+        await Promise.all([
+          Promise.allSettled(scene.sprites.map(fly)),
+          scene.bursts.length > 0 ? wait(scene.burstMs) : null,
+        ])
+        if (mine === generation) setScene(null)
       },
       flushed() {
+        generation++
         for (const animation of running.current) animation.cancel()
         running.current.clear()
         departed.current.clear()
@@ -187,6 +207,8 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
     last.current = game
     // Another game, or another seat's view: whatever was still flying belongs to the old table.
     if (prev && (prev.you !== game.you || !continues(prev.log, game.log))) queue.current?.flush()
+    // A hidden tab would only replay stale moves on return; the table already shows the truth.
+    else if (prev && prev !== game && document.hidden) queue.current?.flush()
     else if (prev && prev !== game) {
       const steps = motionSteps(prev, game)
       const playable = prefersReducedMotion()
@@ -202,7 +224,8 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
         const merged: Held = {
           seats: { ...now.seats },
           hand: [...now.hand, ...adding.hand],
-          discard: now.discard + adding.discard,
+          discard: [...now.discard, ...adding.discard],
+          front: [...now.front, ...adding.front],
         }
         for (const [seat, n] of Object.entries(adding.seats)) {
           merged.seats[seat] = (merged.seats[seat] ?? 0) + n
@@ -241,7 +264,7 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
         <span
           key={burst.key}
           className="motion-burst"
-          style={{ left: burst.x, top: burst.y } as CSSProperties}
+          style={{ left: burst.x, top: burst.y, animationDuration: `${scene?.burstMs ?? 0}ms` }}
         />
       ))}
       {scene?.sprites.map((sprite) => (
@@ -326,7 +349,7 @@ function buildScene(
       const ends2 = ends(step.with)
       if (ends2) sprites.unshift(moveSprite(nextKey(), step.with, ends2, speed, 1, 0.5))
     }
-    return { scene: { sprites, bursts: [] }, skipped }
+    return { scene: { sprites, bursts: [], burstMs: 0 }, skipped }
   }
   step.flights.forEach((flight, i) => {
     const e = ends(flight)
@@ -339,7 +362,7 @@ function buildScene(
     const at = placeOf(root, { at: 'seat', seat }, you)
     return at ? [{ key: nextKey(), x: at.x, y: at.y }] : []
   })
-  return { scene: { sprites, bursts }, skipped }
+  return { scene: { sprites, bursts, burstMs: BURST_MS / speed }, skipped }
 }
 
 function moveSprite(

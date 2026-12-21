@@ -241,6 +241,7 @@ const TABLE_PARTS = [
   '.play-status > :not(.visually-hidden)',
   '.table-hand > *',
   '.your-seat',
+  '.turn-pill',
   '.hand:not([data-scroll]) > .card',
   '.hand-detail > .card',
   '.seat-front-card',
@@ -253,7 +254,8 @@ export function tableChecks(seats: number, touch = true, inFront = 0) {
     required: ['.table-header', '.pile', '.table-hand > *'],
     counts: { '.seat': seats, '.seat-front-card': inFront },
     inView: TABLE_PARTS,
-    apart: ['.table-header', '.seat', '.pile', '.table-status', '.table-hand'],
+    // The pill over your hand sits outside the hand's box, so it is held apart on its own.
+    apart: ['.table-header', '.seat', '.pile', '.table-status', '.table-hand', '.turn-pill'],
     pageScrolls: false,
     touch,
   }
@@ -618,27 +620,15 @@ export async function facesFit(page: Page, size: Size): Promise<string[]> {
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
-// Runs in the page. Presses must reach the table: nothing the motion draws (flying cards, bursts,
-// banners, the turn glow) may be what a point on a control hits.
+// Runs in the page. Presses must reach the table, so nothing the motion draws (flying cards,
+// bursts, banners, the turn glow) may take one. A point test can't see such layers at all, so
+// their computed pointer-events are the guard.
 function clearPage(): string[] {
   const problems: string[] = []
-  const controls = '.hand > .card, .button, .pile-open, .seat, .turn-pill, .event-more'
-  for (const el of document.querySelectorAll(controls)) {
-    const box = el.getBoundingClientRect()
-    if (box.width < 2 || box.height < 2) continue
-    const x = box.left + box.width / 2
-    const y = box.top + Math.min(box.height / 2, 10)
-    if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) continue
-    const hit = document.elementFromPoint(x, y)
-    if (hit?.closest('.motion-layer, .turn-aura')) {
-      problems.push(
-        `${el.className} at ${Math.round(x)},${Math.round(y)} is covered by ${hit.className}`,
-      )
+  for (const el of document.querySelectorAll('.motion-layer, .motion-layer *, .turn-aura')) {
+    if (getComputedStyle(el).pointerEvents !== 'none') {
+      problems.push(`${el.className || el.tagName} takes presses`)
     }
-  }
-  const layer = document.querySelector('.motion-layer')
-  if (layer && getComputedStyle(layer).pointerEvents !== 'none') {
-    problems.push('the motion layer takes presses')
   }
   return problems
 }

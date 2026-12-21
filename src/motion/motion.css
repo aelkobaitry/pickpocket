@@ -59,14 +59,25 @@
   }
 }
 
-/* Your turn and its time, over your hand. */
+/* Your turn and its time, over your hand. It straddles the hand's top edge, in the gap above it and
+   the room the hand keeps for raised cards, so it moves nothing as it comes and goes. */
+.your-place {
+  position: relative;
+}
+
 .turn-pill {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% calc(var(--gap) * -1);
   display: flex;
   align-items: center;
   gap: 0.5em;
+  width: max-content;
   max-width: 100%;
   margin: 0;
-  padding: 2px 4px 2px 12px;
+  padding: 1px 3px 1px 12px;
+  line-height: 1.15;
   border-radius: 999px;
   font-size: 0.85rem;
   font-weight: 700;
@@ -110,16 +121,23 @@
     column-gap: 8px;
   }
 
-  .your-place > .player-hand,
-  .your-place > .hand-empty {
+  .turn-pill {
+    position: static;
+    translate: none;
+  }
+
+  .your-place:has(> .turn-pill) > .player-hand,
+  .your-place:has(> .turn-pill) > .hand-empty {
     order: -1;
     flex: 1 0 100%;
   }
 }
 
-/* Your hand keeps a place for a card still flying in. */
-.hand > .card.card-arriving {
+/* Your hand and the cards in front keep a place for a card still flying in. */
+.hand > .card.card-arriving,
+.seat-front > .card.card-arriving {
   opacity: 0;
+  pointer-events: none;
 }
 
 /* Cards in flight, over the whole screen; nothing here takes a press or scrolls the page. */

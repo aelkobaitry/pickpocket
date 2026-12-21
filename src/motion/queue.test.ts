@@ -63,6 +63,21 @@ describe('MotionQueue', () => {
     expect(played.map((p) => p.text)).toEqual(['Explosion 1', 'Explosion 9'])
   })
 
+  it('a step that breaks drops the rest and lets the next push play', async () => {
+    const { queue, hooks, played } = setup()
+    hooks.play.mockImplementationOnce((step: MotionStep) => {
+      played.push({ text: step.kind === 'banner' ? step.text : step.kind, speed: 1 })
+      return Promise.reject(new Error('no layout'))
+    })
+    queue.push([banner(1), banner(2)])
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+    expect(hooks.flushed).toHaveBeenCalledTimes(1)
+    expect(hooks.idle).not.toHaveBeenCalled()
+    expect(queue.pending).toBe(0)
+    queue.push([banner(3)])
+    expect(played.map((p) => p.text)).toEqual(['Explosion 1', 'Explosion 3'])
+  })
+
   it('ignores an empty push', () => {
     const { queue, hooks } = setup()
     queue.push([])

@@ -32,7 +32,9 @@ const seatSpot = (seat: string): Spot => ({ at: 'seat', seat })
 export function motionSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
   if (prev.you !== next.you || !continues(prev.log, next.log)) return []
   const added = next.log.slice(prev.log.length)
-  if (added.length === 0) return []
+  const raised = raisedShields(prev, next)
+  const steps: MotionStep[] = raised.length > 0 ? [{ kind: 'move', flights: raised }] : []
+  if (added.length === 0) return steps
   const you = next.you
   const known = new Set((prev.hand ?? []).map((c) => c.id))
   const held = new Set((next.hand ?? []).map((c) => c.id))
@@ -50,7 +52,6 @@ export function motionSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
   // Cards that left your hand to another player, whose entries don't name them for you.
   const given = (prev.hand ?? []).filter((c) => !held.has(c.id) && !named.has(c.id))
 
-  const steps: MotionStep[] = []
   const shieldsDropped = droppedShields(prev, next)
   let dropsPlaced = shieldsDropped.length === 0
   const placeDrops = () => {
@@ -167,40 +168,68 @@ function droppedShields(prev: PlayerView, next: PlayerView): Flight[] {
   })
 }
 
-// Every flight in the steps, in order.
+// A Giant Shield shows on the discard pile while its window is open, and goes in front of its
+// player once it closes, with no log entry of its own.
+function raisedShields(prev: PlayerView, next: PlayerView): Flight[] {
+  const onPile = new Set(prev.discard.map((c) => c.id))
+  return next.seats.flatMap((after) => {
+    const before = prev.seats.find((s) => s.id === after.id)
+    const was = new Set(before?.inFront.map((c) => c.id) ?? [])
+    return after.inFront
+      .filter((c) => !was.has(c.id) && onPile.has(c.id))
+      .map((card): Flight => ({ from: DISCARD, to: { at: 'front', seat: after.id }, card }))
+  })
+}
+
 export function flightsOf(step: MotionStep): Flight[] {
   if (step.kind === 'banner') return []
   if (step.kind === 'move') return step.flights
   return step.with ? [step.flight, step.with] : [step.flight]
 }
 
-// What the table holds back until the steps land: cards on their way to a seat's fan, your hand or
-// the discard pile.
+// What the table holds back until the steps land: cards on their way to a seat's fan, your hand,
+// the discard pile or in front of a seat. Cards are named by id wherever the viewer sees them.
 export interface Held {
   seats: Record<string, number>
   hand: string[]
-  discard: number
+  discard: string[]
+  front: string[]
 }
 
-export const NOTHING_HELD: Held = { seats: {}, hand: [], discard: 0 }
+export const NOTHING_HELD: Held = { seats: {}, hand: [], discard: [], front: [] }
 
 export function heldBy(steps: readonly MotionStep[], you: string | null): Held {
-  const held: Held = { seats: {}, hand: [], discard: 0 }
+  const held: Held = { seats: {}, hand: [], discard: [], front: [] }
   for (const flight of steps.flatMap(flightsOf)) addHeld(held, flight, you, 1)
   return held
 }
 
 export function addHeld(held: Held, flight: Flight, you: string | null, sign: 1 | -1): Held {
   const { to } = flight
-  if (to.at === 'discard') held.discard = Math.max(0, held.discard + sign)
-  else if (to.at === 'seat' && to.seat === you) {
-    if (flight.toCard) {
-      held.hand =
-        sign > 0 ? [...held.hand, flight.toCard] : held.hand.filter((id) => id !== flight.toCard)
-    }
-  } else if (to.at === 'seat') {
+  const change = (ids: string[], id: string | undefined) => {
+    if (!id) return ids
+    if (sign > 0) return [...ids, id]
+    const at = ids.indexOf(id)
+    return at < 0 ? ids : [...ids.slice(0, at), ...ids.slice(at + 1)]
+  }
+  if (to.at === 'discard') held.discard = change(held.discard, flight.card?.id)
+  else if (to.at === 'front') held.front = change(held.front, flight.card?.id)
+  else if (to.at === 'seat' && to.seat === you) held.hand = change(held.hand, flight.toCard)
+  else if (to.at === 'seat') {
     const n = Math.max(0, (held.seats[to.seat] ?? 0) + sign)
     held.seats = { ...held.seats, [to.seat]: n }
   }
   return held
+}
+
+export function sameHeld(a: Held, b: Held): boolean {
+  const same = (x: readonly string[], y: readonly string[]) =>
+    x.length === y.length && x.every((id, i) => id === y[i])
+  const seats = new Set([...Object.keys(a.seats), ...Object.keys(b.seats)])
+  return (
+    same(a.hand, b.hand) &&
+    same(a.discard, b.discard) &&
+    same(a.front, b.front) &&
+    [...seats].every((seat) => (a.seats[seat] ?? 0) === (b.seats[seat] ?? 0))
+  )
 }

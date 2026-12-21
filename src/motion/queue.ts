@@ -11,8 +11,8 @@ export interface QueueHooks {
   idle(): void
 }
 
-// Plays steps one after another. It never holds up the game: when the table changes faster than
-// the steps can play, they speed up, and past a point the rest are dropped.
+// It never holds up the game: when the table changes faster than the steps can play, they speed
+// up, and past a point the rest are dropped.
 export class MotionQueue {
   private steps: MotionStep[] = []
   private running = false
@@ -47,13 +47,19 @@ export class MotionQueue {
   private async run(): Promise<void> {
     this.running = true
     const round = this.round
-    while (this.steps.length > 0) {
-      const step = this.steps.shift()!
-      const speed = this.steps.length >= FAST_AFTER ? FAST_SPEED : 1
-      await this.hooks.play(step, speed)
-      if (round !== this.round) return
-      if (this.steps.length > 0) await this.hooks.wait(STEP_GAP_MS / speed)
-      if (round !== this.round) return
+    try {
+      while (this.steps.length > 0) {
+        const step = this.steps.shift()!
+        const speed = this.steps.length >= FAST_AFTER ? FAST_SPEED : 1
+        await this.hooks.play(step, speed)
+        if (round !== this.round) return
+        if (this.steps.length > 0) await this.hooks.wait(STEP_GAP_MS / speed)
+        if (round !== this.round) return
+      }
+    } catch {
+      // A step that breaks must not leave cards held back: the table shows the truth at once.
+      if (round === this.round) this.flush()
+      return
     }
     this.running = false
     this.hooks.idle()

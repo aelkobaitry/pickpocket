@@ -34,8 +34,9 @@ Only transform and opacity animate.
   turn, an extra one too, pulses again. It sits on the felt under everything else, takes no
   press, and someone watching never sees it.
 - While you have a card to play, a gold "Your turn" pill with your timer pops in over your hand
-  (`TurnPill`), and the header's turn line and timer step aside so neither shows twice. On a phone
-  on its side it shares the line under your hand.
+  (`TurnPill`), and the header's turn line and timer step aside so neither shows twice. It straddles
+  the hand's top edge without taking room, so nothing on the table moves as it comes and goes. On a
+  phone on its side it shares the line under your hand.
 
 ## Cards moving
 
@@ -50,18 +51,22 @@ only what the newer view lets that viewer see. They play one at a time, in log o
 | Cards taken or given                             | Backs slide from one hand to the other, turning face up only for the player who takes them                                                                                                                                                          |
 | Cards burned or discarded                        | They fly from the hand to the discard pile, turning face up                                                                                                                                                                                         |
 | Cards drawn from the pile                        | They fly from the discard pile to the hand, face up only into yours                                                                                                                                                                                 |
+| A Giant Shield goes up after its window          | It moves face up from the discard pile, where its play left it while the window was open, to in front of its player                                                                                                                                 |
 | A Giant Shield drops                             | It moves from in front of its seat to the discard pile                                                                                                                                                                                              |
 | Corpse Explosion, each round                     | A banner "Explosion N", then a burst on each player hit and that round's cards flying to the pile together                                                                                                                                          |
 
 Several cards in one step stagger by `STAGGER_MS`. A card on its way doesn't show at its
-destination until it lands: your hand keeps its place empty, a fan and the discard pile count it
-on landing.
+destination until it lands: your hand and the cards in front of a seat keep its place empty, a fan
+and the discard pile count it on landing. An explosion's burst plays out in full after its cards
+land.
 
 ## Rules the layer keeps
 
 - It never takes a press (`pointer-events: none`, `inert`) and never delays the game.
 - When views come faster than the steps play, the steps double in speed once three are waiting,
   and past twelve they are dropped; the table then shows the truth at once.
-- A step whose places aren't on screen is skipped. A hidden tab drops everything.
+- A step whose places aren't on screen is skipped. A hidden tab drops everything, and views that
+  come while it is hidden queue nothing.
+- A step that fails drops everything too, so no card stays held back.
 - Reduced motion: nothing travels and nothing pulses; cards just appear in place, the glow holds
   still and the banner fades in and out without moving.

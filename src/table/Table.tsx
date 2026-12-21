@@ -82,13 +82,15 @@ export function Table({
       />
     ) : (
       <div className="watch-place">
-        {seating.bottom && <Seat {...seating.bottom} held={held.seats[seating.bottom.id]} />}
+        {seating.bottom && (
+          <Seat {...seating.bottom} held={held.seats[seating.bottom.id]} arriving={held.front} />
+        )}
         {note}
       </div>
     )
   const mine = (seating.you && hand && seating.you.inFront) || []
   // Cards still flying to the pile land on it before they show there.
-  const landed = Math.min(held.discard, game.discard.length)
+  const pile = game.discard.filter((card) => !held.discard.includes(card.id))
   return (
     <div className="table-scope" ref={scope}>
       <TableFrame
@@ -96,20 +98,20 @@ export function Table({
         header={header}
         aura={<TurnAura key={yourTurns} on={yourTurn} />}
         opponents={seating.opponents.map((seat) => (
-          <Seat key={seat.id} {...seat} held={held.seats[seat.id]} />
+          <Seat key={seat.id} {...seat} held={held.seats[seat.id]} arriving={held.front} />
         ))}
         center={
           <>
             <Pile kind="draw" count={game.drawCount} />
             <Pile
               kind="discard"
-              count={game.discard.length - landed}
-              top={game.discard[landed]}
+              count={pile.length}
+              top={pile[0]}
               onOpen={() => setViewing(true)}
               open={viewing}
               openRef={pileButton}
             />
-            <InFront cards={mine} />
+            <InFront cards={mine} arriving={held.front} />
           </>
         }
         centerStyle={frontCount(mine)}
