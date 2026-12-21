@@ -107,7 +107,7 @@ test('someone not playing sees every seat with card backs and no hand', () => {
   expect(screen.queryByRole('group', { name: 'Your hand' })).not.toBeInTheDocument()
   // A watcher can look through the discard pile too; this one is still empty.
   expect(screen.getByRole('button')).toHaveAccessibleName('Discard pile, 0 cards')
-  expect(screen.getByRole('button')).toBeDisabled()
+  expect(screen.getByRole('button')).toHaveAttribute('aria-disabled', 'true')
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(5)
   expect(document.querySelectorAll('.seat')).toHaveLength(6)
   expect(document.querySelectorAll('.card-face')).toHaveLength(0)

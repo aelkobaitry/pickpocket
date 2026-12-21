@@ -17,8 +17,6 @@ function cardIdOf(target: EventTarget | null): string | null {
   return target.closest<HTMLElement>('[data-card-id]')?.dataset.cardId ?? null
 }
 
-// Every card in the discard pile, face up. A mouse shows a card larger on hover; a tap or a key
-// press enlarges it until the next tap.
 export function DiscardViewer({ cards, onClose }: DiscardViewerProps) {
   const [focus, setFocusState] = useState(NO_FOCUS)
   const current = useRef(NO_FOCUS)
@@ -68,7 +66,9 @@ export function DiscardViewer({ cards, onClose }: DiscardViewerProps) {
   }
 
   function onPointerOver(event: ReactPointerEvent) {
-    if (event.pointerType === 'mouse') setFocus((f) => hoverCard(f, cardIdOf(event.target)))
+    const id = cardIdOf(event.target)
+    // The gaps between cards would clear the hover and make the enlarged card blink.
+    if (event.pointerType === 'mouse' && id !== null) setFocus((f) => hoverCard(f, id))
   }
 
   return (

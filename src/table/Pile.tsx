@@ -10,7 +10,6 @@ type PileProps =
       kind: 'discard'
       count: number
       top?: Pick<CardData, 'kind' | 'art'> | null
-      // Makes the pile a button that opens a look through every card in it.
       onOpen?: () => void
       open?: boolean
       openRef?: Ref<HTMLButtonElement>
@@ -54,8 +53,9 @@ export function Pile(props: PileProps) {
           aria-label={top ? `${label}: look through it` : label}
           aria-haspopup="dialog"
           aria-expanded={props.open ?? false}
-          disabled={!top}
-          onClick={onOpen}
+          // Not disabled: the pile can empty while its viewer is open, and focus comes back here.
+          aria-disabled={!top || undefined}
+          onClick={top ? onOpen : undefined}
         >
           <span className="pile-open-face" aria-hidden="true">
             {face()}

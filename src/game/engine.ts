@@ -10,7 +10,7 @@ import {
 import type { Rarity } from './cards.js'
 import type { Card, DeckList } from './deck.js'
 import { dealGame, inIdOrder } from './deck.js'
-import { nextInt, pickSome, seedFrom, shuffle } from './rng.js'
+import { nextInt, pickSome, seedFrom } from './rng.js'
 import type {
   Action,
   ActionResult,
@@ -852,10 +852,10 @@ function settle(draft: GameState, strike: Strike, choices: Choice[], at: number)
 
 function drawFromDiscard(draft: GameState, player: Seat, count: number, at: number): void {
   if (player.noDraw) return
-  let mixed: Card[]
-  ;[mixed, draft.rng] = shuffle(draft.discard, draft.rng)
-  const drawn = mixed.slice(0, count)
-  draft.discard = mixed.slice(drawn.length)
+  let drawn: Card[]
+  ;[drawn, draft.rng] = pickSome(draft.discard, count, draft.rng)
+  const gone = new Set(drawn.map((c) => c.id))
+  draft.discard = draft.discard.filter((c) => !gone.has(c.id))
   player.hand = [...player.hand, ...drawn]
   draft.log.push({ at, type: 'drew', seat: player.id, count: drawn.length, cards: drawn })
 }

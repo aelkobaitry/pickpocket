@@ -499,11 +499,11 @@ button.card:focus-visible {
   touch-action: manipulation;
 }
 
-.pile-open:disabled {
+.pile-open[aria-disabled='true'] {
   cursor: default;
 }
 
-.pile-open:not(:disabled):hover .card {
+.pile-open:not([aria-disabled='true']):hover .card {
   box-shadow:
     0 0 0 2px var(--gold),
     0 3px 8px rgb(0 0 0 / 0.3);

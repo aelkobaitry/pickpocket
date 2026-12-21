@@ -245,6 +245,8 @@ describe('viewFor never leaks hidden cards', () => {
     (players, seed) => {
       let last: GameState | undefined
       for (const s of states(players, seed)) {
+        const faceUp = new Set(seenFaceUp(s))
+        expect(s.discard.filter((c) => !faceUp.has(c.id))).toEqual([])
         for (const seat of viewers(s)) {
           expect(leaksIn(s, seat)).toEqual([])
           const view = viewFor(s, seat)

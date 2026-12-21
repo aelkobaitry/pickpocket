@@ -268,7 +268,8 @@ test.describe('on a phone', () => {
       await screenshot(page, testInfo, `layout-discard-pile-empty-${size.width}x${size.height}`)
       await page.locator('.discard-viewer').tap({ position: { x: 4, y: 4 } })
       await expect(page.locator('.discard-panel')).toHaveCount(0)
-      await expect(page.locator('.pile-open')).toBeDisabled()
+      await expect(page.locator('.pile-open')).toHaveAttribute('aria-disabled', 'true')
+      await expect(page.locator('.pile-open')).toBeFocused()
     }
     expect(problems).toEqual([])
   })
@@ -521,6 +522,9 @@ test.describe('on a desktop', () => {
       if (size.width === 1280) {
         await screenshot(page, testInfo, `layout-discard-pile-empty-${size.width}x${size.height}`)
       }
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.discard-panel')).toHaveCount(0)
+      await expect(page.locator('.pile-open')).toBeFocused()
     }
     expect(problems).toEqual([])
   })

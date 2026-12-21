@@ -69,7 +69,10 @@ test('the discard pile previews open the pile, fifteen cards or empty', () => {
   expect(screen.getByRole('dialog', { name: /^Discard pile/ })).toHaveTextContent(
     'The discard pile is empty.',
   )
-  expect(screen.getByRole('button', { name: 'Discard pile, 0 cards' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Discard pile, 0 cards' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
 })
 
 test('the cards page shows each card, and each full-art copy, in every look', () => {

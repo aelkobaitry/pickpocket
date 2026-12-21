@@ -40,6 +40,18 @@ export function Table({
   showDiscard = false,
 }: TableProps) {
   const [viewing, setViewing] = useState(showDiscard)
+  const needsYou = [
+    !!ready?.length && 'answer',
+    game.phase.kind === 'play' && !!seating.turn?.you && 'play',
+    game.phase.kind === 'choice' && !!game.phase.mine && 'choose',
+    game.phase.kind === 'over' && 'over',
+  ].filter((reason) => reason !== false)
+  const [neededYou, setNeededYou] = useState(needsYou)
+  // The open viewer would hide that the table is waiting on you.
+  if (needsYou.join() !== neededYou.join()) {
+    setNeededYou(needsYou)
+    if (needsYou.some((reason) => !neededYou.includes(reason))) setViewing(false)
+  }
   const pileButton = useRef<HTMLButtonElement>(null)
   const wasViewing = useRef(viewing)
   useEffect(() => {

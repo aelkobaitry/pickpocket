@@ -25,11 +25,14 @@ function game(discard: Card[] = PILE): PlayerView {
 }
 
 function renderTable(view: PlayerView, onPlay = vi.fn()) {
-  const ui = (v: PlayerView) => (
-    <Table game={v} seating={seatingFor(v, { names: NAMES })} onPlay={onPlay} />
+  const ui = (v: PlayerView, ready?: string[]) => (
+    <Table game={v} seating={seatingFor(v, { names: NAMES })} onPlay={onPlay} ready={ready} />
   )
   const result = render(ui(view))
-  return { ...result, update: (v: PlayerView) => result.rerender(ui(v)) }
+  return {
+    ...result,
+    update: (v: PlayerView, ready?: string[]) => result.rerender(ui(v, ready)),
+  }
 }
 
 const pileButton = () => screen.getByRole('button', { name: /^Discard pile, / })
@@ -80,6 +83,10 @@ test('a mouse shows a card larger with its text on hover', async () => {
   expect(detail()).toHaveTextContent(def('scavenge').text)
   expect(detail()).not.toHaveAttribute('data-picked')
   await user.hover(pileCards().getByRole('button', { name: cardLabel('burgle') }))
+  expect(detail()).toHaveAttribute('data-card-kind', 'burgle')
+  fireEvent.pointerOver(document.querySelector<HTMLElement>('.discard-cards')!, {
+    pointerType: 'mouse',
+  })
   expect(detail()).toHaveAttribute('data-card-kind', 'burgle')
   await user.unhover(pileCards().getByRole('button', { name: cardLabel('burgle') }))
   expect(detail()).toBeNull()
@@ -164,14 +171,39 @@ test('an empty pile cannot be opened, and a pile emptied while open says so', as
   const user = userEvent.setup()
   const { update } = renderTable(game([]))
   expect(pileButton()).toHaveAccessibleName('Discard pile, 0 cards')
-  expect(pileButton()).toBeDisabled()
+  expect(pileButton()).toHaveAttribute('aria-disabled', 'true')
+  await user.click(pileButton())
+  expect(viewer()).toBeNull()
 
   act(() => update(game()))
+  expect(pileButton()).not.toHaveAttribute('aria-disabled')
   await user.click(pileButton())
   act(() => update(game([])))
   expect(viewer()).toHaveTextContent('The discard pile is empty.')
   expect(screen.queryByRole('group', { name: /^Cards in the discard pile/ })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Close' }))
+  expect(viewer()).toBeNull()
+  expect(pileButton()).toHaveFocus()
+})
+
+test('the viewer closes when the table needs you, and returns to the pile', async () => {
+  const user = userEvent.setup()
+  const { update } = renderTable(game())
+  await user.click(pileButton())
+  act(() => update({ ...game(), drawCount: 10 }))
+  expect(viewer()).toBeInTheDocument()
+  act(() => update(game(), ['c7']))
+  expect(viewer()).toBeNull()
+  expect(pileButton()).toHaveFocus()
+
+  await user.click(pileButton())
+  act(() => update(game(), ['c7']))
+  expect(viewer()).toBeInTheDocument()
+  act(() => update({ ...game(), turn: { seat: 'c', bonusPlays: 0 } }))
+  expect(viewer()).toBeNull()
+
+  await user.click(pileButton())
+  act(() => update({ ...game(), phase: { kind: 'over', winners: ['a'], tie: false } }))
   expect(viewer()).toBeNull()
 })
 

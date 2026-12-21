@@ -960,7 +960,7 @@ describe('explode', () => {
 })
 
 describe('draw-discard', () => {
-  test('Scavenge shuffles the discard pile, itself included, and draws from it', () => {
+  test('Scavenge draws at random from the discard pile, itself included', () => {
     const mine = cards(SCAVENGE.kind, 2)
     const pile = cards(SELF, 5)
     const state = { ...table([mine, cards(SELF, 2), cards(SELF, 2)], 0, []), discard: pile }
@@ -981,6 +981,15 @@ describe('draw-discard', () => {
       after,
       drawn.filter((id) => id !== mine[0].id),
     )
+  })
+
+  test('the cards Scavenge leaves on the discard pile keep their order', () => {
+    const mine = cards(SCAVENGE.kind, 2)
+    const pile = cards(SELF, 8)
+    const state = { ...table([mine, cards(SELF, 2), cards(SELF, 2)], 0, []), discard: pile }
+    const after = settled(state, play('p0', mine[0].id), T0)
+    const drawn = new Set(hand(after, 0).slice(1))
+    expect(after.discard).toEqual([...pile, mine[0]].filter((c) => !drawn.has(c.id)))
   })
 
   test('with fewer cards in the discard pile, it takes what is there', () => {
