@@ -143,8 +143,8 @@
   }
 }
 
-/* As the owner asked: small cards show the art alone, and once there is room (the enlarged card)
-   the face follows the slides, with the art on top and the name and rules below. */
+/* Under 120px the type is bigger for its size so names stay legible; pointing at or tapping a
+   card shows its rules whole. */
 
 .card-face[data-art] {
   --tier-hi: var(--card);
@@ -204,136 +204,154 @@
   object-fit: cover;
 }
 
-.card-face[data-art] .card-name,
-.card-face[data-art] .card-rarity,
+.card-face[data-art='card'] .card-art {
+  position: relative;
+  inset: auto;
+  flex: none;
+  margin: 3.5cqi 3.5cqi 0;
+  aspect-ratio: 4 / 3;
+}
+
+.card-face[data-art='card'] .card-art img {
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: 2.4cqi;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.45),
+    0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+.card-face[data-art] .card-name {
+  flex: none;
+  margin: 4.8cqi 3.5cqi 0;
+  font-size: 8.2cqi;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.card-face[data-art] .card-name[data-fit='long'] {
+  font-size: 7.5cqi;
+}
+
+.card-face[data-art] .card-rarity {
+  inset: auto;
+  padding: 0.6cqi 3.4cqi;
+  border-radius: 999px;
+  background: linear-gradient(color-mix(in srgb, var(--tier) 65%, #000), var(--tier-lo));
+  box-shadow:
+    0 0 0 0.5cqi var(--tier-hi),
+    0 1px 2px rgb(0 0 0 / 0.45);
+  color: #fff;
+  font-size: 6cqi;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.5);
+  white-space: nowrap;
+}
+
+/* On the art's bottom edge, where the slides put the rarity gem. */
+.card-face[data-art='card'] .card-rarity {
+  position: absolute;
+  top: calc(3.5cqi + 93cqi * 0.75);
+  left: 50%;
+  translate: -50% -50%;
+}
+
 .card-face[data-art] .card-text {
-  display: none;
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  margin: 1.4cqi 3.5cqi 3.5cqi;
+  font-size: 8.2cqi;
+  line-height: 1.22;
+  text-wrap: pretty;
 }
 
+.card-face[data-art] .card-text[data-fit='mid'] {
+  font-size: 7.2cqi;
+}
+
+.card-face[data-art] .card-text[data-fit='long'] {
+  font-size: 6.6cqi;
+}
+
+/* As on the full-art slides. */
+.card-face[data-art='full'] .card-name {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  margin: 0;
+  padding: 4.5cqi 4cqi 12cqi;
+  background: linear-gradient(rgb(14 8 3 / 0.82), rgb(14 8 3 / 0.72) 65%, rgb(14 8 3 / 0));
+  color: var(--card);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.85);
+}
+
+.card-face[data-art='full'] .card-rarity {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+  margin: auto 0 -3.6cqi;
+}
+
+.card-face[data-art='full'] .card-text {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin: 0;
+  padding: 7cqi 5cqi 4.5cqi;
+  background: linear-gradient(rgb(14 8 3 / 0), rgb(14 8 3 / 0.86) 6cqi);
+  color: var(--card);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.85);
+}
+
+/* cqi sizes make a name wrap the same on a seat's tiny card as in a phone's hand. An enlarged
+   card keeps the slides' type even when short of room. */
 @container (width < 120px) {
-  .card-face[data-art][data-named] .card-name {
+  .card-face[data-art]:not([data-size='large']) .card-name {
+    margin-top: 3cqi;
+    font-size: 11.5cqi;
+    line-height: 1.06;
+  }
+
+  .card-face[data-art]:not([data-size='large']) .card-name[data-fit='long'] {
+    font-size: 10.8cqi;
+  }
+
+  .card-face[data-art]:not([data-size='large']) .card-rarity {
+    display: none;
+  }
+
+  .card-face[data-art]:not([data-size='large']) .card-text,
+  .card-face[data-art]:not([data-size='large']) .card-text[data-fit] {
+    margin: 1.2cqi 3.5cqi 3cqi;
+    font-size: 9cqi;
+    line-height: 1.16;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 0.9em), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 0.9em), transparent);
+  }
+
+  .card-face[data-art='full']:not([data-size='large']) .card-name {
+    padding: 4cqi 4cqi 10cqi;
+  }
+
+  /* The dark band sits on the art, so the fade takes only the words. */
+  .card-face[data-art='full']:not([data-size='large']) .card-art::after {
+    content: '';
     position: absolute;
-    inset: auto 0 0;
-    z-index: 1;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
-    overflow: hidden;
-    margin: 0;
-    padding: 14cqi 4cqi 5cqi;
-    background: linear-gradient(rgb(18 11 4 / 0), rgb(18 11 4 / 0.85) 17cqi);
-    color: var(--card);
-    font-size: max(9px, 13.5cqi);
-    overflow-wrap: break-word;
-    hyphens: auto;
-    line-height: 1.1;
-    text-shadow: 0 1px 2px rgb(0 0 0 / 0.75);
-  }
-}
-
-@container (width >= 120px) {
-  .card-face[data-art='card'] .card-art {
-    position: relative;
-    inset: auto;
-    flex: none;
-    margin: 3.5cqi 3.5cqi 0;
-    aspect-ratio: 4 / 3;
+    inset: 44% 0 0;
+    background: linear-gradient(rgb(14 8 3 / 0), rgb(14 8 3 / 0.86) 8cqi);
   }
 
-  .card-face[data-art='card'] .card-art img {
-    height: auto;
-    aspect-ratio: 4 / 3;
-    border-radius: 2.4cqi;
-    box-shadow:
-      0 0 0 1px rgb(0 0 0 / 0.45),
-      0 1px 3px rgb(0 0 0 / 0.3);
-  }
-
-  .card-face[data-art] .card-name {
-    display: block;
-    margin: 4.8cqi 3.5cqi 0;
-    font-size: 8.2cqi;
-    line-height: 1.12;
-    text-wrap: balance;
-  }
-
-  .card-face[data-art] .card-name[data-fit='long'] {
-    font-size: 7.5cqi;
-  }
-
-  .card-face[data-art] .card-rarity {
-    display: block;
-    inset: auto;
-    padding: 0.6cqi 3.4cqi;
-    border-radius: 999px;
-    background: linear-gradient(color-mix(in srgb, var(--tier) 65%, #000), var(--tier-lo));
-    box-shadow:
-      0 0 0 0.5cqi var(--tier-hi),
-      0 1px 2px rgb(0 0 0 / 0.45);
-    color: #fff;
-    font-size: 6cqi;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    line-height: 1.2;
-    text-shadow: 0 1px 1px rgb(0 0 0 / 0.5);
-    white-space: nowrap;
-  }
-
-  /* On the art's bottom edge, where the slides put the rarity gem. */
-  .card-face[data-art='card'] .card-rarity {
+  .card-face[data-art='full']:not([data-size='large']) .card-text,
+  .card-face[data-art='full']:not([data-size='large']) .card-text[data-fit] {
     position: absolute;
-    top: calc(3.5cqi + 93cqi * 0.75);
-    left: 50%;
-    translate: -50% -50%;
-  }
-
-  .card-face[data-art] .card-text {
-    display: block;
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: hidden;
-    margin: 1.4cqi 3.5cqi 3.5cqi;
-    font-size: 8.2cqi;
-    line-height: 1.22;
-    text-wrap: pretty;
-  }
-
-  .card-face[data-art] .card-text[data-fit='mid'] {
-    font-size: 7.2cqi;
-  }
-
-  .card-face[data-art] .card-text[data-fit='long'] {
-    font-size: 6.6cqi;
-  }
-
-  /* As on the full-art slides. */
-  .card-face[data-art='full'] .card-name {
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: 1;
+    inset: 50% 0 0;
     margin: 0;
-    padding: 4.5cqi 4cqi 12cqi;
-    background: linear-gradient(rgb(14 8 3 / 0.82), rgb(14 8 3 / 0.72) 65%, rgb(14 8 3 / 0));
-    color: var(--card);
-    text-shadow: 0 1px 3px rgb(0 0 0 / 0.85);
-  }
-
-  .card-face[data-art='full'] .card-rarity {
-    position: relative;
-    z-index: 2;
-    align-self: center;
-    margin: auto 0 -3.6cqi;
-  }
-
-  .card-face[data-art='full'] .card-text {
-    position: relative;
-    z-index: 1;
-    flex: none;
-    margin: 0;
-    padding: 7cqi 5cqi 4.5cqi;
-    background: linear-gradient(rgb(14 8 3 / 0), rgb(14 8 3 / 0.86) 6cqi);
-    color: var(--card);
-    text-shadow: 0 1px 2px rgb(0 0 0 / 0.85);
+    padding: 2cqi 5cqi 3cqi;
+    background: none;
   }
 }
 
@@ -800,10 +818,18 @@ button.card:focus-visible {
 }
 
 .hand > .card {
-  --w: clamp(36px, calc(100cqi / (var(--peek) * (var(--n) - 1) + 1)), var(--card-w));
+  --w: clamp(36px, calc(100cqi / (var(--peek) * (var(--n) - 1) + 1)), var(--hand-w, var(--card-w)));
   --fit: calc((100% - var(--n) * var(--w)) / max(1, var(--n) - 1));
   /* -1 at the left end of the hand, 1 at the right. */
   --d: calc((var(--i) - (var(--n) - 1) / 2) / max(1, (var(--n) - 1) / 2));
+}
+
+/* On touch the cards grow so their rules can nearly be read, but only while a 7-card hand keeps
+   46px strips and an 8-card one 41px; a tablet's usual cards are bigger already. */
+@media not ((hover: hover) and (pointer: fine)) {
+  .hand > .card {
+    --hand-w: clamp(var(--card-w), max(100cqi - 46px * (var(--n) - 1), 100cqi - 41px * 7), 72px);
+  }
 }
 
 /* Turning about the outer top corner keeps the end cards inside the row and each strip whole. */
@@ -1222,6 +1248,11 @@ button.card:focus-visible {
 @media (orientation: landscape) and (max-height: 500px) {
   .table-frame {
     gap: 4px;
+  }
+
+  /* Height is what runs out here, so the hand keeps its cards' usual size. */
+  .hand > .card {
+    --hand-w: var(--card-w);
   }
 
   .table-surface {

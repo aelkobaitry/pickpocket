@@ -569,28 +569,46 @@ export async function cardArt(page: Page, size: Size): Promise<string[]> {
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
+// Offsets are measured inside the card, so a tilted card in a fanned hand measures as if it stood
+// straight. An enlarged card must show its rules whole even when it is narrow.
 function facePage(): string[] {
   const problems: string[] = []
-  for (const name of document.querySelectorAll<HTMLElement>('.card[data-named] .card-name')) {
-    if (getComputedStyle(name).display === 'none') continue
-    if (name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1) {
-      const label = name.closest('.card')?.getAttribute('aria-label')?.split(/[,:]/)[0]
-      problems.push(`${label}: name cut off`)
-    }
-  }
   for (const card of document.querySelectorAll<HTMLElement>('.card[data-art]')) {
     const text = card.querySelector<HTMLElement>('.card-text')
     const name = card.querySelector<HTMLElement>('.card-name')
-    if (!text || !name || getComputedStyle(text).display === 'none') continue
     const label = card.getAttribute('aria-label')?.split(/[,:]/)[0]
-    if (text.scrollHeight > text.clientHeight + 1) {
+    if (!name || getComputedStyle(name).display === 'none') {
+      problems.push(`${label}: no name`)
+      continue
+    }
+    const nameFoot = name.offsetTop + name.offsetHeight
+    if (name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1) {
+      problems.push(`${label}: name cut off`)
+    }
+    if (
+      nameFoot > card.clientHeight + 1 ||
+      name.offsetLeft < -1 ||
+      name.offsetLeft + name.offsetWidth > card.clientWidth + 1
+    ) {
+      problems.push(`${label}: name runs off the card`)
+    }
+    if (!text) continue
+    if (getComputedStyle(text).display === 'none') {
+      problems.push(`${label}: rules hidden`)
+      continue
+    }
+    const small = card.clientWidth < 120 && card.dataset.size !== 'large'
+    if (!small && text.scrollHeight > text.clientHeight + 1) {
       problems.push(`${label}: rules cut off, ${text.scrollHeight}px in ${text.clientHeight}px`)
     }
-    const box = card.getBoundingClientRect()
-    const t = text.getBoundingClientRect()
-    if (t.bottom > box.bottom + 1) problems.push(`${label}: rules run past the card's foot`)
-    if (t.top < name.getBoundingClientRect().bottom - 1)
-      problems.push(`${label}: rules cover the name`)
+    const line = Number.parseFloat(getComputedStyle(text).lineHeight)
+    if (small && text.clientHeight + 1 < line) {
+      problems.push(`${label}: no room for a line of rules, ${text.clientHeight}px`)
+    }
+    if (text.offsetTop + text.offsetHeight > card.clientHeight + 1) {
+      problems.push(`${label}: rules run past the card's foot`)
+    }
+    if (text.offsetTop < nameFoot - 1) problems.push(`${label}: rules cover the name`)
   }
   return problems
 }

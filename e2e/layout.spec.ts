@@ -114,6 +114,7 @@ test.describe('on a phone', () => {
         problems.push(...(await frontCards(page, size)))
         problems.push(...(await readyCards(page, size, READY[mode] ?? 0)))
         problems.push(...(await cardArt(page, size)))
+        problems.push(...(await facesFit(page, size)))
         await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
       }
       expect(problems).toEqual([])
@@ -421,6 +422,7 @@ test.describe('on a desktop', () => {
         problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
         problems.push(...(await frontCards(page, size)))
         problems.push(...(await readyCards(page, size, READY[mode] ?? 0)))
+        problems.push(...(await facesFit(page, size)))
         if (SHOWN_ON_DESKTOP.has(mode)) {
           problems.push(...(await cardArt(page, size)))
           await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)

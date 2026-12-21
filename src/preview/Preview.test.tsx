@@ -1,5 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react'
 import { CARD_DEFS } from '../game/index.js'
+import { cardLook } from '../table/cardLook'
 import Preview from './Preview'
 
 test.each([
@@ -79,10 +80,15 @@ test('the cards page shows each card, and each full-art copy, in every look', ()
   render(<Preview mode="cards" />)
   const fullArt = CARD_DEFS.filter((def) => def.fullArt).length
   expect(fullArt).toBeGreaterThan(0)
-  expect(document.querySelectorAll('.card-face')).toHaveLength((CARD_DEFS.length + fullArt) * 4)
-  expect(document.querySelectorAll('.card-face[data-art="full"]')).toHaveLength(fullArt * 4)
+  expect(document.querySelectorAll('.card-face')).toHaveLength((CARD_DEFS.length + fullArt) * 5)
+  expect(document.querySelectorAll('.card-face[data-art="full"]')).toHaveLength(fullArt * 5)
   // A back in each row, then the stacks of one card and of twelve (drawn as three).
-  expect(document.querySelectorAll('.preview-cards .card-back')).toHaveLength(4 + 1 + 3)
+  expect(document.querySelectorAll('.preview-cards .card-back')).toHaveLength(5 + 1 + 3)
+  for (const face of document.querySelectorAll('.card-face')) {
+    const kind = face.getAttribute('data-kind')!
+    expect(face).toHaveTextContent(cardLook(kind).name)
+    expect(face).toHaveTextContent(cardLook(kind).text)
+  }
 })
 
 test('the cancel window preview shows the panel, cancelled once, with a button for your card', () => {

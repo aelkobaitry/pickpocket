@@ -120,7 +120,6 @@ export function DiscardViewer({ cards, onClose }: DiscardViewerProps) {
                   cardId={card.id}
                   kind={card.kind}
                   art={card.art}
-                  named
                   selected={picked === card.id}
                   onClick={() => onCardClick(card.id)}
                 />
@@ -134,7 +133,7 @@ export function DiscardViewer({ cards, onClose }: DiscardViewerProps) {
               data-card-kind={enlarged?.kind}
             >
               {enlarged ? (
-                <Card kind={enlarged.kind} art={enlarged.art} size="large" named />
+                <Card kind={enlarged.kind} art={enlarged.art} size="large" />
               ) : (
                 <span className="card card-empty" data-size="large" />
               )}
