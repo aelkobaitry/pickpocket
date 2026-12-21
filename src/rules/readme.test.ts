@@ -2,7 +2,7 @@ import readme from '../../README.md?raw'
 import deckFile from '../../config/deck.json'
 import { CARD_DEFS, DEFAULT_GAME_CONFIG, RARITIES } from '../game/index.js'
 import { RARITY_NAMES } from '../table/cardLook'
-import { CARD_RULINGS, duration, seconds } from './rulesText'
+import { CARD_RULINGS, RULE_SECTIONS, duration, seconds } from './rulesText'
 
 const COPIES: Record<string, number> = deckFile.cards
 
@@ -87,4 +87,19 @@ test('README’s deck summary counts the standard deck', () => {
   )
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
   expect(readme).toContain(`The standard deck holds ${total} cards: ${list}.`)
+})
+
+test('README and How to play share the rulings beyond the card list', () => {
+  const rules = RULE_SECTIONS.flatMap((section) => section.lines).join(' ')
+  for (const phrase of [
+    'The rest of the deck sits out that game.',
+    'A Decoy Trap can cancel another Decoy Trap or a Counterattack too.',
+    'your turns and picks are made for you',
+    'If an extra play runs out, your turn just ends.',
+    'Letting a pick from your own hand run out marks you away',
+    'to look through every card in it, newest first',
+  ]) {
+    expect(readme).toContain(phrase)
+    expect(rules).toContain(phrase)
+  }
 })
