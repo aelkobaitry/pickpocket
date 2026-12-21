@@ -167,7 +167,8 @@ test.describe('on a phone', () => {
     page,
   }, testInfo) => {
     test.setTimeout(120_000)
-    expect(await watchMotion(page, PHONE_SIZES, true, testInfo)).toEqual([])
+    // Cards in flight are hidden in the hand on purpose; the still previews check touch targets.
+    expect(await watchMotion(page, PHONE_SIZES, false, testInfo)).toEqual([])
   })
 
   test('with reduced motion no card flies, and the turn glow holds still', async ({ page }) => {
