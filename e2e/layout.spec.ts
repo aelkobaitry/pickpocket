@@ -218,7 +218,7 @@ test.describe('on a phone', () => {
       await page.setViewportSize(size)
       await page.goto('/?preview=discard-pile')
       await expect(page.locator('.discard-panel')).toBeVisible()
-      const checks = discardViewerChecks(seatsIn('discard-pile'), true)
+      const checks = discardViewerChecks(seatsIn('discard-pile'), true, inFrontOf('discard-pile'))
       problems.push(...(await audit(page, size, checks)))
       problems.push(...(await cardArt(page, size)))
       await screenshot(page, testInfo, `layout-discard-pile-${size.width}x${size.height}`)
@@ -263,7 +263,11 @@ test.describe('on a phone', () => {
       await page.goto('/?preview=discard-pile-empty')
       await expect(page.locator('.discard-panel')).toContainText('The discard pile is empty.')
       problems.push(
-        ...(await audit(page, size, discardViewerChecks(seatsIn('discard-pile-empty'), true))),
+        ...(await audit(
+          page,
+          size,
+          discardViewerChecks(seatsIn('discard-pile-empty'), true, inFrontOf('discard-pile-empty')),
+        )),
       )
       await screenshot(page, testInfo, `layout-discard-pile-empty-${size.width}x${size.height}`)
       await page.locator('.discard-viewer').tap({ position: { x: 4, y: 4 } })
@@ -484,7 +488,7 @@ test.describe('on a desktop', () => {
       await page.setViewportSize(size)
       await page.goto('/?preview=discard-pile')
       await expect(page.locator('.discard-panel')).toBeVisible()
-      const checks = discardViewerChecks(seatsIn('discard-pile'), false)
+      const checks = discardViewerChecks(seatsIn('discard-pile'), false, inFrontOf('discard-pile'))
       problems.push(...(await audit(page, size, checks)))
       for (const nth of [2, 6]) {
         const card = page.locator('.discard-cards > .card').nth(nth)
@@ -517,7 +521,15 @@ test.describe('on a desktop', () => {
       await page.goto('/?preview=discard-pile-empty')
       await expect(page.locator('.discard-panel')).toContainText('The discard pile is empty.')
       problems.push(
-        ...(await audit(page, size, discardViewerChecks(seatsIn('discard-pile-empty'), false))),
+        ...(await audit(
+          page,
+          size,
+          discardViewerChecks(
+            seatsIn('discard-pile-empty'),
+            false,
+            inFrontOf('discard-pile-empty'),
+          ),
+        )),
       )
       if (size.width === 1280) {
         await screenshot(page, testInfo, `layout-discard-pile-empty-${size.width}x${size.height}`)
