@@ -344,6 +344,103 @@ describe('a choice', () => {
     })
   })
 
+  test('a face-down pick asks the picker for places; everyone else sees who picks from whom', () => {
+    const burgle = { seat: 'fox', card: { id: 'c90', kind: 'burgle' }, target: 'owl' }
+    const choices = [
+      { seat: 'fox', kind: 'blind' as const, count: 2, own: false, answered: false, from: 'owl' },
+    ]
+    const picker = choiceOf(burgle, choices, 'fox', {
+      kind: 'blind',
+      picks: [{ from: 'owl', count: 2, size: 7 }],
+      discard: false,
+    })
+    expect(choiceSummary(picker, NAMES)).toEqual({
+      played: `You played ${name('burgle')} at Owl.`,
+      ask: 'Pick 2 cards from Owl’s hand.',
+      waiting: 'You are picking from Owl’s hand…',
+      answered: '',
+    })
+    expect(choiceSummary(choiceOf(burgle, choices, 'owl'), NAMES)).toMatchObject({
+      ask: null,
+      waiting: 'Fox is picking from your hand…',
+    })
+    expect(choiceSummary(choiceOf(burgle, choices, 'cat'), NAMES)?.waiting).toBe(
+      'Fox is picking from Owl’s hand…',
+    )
+    const discards = [{ ...choices[0], count: 3, discard: true as const }]
+    const burner = choiceOf({ ...burn, seat: 'fox', target: 'owl' }, discards, 'fox', {
+      kind: 'blind',
+      picks: [{ from: 'owl', count: 3, size: 7 }],
+      discard: true,
+    })
+    expect(choiceSummary(burner, NAMES)?.ask).toBe('Pick 3 cards from Owl’s hand to discard.')
+    expect(choiceSummary(choiceOf(burn, discards, null), NAMES)?.waiting).toBe(
+      'Fox is picking from Owl’s hand to discard…',
+    )
+  })
+
+  test('a Corpse Explosion round names its number and picks from each player', () => {
+    const boom = { seat: 'fox', card: { id: 'c90', kind: 'corpse-explosion' } }
+    const blind = (from: string, answered = false) => ({
+      seat: 'fox',
+      kind: 'blind' as const,
+      count: 1,
+      own: false,
+      answered,
+      from,
+      discard: true as const,
+    })
+    const choices = [blind('owl'), blind('cat', true), blind('elk')]
+    const mine: MyChoiceView = {
+      kind: 'blind',
+      picks: [
+        { from: 'owl', count: 1, size: 4 },
+        { from: 'elk', count: 1, size: 2 },
+      ],
+      discard: true,
+    }
+    const round = (you: string, view?: MyChoiceView) => {
+      const g = choiceOf(boom, choices, you, view)
+      if (g.phase.kind === 'choice') g.phase.round = 2
+      return choiceSummary(g, NAMES)
+    }
+    expect(round('fox', mine)).toMatchObject({
+      ask: 'Explosion 2: pick 1 card from each player to discard.',
+      waiting: 'Explosion 2: you are picking from Owl’s and Elk’s hands to discard…',
+      answered: '',
+    })
+    expect(round('owl')?.waiting).toBe(
+      'Explosion 2: Fox is picking from your and Elk’s hands to discard…',
+    )
+  })
+
+  test('Looting Spree asks again after a pull that matched', () => {
+    const loot = { seat: 'fox', card: { id: 'c90', kind: 'looting-spree' }, target: 'cat' }
+    const choices = [
+      { seat: 'fox', kind: 'rarity' as const, count: 1, own: false, answered: false },
+    ]
+    const options = ['common', 'rare', 'legendary'] as const
+    const ask = (you: string, again: boolean) => {
+      const g = choiceOf(loot, choices, you, {
+        kind: 'rarity',
+        from: 'cat',
+        options: [...options],
+      })
+      if (again && g.phase.kind === 'choice') g.phase.again = true
+      g.log = [{ at: 1, type: 'took', seat: 'fox', from: 'cat', count: 1 }]
+      return choiceSummary(g, NAMES)
+    }
+    expect(ask('fox', true)?.ask).toBe('It matched. Pick a rarity again to loot from Cat’s hand.')
+    expect(ask('cat', true)?.waiting).toBe(
+      'Waiting for Fox to pick a rarity again to loot from your hand…',
+    )
+    // The second strike of a doubled Looting Spree opens on a pull from the first.
+    expect(ask('fox', false)?.ask).toBe('Pick a rarity to loot from Cat’s hand.')
+    expect(ask('cat', false)?.waiting).toBe(
+      'Waiting for Fox to pick a rarity to loot from your hand…',
+    )
+  })
+
   test('nothing in the summary names a card the view keeps from the viewer', () => {
     const choices = [{ seat: 'fox', kind: 'cards' as const, count: 1, own: false, answered: false }]
     for (const you of ['owl', 'cat', null]) {
@@ -451,6 +548,16 @@ describe('event log', () => {
     ).toBe(`Cat played ${name('pickpocket')} at Owl when time ran out.`)
     expect(line({ at: 0, type: 'play', seat: 'cat', card: card('burgle') })).toBe(
       `Cat played ${name('burgle')}. Nobody could be targeted.`,
+    )
+  })
+
+  test('numbers each Corpse Explosion round', () => {
+    const boom = card('corpse-explosion')
+    expect(line({ at: 0, type: 'explosion', seat: 'fox', card: boom, round: 1 })).toBe(
+      `Explosion 1: Your ${name('corpse-explosion')} goes off.`,
+    )
+    expect(line({ at: 0, type: 'explosion', seat: 'owl', card: boom, round: 3 })).toBe(
+      `Explosion 3: Owl’s ${name('corpse-explosion')} goes off again.`,
     )
   })
 

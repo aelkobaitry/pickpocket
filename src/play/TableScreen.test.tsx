@@ -1035,6 +1035,95 @@ describe('choices', () => {
     act(() => t.room.push(room('Owl', choiceGame('owl', tax, 1234 + 10_000, true))))
     expect(panel()).toHaveFocus()
   })
+
+  describe('face down', () => {
+    const burgle: PlayedCard = { seat: 'fox', card: { id: 'c90', kind: 'burgle' }, target: 'owl' }
+    const boom: PlayedCard = { seat: 'fox', card: { id: 'c90', kind: 'corpse-explosion' } }
+    function blindGame(viewer: string | null, played: PlayedCard, froms: string[], count = 2) {
+      const discard = played.card.kind === 'corpse-explosion'
+      const choices = froms.map((from) => ({
+        seat: 'fox',
+        kind: 'blind' as const,
+        count,
+        own: false,
+        answered: false,
+        from,
+        ...(discard ? { discard: true as const } : {}),
+      }))
+      const picks = froms.map((from, i) => ({ from, count, size: 5 + i }))
+      return fakeGame(['fox', 'owl', 'cat'], viewer, {
+        phase: {
+          kind: 'choice',
+          played,
+          strike: strikeOf(played),
+          choices,
+          deadline: 1234 + 10_000,
+          ...(discard ? { round: 1 } : {}),
+          ...(viewer === 'fox' ? { mine: { kind: 'blind' as const, picks, discard } } : {}),
+        },
+        log: [
+          { at: 0, type: 'turn', seat: 'fox', drew: true },
+          { at: 1, type: 'play', ...played },
+        ],
+      })
+    }
+    const backs = (owner: string) =>
+      within(within(panel()).getByRole('group', { name: `${owner} face-down cards` })).getAllByRole(
+        'button',
+      )
+
+    test('the picker taps face-down places in the owner’s order and confirms them', async () => {
+      const t = setup({ action: async () => json({ version: 4 }) })
+      const user = userEvent.setup()
+      act(() => t.room.push(room('Fox', blindGame('fox', burgle, ['owl']))))
+      expect(panel()).toHaveAccessibleName('Pick 2 cards from Owl’s hand.')
+      expect(panel()).toHaveTextContent('Owl’s hand: pick 2 of 5')
+      expect(backs('Owl’s')).toHaveLength(5)
+      expect(backs('Owl’s')[0]).toHaveAccessibleName('Owl’s card 1 of 5, face down')
+      // Nothing on a back says what the card is.
+      for (const back of backs('Owl’s')) expect(back).not.toHaveAttribute('data-kind')
+      expect(confirm()).toBeDisabled()
+
+      await user.click(backs('Owl’s')[3])
+      await user.click(backs('Owl’s')[0])
+      expect(panel()).toHaveTextContent('2 of 2 picked')
+      // Full, so a third place can't be added until one is let go.
+      await user.click(backs('Owl’s')[1])
+      expect(backs('Owl’s')[1]).toHaveAttribute('aria-pressed', 'false')
+      await user.click(backs('Owl’s')[3])
+      await user.click(backs('Owl’s')[4])
+      await user.click(confirm())
+      expect(sent(t)).toEqual([{ action: { type: 'choose', spots: [[0, 4]] } }])
+    })
+
+    test('the target and everyone else see who is picking from whom', () => {
+      const t = setup()
+      act(() => t.room.push(room('Owl', blindGame('owl', burgle, ['owl']))))
+      expect(panel()).toHaveTextContent('Fox is picking from your hand…')
+      expect(within(panel()).queryAllByRole('button')).toHaveLength(0)
+      cleanup()
+      const u = setup()
+      act(() => u.room.push(room('Cat', blindGame('cat', burgle, ['owl']))))
+      expect(panel()).toHaveTextContent('Fox is picking from Owl’s hand…')
+    })
+
+    test('an explosion round picks one from each hand in one answer', async () => {
+      const t = setup({ action: async () => json({ version: 4 }) })
+      const user = userEvent.setup()
+      act(() => t.room.push(room('Fox', blindGame('fox', boom, ['owl', 'cat'], 1))))
+      expect(panel()).toHaveAccessibleName('Explosion 1: pick 1 card from each player to discard.')
+      expect(backs('Owl’s')).toHaveLength(5)
+      expect(backs('Cat’s')).toHaveLength(6)
+      await user.click(backs('Cat’s')[5])
+      expect(confirm()).toBeDisabled()
+      await user.click(backs('Owl’s')[2])
+      // One place per hand: another press in the same row moves it.
+      await user.click(backs('Owl’s')[1])
+      expect(backs('Owl’s')[2]).toHaveAttribute('aria-pressed', 'false')
+      await user.click(confirm())
+      expect(sent(t)).toEqual([{ action: { type: 'choose', spots: [[1], [5]] } }])
+    })
+  })
 })
 
 describe('turn timer', () => {

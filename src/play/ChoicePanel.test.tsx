@@ -9,11 +9,13 @@ const played = { seat: 'fox', card: { id: 'c90', kind: 'burn' }, target: 'owl' }
 function controls(overrides: Partial<ChoiceControls> = {}): ChoiceControls {
   return {
     picked: [],
+    spots: [],
     sending: false,
     sent: false,
     ready: false,
     error: null,
     toggle: vi.fn(),
+    toggleSpot: vi.fn(),
     confirm: vi.fn(),
     pickRarity: vi.fn(),
     ...overrides,
@@ -262,4 +264,80 @@ test('everyone else only hears that a rarity is being picked', () => {
     'Waiting for Fox to pick a rarity to loot from your hand…',
   )
   expect(screen.queryByRole('button')).toBeNull()
+})
+
+function blindGame(viewer: string | null) {
+  const burgle = { seat: 'owl', card: { id: 'c91', kind: 'burgle' }, target: 'fox' }
+  return fakeGame(['fox', 'owl', 'cat'], viewer, {
+    phase: {
+      kind: 'choice',
+      played: burgle,
+      strike: strikeOf(burgle),
+      choices: [{ seat: 'owl', kind: 'blind', count: 2, own: false, answered: false, from: 'fox' }],
+      ...(viewer === 'owl'
+        ? {
+            mine: {
+              kind: 'blind' as const,
+              picks: [{ from: 'fox', count: 2, size: 9 }],
+              discard: false,
+            },
+          }
+        : {}),
+      deadline: 15_000,
+    },
+  })
+}
+
+const backs = () =>
+  within(screen.getByRole('group', { name: 'Fox’s face-down cards' })).getAllByRole('button')
+
+test('a face-down pick shows one back per card, marks the places picked and locks at zero', () => {
+  vi.useFakeTimers()
+  let now = 0
+  const toggleSpot = vi.fn()
+  render(
+    <ChoicePanel
+      game={blindGame('owl')}
+      names={NAMES}
+      now={() => now}
+      choice={controls({ spots: [[1, 7]], ready: true, toggleSpot })}
+    />,
+  )
+  expect(screen.getByRole('region')).toHaveAccessibleName('Pick 2 cards from Fox’s hand.')
+  expect(backs()).toHaveLength(9)
+  expect(backs().map((b) => b.getAttribute('aria-pressed'))).toEqual([
+    'false',
+    'true',
+    'false',
+    'false',
+    'false',
+    'false',
+    'false',
+    'true',
+    'false',
+  ])
+  // Full: the other places show they can't be added, but still take a press.
+  expect(backs()[0]).toHaveAttribute('aria-disabled', 'true')
+  expect(screen.getByText('2 of 2 picked')).toBeInTheDocument()
+  act(() => backs()[4].click())
+  expect(toggleSpot).toHaveBeenCalledWith(0, 4)
+  expect(confirm()).toBeEnabled()
+
+  now = 15_000
+  act(() => vi.advanceTimersByTime(250))
+  expect(confirm()).toBeDisabled()
+  for (const back of backs()) expect(back).toBeDisabled()
+})
+
+test('everyone but the picker sees who is picking from whom, and no backs to press', () => {
+  for (const [viewer, text] of [
+    ['fox', 'Owl is picking from your hand…'],
+    ['cat', 'Owl is picking from Fox’s hand…'],
+    [null, 'Owl is picking from Fox’s hand…'],
+  ] as const) {
+    const { unmount } = render(<ChoicePanel game={blindGame(viewer)} names={NAMES} now={() => 0} />)
+    expect(screen.getByRole('region')).toHaveTextContent(text)
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
+    unmount()
+  }
 })

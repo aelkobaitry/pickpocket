@@ -2,7 +2,16 @@ import { RARITIES } from './cards.js'
 import type { Rarity } from './cards.js'
 import type { Card } from './deck.js'
 import { inIdOrder } from './deck.js'
-import type { CardChoice, GameState, LogEntry, Phase, Played, Seat } from './types.js'
+import type {
+  BlindChoice,
+  CardChoice,
+  Choice,
+  GameState,
+  LogEntry,
+  Phase,
+  Played,
+  Seat,
+} from './types.js'
 
 export interface SeatView {
   id: string
@@ -33,15 +42,26 @@ export interface StrikeView {
 
 export interface ChoiceView {
   seat: string
-  kind: 'cards' | 'rarity'
+  kind: 'cards' | 'rarity' | 'blind'
   count: number
   own: boolean
   answered: boolean
+  // A face-down pick: whose hand, and whether the cards go to the discard pile.
+  from?: string
+  discard?: true
+}
+
+// One face-down pick: how many to take from a hand of `size` cards, never which cards.
+export interface BlindPickView {
+  from: string
+  count: number
+  size: number
 }
 
 export type MyChoiceView =
   | { kind: 'cards'; count: number; from: string; cards: Card[] }
   | { kind: 'rarity'; from: string; options: Rarity[] }
+  | { kind: 'blind'; picks: BlindPickView[]; discard: boolean }
 
 export type PhaseView =
   | { kind: 'play'; deadline: number; optional?: true }
@@ -52,6 +72,10 @@ export type PhaseView =
       strike: StrikeView
       choices: ChoiceView[]
       mine?: MyChoiceView
+      // Corpse Explosion's round, counted from 1.
+      round?: number
+      // Looting Spree's rarity pick after a pull that matched.
+      again?: true
       deadline: number
     }
   | { kind: 'over'; winners: string[]; tie: boolean }
@@ -134,6 +158,15 @@ function phaseView(state: GameState, me: Seat | undefined): PhaseView {
       if (open?.kind === 'cards') mine = myCards(state, open)
       else if (open?.kind === 'rarity') {
         mine = { kind: 'rarity', from: phase.strike.target!, options: RARITIES.slice() }
+      } else if (open?.kind === 'blind') {
+        const blinds = phase.choices.filter(
+          (c): c is BlindChoice => c.kind === 'blind' && c.seat === me!.id && !c.picked,
+        )
+        mine = {
+          kind: 'blind',
+          picks: blinds.map((c) => blindPick(state, c)),
+          discard: !!open.discard,
+        }
       }
       return {
         kind: 'choice',
@@ -142,20 +175,36 @@ function phaseView(state: GameState, me: Seat | undefined): PhaseView {
           seat: phase.strike.player,
           ...(phase.strike.target === undefined ? {} : { target: phase.strike.target }),
         },
-        choices: phase.choices.map((c) => ({
-          seat: c.seat,
-          kind: c.kind,
-          count: c.kind === 'cards' ? c.count : 1,
-          own: c.kind === 'cards' && c.pickFrom === 'own-hand',
-          answered: c.picked !== undefined,
-        })),
+        choices: phase.choices.map(choiceView),
         ...(mine ? { mine } : {}),
+        ...(phase.step?.kind === 'explode' ? { round: phase.step.round } : {}),
+        ...(phase.step?.kind === 'pull' && phase.step.again ? { again: true as const } : {}),
         deadline: phase.deadline,
       }
     }
     case 'over':
       return { kind: 'over', winners: phase.winners.slice(), tie: phase.tie }
   }
+}
+
+function choiceView(choice: Choice): ChoiceView {
+  const view: ChoiceView = {
+    seat: choice.seat,
+    kind: choice.kind,
+    count: choice.kind === 'rarity' ? 1 : choice.count,
+    own: choice.kind === 'cards' && choice.pickFrom === 'own-hand',
+    answered: choice.picked !== undefined,
+  }
+  if (choice.kind === 'blind') {
+    view.from = choice.from
+    if (choice.discard) view.discard = true
+  }
+  return view
+}
+
+function blindPick(state: GameState, choice: BlindChoice): BlindPickView {
+  const size = state.seats.find((s) => s.id === choice.from)!.hand.length
+  return { from: choice.from, count: choice.count, size }
 }
 
 function myCards(state: GameState, choice: CardChoice): MyChoiceView {
@@ -237,6 +286,14 @@ function logView(entry: LogEntry, me: string | null): LogEntry {
       }
     case 'burned':
       return { at: entry.at, type: entry.type, seat: entry.seat, cards: cardsOf(entry.cards) }
+    case 'explosion':
+      return {
+        at: entry.at,
+        type: entry.type,
+        seat: entry.seat,
+        card: cardOf(entry.card),
+        round: entry.round,
+      }
     case 'out':
       return { at: entry.at, type: entry.type, seats: entry.seats.slice() }
     case 'over':

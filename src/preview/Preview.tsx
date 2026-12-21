@@ -181,6 +181,8 @@ function PreviewChoicePanel({
   const [picked, setPicked] = useState<string[]>([])
   const mine = game.phase.kind === 'choice' ? game.phase.mine : undefined
   const count = mine?.kind === 'cards' ? mine.count : 0
+  const picks = mine?.kind === 'blind' ? mine.picks : []
+  const [spots, setSpots] = useState<number[][]>(() => picks.map(() => []))
   return (
     <ChoicePanel
       game={game}
@@ -188,9 +190,13 @@ function PreviewChoicePanel({
       now={() => PREVIEW_NOW}
       choice={{
         picked,
+        spots,
         sending: false,
         sent: false,
-        ready: picked.length === count,
+        ready:
+          picks.length > 0
+            ? picks.every((pick, i) => spots[i].length === pick.count)
+            : picked.length === count,
         error: null,
         toggle(cardId) {
           setPicked((was) => {
@@ -198,6 +204,17 @@ function PreviewChoicePanel({
             if (count === 1) return [cardId]
             return was.length < count ? [...was, cardId] : was
           })
+        },
+        toggleSpot(pick, spot) {
+          const wanted = picks[pick].count
+          setSpots((was) =>
+            was.map((row, i) => {
+              if (i !== pick) return row
+              if (row.includes(spot)) return row.filter((s) => s !== spot)
+              if (wanted === 1) return [spot]
+              return row.length < wanted ? [...row, spot] : row
+            }),
+          )
         },
         confirm() {},
         pickRarity() {},
@@ -259,6 +276,10 @@ function PreviewHeader() {
       <a href="?preview=shield-4">Shields, 4 players</a>
       <a href="?preview=shield-5">Shields, 5 players</a>
       <a href="?preview=pick-wait">Someone picking</a>
+      <a href="?preview=blind">Face-down pick</a>
+      <a href="?preview=blind-explosion">Explosion pick</a>
+      <a href="?preview=blind-wait">Picked from you</a>
+      <a href="?preview=loot-again">Loot again</a>
       <a href="?preview=over">Game over</a>
       <a href="?preview=over-tie">Tie</a>
       <a href="?preview=over-host">Play again</a>

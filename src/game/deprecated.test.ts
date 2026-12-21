@@ -4,6 +4,7 @@ import type { Card, DeckList } from './deck'
 import { advance, applyAction, legalTargets, newGame } from './engine'
 import type { ActionResult, GameState, LogEntry, Phase, PlayAction, Seat } from './types'
 import { DEFAULT_GAME_CONFIG } from './types'
+import { pickLeftmost } from '../test/blindPicks'
 import { viewFor } from './view'
 import { canCounterAmong } from './window'
 
@@ -95,7 +96,14 @@ function hand(state: GameState, seat: number): string[] {
 
 function close(state: GameState): GameState {
   if (state.phase.kind !== 'window') throw new Error(`Expected a window, got ${state.phase.kind}`)
-  return advance(state, state.phase.deadline)
+  return pickLeftmost(advance(state, state.phase.deadline), state.phase.deadline)
+}
+
+// Lets every pick run out, so the engine picks at random.
+function runOut(state: GameState): GameState {
+  let s = state
+  while (s.phase.kind === 'choice') s = advance(s, s.phase.deadline)
+  return s
 }
 
 function choiceOf(state: GameState): Extract<Phase, { kind: 'choice' }> {
@@ -293,9 +301,12 @@ describe('Rapid Strikes', () => {
     const state = table([mine, theirs, cards(BURN, 3)], 0, [])
     const after = close(ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0)))
     expect(after.seats[1].hand).toEqual([])
-    expect(since(state, after).filter((e) => e.type === 'took')).toEqual([
-      expect.objectContaining({ seat: 'p0', from: 'p1', count: 4 }),
-    ])
+    // Each repeat is its own face-down pick, logged on its own.
+    const took = since(state, after).filter((e) => e.type === 'took')
+    expect(took).toHaveLength(4)
+    for (const entry of took) {
+      expect(entry).toMatchObject({ seat: 'p0', from: 'p1', count: 1 })
+    }
     expect(after.seats[1].out).toBe(true)
   })
 
@@ -314,10 +325,10 @@ describe('Rapid Strikes', () => {
       const theirs = [...cards(BURN, 2), ...cards(BURGLE, 2)]
       const base = table([mine, theirs, cards(BURN, 3)], 0, [])
       const state = { ...base, rng: newGame(['a', 'b'], [seed, 1, 1, 1], T0, DECK).rng }
-      const after = close(ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0)))
-      const took = since(state, after).find((e) => e.type === 'took')
-      if (took?.type !== 'took') throw new Error('Expected a took entry')
-      const taken = took.cards!
+      const after = runOut(
+        advance(ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0)), T0 + windowMs),
+      )
+      const taken = since(state, after).flatMap((e) => (e.type === 'took' ? e.cards! : []))
       const copied = taken.map((card, i) =>
         [...mine.slice(1), ...taken.slice(0, i)].some((c) => c.kind === card.kind),
       )
@@ -345,9 +356,9 @@ describe('Wildfire', () => {
     const state = table([mine, theirs, cards(BURGLE, 3)], 0, [])
     const after = close(ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0)))
     expect(after.seats[1].hand).toEqual([])
-    expect(since(state, after).filter((e) => e.type === 'burned')).toEqual([
-      expect.objectContaining({ seat: 'p1', cards: expect.any(Array) }),
-    ])
+    const burned = since(state, after).filter((e) => e.type === 'burned')
+    expect(burned.map((e) => e.type === 'burned' && e.cards.length)).toEqual([2, 2, 1])
+    for (const entry of burned) expect(entry).toMatchObject({ seat: 'p1' })
     expect(after.discard).toHaveLength(1 + theirs.length)
   })
 
@@ -364,13 +375,13 @@ describe('Wildfire', () => {
       const theirs = [...cards(BURN, 3), ...cards(BURGLE, 2), ...cards(SHIELD, 3)]
       const base = table([mine, theirs, cards(BURGLE, 3)], 0, [])
       const state = { ...base, rng: newGame(['a', 'b'], [seed, 2, 2, 2], T0, DECK).rng }
-      const after = close(ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0)))
-      const burned = since(state, after).find((e) => e.type === 'burned')
-      if (burned?.type !== 'burned') throw new Error('Expected a burned entry')
-      const rounds = []
-      for (let i = 0; i < burned.cards.length; i += wildfire.count) {
-        rounds.push(burned.cards.slice(i, i + wildfire.count))
-      }
+      const after = runOut(
+        advance(ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0)), T0 + windowMs),
+      )
+      const rounds = since(state, after).flatMap((e) =>
+        e.type === 'burned' && e.seat === 'p1' ? [e.cards] : [],
+      )
+      expect(rounds.length).toBeGreaterThan(0)
       const copied = (round: Card[]) => round.every((c) => c.kind !== SHIELD)
       for (const round of rounds.slice(0, -1)) expect(copied(round)).toBe(true)
       if (after.seats[1].hand.length > 0) expect(copied(rounds.at(-1)!)).toBe(false)

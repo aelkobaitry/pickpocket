@@ -228,12 +228,14 @@ describe('cards that arrive go to the right end of an arranged hand', () => {
     let s = ok(applyAction(state, arrange('p0', myOrder), T0))
     s = ok(applyAction(s, arrange('p1', theirOrder), T0))
     s = ok(applyAction(s, play('p0', mine[0].id, 'p1'), T0 + 1))
-    const after = advance(s, T0 + 1 + windowMs)
+    s = advance(s, T0 + 1 + windowMs)
+    // The face-down places follow the victim's order, so these are its third and first cards.
+    const spots = [[2, 0]]
+    const after = ok(applyAction(s, { type: 'choose', seat: 'p0', spots }, T0 + 2 + windowMs))
     const kept = myOrder.filter((id) => id !== mine[0].id)
-    const taken = hand(after, 0).slice(kept.length)
-    expect(hand(after, 0).slice(0, kept.length)).toEqual(kept)
-    expect(taken).toHaveLength(2)
-    expect(hand(after, 1)).toEqual(theirOrder.filter((id) => !taken.includes(id)))
+    const taken = [theirOrder[2], theirOrder[0]]
+    expect(hand(after, 0)).toEqual([...kept, ...taken])
+    expect(hand(after, 1)).toEqual([theirOrder[1], theirOrder[3]])
   })
 
   test('a card given in a City Tax', () => {

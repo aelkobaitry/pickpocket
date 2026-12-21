@@ -4,6 +4,7 @@ import type { Card, DeckList } from './deck'
 import { advance, applyAction, newGame } from './engine'
 import type { ActionResult, GameState, LogEntry, Phase, PlayAction, Seat } from './types'
 import { DEFAULT_GAME_CONFIG } from './types'
+import { pickLeftmost } from '../test/blindPicks'
 import { viewFor } from './view'
 import { canCounterAmong, windowOutcome } from './window'
 
@@ -95,7 +96,7 @@ function alibi(seat: string, cardId: string) {
 
 function close(state: GameState): GameState {
   if (state.phase.kind !== 'window') throw new Error(`Expected a window, got ${state.phase.kind}`)
-  return advance(state, state.phase.deadline)
+  return pickLeftmost(advance(state, state.phase.deadline), state.phase.deadline)
 }
 
 function choiceOf(state: GameState): Extract<Phase, { kind: 'choice' }> {
@@ -320,7 +321,7 @@ describe('Counterattack', () => {
       expect(errorOf(tried)).toBe('not-targeted')
     }
     let after = close(countered)
-    if (after.phase.kind === 'choice') after = advance(after, after.phase.deadline)
+    while (after.phase.kind === 'choice') after = advance(after, after.phase.deadline)
     expect(since(countered, after)[0]).toMatchObject({ type: 'turned', seat: 'p1', target: 'p0' })
     expect(hand(after, 2)).toEqual(others[0].map((c) => c.id))
     expect(hand(after, 3)).toEqual(others[1].map((c) => c.id))
@@ -370,7 +371,7 @@ describe('Counterattack', () => {
       if (choice.kind === 'cards') expect(choice.pickFrom).toEqual({ seat: 'p0' })
       const view = viewFor(asked, 'p1')
       expect(view.phase).toMatchObject({ strike: { seat: 'p1', target: 'p0' } })
-      if (view.phase.kind === 'choice') expect(view.phase.mine?.from).toBe('p0')
+      if (view.phase.kind === 'choice') expect(view.phase.mine).toMatchObject({ from: 'p0' })
       expect(viewFor(asked, 'p0').phase).not.toHaveProperty('mine')
     }
   })

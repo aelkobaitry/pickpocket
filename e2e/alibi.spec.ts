@@ -74,7 +74,7 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
       ],
       windowMs: WINDOW_MS,
     })
-    const burgle = mover.locator('.player-hand button.card[data-effect="take-random"]').first()
+    const burgle = mover.locator('.player-hand button.card[data-kind="burgle"]').first()
     await expect(burgle).toBeVisible(SOON)
     for (const player of [target, third]) {
       await expect(

@@ -16,9 +16,12 @@ import type {
   ActionResult,
   AlibiAction,
   ArrangeAction,
+  BlindChoice,
   CardChoice,
   Choice,
   ChooseAction,
+  ChooseCardsAction,
+  ChooseSpotsAction,
   CounterAction,
   EndTurnAction,
   GameConfig,
@@ -29,6 +32,7 @@ import type {
   Played,
   Seat,
   SetAwayAction,
+  Step,
   Strike,
 } from './types.js'
 import { DEFAULT_GAME_CONFIG, RULES } from './types.js'
@@ -283,10 +287,11 @@ function openChoice(
 }
 
 function choose(state: GameState, action: ChooseAction, now: number): ActionResult {
+  if ('spots' in action && action.spots !== undefined) return chooseSpots(state, action, now)
   const open = openChoice(state, action.seat, 'cards')
   if ('ok' in open) return open
   const choice = (state.phase as ChoicePhase).choices[open.index] as CardChoice
-  const cardIds = action.cardIds
+  const cardIds = (action as ChooseCardsAction).cardIds
   if (!Array.isArray(cardIds) || cardIds.length !== choice.count) {
     return { ok: false, error: 'wrong-count' }
   }
@@ -296,6 +301,45 @@ function choose(state: GameState, action: ChooseAction, now: number): ActionResu
     return { ok: false, error: 'card-not-in-hand' }
   }
   return recordPick(state, open.index, cardIds.slice(), now)
+}
+
+// One action answers every face-down pick the seat has open, as Corpse Explosion opens several.
+function chooseSpots(state: GameState, action: ChooseSpotsAction, now: number): ActionResult {
+  if (state.phase.kind === 'over') return { ok: false, error: 'game-over' }
+  if (state.phase.kind !== 'choice') return { ok: false, error: 'wrong-phase' }
+  if (!state.seats.some((s) => s.id === action.seat)) return { ok: false, error: 'unknown-seat' }
+  const phase = state.phase
+  const open = phase.choices.flatMap((c, i) =>
+    c.kind === 'blind' && c.seat === action.seat && c.picked === undefined ? [i] : [],
+  )
+  if (open.length === 0) return { ok: false, error: 'not-your-choice' }
+  const spots: unknown = action.spots
+  if (!Array.isArray(spots) || spots.length !== open.length) {
+    return { ok: false, error: 'wrong-count' }
+  }
+  const picks: string[][] = []
+  for (const [n, index] of open.entries()) {
+    const choice = phase.choices[index] as BlindChoice
+    const places: unknown = spots[n]
+    if (!Array.isArray(places) || places.length !== choice.count) {
+      return { ok: false, error: 'wrong-count' }
+    }
+    const hand = seatById(state, choice.from).hand
+    if (!places.every((p) => Number.isInteger(p) && p >= 0 && p < hand.length)) {
+      return { ok: false, error: 'bad-spot' }
+    }
+    if (new Set(places).size !== places.length) return { ok: false, error: 'duplicate-card' }
+    picks.push(places.map((p: number) => hand[p].id))
+  }
+  const draft = draftOf(state)
+  const choices = (draft.phase as ChoicePhase).choices
+  for (const [n, index] of open.entries()) {
+    choices[index] = { ...choices[index], picked: picks[n] } as Choice
+  }
+  if (waitsOnlyOnAway(draft, draft.phase as ChoicePhase)) {
+    finishChoice(draft, draft.phase as ChoicePhase, now)
+  }
+  return { ok: true, state: draft }
 }
 
 function pickRarity(state: GameState, action: PickRarityAction, now: number): ActionResult {
@@ -454,16 +498,58 @@ function runStrike(
   if (def.mayPlay && !strike.turned) {
     draft.turn = { ...draft.turn, bonusPlays: draft.turn.bonusPlays + def.mayPlay }
   }
-  const choices = resolveEffect(draft, played.card, strike, openedAt)
-  if (choices.length === 0) {
-    nextStrike(draft, played, strike, repeats, openedAt)
-    return
+  proceed(draft, played, strike, repeats, begin(draft, played.card, strike, openedAt), openedAt)
+}
+
+// The picks a part of an effect needs (some already made, when there is nothing to choose),
+// and what the effect does once they are in.
+interface Stage {
+  choices: Choice[]
+  step?: Step
+}
+
+interface Settled {
+  moved: Card[]
+  from: string[]
+  rarity?: Rarity
+}
+
+const NONE: Stage = { choices: [] }
+
+function proceed(
+  draft: GameState,
+  played: Played,
+  strike: Strike,
+  repeats: number,
+  stage: Stage,
+  at: number,
+): void {
+  let current = stage
+  for (;;) {
+    const open = current.choices.filter((c) => c.picked === undefined)
+    if (open.length > 0) {
+      const allAway = open.every((c) => seatById(draft, c.seat).away)
+      const own = open.some((c) => c.kind === 'cards' && c.pickFrom === 'own-hand')
+      const { botDelayMs, ownChoiceMs, choiceMs } = draft.config
+      const length = allAway ? botDelayMs : own ? ownChoiceMs : choiceMs
+      draft.phase = {
+        kind: 'choice',
+        played,
+        strike,
+        repeats,
+        choices: current.choices,
+        ...(current.step ? { step: current.step } : {}),
+        deadline: at + length,
+      }
+      return
+    }
+    const settled = settle(draft, strike, current.choices, at)
+    if (!current.step) {
+      nextStrike(draft, played, strike, repeats, at)
+      return
+    }
+    current = follow(draft, played.card, strike, current.step, settled, at)
   }
-  const allAway = choices.every((c) => seatById(draft, c.seat).away)
-  const own = choices.some((c) => c.kind === 'cards' && c.pickFrom === 'own-hand')
-  const { botDelayMs, ownChoiceMs, choiceMs } = draft.config
-  const length = allAway ? botDelayMs : own ? ownChoiceMs : choiceMs
-  draft.phase = { kind: 'choice', played, strike, repeats, choices, deadline: openedAt + length }
 }
 
 function nextStrike(
@@ -500,26 +586,28 @@ function reaim(draft: GameState, legal: string[], id: string | undefined): strin
   return legal[pick]
 }
 
-function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number): Choice[] {
+function begin(draft: GameState, card: Card, strike: Strike, at: number): Stage {
   const effect = cardDef(card.kind).effect
   const player = seatById(draft, strike.player)
   const target = hittable(draft, strike.target)
   const victims = () => (strike.turned ? (target ? [target] : []) : othersIn(draft, player))
   switch (effect.type) {
     case 'take-chosen': {
-      if (!target || target.hand.length === 0) return []
+      if (!target || target.hand.length === 0) return NONE
       if (target.hand.length <= effect.count) {
         moveCards(draft, target, player, inIdOrder(target.hand), at)
-        return []
+        return NONE
       }
-      return [
-        { kind: 'cards', seat: player.id, pickFrom: { seat: target.id }, count: effect.count },
-      ]
+      const pick: Choice = {
+        kind: 'cards',
+        seat: player.id,
+        pickFrom: { seat: target.id },
+        count: effect.count,
+      }
+      return { choices: [pick] }
     }
-    case 'take-random': {
-      if (target) takeRandom(draft, target, player, effect.count, at)
-      return []
-    }
+    case 'take-random':
+      return target ? { choices: blind(player, target, effect.count, false) } : NONE
     case 'collect': {
       const givers = victims().filter((s) => s.hand.length > 0)
       for (const giver of givers) {
@@ -527,46 +615,32 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
           moveCards(draft, giver, player, inIdOrder(giver.hand), at)
         }
       }
-      return givers
+      const choices: Choice[] = givers
         .filter((s) => s.hand.length > 0)
         .map((s) => ({ kind: 'cards', seat: s.id, pickFrom: 'own-hand', count: effect.each }))
+      return { choices }
     }
     case 'discard-random': {
-      if (target) {
-        const big = effect.bigHand && target.hand.length >= effect.bigHand.atLeast
-        const wanted = big ? effect.bigHand!.count : effect.count
-        const count = Math.min(wanted, target.hand.length - (effect.floor ?? 0))
-        discardRandom(draft, target, count, at)
-      }
-      return []
+      if (!target) return NONE
+      const big = effect.bigHand && target.hand.length >= effect.bigHand.atLeast
+      const wanted = big ? effect.bigHand!.count : effect.count
+      const count = Math.min(wanted, target.hand.length - (effect.floor ?? 0))
+      return { choices: blind(player, target, count, true) }
     }
-    case 'rough-up': {
-      if (!target) return []
-      discardRandom(draft, target, effect.discard, at)
-      if (target.hand.length > player.hand.length) {
-        takeRandom(draft, target, player, effect.steal, at)
-      }
-      return []
-    }
+    case 'rough-up':
+      if (!target) return NONE
+      return { choices: blind(player, target, effect.discard, true), step: { kind: 'steal' } }
     case 'loot':
-      if (!target || target.hand.length === 0) return []
-      return [{ kind: 'rarity', seat: player.id }]
-    case 'explode': {
-      const hits = victims()
-      // Every repeat needs a seat newly at 0, so there is at most one round per seat.
-      for (let round = 0; round <= hits.length; round++) {
-        const hit = hits.filter((s) => s.hand.length > 0)
-        for (const victim of hit) discardRandom(draft, victim, effect.each, at)
-        if (!hit.some((s) => s.hand.length === 0)) break
-      }
-      return []
-    }
+      if (!target || target.hand.length === 0) return NONE
+      return { choices: [{ kind: 'rarity', seat: player.id }], step: { kind: 'pull' } }
+    case 'explode':
+      return explosion(draft, card, strike, lastRound(draft, card) + 1, at)
     case 'draw-discard': {
       if (effect.dropHand && player.hand.length > 0) {
         discardCards(draft, player, inIdOrder(player.hand), at)
       }
       drawFromDiscard(draft, player, effect.count, at)
-      return []
+      return NONE
     }
     case 'shield': {
       player.shielded = true
@@ -575,29 +649,23 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
         draft.discard = draft.discard.filter((c) => c !== shield)
         player.inFront = [...player.inFront, shield]
       }
-      return []
+      return NONE
     }
-    case 'take-skip': {
-      if (!target) return []
-      takeRandom(draft, target, player, effect.count, at)
-      if (!target.skipNext) {
-        target.skipNext = true
-        draft.log.push({ at, type: 'marked', seat: target.id, mark: 'skip' })
-      }
-      return []
-    }
+    case 'take-skip':
+      if (!target) return NONE
+      return { choices: blind(player, target, effect.count, false), step: { kind: 'skip' } }
     case 'no-retreat': {
-      if (player.noDraw) return []
+      if (player.noDraw) return NONE
       player.noDraw = true
       player.turnPlays = effect.plays
       draft.turn = { ...draft.turn, bonusPlays: draft.turn.bonusPlays + effect.plays - 1 }
       draft.log.push({ at, type: 'marked', seat: player.id, mark: 'no-retreat' })
-      return []
+      return NONE
     }
     case 'extra-turn':
       player.plannedTurns += 1
       draft.log.push({ at, type: 'marked', seat: player.id, mark: 'extra-turn' })
-      return []
+      return NONE
     case 'all-discard': {
       const hit = new Set([player, ...victims()])
       const discarders = draft.seats.filter((s) => hit.has(s) && s.hand.length > 0)
@@ -613,33 +681,136 @@ function resolveEffect(draft: GameState, card: Card, strike: Strike, at: number)
           count: effect.each,
           discard: true,
         }))
-      if (choices.length === 0) drawFromDiscard(draft, player, effect.draw, at)
-      return choices
+      return { choices, step: { kind: 'draw' } }
     }
     case 'copy-chain':
-      if (target) copyChain(draft, player, target, effect.move, effect.count, at)
-      return []
+      if (!target) return NONE
+      return {
+        choices: blind(player, target, effect.count, effect.move === 'discard'),
+        step: { kind: 'chain' },
+      }
     case 'swap': {
-      if (!target) return []
+      if (!target) return NONE
       const mine = inIdOrder(player.hand)
       const theirs = inIdOrder(target.hand)
       if (theirs.length > 0) moveCards(draft, target, player, theirs, at)
       if (mine.length > 0) moveCards(draft, player, target, mine, at)
-      return []
+      return NONE
     }
-    case 'combo': {
-      // A turned card hits only the player it was turned on, so both parts land there.
-      const second = strike.turned ? target : hittable(draft, strike.secondTarget)
-      if (target) takeRandom(draft, target, player, effect.take, at)
-      if (second) discardRandom(draft, second, effect.discard, at)
-      drawFromDiscard(draft, player, effect.draw, at)
-      return []
-    }
+    case 'combo':
+      return {
+        choices: target ? blind(player, target, effect.take, false) : [],
+        step: { kind: 'combo-discard' },
+      }
     case 'cancel':
     case 'reflect':
     case 'double':
-      return []
+      return NONE
   }
+}
+
+function follow(
+  draft: GameState,
+  card: Card,
+  strike: Strike,
+  step: Step,
+  settled: Settled,
+  at: number,
+): Stage {
+  const effect = cardDef(card.kind).effect
+  const player = seatById(draft, strike.player)
+  const target = hittable(draft, strike.target)
+  switch (step.kind) {
+    case 'skip':
+      if (target && !target.skipNext) {
+        target.skipNext = true
+        draft.log.push({ at, type: 'marked', seat: target.id, mark: 'skip' })
+      }
+      return NONE
+    case 'steal':
+      if (effect.type !== 'rough-up' || !target) return NONE
+      if (target.hand.length <= player.hand.length) return NONE
+      return { choices: blind(player, target, effect.steal, false) }
+    case 'pull':
+      if (effect.type !== 'loot' || !target || settled.rarity === undefined) return NONE
+      return {
+        choices: blind(player, target, effect.count, false),
+        step: { kind: 'match', rarity: settled.rarity },
+      }
+    case 'match': {
+      if (!target || target.hand.length === 0) return NONE
+      if (!settled.moved.some((c) => cardDef(c.kind).rarity === step.rarity)) return NONE
+      return { choices: [{ kind: 'rarity', seat: player.id }], step: { kind: 'pull', again: true } }
+    }
+    case 'explode': {
+      const emptied = settled.from.some((id) => seatById(draft, id).hand.length === 0)
+      return emptied ? explosion(draft, card, strike, step.round + 1, at) : NONE
+    }
+    case 'chain': {
+      if (effect.type !== 'copy-chain' || !target || target.hand.length === 0) return NONE
+      // A copy must be another card: one just taken is in the hand too.
+      const copied = (c: Card) => player.hand.some((h) => h.kind === c.kind && h.id !== c.id)
+      if (settled.moved.length === 0 || !settled.moved.every(copied)) return NONE
+      return {
+        choices: blind(player, target, effect.count, effect.move === 'discard'),
+        step: { kind: 'chain' },
+      }
+    }
+    case 'combo-discard': {
+      if (effect.type !== 'combo') return NONE
+      // A turned card hits only the player it was turned on, so both parts land there.
+      const second = strike.turned ? target : hittable(draft, strike.secondTarget)
+      return {
+        choices: second ? blind(player, second, effect.discard, true) : [],
+        step: { kind: 'draw' },
+      }
+    }
+    case 'draw':
+      if (effect.type === 'combo' || effect.type === 'all-discard') {
+        drawFromDiscard(draft, player, effect.draw, at)
+      }
+      return NONE
+  }
+}
+
+// A doubled Corpse Explosion counts its second strike's rounds on from the first's.
+function lastRound(draft: GameState, card: Card): number {
+  for (let i = draft.log.length - 1; i >= 0; i--) {
+    const entry = draft.log[i]
+    if (entry.type === 'explosion' && entry.card.id === card.id) return entry.round
+    if (entry.type === 'play' && entry.card.id === card.id) return 0
+  }
+  return 0
+}
+
+function explosion(draft: GameState, card: Card, strike: Strike, round: number, at: number): Stage {
+  const effect = cardDef(card.kind).effect
+  if (effect.type !== 'explode') return NONE
+  const player = seatById(draft, strike.player)
+  const target = hittable(draft, strike.target)
+  const hit = strike.turned ? (target ? [target] : []) : othersIn(draft, player)
+  const victims = hit.filter((s) => s.hand.length > 0)
+  if (victims.length === 0) return NONE
+  draft.log.push({ at, type: 'explosion', seat: player.id, card, round })
+  return {
+    choices: victims.flatMap((v) => blind(player, v, effect.each, true)),
+    step: { kind: 'explode', round },
+  }
+}
+
+function blind(picker: Seat, from: Seat, count: number, discard: boolean): BlindChoice[] {
+  const n = Math.min(count, from.hand.length)
+  if (n <= 0) return []
+  const choice: BlindChoice = {
+    kind: 'blind',
+    seat: picker.id,
+    from: from.id,
+    count: n,
+    ...(discard ? { discard: true } : {}),
+  }
+  // Taking every card leaves nothing to pick; id order keeps how the hand was arranged private.
+  if (n < from.hand.length) return [choice]
+  return [{ ...choice, picked: inIdOrder(from.hand).map((c) => c.id) }]
 }
 
 function finishChoice(draft: GameState, phase: ChoicePhase, at: number): void {
@@ -655,88 +826,28 @@ function finishChoice(draft: GameState, phase: ChoicePhase, at: number): void {
       phase.choices[i] = { ...choice, picked: cards.map((c) => c.id) }
     }
   }
+  const { played, strike, repeats, choices, step } = phase
+  proceed(draft, played, strike, repeats, { choices, ...(step ? { step } : {}) }, at)
+}
 
-  const { played, strike } = phase
+function settle(draft: GameState, strike: Strike, choices: Choice[], at: number): Settled {
   const player = seatById(draft, strike.player)
-  for (const choice of phase.choices) {
+  const settled: Settled = { moved: [], from: [] }
+  for (const choice of choices) {
     if (choice.kind === 'rarity') {
-      const effect = cardDef(played.card.kind).effect
-      const count = effect.type === 'loot' ? effect.count : 1
-      loot(draft, player, seatById(draft, strike.target!), choice.picked!, count, at)
+      settled.rarity = choice.picked
       continue
     }
     const from = sourceOf(draft, choice)
     const picked = (choice.picked ?? []).map((id) => from.hand.find((c) => c.id === id)!)
+    if (choice.kind === 'blind') {
+      settled.moved.push(...picked)
+      settled.from.push(from.id)
+    }
     if (choice.discard) discardCards(draft, from, picked, at)
     else moveCards(draft, from, player, picked, at)
   }
-  const effect = cardDef(played.card.kind).effect
-  if (effect.type === 'all-discard') drawFromDiscard(draft, player, effect.draw, at)
-  nextStrike(draft, played, strike, phase.repeats, at)
-}
-
-function loot(
-  draft: GameState,
-  player: Seat,
-  target: Seat,
-  rarity: Rarity,
-  count: number,
-  at: number,
-): void {
-  const taken: Card[] = []
-  while (target.hand.length > 0) {
-    let cards: Card[]
-    ;[cards, draft.rng] = pickSome(target.hand, count, draft.rng)
-    const ids = new Set(cards.map((c) => c.id))
-    target.hand = target.hand.filter((c) => !ids.has(c.id))
-    taken.push(...cards)
-    if (!cards.some((c) => cardDef(c.kind).rarity === rarity)) break
-  }
-  player.hand = [...player.hand, ...taken]
-  draft.log.push({
-    at,
-    type: 'took',
-    seat: player.id,
-    from: target.id,
-    count: taken.length,
-    cards: taken,
-  })
-}
-
-// A copy must be another card: the one just taken is in the hand too.
-function copyChain(
-  draft: GameState,
-  player: Seat,
-  target: Seat,
-  move: 'take' | 'discard',
-  count: number,
-  at: number,
-): void {
-  const moved: Card[] = []
-  const copied = (card: Card) => player.hand.some((c) => c.kind === card.kind && c.id !== card.id)
-  while (target.hand.length > 0) {
-    let cards: Card[]
-    ;[cards, draft.rng] = pickSome(target.hand, count, draft.rng)
-    const ids = new Set(cards.map((c) => c.id))
-    target.hand = target.hand.filter((c) => !ids.has(c.id))
-    if (move === 'take') player.hand = [...player.hand, ...cards]
-    else draft.discard = [...draft.discard, ...cards]
-    moved.push(...cards)
-    if (!cards.every(copied)) break
-  }
-  if (moved.length === 0) return
-  if (move === 'discard') {
-    draft.log.push({ at, type: 'burned', seat: target.id, cards: moved })
-    return
-  }
-  draft.log.push({
-    at,
-    type: 'took',
-    seat: player.id,
-    from: target.id,
-    count: moved.length,
-    cards: moved,
-  })
+  return settled
 }
 
 function drawFromDiscard(draft: GameState, player: Seat, count: number, at: number): void {
@@ -755,26 +866,13 @@ function hittable(draft: GameState, id: string | undefined): Seat | undefined {
   return seat && !seat.shielded && !seat.out ? seat : undefined
 }
 
-function sourceOf(state: GameState, choice: CardChoice): Seat {
+function sourceOf(state: GameState, choice: CardChoice | BlindChoice): Seat {
+  if (choice.kind === 'blind') return seatById(state, choice.from)
   return seatById(state, choice.pickFrom === 'own-hand' ? choice.seat : choice.pickFrom.seat)
 }
 
 function othersIn(draft: GameState, player: Seat): Seat[] {
   return draft.seats.filter((s) => s !== player && !s.out && !s.shielded)
-}
-
-function takeRandom(draft: GameState, from: Seat, to: Seat, count: number, at: number): void {
-  if (from.hand.length === 0 || count <= 0) return
-  let taken: Card[]
-  ;[taken, draft.rng] = pickSome(from.hand, count, draft.rng)
-  moveCards(draft, from, to, taken, at)
-}
-
-function discardRandom(draft: GameState, seat: Seat, count: number, at: number): void {
-  if (seat.hand.length === 0 || count <= 0) return
-  let cards: Card[]
-  ;[cards, draft.rng] = pickSome(seat.hand, count, draft.rng)
-  discardCards(draft, seat, cards, at)
 }
 
 function moveCards(draft: GameState, from: Seat, to: Seat, cards: Card[], at: number): void {

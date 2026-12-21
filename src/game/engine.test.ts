@@ -16,6 +16,7 @@ import type {
   SetAwayAction,
 } from './types'
 import { DEFAULT_GAME_CONFIG } from './types'
+import { blindChoices, pickLeftmost } from '../test/blindPicks'
 import { viewFor } from './view'
 
 const T0 = 1_000_000
@@ -69,12 +70,27 @@ function ok(result: ActionResult): GameState {
 function resolved(state: GameState, action: PlayAction, now: number): GameState {
   const opened = ok(applyAction(state, action, now))
   expect(opened.phase).toMatchObject({ kind: 'window', alibis: [], deadline: now + windowMs })
-  return advance(opened, now + windowMs)
+  return pickLeftmost(advance(opened, now + windowMs), now + windowMs)
+}
+
+// Closes the window and leaves any face-down pick open.
+function unpicked(state: GameState, action: PlayAction, at: number): GameState {
+  return advance(ok(applyAction(state, action, at - windowMs)), at)
+}
+
+// Lets an open choice run out, so the engine picks at random.
+function timedOut(state: GameState): GameState {
+  if (state.phase.kind !== 'choice') throw new Error(`Expected a choice, got ${state.phase.kind}`)
+  return advance(state, state.phase.deadline)
 }
 
 // Plays windowMs before `at`, so the card resolves exactly at `at`.
 function settled(state: GameState, action: PlayAction, at: number): GameState {
   return resolved(state, action, at - windowMs)
+}
+
+function spots(seat: string, places: number[][]) {
+  return { type: 'choose' as const, seat, spots: places }
 }
 
 function errorOf(result: ActionResult): string | undefined {
@@ -91,7 +107,7 @@ describe('newGame', () => {
     const first = state.turn.seat
     state.seats.forEach((s, i) => expect(s.hand).toHaveLength(i === first ? 8 : 7))
     expect(state.drawPile).toHaveLength(12 - 1)
-    expect(state.rules).toBe(5)
+    expect(state.rules).toBe(6)
     expect(state.discard).toEqual([])
     expect(state.turn.bonusPlays).toBe(0)
     expect(state.phase).toEqual({ kind: 'play', deadline: T0 + firstTurnMs })
@@ -724,7 +740,7 @@ describe('take-random', () => {
     const taken = new Set(
       Array.from({ length: 12 }, (_, i) => {
         const state = { ...base, rng: newGame(ids(3), [i, 5, 5, 5], T0, DECK).rng }
-        return hand(settled(state, play('p0', mine[0].id, 'p1'), T0), 0).join()
+        return hand(timedOut(unpicked(state, play('p0', mine[0].id, 'p1'), T0)), 0).join()
       }),
     )
     expect(taken.size).toBeGreaterThan(1)
@@ -833,7 +849,7 @@ describe('discard-random', () => {
     const burned = new Set(
       Array.from({ length: 12 }, (_, i) => {
         const state = { ...base, rng: newGame(ids(3), [i, 5, 5, 5], T0, DECK).rng }
-        return hand(settled(state, play('p0', mine[0].id, 'p1'), T0), 1).join()
+        return hand(timedOut(unpicked(state, play('p0', mine[0].id, 'p1'), T0)), 1).join()
       }),
     )
     expect(burned.size).toBeGreaterThan(1)
@@ -1157,13 +1173,19 @@ describe('optional plays', () => {
   test('a Rush played when time ran out leads to an optional play on the bot delay', () => {
     const mine = cards(RUSH.kind, 3)
     const state = table([mine, cards(SELF, 3), cards(SELF, 2)], 0, [])
-    const auto = advance(state, T0 + turnMs + windowMs)
+    // The steal is a face-down pick, made after the bot delay for the away seat.
+    const picking = advance(state, T0 + turnMs + windowMs)
+    expect(picking.phase).toMatchObject({
+      kind: 'choice',
+      deadline: T0 + turnMs + windowMs + botDelayMs,
+    })
+    const auto = advance(picking, T0 + turnMs + windowMs + botDelayMs)
     expect(auto.phase).toEqual({
       kind: 'play',
-      deadline: T0 + turnMs + windowMs + botDelayMs,
+      deadline: T0 + turnMs + windowMs + 2 * botDelayMs,
       optional: true,
     })
-    const passed = advance(auto, T0 + turnMs + windowMs + botDelayMs)
+    const passed = advance(auto, T0 + turnMs + windowMs + 2 * botDelayMs)
     expect(passed.log.filter((e) => e.type === 'play')).toHaveLength(1)
     expect(passed.turn.seat).toBe(1)
   })
@@ -1227,45 +1249,72 @@ describe('loot', () => {
       strike: { player: 'p0', target: 'p1', turned: false },
       repeats: 0,
       choices: [{ kind: 'rarity', seat: 'p0' }],
+      step: { kind: 'pull' },
       deadline: T0 + choiceMs,
     })
   })
 
-  test('keeps stealing while the stolen card matches, logging one count', () => {
-    const theirs = cards(COMMON, 4)
+  test('each match asks for a rarity again, then a new face-down pull', () => {
+    const theirs = cards(COMMON, 3)
     const { opened } = looting(theirs)
-    const after = ok(applyAction(opened, pick('p0', 'common'), T0 + 3))
-    expect(hand(after, 1)).toEqual([])
-    expect(hand(after, 0)).toHaveLength(1 + 4)
-    const took = after.log.filter((e) => e.type === 'took')
-    expect(took).toEqual([
-      { at: T0 + 3, type: 'took', seat: 'p0', from: 'p1', count: 4, cards: expect.any(Array) },
+    let s = ok(applyAction(opened, pick('p0', 'common'), T0 + 3))
+    expect(s.phase).toMatchObject({
+      kind: 'choice',
+      choices: [{ kind: 'blind', seat: 'p0', from: 'p1', count: 1 }],
+      step: { kind: 'match', rarity: 'common' },
+      deadline: T0 + 3 + choiceMs,
+    })
+    s = ok(applyAction(s, spots('p0', [[2]]), T0 + 5))
+    expect(hand(s, 0).at(-1)).toBe(theirs[2].id)
+    expect(s.phase).toMatchObject({
+      kind: 'choice',
+      choices: [{ kind: 'rarity', seat: 'p0' }],
+      step: { kind: 'pull', again: true },
+      deadline: T0 + 5 + choiceMs,
+    })
+    s = ok(applyAction(s, pick('p0', 'common'), T0 + 6))
+    s = ok(applyAction(s, spots('p0', [[0]]), T0 + 7))
+    // The last card is taken without a pick, so the loop ends with the hand.
+    s = ok(applyAction(s, pick('p0', 'common'), T0 + 8))
+    expect(hand(s, 1)).toEqual([])
+    expect(s.log.filter((e) => e.type === 'took')).toEqual([
+      { at: T0 + 5, type: 'took', seat: 'p0', from: 'p1', count: 1, cards: [theirs[2]] },
+      { at: T0 + 7, type: 'took', seat: 'p0', from: 'p1', count: 1, cards: [theirs[0]] },
+      { at: T0 + 8, type: 'took', seat: 'p0', from: 'p1', count: 1, cards: [theirs[1]] },
     ])
     namesNoMovedCard(
-      after,
+      s,
       theirs.map((c) => c.id),
     )
-    expect(after.finishOrder).toEqual([['p1']])
+    expect(s.finishOrder).toEqual([['p1']])
   })
 
   test('stops after the first card that does not match', () => {
     const { opened } = looting(cards(COMMON, 4))
-    const after = ok(applyAction(opened, pick('p0', 'legendary'), T0 + 3))
+    const picked = ok(applyAction(opened, pick('p0', 'legendary'), T0 + 3))
+    const after = ok(applyAction(picked, spots('p0', [[1]]), T0 + 4))
     expect(hand(after, 1)).toHaveLength(3)
     expect(after.log.filter((e) => e.type === 'took')).toMatchObject([{ count: 1 }])
+    expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 4 + turnMs })
   })
 
-  test('with mixed rarities it stops on the first miss', () => {
+  test('with mixed rarities and its timers left to run, it stops on the first miss', () => {
     for (let seed = 0; seed < 10; seed++) {
       const theirs = [...cards(COMMON, 3), ...cards(RARE, 3)]
       const { opened } = looting(theirs)
-      const seeded = { ...opened, rng: newGame(ids(3), [seed, 2, 2, 2], T0, DECK).rng }
-      const after = ok(applyAction(seeded, pick('p0', 'rare'), T0 + 3))
-      const took = after.log.find((e) => e.type === 'took')!
-      const stolen = took.type === 'took' ? took.cards! : []
+      let s: GameState = { ...opened, rng: newGame(ids(3), [seed, 2, 2, 2], T0, DECK).rng }
+      s = ok(applyAction(s, pick('p0', 'rare'), T0 + 3))
+      while (s.phase.kind === 'choice') {
+        const open = choiceOf(s).choices[0]
+        s =
+          open.kind === 'rarity'
+            ? ok(applyAction(s, pick('p0', 'rare'), s.phase.deadline - 1))
+            : advance(s, s.phase.deadline)
+      }
+      const stolen = s.log.flatMap((e) => (e.type === 'took' ? e.cards! : []))
       expect(stolen.slice(0, -1).every((c) => def(c.kind).rarity === 'rare')).toBe(true)
       const last = stolen.at(-1)!
-      expect(def(last.kind).rarity !== 'rare' || hand(after, 1).length === 0).toBe(true)
+      expect(def(last.kind).rarity !== 'rare' || hand(s, 1).length === 0).toBe(true)
     }
   })
 
@@ -1285,19 +1334,20 @@ describe('loot', () => {
   test('a rarity is picked at random when time runs out, or at once for an away player', () => {
     const { opened } = looting(cards(COMMON, 3))
     const timed = advance(opened, T0 + choiceMs)
-    expect(timed.log.some((e) => e.type === 'took')).toBe(true)
-    expect(timed.phase).toEqual({ kind: 'play', deadline: T0 + choiceMs + turnMs })
+    expect(timed.phase).toMatchObject({ kind: 'choice', step: { kind: 'match' } })
     const rarities = new Set(
       Array.from({ length: 12 }, (_, i) => {
         const seeded = { ...opened, rng: newGame(ids(3), [i, 3, 3, 3], T0, DECK).rng }
-        const after = advance(seeded, T0 + choiceMs)
-        return (after.log.find((e) => e.type === 'took') as { count: number }).count
+        const after = choiceOf(advance(seeded, T0 + choiceMs))
+        return after.step?.kind === 'match' ? after.step.rarity : undefined
       }),
     )
     expect(rarities.size).toBeGreaterThan(1)
+    // Away, every rarity and pull is made after the bot delay.
     const marked = ok(applyAction(opened, away('p0'), T0 + 4))
-    expect(marked.log.find((e) => e.type === 'took')).toMatchObject({ at: T0 + 4 })
-    expect(marked.phase).toEqual({ kind: 'play', deadline: T0 + 4 + turnMs })
+    expect(marked.phase).toMatchObject({ kind: 'choice', deadline: T0 + 4 + botDelayMs })
+    const pulled = advance(marked, T0 + 4 + botDelayMs)
+    expect(pulled.log.find((e) => e.type === 'took')).toMatchObject({ at: T0 + 4 + botDelayMs })
   })
 
   test('a target with no cards opens no choice', () => {
@@ -1432,13 +1482,15 @@ describe('choice deadlines', () => {
     })
   })
 
-  test('a pick from another hand or a rarity that runs out marks nobody away', () => {
-    for (const kind of [PICKPOCKET.kind, LOOT.kind]) {
+  test('a pick from another hand, face up or down, or a rarity that runs out marks nobody away', () => {
+    for (const kind of [PICKPOCKET.kind, LOOT.kind, BURGLE.kind]) {
       const mine = cards(kind, 2)
       const state = table([mine, cards(SELF, 4), cards(SELF, 4)], 0)
-      const opened = settled(state, play('p0', mine[0].id, 'p1'), T0)
+      const opened = unpicked(state, play('p0', mine[0].id, 'p1'), T0)
       expect(opened.phase).toMatchObject({ kind: 'choice', deadline: T0 + choiceMs })
-      const after = advance(opened, T0 + choiceMs)
+      // Looting Spree follows its rarity with a pull, and each match opens another pair of picks.
+      let after = opened
+      while (after.phase.kind === 'choice') after = advance(after, after.phase.deadline)
       expect(after.phase.kind).toBe('play')
       expect(after.seats.map((s) => s.away)).toEqual([false, false, false])
     }
@@ -1595,7 +1647,7 @@ describe('Decoy Trap windows', () => {
     const deadline = T0 + 6_000 + 2 * windowMs - 1
     expect(windowOf(two).deadline).toBe(deadline)
     expect(advance(two, deadline - 1)).toBe(two)
-    const closed = advance(two, deadline)
+    const closed = pickLeftmost(advance(two, deadline), deadline)
     expect(closed.log.find((e) => e.type === 'took')).toMatchObject({ at: deadline })
     expect(closed.phase).toEqual({ kind: 'play', deadline: deadline + turnMs })
   })
@@ -1620,7 +1672,7 @@ describe('Decoy Trap windows', () => {
     const { theirs, third, opened } = burgleTable()
     let s = ok(applyAction(opened, alibi('p1', theirs[0].id), T0 + 1))
     s = ok(applyAction(s, alibi('p2', third[0].id), T0 + 2))
-    const ran = advance(s, T0 + 2 + windowMs)
+    const ran = pickLeftmost(advance(s, T0 + 2 + windowMs), T0 + 2 + windowMs)
     expect(ran.log.some((e) => e.type === 'took')).toBe(true)
     expect(ran.log.some((e) => e.type === 'cancelled')).toBe(false)
     expect(hand(ran, 0)).toHaveLength(1 + BURGLE.effect.count)
@@ -1750,6 +1802,15 @@ function firstLegalPlay(state: GameState): PlayAction {
 function firstChoice(state: GameState): ChooseAction | PickRarityAction {
   const choice = choiceOf(state).choices.find((c) => !c.picked)!
   if (choice.kind === 'rarity') return { type: 'pickRarity', seat: choice.seat, rarity: 'common' }
+  if (choice.kind === 'blind') {
+    const mine = blindChoices(state).filter((c) => c.seat === choice.seat)
+    // The rightmost places, so whole games take other cards than pickLeftmost does.
+    const spots = mine.map((c) => {
+      const size = state.seats.find((s) => s.id === c.from)!.hand.length
+      return Array.from({ length: c.count }, (_, i) => size - 1 - i)
+    })
+    return { type: 'choose', seat: choice.seat, spots }
+  }
   const from = choice.pickFrom === 'own-hand' ? choice.seat : choice.pickFrom.seat
   const seat = state.seats.find((s) => s.id === from)!
   return choose(
@@ -2150,7 +2211,10 @@ describe('away players in whole games', () => {
       expect(plays.every((e) => e.type === 'play' && e.auto)).toBe(true)
       expect(end.log.some((e) => e.type === 'alibi')).toBe(false)
       const took = end.log.at(-1)!.at - T0
-      expect(took).toBeLessThanOrEqual(plays.length * (2 * botDelayMs + windowMs))
+      const { choices } = drive(allAway(players, [seed, 5, 5, players]))
+      expect(took).toBeLessThanOrEqual(
+        plays.length * (2 * botDelayMs + windowMs) + choices * botDelayMs,
+      )
       expect(drive(allAway(players, [seed, 5, 5, players])).end).toEqual(end)
     }
   })

@@ -273,6 +273,10 @@ export function logText(
       const burned = listOf(entry.cards.map((card) => cardName(card.kind)))
       return `${who(entry.seat, true)} lost ${plural(entry.cards.length)} to the discard pile: ${burned}.`
     }
+    case 'explosion': {
+      const card = `${whose(game, names, entry.seat, true)} ${cardName(entry.card.kind)}`
+      return `Explosion ${entry.round}: ${card} goes off${entry.round > 1 ? ' again' : ''}.`
+    }
     case 'out': {
       const one = entry.seats.length === 1
       if (one && entry.seats[0] === game.you) return 'You’re out of cards.'
@@ -504,9 +508,10 @@ export function choiceSummary(game: PlayerView, names: Names): ChoiceSummary | n
   const phase = game.phase
   if (phase.kind !== 'choice') return null
   const { played, strike, choices, mine } = phase
+  if (choices.some((c) => c.kind === 'blind')) return blindSummary(game, names, phase)
   const who = (id: string) => nameOf(game, names, id)
   const effect = effectOf(played.card.kind)
-  const owner = strike.target ?? mine?.from
+  const owner = strike.target ?? (mine?.kind === 'blind' ? undefined : mine?.from)
   let purpose = ''
   if (effect === 'take-chosen' && owner !== undefined) {
     purpose = ` to take from ${whose(game, names, owner)} hand`
@@ -516,11 +521,12 @@ export function choiceSummary(game: PlayerView, names: Names): ChoiceSummary | n
     purpose = ` to loot from ${whose(game, names, owner)} hand`
   }
 
+  const again = phase.again ? ' again' : ''
   const open = choices.filter((c) => !c.answered)
   const done = choices.filter((c) => c.answered).map((c) => c.seat)
   let waiting = 'Waiting for the cards to move…'
   if (open.length === 1 && open[0].kind === 'rarity') {
-    waiting = `Waiting for ${who(open[0].seat)} to pick a rarity${purpose}…`
+    waiting = `Waiting for ${who(open[0].seat)} to pick a rarity${again}${purpose}…`
   } else if (open.length === 1) {
     waiting = `Waiting for ${who(open[0].seat)} to pick ${plural(open[0].count)}${purpose}…`
   } else if (open.length > 1) {
@@ -534,16 +540,56 @@ export function choiceSummary(game: PlayerView, names: Names): ChoiceSummary | n
     ask: !mine
       ? null
       : mine.kind === 'rarity'
-        ? `Pick a rarity${purpose}.`
-        : `Pick ${plural(mine.count)}${purpose}.`,
+        ? `${again ? 'It matched. ' : ''}Pick a rarity${again}${purpose}.`
+        : mine.kind === 'cards'
+          ? `Pick ${plural(mine.count)}${purpose}.`
+          : null,
     waiting,
     answered:
       done.length === 0 ? '' : `${seatList(game, names, done)} ${one ? 'has' : 'have'} picked.`,
   }
 }
 
+// A face-down pick: one picker, from one hand or, in a Corpse Explosion round, several.
+function blindSummary(
+  game: PlayerView,
+  names: Names,
+  phase: Extract<PhaseView, { kind: 'choice' }>,
+): ChoiceSummary {
+  const open = phase.choices.filter((c) => c.kind === 'blind' && !c.answered)
+  const picker = open[0]?.seat ?? phase.strike.seat
+  const round = phase.round === undefined ? '' : `Explosion ${phase.round}: `
+  const hands = (ids: string[]) => {
+    const owners = ids.map((id) => whose(game, names, id))
+    return ids.length === 1 ? `${owners[0]} hand` : `${listOf(owners)} hands`
+  }
+  const discard = open.some((c) => c.discard) ? ' to discard' : ''
+  const from = open.flatMap((c) => (c.from === undefined ? [] : [c.from]))
+  const picking = `${nameOf(game, names, picker, round === '')} ${picker === game.you ? 'are' : 'is'} picking`
+  const waiting =
+    from.length === 0
+      ? 'Waiting for the cards to move…'
+      : `${round}${picking} from ${hands(from)}${discard}…`
+  let ask: string | null = null
+  if (phase.mine?.kind === 'blind') {
+    const picks = phase.mine.picks
+    const count = picks[0]?.count ?? 1
+    const same = picks.every((p) => p.count === count)
+    const what =
+      picks.length > 1 && same
+        ? `${plural(count)} from each player`
+        : picks.length > 1
+          ? `cards from ${hands(picks.map((p) => p.from))}`
+          : `${plural(count)} from ${hands(picks.map((p) => p.from))}`
+    const verb = round === '' ? 'Pick' : 'pick'
+    ask = `${round}${verb} ${what}${phase.mine.discard ? ' to discard' : ''}.`
+  }
+  return { played: playedLine(game, names, phase.played), ask, waiting, answered: '' }
+}
+
 const CHOICE_ERRORS: Record<string, string> = {
   'wrong-phase': 'Too late: time ran out, so a random pick was made for you.',
+  'bad-spot': 'Those cards aren’t there any more.',
   'not-your-choice': 'There’s nothing for you to pick now.',
   'wrong-count': 'Pick exactly the number of cards asked for.',
   'bad-rarity': 'Pick one of the three rarities.',

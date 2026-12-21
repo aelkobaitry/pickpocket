@@ -27,7 +27,16 @@ export interface PreviewGame {
   hostId: string
 }
 
-export type PreviewChoice = 'pickpocket' | 'give' | 'rarity' | 'wait' | 'discard'
+export type PreviewChoice =
+  | 'pickpocket'
+  | 'give'
+  | 'rarity'
+  | 'wait'
+  | 'discard'
+  | 'blind'
+  | 'explosion'
+  | 'loot-again'
+  | 'blind-wait'
 
 export interface PreviewOptions {
   handSize?: number
@@ -109,9 +118,7 @@ export function previewGame(
     drawCount: 9,
     turn: {
       seat:
-        choice === 'pickpocket' || choice === 'rarity' || more || pair || combo || retreat
-          ? 'p0'
-          : 'p1',
+        (choice && YOUR_PLAYS.includes(choice)) || more || pair || combo || retreat ? 'p0' : 'p1',
       bonusPlays: 0,
     },
     finishOrder: [],
@@ -161,7 +168,7 @@ export function previewGame(
   if (choice) {
     game.phase = previewChoice(ids, choice, hand)
     const played = game.phase.played
-    game.log.push({ at: 9, type: 'play', ...played })
+    game.log.push({ at: 9, type: 'play', ...played }, ...(CHOICE_LOGS[choice]?.(ids) ?? []))
   }
   const names = Object.fromEntries(ids.map((id, i) => [id, PREVIEW_NAMES[i]]))
   return { game, names, hostId: 'p2' } satisfies PreviewGame
@@ -182,6 +189,7 @@ const DOUBLE_KIND = kindFor('double')
 const SHIELD_KIND = kindFor('shield')
 const COMBO_KIND = kindFor('combo')
 const RECYCLE_KIND = kindFor('all-discard')
+const EXPLODE_KIND = kindFor('explode')
 export const PREVIEW_FIRST_TARGET = 'p2'
 const NO_MARKS = { skipNext: false, extraTurns: 0, noDraw: false, turnPlays: 1 }
 const PREVIEW_CONFIG = {
@@ -233,12 +241,41 @@ function marksLog(ids: string[]): LogEntry[] {
   ]
 }
 
+const YOUR_PLAYS: readonly PreviewChoice[] = [
+  'pickpocket',
+  'rarity',
+  'blind',
+  'explosion',
+  'loot-again',
+]
+
 const CHOICE_PLAYS: Record<PreviewChoice, (ids: string[]) => PlayedView> = {
   pickpocket: (ids) => ({ seat: ids[0], card: card('c95', 'pickpocket'), target: ids[2] }),
   give: (ids) => ({ seat: ids[1], card: card('c95', 'city-tax') }),
   rarity: (ids) => ({ seat: ids[0], card: card('c95', 'looting-spree'), target: ids[2] }),
   wait: (ids) => ({ seat: ids[1], card: card('c95', 'pickpocket'), target: ids[2] }),
   discard: (ids) => ({ seat: ids[1], card: card('c95', RECYCLE_KIND) }),
+  blind: (ids) => ({ seat: ids[0], card: card('c95', 'burgle'), target: ids[2] }),
+  explosion: (ids) => ({ seat: ids[0], card: card('c95', EXPLODE_KIND) }),
+  'loot-again': (ids) => ({ seat: ids[0], card: card('c95', 'looting-spree'), target: ids[2] }),
+  'blind-wait': (ids) => ({ seat: ids[1], card: card('c95', 'burgle'), target: ids[0] }),
+}
+
+// What happened between the play and the pick now open.
+const CHOICE_LOGS: Partial<Record<PreviewChoice, (ids: string[]) => LogEntry[]>> = {
+  explosion: ([you, magpie, fox, , otter]) => {
+    const boom = card('c95', EXPLODE_KIND)
+    return [
+      { at: 10, type: 'explosion', seat: you, card: boom, round: 1 },
+      { at: 11, type: 'burned', seat: magpie, cards: [card('c30', 'scavenge')] },
+      { at: 11, type: 'burned', seat: fox, cards: [card('c31', 'burn')] },
+      { at: 11, type: 'burned', seat: otter, cards: [card('c32', 'pickpocket')] },
+      { at: 11, type: 'explosion', seat: you, card: boom, round: 2 },
+    ]
+  },
+  'loot-again': ([you, , fox]) => [
+    { at: 10, type: 'took', seat: you, from: fox, count: 1, cards: [card('c33', 'burgle')] },
+  ],
 }
 
 function previewChoice(ids: string[], choice: PreviewChoice, hand: Card[]) {
@@ -281,6 +318,37 @@ function previewChoice(ids: string[], choice: PreviewChoice, hand: Card[]) {
     }
     case 'wait':
       return { ...phase, choices: [one(ids[2], 1)] }
+    case 'blind':
+    case 'blind-wait': {
+      const [picker, from] = choice === 'blind' ? [ids[0], ids[2]] : [ids[1], ids[0]]
+      const blind = { seat: picker, kind: 'blind' as const, count: 2, own: false, answered: false }
+      const size = choice === 'blind' ? COUNTS[1] : hand.length
+      const picks = [{ from, count: 2, size }]
+      const mine = choice === 'blind' ? { kind: 'blind' as const, picks, discard: false } : null
+      return { ...phase, choices: [{ ...blind, from }], ...(mine ? { mine } : {}) }
+    }
+    case 'explosion': {
+      // Raven is shielded and Otter has no cards left, so only Magpie and Fox are hit.
+      const victims = [ids[1], ids[2]]
+      const choices = victims.map((from) => ({
+        seat: ids[0],
+        kind: 'blind' as const,
+        count: 1,
+        own: false,
+        answered: false,
+        from,
+        discard: true as const,
+      }))
+      const picks = victims.map((from, i) => ({ from, count: 1, size: COUNTS[i] }))
+      return { ...phase, choices, mine: { kind: 'blind' as const, picks, discard: true }, round: 2 }
+    }
+    case 'loot-again': {
+      const choices = [
+        { seat: ids[0], kind: 'rarity' as const, count: 1, own: false, answered: false },
+      ]
+      const mine = { kind: 'rarity' as const, from: ids[2], options: RARITIES.slice() }
+      return { ...phase, choices, mine, again: true as const }
+    }
     case 'discard': {
       const discarders = ids.filter((_, i) => i !== 3 && i !== 5)
       const choices = discarders.map((id) => one(id, 1, id === ids[2]))
@@ -444,6 +512,10 @@ const CHOICE_MODES: Partial<Record<string, PreviewChoice>> = {
   discard: 'discard',
   rarity: 'rarity',
   'pick-wait': 'wait',
+  blind: 'blind',
+  'blind-explosion': 'explosion',
+  'loot-again': 'loot-again',
+  'blind-wait': 'blind-wait',
 }
 
 const OVER_MODES: Partial<Record<string, PreviewOver>> = {
@@ -476,6 +548,7 @@ export function previewSetup(mode: string): PreviewSetup {
   const over = OVER_MODES[mode]
   if (over) return { kind: 'over', variant: over }
   const choice = CHOICE_MODES[mode]
+  if (choice === 'explosion') return table(5, { choice })
   if (choice) return table(4, { choice })
   return table(Math.min(6, Math.max(2, Number.parseInt(mode, 10) || 6)))
 }
