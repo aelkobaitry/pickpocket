@@ -18,6 +18,11 @@ import {
   waitingText,
 } from '../play/playText.ts'
 import { describeLobby } from '../lobby/lobbyText.ts'
+import { JoinScreen } from '../join/JoinScreen.tsx'
+import { createApi, createTokenStore } from '../live/index.js'
+import type { RoomView } from '../live/index.js'
+import { RoomContext } from '../room/context.ts'
+import type { RoomHandle } from '../room/context.ts'
 import { Card, CardStack, Pile, Table, seatingFor, turnText } from '../table/index.ts'
 import type { Seating } from '../table/index.ts'
 import type { CardSize } from '../table/index.ts'
@@ -269,6 +274,46 @@ function PreviewChoicePanel({
   )
 }
 
+// The join screen as someone arriving at a table of three sees it, with How to play open.
+// Nothing here talks to the server.
+function HowToPlayPreview() {
+  const [room] = useState((): RoomHandle => {
+    const people = ['Fox', 'Owl', 'Cat'].map((nickname, i) => ({
+      id: `p${i + 1}`,
+      nickname,
+      status: 'seated' as const,
+      isHost: i === 0,
+      away: false,
+    }))
+    const view: RoomView = {
+      version: 1,
+      serverNow: PREVIEW_NOW,
+      room: { people, hostId: 'p1', gameNumber: 0, seatNames: null },
+      you: null,
+      game: null,
+    }
+    return {
+      view,
+      status: 'SUBSCRIBED',
+      connection: 'live',
+      error: null,
+      serverNow: () => PREVIEW_NOW,
+      retry() {},
+      api: createApi({
+        token: () => null,
+        fetchImpl: async () => new Response('{"error":"preview"}', { status: 503 }),
+      }),
+      tokens: createTokenStore(null, null),
+    }
+  })
+  return (
+    <RoomContext.Provider value={room}>
+      <PreviewHeader />
+      <JoinScreen rulesOpen />
+    </RoomContext.Provider>
+  )
+}
+
 function CardsPreview() {
   return (
     <main className="preview-cards felt">
@@ -338,6 +383,7 @@ function PreviewHeader() {
       <a href="?preview=your-turn">Your turn</a>
       <a href="?preview=motion">Motion</a>
       <a href="?preview=cards">Cards</a>
+      <a href="?preview=how-to-play">How to play</a>
     </nav>
   )
 }
@@ -346,6 +392,7 @@ export default function Preview({ mode }: { mode: string }) {
   const setup = previewSetup(mode)
   if (setup.kind === 'cards') return <CardsPreview />
   if (setup.kind === 'motion') return <MotionPreview />
+  if (setup.kind === 'how-to-play') return <HowToPlayPreview />
   if (setup.kind === 'over') return <OverPreview variant={setup.variant} />
   return <TablePreview players={setup.players} {...setup.options} />
 }

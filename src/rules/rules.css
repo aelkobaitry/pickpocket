@@ -1,0 +1,74 @@
+/* The dialog's frame is the discard viewer's (table.css). */
+
+.rules-body {
+  min-height: 0;
+  padding: 2px 4px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+}
+
+.rules-section + .rules-section {
+  margin-top: 14px;
+}
+
+.rules-section h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-card);
+  font-size: 1.05rem;
+  color: var(--card);
+}
+
+.rules-section p {
+  margin: 0;
+  max-width: 40rem;
+  font-size: 0.9rem;
+  color: var(--on-felt);
+}
+
+.rules-section p + p {
+  margin-top: 4px;
+}
+
+.rules-rarity {
+  margin-top: 12px;
+}
+
+.rules-rarity h4 {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-felt-soft);
+}
+
+/* Two cards a row on a phone held upright, as large as the room allows: 58px is the dialog's
+   padding, the panel's and the body's, and the gap between the two cards. */
+.rules-cards {
+  --rules-card-w: min(var(--card-w-large), calc((100vw - 58px) / 2));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rules-cards > li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: var(--rules-card-w);
+}
+
+.rules-cards > li > .card {
+  --w: var(--rules-card-w);
+}
+
+.rules-copies {
+  font-size: 0.8rem;
+  text-align: center;
+  color: var(--on-felt-soft);
+}

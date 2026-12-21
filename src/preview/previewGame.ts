@@ -525,6 +525,7 @@ export function previewOver(variant: PreviewOver): PreviewOverGame {
 export type PreviewSetup =
   | { kind: 'cards' }
   | { kind: 'motion' }
+  | { kind: 'how-to-play' }
   | { kind: 'table'; players: number; options: PreviewOptions }
   | { kind: 'over'; variant: PreviewOver }
 
@@ -556,6 +557,7 @@ export function previewSetup(mode: string): PreviewSetup {
   })
   if (mode === 'cards') return { kind: 'cards' }
   if (mode === 'motion') return { kind: 'motion' }
+  if (mode === 'how-to-play') return { kind: 'how-to-play' }
   if (mode === 'your-turn') return table(4, { yours: true })
   if (mode === 'hand') return table(4, { handSize: 20, nextCount: 16 })
   if (mode === 'huge') return table(4, { handSize: 45, nextCount: 30 })
