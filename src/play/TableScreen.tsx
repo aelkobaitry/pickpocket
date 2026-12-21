@@ -14,6 +14,7 @@ import { TurnTimer } from './TurnTimer.tsx'
 import { logLines } from './playText.ts'
 import { namesOf, watchText } from './tableText.ts'
 import { useAlibi } from './useAlibi.ts'
+import { useArrange } from './useArrange.ts'
 import { useChoice } from './useChoice.ts'
 import { usePlay } from './usePlay.ts'
 
@@ -29,6 +30,7 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const play = usePlay(game)
   const alibi = useAlibi(game)
   const choice = useChoice(game)
+  const arranged = useArrange(game)
   const start = useStart(view.version)
   const { serverNow } = useRoom()
   const over = game.phase.kind === 'over'
@@ -39,6 +41,8 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
       seating={seating}
       onPlay={onCard}
       ready={playing ? alibi.answers : undefined}
+      hand={arranged.hand}
+      onArrange={playing && !over ? arranged.arrange : undefined}
       header={
         <>
           <p className="table-turn">

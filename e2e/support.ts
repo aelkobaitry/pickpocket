@@ -61,3 +61,85 @@ export function newContextLike(
       : {}),
   })
 }
+
+export interface Point {
+  x: number
+  y: number
+}
+
+// Where to grab a card in your hand and where to let go so it lands between two later cards.
+// Grabs the card at a point where nothing covers it. The hand places a dragged card by the cards'
+// untransformed middles, so the distance comes from those.
+export async function handDragPoints(
+  page: Page,
+  from: number,
+  between: [number, number],
+): Promise<{ start: Point; end: Point }> {
+  const { start, middles } = await page.locator('.hand > .card').evaluateAll((els, index) => {
+    const card = els[index]
+    const box = card.getBoundingClientRect()
+    let start = null
+    for (let x = box.left + 2; x < box.right && !start; x += 2) {
+      const y = box.top + box.height * 0.6
+      if (document.elementFromPoint(x, y)?.closest('.card') === card) start = { x, y }
+    }
+    const middles = els.map((el) => {
+      const html = el as HTMLElement
+      return html.offsetLeft + html.offsetWidth / 2
+    })
+    return { start, middles }
+  }, from)
+  if (!start) throw new Error(`card ${from} of the hand is covered everywhere`)
+  const target = (middles[between[0]] + middles[between[1]]) / 2
+  return { start, end: { x: start.x + target - middles[from], y: start.y - 10 } }
+}
+
+export async function handOrder(page: Page): Promise<string[]> {
+  return page
+    .locator('.hand > [data-card-id]')
+    .evaluateAll((cards) => cards.map((card) => (card as HTMLElement).dataset.cardId ?? ''))
+}
+
+// A finger held still long enough to pick a card up, then moved. Playwright's touchscreen only
+// taps, so this goes through the browser's own touch input.
+export async function touchDrag(
+  page: Page,
+  start: Point,
+  end: Point,
+  { release = true }: { release?: boolean } = {},
+): Promise<() => Promise<void>> {
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: Point[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+  await touch('touchStart', [start])
+  await page.waitForTimeout(600)
+  const steps = 8
+  for (let k = 1; k <= steps; k++) {
+    await touch('touchMove', [
+      {
+        x: start.x + ((end.x - start.x) * k) / steps,
+        y: start.y + ((end.y - start.y) * k) / steps,
+      },
+    ])
+  }
+  const lift = async () => {
+    await touch('touchEnd', [])
+    await cdp.detach()
+  }
+  if (release) await lift()
+  return lift
+}
+
+export async function mouseDrag(
+  page: Page,
+  start: Point,
+  end: Point,
+  { release = true }: { release?: boolean } = {},
+): Promise<() => Promise<void>> {
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(end.x, end.y, { steps: 10 })
+  const lift = () => page.mouse.up()
+  if (release) await lift()
+  return lift
+}

@@ -522,6 +522,43 @@ describe('takeAction', () => {
     expect(d.room.game!.phase).toMatchObject({ kind: 'window', played: { seat: turn.id } })
   })
 
+  it("arranges the caller's hand at any time, saving only when the order changes", () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
+    const other = game.seats.find((_, i) => i !== game.turn.seat)!
+    const order = other.hand.map((c) => c.id).reverse()
+
+    const d = draftOf(room(game), seated(3), other.id)
+    expect(takeAction(d, { type: 'arrange', order }, NOW)).toBeNull()
+    expect(d.roomChanged).toBe(true)
+    const after = d.room.game!
+    expect(after.seats.find((s) => s.id === other.id)!.hand.map((c) => c.id)).toEqual(order)
+    expect(after.phase).toEqual(game.phase)
+    expect(after.log).toEqual(game.log)
+    expect(roomView(d, 8, NOW).game!.hand!.map((c) => c.id)).toEqual(order)
+
+    const same = draftOf(room(game), seated(3), other.id)
+    const current = other.hand.map((c) => c.id)
+    expect(takeAction(same, { type: 'arrange', order: current }, NOW)).toBeNull()
+    expect(hasChanges(same)).toBe(false)
+
+    // An order from before a card arrived keeps that card at the right end.
+    const stale = draftOf(room(game), seated(3), other.id)
+    expect(
+      takeAction(stale, { type: 'arrange', order: [...order.slice(1), 'gone'] }, NOW),
+    ).toBeNull()
+    expect(stale.room.game!.seats.find((s) => s.id === other.id)!.hand.map((c) => c.id)).toEqual([
+      ...order.slice(1),
+      order[0],
+    ])
+
+    const bad = draftOf(room(game), seated(3), other.id)
+    expect(takeAction(bad, { type: 'arrange', order: [order[0], order[0]] }, NOW)).toMatchObject({
+      status: 409,
+      code: 'bad-order',
+    })
+    expect(hasChanges(bad)).toBe(false)
+  })
+
   it('settles the room in the same save when a pick ends the game', () => {
     const base = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
     const loot = { id: 't', kind: 'looting-spree' }
