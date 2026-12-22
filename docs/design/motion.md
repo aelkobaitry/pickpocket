@@ -38,6 +38,20 @@ Only transform and opacity animate.
   the hand's top edge without taking room, so nothing on the table moves as it comes and goes. On a
   phone on its side it shares the line under your hand.
 
+## Whose turn
+
+- A gold coin with a star sits right of the name of whoever's turn it is (yours too). Every name
+  keeps the coin's room, so nothing moves as the turn passes. When it passes, a copy of the coin
+  slides from the last name to the next over `MOVE_MS` with `EASE_OUT` (`useCoinSlide`), drawn
+  above the table and taking no press; the coin at the new name shows when it lands. Reduced motion:
+  the coin just moves.
+
+## Card pictures
+
+- Until a card's picture loads, its place shows the card back's colours with a soft shimmer, and
+  the picture fades in over `--dur-reveal`. A picture already loaded shows at once. Reduced motion:
+  no shimmer.
+
 ## Cards moving
 
 Steps come from the change between two views plus their new log entries (`motionSteps`), and use
