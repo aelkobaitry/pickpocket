@@ -1043,7 +1043,7 @@ button.card:focus-visible {
     --fan-max: calc((var(--n) - 1) / 2 * var(--fan-step));
     padding-inline: calc(
       var(--card-w) *
-        (var(--card-ratio) * 1.4 * sin(var(--fan-max)) + 0.5 * (1 - cos(var(--fan-max))))
+        (var(--card-ratio) * 1.4 * sin(var(--fan-max)) - 0.5 * (1 - cos(var(--fan-max))))
     );
   }
 

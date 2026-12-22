@@ -223,6 +223,33 @@ test('the row scrolls only when even the smallest cards can’t fit', () => {
   }
 })
 
+test('the row counts only the room inside the padding kept for the fan', () => {
+  // 30 cards of 36px need about 328px: they fit 340px, but not 340px less 20px each side.
+  const cards = Array.from({ length: 30 }, (_, i) => ({ id: `c${i}`, kind: 'burgle' }))
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(340)
+  let padding = '0px'
+  const style = vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+    const isHand = (el as HTMLElement).classList.contains('hand')
+    return {
+      width: '36px',
+      paddingLeft: isHand ? padding : '0px',
+      paddingRight: isHand ? padding : '0px',
+      getPropertyValue: (name: string) => (name === '--peek' && isHand ? '0.28' : ''),
+    } as CSSStyleDeclaration
+  })
+  try {
+    const { unmount } = render(<PlayerHand cards={cards} />)
+    expect(screen.getByRole('group', { name: 'Your hand' })).not.toHaveAttribute('data-scroll')
+    unmount()
+    padding = '20px'
+    render(<PlayerHand cards={cards} />)
+    expect(screen.getByRole('group', { name: 'Your hand' })).toHaveAttribute('data-scroll')
+  } finally {
+    width.mockRestore()
+    style.mockRestore()
+  }
+})
+
 test('the row checks its fit again when it changes size, not only when the window does', () => {
   const observers: { callback: () => void; target?: Element; disconnected: boolean }[] = []
   vi.stubGlobal(
