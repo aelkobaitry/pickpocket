@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
+import { guard, newContextLike, resetRoom, rigGame, screenshot } from './support.ts'
 
 // Three browsers start a game on the local server and whoever has the turn plays a card.
 let unexpected: string[] = []
@@ -85,6 +85,8 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
       if ((await player.locator('.your-seat').getAttribute('data-turn')) !== null) turn = i
     }
     expect(turn).toBeGreaterThanOrEqual(0)
+    // A Pickpocket's open pick lasts a minute, longer than this test waits for the turn to pass.
+    await rigGame(request, { faceUpChoiceMs: 15_000 })
     const mover = players[turn]
     const others = players.filter((_, i) => i !== turn)
     await expect(mover.getByText('Your turn: play a card.')).toBeVisible()
