@@ -44,9 +44,14 @@
 }
 
 /* Two cards a row on a phone held upright, as large as the room allows: 58px is the dialog's
-   padding, the panel's and the body's, and the gap between the two cards. */
+   padding, the panel's and the body's, and the gap between the two cards. On a phone on its
+   side a whole card, its copies and its ruling still fit in the scrolling box. */
 .rules-cards {
-  --rules-card-w: min(var(--card-w-large), calc((100vw - 58px) / 2));
+  --rules-card-w: min(
+    var(--card-w-large),
+    calc((100vw - 58px) / 2),
+    calc((100dvh - 210px) / var(--card-ratio))
+  );
   display: flex;
   flex-wrap: wrap;
   gap: 14px 10px;
