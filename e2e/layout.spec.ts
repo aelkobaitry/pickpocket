@@ -586,6 +586,10 @@ test.describe('on a desktop', () => {
       const lift = await mouseDrag(page, start, end, { release: false })
       await expect(page.locator('.hand')).toHaveAttribute('data-dragging', '')
       await expect(page.locator('.hand-detail')).toHaveCount(0)
+      // The cards slide 0.15s to open the gap; check where they come to rest.
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('.hand > .card')].every((el) => !el.getAnimations().length),
+      )
       problems.push(
         ...(await audit(page, size, tableChecks(seatsIn('6'), false, inFrontOf('6', size)))),
       )
