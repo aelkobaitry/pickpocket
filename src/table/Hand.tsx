@@ -40,9 +40,15 @@ function useOverfull(row: RefObject<HTMLDivElement | null>, count: number): bool
     const check = () => {
       const card = el.firstElementChild
       const width = card ? Number.parseFloat(getComputedStyle(card).width) : Number.NaN
-      const peek = Number.parseFloat(getComputedStyle(el).getPropertyValue('--peek'))
+      const style = getComputedStyle(el)
+      const peek = Number.parseFloat(style.getPropertyValue('--peek'))
       const needed = width * (peek * (count - 1) + 1)
-      setOverfull(needed > el.clientWidth + 1)
+      // The cards fit inside the padding kept for the fan.
+      const room =
+        el.clientWidth -
+        (Number.parseFloat(style.paddingLeft) || 0) -
+        (Number.parseFloat(style.paddingRight) || 0)
+      setOverfull(needed > room + 1)
     }
     check()
     // The row's width also changes without a window resize, such as when a side panel appears.

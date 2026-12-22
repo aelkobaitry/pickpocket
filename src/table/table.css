@@ -1036,6 +1036,17 @@ button.card:focus-visible {
 }
 
 @media (hover: hover) and (pointer: fine) {
+  /* Fanned, each card turns about a point below the hand, so the end cards' outer top corners swing
+     past the row; the padding keeps them on the table when the cards fill the row. */
+  .hand {
+    --fan-step: min(2.5deg, 24deg / var(--n));
+    --fan-max: calc((var(--n) - 1) / 2 * var(--fan-step));
+    padding-inline: calc(
+      var(--card-w) *
+        (var(--card-ratio) * 1.4 * sin(var(--fan-max)) - 0.5 * (1 - cos(var(--fan-max))))
+    );
+  }
+
   /* Closed up at rest; the hand fans out under the pointer or the keyboard. */
   .hand > * + * {
     margin-inline-start: clamp(
@@ -1064,13 +1075,13 @@ button.card:focus-visible {
   }
 
   .hand:hover > .card {
-    rotate: calc((var(--i) - (var(--n) - 1) / 2) * min(2.5deg, 24deg / var(--n)));
+    rotate: calc((var(--i) - (var(--n) - 1) / 2) * var(--fan-step));
   }
 
   /* Kept apart from :hover so browsers without :has() still fan on hover. */
   .hand:has(:focus-visible) > .card,
   .hand[data-dragging] > .card {
-    rotate: calc((var(--i) - (var(--n) - 1) / 2) * min(2.5deg, 24deg / var(--n)));
+    rotate: calc((var(--i) - (var(--n) - 1) / 2) * var(--fan-step));
   }
 
   .hand > button.card:not(:disabled):hover,
