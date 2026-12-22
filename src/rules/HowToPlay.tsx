@@ -225,7 +225,6 @@ export function HowToPlayDialog({ onClose }: { onClose: () => void }) {
     }
   }, [])
 
-  // The pages fill the room the controls leave.
   useLayoutEffect(() => {
     const box = stage.current?.getBoundingClientRect()
     if (!box) return
@@ -233,7 +232,6 @@ export function HowToPlayDialog({ onClose }: { onClose: () => void }) {
     setSize((was) => (was && was.pw === next.pw && was.ph === next.ph ? was : next))
   }, [shape, side, resized])
 
-  // Lays every block out once in a hidden page of the same size, then cuts the run into pages.
   useLayoutEffect(() => {
     const root = measure.current
     const text = root?.querySelector<HTMLElement>('.book-text')
@@ -256,7 +254,6 @@ export function HowToPlayDialog({ onClose }: { onClose: () => void }) {
     })
   }, [size, shape, fontsLoaded, headings])
 
-  // Runs once, on mount: the book rises and its cover swings open.
   useLayoutEffect(() => {
     if (!canAnimate()) return
     if (live.current.phase !== 'opening') {
@@ -474,6 +471,8 @@ export function HowToPlayDialog({ onClose }: { onClose: () => void }) {
             data-turning={turn === null ? undefined : ''}
             onClick={tap}
             onPointerDown={(event) => {
+              // A touch swipe fires no click, so its flag would otherwise eat the next tap.
+              swiped.current = false
               swipe.current = { x: event.clientX, y: event.clientY }
             }}
             onPointerUp={swipeEnd}
@@ -493,9 +492,9 @@ export function HowToPlayDialog({ onClose }: { onClose: () => void }) {
               >
                 {pageView(faces[0], 'book-front book-right')}
                 {faces[1] === null ? (
-                  <div className="book-page book-back book-left book-blank" />
+                  <div className="book-page book-verso book-left book-blank" />
                 ) : (
-                  pageView(faces[1], 'book-back book-left')
+                  pageView(faces[1], 'book-verso book-left')
                 )}
                 <div ref={shade} className="book-shade" />
               </div>

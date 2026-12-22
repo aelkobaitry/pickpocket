@@ -489,7 +489,7 @@
   backface-visibility: hidden;
 }
 
-.book-leaf > .book-back {
+.book-leaf > .book-verso {
   transform: rotateY(180deg);
 }
 

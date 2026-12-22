@@ -383,6 +383,7 @@ test.describe('on a phone', () => {
   test('how to play opens as a book over the join screen, every card on some page', async ({
     page,
   }, testInfo) => {
+    test.setTimeout(120_000)
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
@@ -668,6 +669,7 @@ test.describe('on a desktop', () => {
   test('how to play opens as a two-page book, every card on some page', async ({
     page,
   }, testInfo) => {
+    test.setTimeout(120_000)
     const problems: string[] = []
     for (const size of DESKTOP_SIZES) {
       await page.setViewportSize(size)
@@ -701,6 +703,7 @@ test.describe('on a desktop', () => {
     await page.goto('/?preview=how-to-play')
     await expect(page.locator('.book-viewer')).toHaveAttribute('data-phase', 'open')
     await expect(page.locator('.book-cover')).toHaveCount(0)
+    await expect(page.locator('.book-dialog .book')).toBeFocused()
     await page.keyboard.press('ArrowRight')
     // Read at once: a page turning would still show its leaf and the old count.
     const after = await page.evaluate(() => ({

@@ -706,7 +706,9 @@ function bookPage(): BookPage {
     for (const item of page.querySelectorAll<HTMLElement>('li[data-kind]')) {
       kinds.push(item.dataset.kind!)
       const img = item.querySelector('img')
-      if (!img || !img.complete || img.naturalWidth === 0) unloaded.push(item.dataset.kind!)
+      if (img ? !img.complete || img.naturalWidth === 0 : !item.querySelector('.book-glyph')) {
+        unloaded.push(item.dataset.kind!)
+      }
     }
   }
   if (pages.length === 0) problems.push('no page shows')
