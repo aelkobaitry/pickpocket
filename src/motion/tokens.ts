@@ -23,3 +23,11 @@ export const STEP_GAP_MS = 120
 export const FAST_AFTER = 3
 export const FAST_SPEED = 2
 export const SKIP_AFTER = 12
+
+// The rule book (How to play): it rises, its cover swings open, pages turn over the spine.
+export const BOOK_RISE_MS = 420
+export const BOOK_OPEN_MS = 700
+export const PAGE_TURN_MS = 620
+export const BOOK_CLOSE_MS = 260
+export const PAGE_EASE = 'cubic-bezier(0.45, 0.05, 0.35, 1)'
+export const COVER_EASE = 'cubic-bezier(0.45, 0.05, 0.3, 1)'

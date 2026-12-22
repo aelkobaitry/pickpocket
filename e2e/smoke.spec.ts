@@ -52,6 +52,9 @@ for (const name of ['3', '6', 'cards', 'combo', 'discard', 'your-turn', 'how-to-
   test(`preview ${name}`, async ({ page }, testInfo) => {
     await page.goto(`/?preview=${name}`)
     await expect(page.getByRole('navigation', { name: 'Previews' })).toBeVisible()
+    if (name === 'how-to-play') {
+      await expect(page.locator('.book-viewer')).toHaveAttribute('data-phase', 'open')
+    }
     await expect
       .poll(() => page.evaluate(() => [...document.images].every((img) => img.complete)))
       .toBe(true)
