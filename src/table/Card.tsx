@@ -64,7 +64,20 @@ export function Card({
     content = (
       <>
         <span className="card-art" aria-hidden="true">
-          <img src={pic.src} alt="" decoding="async" draggable={false} />
+          <img
+            key={pic.src}
+            ref={markLoaded}
+            src={pic.src}
+            alt=""
+            decoding="async"
+            draggable={false}
+            onLoad={(event) => {
+              event.currentTarget.dataset.loaded = ''
+            }}
+            onError={(event) => {
+              event.currentTarget.dataset.failed = ''
+            }}
+          />
         </span>
         <span className="card-name" data-fit={fit(look.name, LONG_NAME)}>
           {look.name}
@@ -131,6 +144,12 @@ export function Card({
       {content}
     </div>
   )
+}
+
+// Set on the element itself so a card needn't render again; a picture already in the cache shows at
+// once instead of fading in.
+function markLoaded(img: HTMLImageElement | null) {
+  if (img?.complete && img.naturalWidth > 0) img.dataset.loaded = ''
 }
 
 function fit(text: string, long: number): 'long' | undefined {

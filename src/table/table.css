@@ -216,9 +216,62 @@
   height: auto;
   aspect-ratio: 4 / 3;
   border-radius: 2.4cqi;
+}
+
+/* Until its picture loads, the art's place shows the card back's colours with a soft shimmer, and
+   the picture fades in over it. Card.tsx marks the picture loaded. */
+.card-face[data-art] .card-art {
+  overflow: hidden;
+  background: linear-gradient(155deg, #4a1631, var(--back) 55%, #2b0c1e);
+}
+
+.card-face[data-art='card'] .card-art {
+  border-radius: 2.4cqi;
   box-shadow:
     0 0 0 1px rgb(0 0 0 / 0.45),
     0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+.card-face[data-art] .card-art::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgb(255 214 232 / 0.16) 50%,
+    transparent 70%
+  );
+  transform: translateX(-100%);
+  animation: art-shimmer 1.4s ease-in-out infinite;
+}
+
+.card-face[data-art] .card-art:has(> img[data-loaded], > img[data-failed])::before {
+  animation: none;
+  opacity: 0;
+}
+
+.card-face[data-art] .card-art img {
+  position: relative;
+  opacity: 0;
+  transition: opacity var(--dur-reveal) var(--ease-out);
+}
+
+.card-face[data-art] .card-art img[data-loaded] {
+  opacity: 1;
+}
+
+@keyframes art-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-face[data-art] .card-art::before {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 .card-face[data-art] .card-name {
