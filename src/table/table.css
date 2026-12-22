@@ -564,15 +564,17 @@ button.card:focus-visible {
   border-radius: 14px;
   background:
     radial-gradient(
-      ellipse at 50% 30%,
-      var(--felt-light) 0%,
-      var(--felt) 55%,
-      var(--felt-dark) 100%
+      ellipse 115% 115% at 50% 0%,
+      var(--stone-light) 0%,
+      rgb(0 0 0 / 0) 55%,
+      rgb(0 0 0 / 0.6) 100%
     ),
-    var(--felt);
+    url('./dungeon.svg') center / cover no-repeat,
+    var(--stone);
   box-shadow:
-    0 0 0 3px var(--wood),
-    0 0 0 5px var(--wood-dark),
+    inset 0 0 24px rgb(0 0 0 / 0.6),
+    0 0 0 3px var(--timber),
+    0 0 0 5px var(--timber-dark),
     0 12px 40px rgb(0 0 0 / 0.55);
 }
 
@@ -1031,7 +1033,7 @@ button.card:focus-visible {
   gap: 6px;
   padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right))
     max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
-  background: var(--wood-dark);
+  background: var(--timber-dark);
   overflow: hidden;
 }
 
@@ -1059,9 +1061,9 @@ button.card:focus-visible {
       rgb(0 0 0 / 0.07) 9px 11px,
       transparent 11px 23px
     ),
-    linear-gradient(180deg, var(--wood-light), var(--wood) 40%, var(--wood-dark));
+    linear-gradient(160deg, var(--timber-light), var(--timber) 35%, var(--timber-dark));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.15),
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
     0 4px 14px rgb(0 0 0 / 0.5);
 }
 
@@ -1078,15 +1080,19 @@ button.card:focus-visible {
   gap: var(--gap);
   padding: var(--gap);
   border-radius: calc(26px - var(--rail) / 2);
-  background: radial-gradient(
-    ellipse at 50% 42%,
-    var(--felt-light) 0%,
-    var(--felt) 50%,
-    var(--felt-dark) 100%
-  );
+  /* A dim light from above and darker edges over the stones (scripts/dungeon-svg.mjs draws them). */
+  background:
+    radial-gradient(
+      ellipse 115% 115% at 50% 0%,
+      var(--stone-light) 0%,
+      rgb(0 0 0 / 0) 55%,
+      rgb(0 0 0 / 0.7) 100%
+    ),
+    url('./dungeon.svg') center / cover no-repeat,
+    var(--stone);
   box-shadow:
-    inset 0 0 0 1px rgb(0 0 0 / 0.35),
-    inset 0 6px 24px rgb(0 0 0 / 0.45);
+    inset 0 0 0 1px rgb(0 0 0 / 0.5),
+    inset 0 0 36px rgb(0 0 0 / 0.6);
   overflow: hidden;
 }
 
@@ -1245,7 +1251,7 @@ button.card:focus-visible {
   }
 }
 
-/* On a phone the hand reaches into the felt's padding, so overlapped cards keep a 44px strip. */
+/* On a phone the hand reaches into the table's padding, so overlapped cards keep a 44px strip. */
 @media (max-width: 599px) {
   .table-hand {
     margin-inline: calc(var(--gap) * -1);

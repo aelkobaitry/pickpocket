@@ -19,7 +19,7 @@ test('the table glows round its edge only while it is your turn', () => {
   const { unmount } = show(yours)
   expect(aura()).toHaveAttribute('data-on')
   expect(aura()).toHaveAttribute('aria-hidden', 'true')
-  // It sits under the felt's contents, so it can't cover a card or take a press.
+  // It sits under the table's contents, so it can't cover a card or take a press.
   expect(aura().parentElement).toHaveClass('table-surface')
   expect(aura().childElementCount).toBe(0)
   unmount()
