@@ -1600,11 +1600,6 @@ button.card:focus-visible {
     max-height: 36dvh;
     min-height: 0;
     overflow-y: auto;
-  }
-
-  /* A pick or the game's end needs its buttons in view, so the dock grows for it. */
-  .table-status:has(.choice-panel, .over-panel, .window-panel) {
-    max-height: 60dvh;
     padding: 8px 10px;
     border-radius: 14px;
     background: rgb(10 6 2 / 0.3);

@@ -581,6 +581,8 @@ export async function cardArt(page: Page, size: Size): Promise<string[]> {
 function facePage(): string[] {
   const problems: string[] = []
   for (const card of document.querySelectorAll<HTMLElement>('.card[data-art]')) {
+    // A phone leaves the cards in front of seats out of its layout.
+    if (!card.checkVisibility()) continue
     const text = card.querySelector<HTMLElement>('.card-text')
     const name = card.querySelector<HTMLElement>('.card-name')
     const label = card.getAttribute('aria-label')?.split(/[,:]/)[0]
