@@ -92,22 +92,43 @@ test('the join screen fits a narrow phone without sideways scrolling', async ({ 
   }
 })
 
-test('How to play opens from the join screen and closes again', async ({ page }, testInfo) => {
+test('How to play opens from the join screen as a book and closes again', async ({
+  page,
+}, testInfo) => {
   await page.goto('/')
   const open = page.getByRole('button', { name: 'How to play' })
   const dialog = page.getByRole('dialog', { name: 'How to play' })
+  const book = dialog.getByRole('group', { name: 'Rule book' })
   await open.click()
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('region', { name: 'How to play' })).toBeFocused()
+  await expect(book).toBeFocused()
   await expect(page.locator('main')).toHaveAttribute('inert', '')
-  await expect(dialog.getByRole('heading', { name: 'Your turn' })).toBeVisible()
-  await expect(dialog.locator('li[data-kind]')).toHaveCount(STANDARD_DECK.length)
-  for (const { def } of STANDARD_DECK) {
-    await expect(dialog.locator(`li[data-kind="${def.kind}"]`)).toContainText(def.name)
-    await expect(dialog.locator(`li[data-kind="${def.kind}"]`)).toContainText(
-      CARD_RULINGS[def.kind],
-    )
+  await expect(page.locator('.book-viewer')).toHaveAttribute('data-phase', 'open')
+  await expect(dialog.getByRole('heading', { name: 'Contents' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  await expect(dialog.getByRole('heading', { name: 'The table' })).toBeVisible()
+
+  const seen = new Set<string>()
+  for (let turns = 0; turns < 60; turns++) {
+    await expect(page.locator('.book:not([data-turning])')).toBeVisible()
+    for (const item of await dialog.locator('.book-slot li[data-kind]').all()) {
+      seen.add((await item.getAttribute('data-kind'))!)
+    }
+    if (
+      (await dialog.getByRole('button', { name: 'Next' }).getAttribute('aria-disabled')) === 'true'
+    ) {
+      break
+    }
+    const before = await page.locator('.book-count').textContent()
+    await page.keyboard.press('ArrowRight')
+    await expect(page.locator('.book-count')).not.toHaveText(before ?? '')
   }
+  expect([...seen].sort()).toEqual(STANDARD_DECK.map(({ def }) => def.kind).sort())
+  const last = STANDARD_DECK.at(-1)!.def
+  await expect(dialog.locator(`li[data-kind="${last.kind}"]`)).toContainText(last.name)
+  await expect(dialog.locator(`li[data-kind="${last.kind}"]`)).toContainText(
+    CARD_RULINGS[last.kind],
+  )
   await screenshot(page, testInfo, 'join-how-to-play')
 
   await page.keyboard.press('Escape')
@@ -115,7 +136,8 @@ test('How to play opens from the join screen and closes again', async ({ page },
   await expect(open).toBeFocused()
 
   await open.click()
-  await page.locator('.rules-viewer').click({ position: { x: 2, y: 2 } })
+  await expect(page.locator('.book-viewer')).toHaveAttribute('data-phase', 'open')
+  await page.locator('.book-viewer').click({ position: { x: 2, y: 2 } })
   await expect(dialog).toHaveCount(0)
 
   await open.click()

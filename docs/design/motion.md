@@ -46,6 +46,21 @@ Only transform and opacity animate.
   above the table and taking no press; the coin at the new name shows when it lands. Reduced motion:
   the coin just moves.
 
+## The rule book
+
+How to play opens as a book (`src/rules/HowToPlay.tsx`; tokens in `src/motion/tokens.ts`).
+
+- It rises over the dimmed screen from below, small and tipped back (`BOOK_RISE_MS`, 420 ms,
+  `EASE_OUT`), then its leather cover swings open round the spine (`BOOK_OPEN_MS`, 700 ms,
+  `COVER_EASE`). On a phone the cover fades as it swings past the page's edge.
+- A page turns from its outer edge over the spine: `rotateY` round the spine through 180°, lifting a
+  little at the halfway point, with a shadow running across it (`PAGE_TURN_MS`, 620 ms,
+  `PAGE_EASE`). Its back is drawn on the other face, and the page under it already shows. A turn
+  asked for while one runs, or while the cover opens, follows it.
+- Closing sinks and fades the book and the dimming (`BOOK_CLOSE_MS`, 260 ms).
+- Reduced motion: no rise, no cover and no turn; the book fades in, pages swap with a
+  `--dur-quick` fade, and closing only fades.
+
 ## Card pictures
 
 - Until a card's picture loads, its place shows the card back's colours with a soft shimmer, and

@@ -380,27 +380,29 @@ test.describe('on a phone', () => {
     expect(problems).toEqual([])
   })
 
-  test('how to play opens over the join screen and scrolls through every card', async ({
+  test('how to play opens as a book over the join screen, every card on some page', async ({
     page,
   }, testInfo) => {
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
       await page.goto('/?preview=how-to-play')
-      await expect(page.locator('.rules-panel')).toBeVisible()
-      await expect(page.locator('.rules-body')).toBeFocused()
-      problems.push(...(await audit(page, size, rulesDialogChecks(true, STANDARD_DECK.length))))
-      problems.push(...(await rulesFit(page, size)))
-      problems.push(...(await cardArt(page, size)))
-      problems.push(...(await facesFit(page, size)))
+      await expect(page.locator('.book-viewer[data-phase="open"]')).toBeVisible()
+      await expect(page.locator('.book-dialog .book')).toBeFocused()
+      await expect(page.locator('.book-viewer')).toHaveAttribute('data-shape', 'single')
+      problems.push(...(await audit(page, size, rulesDialogChecks(true))))
       await screenshot(page, testInfo, `layout-how-to-play-${size.width}x${size.height}`)
-      const last = page.locator('.rules-cards > li').last()
-      await last.scrollIntoViewIfNeeded()
-      await page.waitForTimeout(300)
-      problems.push(...(await lastCardShown(page, size)))
+      await page.locator('.book-next').tap()
+      await expect(page.locator('.book-count')).toContainText('2 of ')
+      await page.locator('.book-back').tap()
+      await expect(page.locator('.book-count')).toContainText('1 of ')
+      const read = await rulesFit(page, size)
+      problems.push(...read.problems)
+      expect(read.kinds.sort()).toEqual(STANDARD_DECK.map(({ def }) => def.kind).sort())
+      problems.push(...(await audit(page, size, rulesDialogChecks(true))))
       await screenshot(page, testInfo, `layout-how-to-play-end-${size.width}x${size.height}`)
-      await page.locator('.rules-close').tap()
-      await expect(page.locator('.rules-panel')).toHaveCount(0)
+      await page.locator('.book-close').tap()
+      await expect(page.locator('.book-viewer')).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'How to play' })).toBeFocused()
     }
     expect(problems).toEqual([])
@@ -663,26 +665,54 @@ test.describe('on a desktop', () => {
     expect(problems).toEqual([])
   })
 
-  test('how to play opens over the join screen, every card face whole', async ({
+  test('how to play opens as a two-page book, every card on some page', async ({
     page,
   }, testInfo) => {
     const problems: string[] = []
     for (const size of DESKTOP_SIZES) {
       await page.setViewportSize(size)
       await page.goto('/?preview=how-to-play')
-      await expect(page.locator('.rules-panel')).toBeVisible()
-      problems.push(...(await audit(page, size, rulesDialogChecks(false, STANDARD_DECK.length))))
-      problems.push(...(await rulesFit(page, size)))
-      problems.push(...(await cardArt(page, size)))
-      problems.push(...(await facesFit(page, size)))
+      await expect(page.locator('.book-viewer[data-phase="open"]')).toBeVisible()
+      await expect(page.locator('.book-viewer')).toHaveAttribute('data-shape', 'spread')
+      problems.push(...(await audit(page, size, rulesDialogChecks(false))))
       if (size.width === 1280) {
         await screenshot(page, testInfo, `layout-how-to-play-${size.width}x${size.height}`)
       }
+      await page.locator('.book-next').click()
+      await expect(page.locator('.book-count')).toContainText('2–3 of ')
+      await page.locator('.book-back').click()
+      const read = await rulesFit(page, size)
+      problems.push(...read.problems)
+      expect(read.kinds.sort()).toEqual(STANDARD_DECK.map(({ def }) => def.kind).sort())
+      if (size.width === 1280) {
+        await screenshot(page, testInfo, `layout-how-to-play-end-${size.width}x${size.height}`)
+      }
       await page.keyboard.press('Escape')
-      await expect(page.locator('.rules-panel')).toHaveCount(0)
+      await expect(page.locator('.book-viewer')).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'How to play' })).toBeFocused()
     }
     expect(problems).toEqual([])
+  })
+
+  test('with reduced motion the book opens at once and its pages swap without turning', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/?preview=how-to-play')
+    await expect(page.locator('.book-viewer')).toHaveAttribute('data-phase', 'open')
+    await expect(page.locator('.book-cover')).toHaveCount(0)
+    await page.keyboard.press('ArrowRight')
+    // Read at once: a page turning would still show its leaf and the old count.
+    const after = await page.evaluate(() => ({
+      leaves: document.querySelectorAll('.book-leaf').length,
+      count: document.querySelector('.book-count')?.textContent,
+      turning: document
+        .getAnimations()
+        .some((a) =>
+          JSON.stringify((a.effect as KeyframeEffect).getKeyframes()).includes('rotate'),
+        ),
+    }))
+    expect(after).toEqual({ leaves: 0, count: expect.stringContaining('2–3 of '), turning: false })
   })
 
   test('the game-over heading takes focus without a focus ring', async ({ page }) => {
@@ -707,28 +737,3 @@ test.describe('on a desktop', () => {
     expect(problems).toEqual([])
   })
 })
-
-// After scrolling to it, the last card sits wholly inside the scrolling box and the screen.
-async function lastCardShown(page: Page, size: Size): Promise<string[]> {
-  const found = await page.evaluate(() => {
-    const body = document.querySelector('.rules-body')!
-    const item = [...body.querySelectorAll<HTMLElement>('.rules-cards > li')].at(-1)!
-    const r = (el: Element) => {
-      const b = el.getBoundingClientRect()
-      return `${Math.round(b.left)},${Math.round(b.top)} to ${Math.round(b.right)},${Math.round(b.bottom)}`
-    }
-    const a = item.getBoundingClientRect()
-    const c = body.getBoundingClientRect()
-    const vw = window.visualViewport?.width ?? innerWidth
-    const vh = window.visualViewport?.height ?? innerHeight
-    const inside =
-      a.left >= c.left - 1 &&
-      a.right <= c.right + 1 &&
-      a.top >= c.top - 1 &&
-      a.bottom <= c.bottom + 1
-    const onScreen = a.left >= -1 && a.top >= -1 && a.right <= vw + 1 && a.bottom <= vh + 1
-    if (inside && onScreen) return ''
-    return `last card ${item.dataset.kind} at ${r(item)}, rules box ${r(body)} scrolled ${body.scrollTop} of ${body.scrollHeight - body.clientHeight}, panel ${r(body.parentElement!)}, screen ${vw}x${vh} (layout ${document.documentElement.clientWidth}x${document.documentElement.clientHeight})`
-  })
-  return found ? [`${size.name}: ${found}`] : []
-}

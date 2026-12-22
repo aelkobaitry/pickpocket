@@ -1,115 +1,577 @@
-/* The dialog's frame is the discard viewer's (table.css). */
+/* How to play as an old leather rule book. The fonts are IM Fell English, SIL Open Font License,
+   served from the app so the book needs nothing from another site. */
+@font-face {
+  font-family: 'IM Fell English';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/im-fell-english.woff2') format('woff2');
+}
 
-.rules-body {
+@font-face {
+  font-family: 'IM Fell English';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/im-fell-english-italic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IM Fell English SC';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/im-fell-english-sc.woff2') format('woff2');
+}
+
+.book-viewer {
+  --font-book: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  --font-book-sc: 'IM Fell English SC', Georgia, 'Times New Roman', serif;
+  --paper: #efe2c3;
+  --paper-dark: #d9c49a;
+  --page-ink: #2b1d10;
+  --page-ink-soft: #5a4630;
+  --leather: #4a1f17;
+  --leather-dark: #2a0f0a;
+  --book-gold: #e2bd62;
+  /* Reading size follows the page, within what stays readable on a phone. */
+  --fs: clamp(14px, calc(min(var(--pw, 320px), var(--ph, 440px) * 0.8) * 0.045), 17px);
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+}
+
+.book-veil {
+  position: absolute;
+  inset: 0;
+  background: rgb(5 3 2 / 0.6);
+  pointer-events: none;
+}
+
+/* The dialog spans the screen to lay out its controls, but only they and the book take a press;
+   a press anywhere else lands on the viewer and closes the book. */
+.book-dialog {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: 44px minmax(0, 1fr) auto / minmax(0, 1fr);
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+.book-close {
+  grid-area: 1 / 1;
+  justify-self: end;
+}
+
+.book-stage {
+  grid-area: 2 / 1;
+  display: grid;
+  place-items: center;
+  min-width: 0;
   min-height: 0;
-  padding: 2px 4px 4px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  perspective: 2000px;
+}
+
+.book-bar {
+  grid-area: 3 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* A phone on its side: Back and Next beside the page, the count under it. */
+.book-viewer[data-side] .book-dialog {
+  grid-template: minmax(0, 1fr) auto / 52px minmax(0, 1fr) 52px;
+  gap: 4px 8px;
+}
+
+.book-viewer[data-side] .book-close {
+  grid-area: 1 / 3;
+  align-self: start;
+}
+
+.book-viewer[data-side] .book-stage {
+  grid-area: 1 / 2;
+}
+
+.book-viewer[data-side] .book-bar {
+  display: contents;
+}
+
+.book-viewer[data-side] .book-back {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
+.book-viewer[data-side] .book-next {
+  grid-area: 1 / 3;
+  align-self: center;
+}
+
+.book-viewer[data-side] .book-count {
+  grid-area: 2 / 2;
+  justify-self: center;
+}
+
+.book-viewer[data-side] .book-turn {
+  width: 48px;
+  padding: 0;
+  font-size: 1.4rem;
+}
+
+.book-viewer[data-side] .book-turn-word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.book-close,
+.book-turn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgb(217 177 85 / 0.7);
+  border-radius: 999px;
+  background: rgb(20 12 6 / 0.88);
+  color: #f3e3c4;
+  font: 600 0.95rem / 1 var(--font-ui);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.book-close {
+  width: 44px;
+  padding: 0;
+  font-size: 1.05rem;
+}
+
+.book-turn[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.book-close:focus-visible,
+.book-turn:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.book-count {
+  min-width: 6.5em;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgb(20 12 6 / 0.75);
+  color: #e8d8b8;
+  font-size: 0.85rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.book {
+  position: relative;
+  width: var(--pw);
+  height: var(--ph);
+  transform-style: preserve-3d;
+  pointer-events: auto;
+  touch-action: pan-y;
+  outline: none;
+}
+
+.book-viewer[data-shape='spread'] .book {
+  width: calc(var(--pw) * 2);
+}
+
+.book:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 16px;
+  border-radius: 6px;
+}
+
+/* The boards, a little wider on a phone's spine side. */
+.book-under {
+  position: absolute;
+  inset: -10px;
+  border-radius: 10px;
+  background: linear-gradient(var(--leather), var(--leather-dark));
+  box-shadow:
+    0 18px 40px rgb(0 0 0 / 0.7),
+    inset 0 0 0 2px #1a0805;
+  transform: translateZ(-2px);
+}
+
+.book-viewer[data-shape='single'] .book-under {
+  inset: -10px -10px -10px -12px;
+}
+
+.book-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--pw);
+  height: var(--ph);
+  padding: calc(var(--fs) * 2.1) calc(var(--fs) * 1.5) calc(var(--fs) * 2.3);
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.12), transparent 8%, transparent 92%, rgb(0 0 0 / 0.06)),
+    radial-gradient(ellipse at 50% 45%, var(--paper), var(--paper-dark) 95%);
+  color: var(--page-ink);
+  font: var(--fs) / 1.32 var(--font-book);
   text-align: left;
 }
 
-.rules-section + .rules-section {
-  margin-top: 14px;
+/* Fibres in the paper. */
+.book-page::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .1 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
 }
 
-.rules-section h3 {
-  margin: 0 0 4px;
-  font-family: var(--font-card);
-  font-size: 1.05rem;
-  color: var(--card);
+.book-viewer[data-shape='spread'] .book-slot.book-right,
+.book-viewer[data-shape='spread'] .book-leaf,
+.book-viewer[data-shape='spread'] .book-cover {
+  left: var(--pw);
 }
 
-.rules-section p {
+.book-left {
+  border-radius: 6px 0 0 6px;
+  box-shadow:
+    inset -18px 0 22px -14px rgb(60 35 10 / 0.6),
+    inset 0 0 40px rgb(90 60 20 / 0.3);
+}
+
+.book-right {
+  border-radius: 0 6px 6px 0;
+  box-shadow:
+    inset 18px 0 22px -14px rgb(60 35 10 / 0.6),
+    inset 0 0 40px rgb(90 60 20 / 0.3);
+}
+
+.book-viewer[data-shape='single'] .book-right {
+  border-radius: 3px 6px 6px 3px;
+}
+
+/* The inside of the cover, before the first page. */
+.book-endpaper {
+  background: radial-gradient(ellipse, #7a3a2a, #3a140d);
+  box-shadow: inset 0 0 30px rgb(0 0 0 / 0.6);
+}
+
+.book-endpaper::after {
+  content: none;
+}
+
+.book-blank {
+  display: grid;
+  place-items: center;
+}
+
+.book-finis {
+  color: #8a5a2a;
+  font-size: 2.2em;
+}
+
+.book-text {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Pages are cut on the blocks' borders, so the last one's margin must not count against the foot. */
+.book-text > :last-child,
+.book-text > ul:last-child > li:last-child {
+  margin-bottom: 0;
+}
+
+.book-text[data-tall] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.book-text:focus-visible {
+  outline: 2px solid #7a2416;
+  outline-offset: 2px;
+}
+
+.book-head,
+.book-folio {
+  position: absolute;
+  left: 0;
+  right: 0;
+  color: var(--page-ink-soft);
+  font-style: italic;
+  line-height: 1;
+  text-align: center;
+}
+
+.book-head {
+  top: calc(var(--fs) * 0.8);
+  font-size: 0.85em;
+  letter-spacing: 0.06em;
+}
+
+.book-folio {
+  bottom: calc(var(--fs) * 0.85);
+  font-size: 0.9em;
+}
+
+.book-page h3 {
+  margin: 0 0 0.45em;
+  color: #5a1d12;
+  font: 400 1.75em / 1.05 var(--font-book-sc);
+}
+
+.book-page p {
+  margin: 0 0 0.55em;
+}
+
+.book-drop {
+  display: flow-root;
+}
+
+.book-drop::first-letter {
+  float: left;
+  margin: 0.06em 0.08em 0 0;
+  color: #7a2416;
+  font: 400 3.15em / 0.8 var(--font-book-sc);
+}
+
+.book-ornament {
+  display: block;
+  margin: 0.1em 0 0.3em;
+  color: #8a5a2a;
+  font-size: 1.3em;
+  text-align: center;
+}
+
+.book-contents ol {
   margin: 0;
-  max-width: 40rem;
-  font-size: 0.9rem;
-  color: var(--on-felt);
+  padding: 0;
+  list-style: none;
+  counter-reset: chapter;
 }
 
-.rules-section p + p {
-  margin-top: 4px;
-}
-
-.rules-rarity {
-  margin-top: 12px;
-}
-
-.rules-rarity h4 {
-  margin: 0 0 8px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--on-felt-soft);
-}
-
-/* Two cards a row on a phone held upright, as large as the room allows: 58px is the dialog's
-   padding, the panel's and the body's, and the gap between the two cards. On a phone on its
-   side a whole card, its copies and its ruling still fit in the scrolling box. */
-.rules-cards {
-  --rules-card-w: min(
-    var(--card-w-large),
-    calc((100vw - 58px) / 2),
-    calc((100dvh - 210px) / var(--card-ratio))
-  );
+.book-contents li {
   display: flex;
-  flex-wrap: wrap;
-  gap: 14px 10px;
+  align-items: baseline;
+  gap: 0.35em;
+  font-size: 1.05em;
+  line-height: 1.75;
+  counter-increment: chapter;
+}
+
+.book-contents li::before {
+  content: counter(chapter, upper-roman) '.';
+  min-width: 2.2em;
+  color: #7a2416;
+}
+
+.book-leader {
+  flex: 1;
+  min-width: 1em;
+  border-bottom: 1px dotted #8a6a4a;
+}
+
+.book-rarity {
+  margin: 0 0 0.6em;
+  padding-top: 0.2em;
+  color: #6b4a2a;
+  font: italic 400 1.05em / 1.1 var(--font-book);
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
+.book-rarity::before,
+.book-rarity::after {
+  content: ' ~ ';
+  color: #8a5a2a;
+}
+
+.book-cards {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.rules-cards > li {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: var(--rules-card-w);
+.book-card {
+  --tier: #5b9441;
+  display: grid;
+  grid-template-columns: clamp(64px, calc(var(--pw, 320px) * 0.26), 118px) minmax(0, 1fr);
+  gap: 0.8em;
+  align-items: start;
+  margin: 0 0 0.9em;
 }
 
-.rules-cards > li > .card {
-  --w: var(--rules-card-w);
+.book-card[data-rarity='rare'] {
+  --tier: #3d70b8;
 }
 
-.rules-copies {
-  font-size: 0.8rem;
-  text-align: center;
-  color: var(--on-felt-soft);
+.book-card[data-rarity='legendary'] {
+  --tier: #d39b2c;
 }
 
-.rules-body:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 6px;
+.book-art {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 640 / 482;
+  overflow: hidden;
+  border: 2px solid var(--tier);
+  border-radius: 4px;
+  background: linear-gradient(135deg, var(--back), #4e1219);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
 }
 
-.rules-cards .rules-ruling {
+.book-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: sepia(0.12);
+}
+
+.book-glyph {
+  color: var(--card);
+  font-size: 1.8em;
+}
+
+.book-page .book-card-name {
+  margin: 0 0 0.12em;
+  color: #3a160c;
+  font: 400 1.25em / 1.05 var(--font-book-sc);
+}
+
+.book-page .book-card-text {
+  margin: 0 0 0.2em;
+  line-height: 1.25;
+}
+
+.book-page .book-card-copies,
+.book-page .book-card-ruling {
   margin: 0;
-  font-size: 0.8rem;
+  color: #5e3f22;
+  font-size: 0.88em;
   font-style: italic;
-  text-align: center;
-  color: var(--on-felt);
+  line-height: 1.25;
 }
 
-/* On a phone on its side height runs out: each card sits beside its copies and ruling, two to a
-   row, so a long ruling doesn't make it taller than the box. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .rules-cards > li {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    align-items: start;
-    column-gap: 10px;
-    width: calc(50% - 5px);
-  }
+.book-page .book-card-ruling {
+  margin-top: 0.2em;
+}
 
-  .rules-cards > li > .card {
-    grid-row: span 2;
-  }
+/* A page turning: its front and back lie back to back, hinged on the spine. */
+.book-leaf {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  width: var(--pw);
+  height: var(--ph);
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
 
-  .rules-copies,
-  .rules-cards .rules-ruling {
-    text-align: left;
-  }
+.book-leaf > .book-page {
+  backface-visibility: hidden;
+}
+
+.book-leaf > .book-back {
+  transform: rotateY(180deg);
+}
+
+.book-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(40 25 5 / 0), rgb(40 25 5 / 0.38));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.book-cover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 8;
+  width: var(--pw);
+  height: var(--ph);
+  border-radius: 4px 10px 10px 4px;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.book-cover-out,
+.book-cover-in {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  backface-visibility: hidden;
+}
+
+/* Tooled leather with a gold rule round its edge. */
+.book-cover-out {
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  padding: 12%;
+  background: radial-gradient(ellipse at 40% 35%, #6a2c20, var(--leather) 50%, var(--leather-dark));
+  box-shadow:
+    inset 0 0 0 calc(var(--pw) * 0.035) rgb(0 0 0 / 0.25),
+    inset 0 0 0 calc(var(--pw) * 0.045) #b98c3e,
+    inset 0 0 0 calc(var(--pw) * 0.055) rgb(0 0 0 / 0.35),
+    inset 0 0 60px rgb(0 0 0 / 0.5);
+  color: var(--book-gold);
+  text-align: center;
+}
+
+.book-cover-out svg {
+  justify-self: center;
+  width: calc(var(--pw) * 0.3);
+  margin-bottom: 4px;
+}
+
+.book-cover-out b {
+  font: 400 calc(var(--pw) * 0.13) / 1 var(--font-book-sc);
+  letter-spacing: 0.04em;
+  text-shadow:
+    0 1px 0 #3a2208,
+    0 -1px 0 #f3d892;
+}
+
+.book-cover-out i {
+  color: #cfa850;
+  font: italic calc(var(--pw) * 0.055) / 1.2 var(--font-book);
+}
+
+.book-cover-in {
+  background: radial-gradient(ellipse, #7a3a2a, #3a140d);
+  box-shadow: inset 0 0 30px rgb(0 0 0 / 0.6);
+  transform: rotateY(180deg);
+}
+
+/* A hidden page of the same size that every block is laid out in, to find where pages break. */
+.book-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.book-measure .book-text {
+  overflow: visible;
 }
