@@ -37,6 +37,7 @@ export interface Rig {
   emptyDraw?: boolean
   windowMs?: number
   choiceMs?: number
+  faceUpChoiceMs?: number
   ownChoiceMs?: number
 }
 
