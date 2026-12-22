@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 export interface Size {
@@ -646,43 +647,96 @@ export async function motionClear(page: Page, size: Size): Promise<string[]> {
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
-// How to play, open over the join screen: the dialog fits, only its controls take a touch, and
-// the rules and cards scroll inside it without running sideways.
-export function rulesDialogChecks(touch = true, cards = 0) {
-  const parts = ['.rules-panel', '.rules-top', '.rules-close', '.rules-body']
+// How to play, open over the join screen as a rule book: the book, its pages and its controls sit
+// on screen and clear of one another, and only the controls take a touch.
+export function rulesDialogChecks(touch = true) {
+  const parts = [
+    '.book-dialog .book',
+    '.book-dialog .book-slot',
+    '.book-close',
+    '.book-back',
+    '.book-next',
+    '.book-count',
+  ]
   return {
     required: parts,
-    counts: { '.rules-cards > li': cards },
     inView: parts,
-    apart: [],
+    apart: ['.book-dialog .book', '.book-close', '.book-back', '.book-next', '.book-count'],
     pageScrolls: true,
     touch,
-    touchIn: '.rules-panel',
+    touchIn: '.book-dialog',
   }
 }
 
+interface BookPage {
+  problems: string[]
+  kinds: string[]
+  // Pictures not loaded yet, worth waiting for.
+  unloaded: string[]
+}
+
 // Runs in the page, so it can't use anything from this module.
-function rulesPage(): string[] {
+function bookPage(): BookPage {
   const problems: string[] = []
-  const body = document.querySelector('.rules-body')
-  if (!body) return ['no rules body']
-  if (body.scrollWidth > body.clientWidth + 1) {
-    problems.push(`the rules scroll sideways: ${body.scrollWidth}px in ${body.clientWidth}px`)
-  }
-  if (body.scrollHeight > body.clientHeight + 1 && getComputedStyle(body).overflowY !== 'auto') {
-    problems.push('the rules run past the panel without scrolling')
-  }
-  const inner = body.getBoundingClientRect()
-  for (const item of body.querySelectorAll<HTMLElement>('.rules-cards > li')) {
-    const box = item.getBoundingClientRect()
-    if (box.left < inner.left - 1 || box.right > inner.right + 1) {
-      problems.push(`${item.dataset.kind} runs out of the panel sideways`)
+  const kinds: string[] = []
+  const unloaded: string[] = []
+  const pages = document.querySelectorAll<HTMLElement>('.book-dialog .book-slot[data-page]')
+  for (const page of pages) {
+    const name = `page ${page.dataset.page}`
+    const text = page.querySelector<HTMLElement>('.book-text')!
+    if (text.hasAttribute('data-tall')) problems.push(`${name} scrolls inside`)
+    if (text.scrollHeight > text.clientHeight + 1) {
+      problems.push(`${name} runs past its foot: ${text.scrollHeight}px in ${text.clientHeight}px`)
     }
-    const card = item.querySelector('.card')!.getBoundingClientRect()
-    if (card.width < 120)
-      problems.push(`${item.dataset.kind} is too small to read: ${card.width}px`)
+    if (text.scrollWidth > text.clientWidth + 1) problems.push(`${name} runs out sideways`)
+    const box = text.getBoundingClientRect()
+    for (const el of text.querySelectorAll('h3, h4, p, li, .book-art, .book-contents')) {
+      const b = el.getBoundingClientRect()
+      if (
+        b.top < box.top - 1 ||
+        b.bottom > box.bottom + 1 ||
+        b.left < box.left - 1 ||
+        b.right > box.right + 1
+      ) {
+        problems.push(`${name}: "${el.textContent?.slice(0, 24)}" is cut off`)
+      }
+    }
+    const size = Number.parseFloat(getComputedStyle(text).fontSize)
+    if (size < 14) problems.push(`${name} is set in ${size}px type`)
+    for (const item of page.querySelectorAll<HTMLElement>('li[data-kind]')) {
+      kinds.push(item.dataset.kind!)
+      const img = item.querySelector('img')
+      if (img ? !img.complete || img.naturalWidth === 0 : !item.querySelector('.book-glyph')) {
+        unloaded.push(item.dataset.kind!)
+      }
+    }
   }
-  return problems
+  if (pages.length === 0) problems.push('no page shows')
+  return { problems, kinds, unloaded }
+}
+
+// Opens nothing: reads the book already open, turning to its last page with the arrow keys, and
+// returns what doesn't fit on any page and the cards found.
+export async function rulesFit(page: Page, size: Size) {
+  const problems: string[] = []
+  const kinds: string[] = []
+  const book = page.locator('.book-viewer[data-phase="open"] .book:not([data-turning])')
+  for (let turns = 0; turns < 60; turns++) {
+    await book.waitFor()
+    let read = await page.evaluate(bookPage)
+    for (let tries = 0; read.unloaded.length > 0 && tries < 40; tries++) {
+      await page.waitForTimeout(250)
+      read = await page.evaluate(bookPage)
+    }
+    problems.push(...read.problems, ...read.unloaded.map((kind) => `no art for ${kind}`))
+    kinds.push(...read.kinds)
+    if ((await page.locator('.book-next').getAttribute('aria-disabled')) === 'true') break
+    const count = page.locator('.book-count')
+    const before = await count.textContent()
+    await page.keyboard.press('ArrowRight')
+    await expect(count).not.toHaveText(before ?? '')
+  }
+  return { problems: problems.map((problem) => `${size.name}: ${problem}`), kinds }
 }
 
 // Runs in the page, like auditPage.
@@ -767,11 +821,6 @@ function marksPage({ phone, turn, shielded }: MarksArgs): string[] {
     problems.push('the table names the host')
   }
   return problems
-}
-
-export async function rulesFit(page: Page, size: Size): Promise<string[]> {
-  const problems = await page.evaluate(rulesPage)
-  return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
 export interface MarksArgs {

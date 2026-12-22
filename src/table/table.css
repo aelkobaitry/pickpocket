@@ -584,8 +584,7 @@ button.card:focus-visible {
   display: block;
 }
 
-.discard-viewer,
-.rules-viewer {
+.discard-viewer {
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -604,8 +603,7 @@ button.card:focus-visible {
   }
 }
 
-.discard-panel,
-.rules-panel {
+.discard-panel {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -636,15 +634,13 @@ button.card:focus-visible {
   outline-offset: 6px;
 }
 
-.discard-top,
-.rules-top {
+.discard-top {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.discard-heading,
-.rules-heading {
+.discard-heading {
   flex: 1;
   min-width: 0;
   margin: 0;

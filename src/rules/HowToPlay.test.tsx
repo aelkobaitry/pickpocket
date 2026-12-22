@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import deckFile from '../../config/deck.json'
 import App from '../App'
 import { CARD_DEFS, DEFAULT_GAME_CONFIG } from '../game/index.js'
-import { cardLabel } from '../table/cardLook'
+import { RARITY_NAMES } from '../table/cardLook'
 import { fakeDeps, fakeView } from '../test/fakeRoom'
 import { useHowToPlay } from './useHowToPlay'
 import { DECK_BY_RARITY, STANDARD_DECK } from './standardDeck'
@@ -28,7 +28,11 @@ function Screen() {
 
 const openButton = () => screen.getByRole('button', { name: 'How to play' })
 const dialog = () => screen.queryByRole('dialog', { name: 'How to play' })
-const rulesBox = () => within(dialog()!).getByRole('region', { name: 'How to play' })
+const book = () => within(dialog()!).getByRole('group', { name: 'Rule book' })
+const next = () => within(dialog()!).getByRole('button', { name: 'Next' })
+const back = () => within(dialog()!).getByRole('button', { name: 'Back' })
+const count = () => dialog()!.querySelector('.book-count')!.textContent
+const shownPages = () => [...dialog()!.querySelectorAll<HTMLElement>('.book-slot[data-page]')]
 
 async function openDialog() {
   const user = userEvent.setup()
@@ -37,48 +41,106 @@ async function openDialog() {
   return user
 }
 
-test('the button opens the rules in a dialog, focus on its scroll box and the screen behind inert', async () => {
+// Pages not showing aren't rendered, so reading the book means turning to its end.
+async function readEveryPage(user: ReturnType<typeof userEvent.setup>) {
+  const pages: HTMLElement[] = []
+  for (;;) {
+    pages.push(...shownPages().map((page) => page.cloneNode(true) as HTMLElement))
+    if (next().getAttribute('aria-disabled') === 'true') return pages
+    await user.click(next())
+  }
+}
+
+test('the button opens the rule book in a dialog, focus in the book and the screen behind inert', async () => {
   render(<Screen />)
   expect(openButton()).toHaveAttribute('aria-haspopup', 'dialog')
-  expect(openButton()).not.toHaveAttribute('aria-expanded')
   expect(dialog()).toBeNull()
   await userEvent.setup().click(openButton())
   expect(dialog()).toBeInTheDocument()
-  expect(rulesBox()).toHaveFocus()
-  expect(rulesBox()).toHaveAttribute('tabindex', '0')
-  expect(rulesBox()).toHaveClass('rules-body')
   expect(dialog()).toHaveAttribute('aria-modal', 'true')
+  expect(book()).toHaveFocus()
   expect(document.querySelector('main')).toHaveAttribute('inert')
-  for (const section of RULE_SECTIONS) {
-    expect(within(dialog()!).getByRole('heading', { name: section.title })).toBeInTheDocument()
-  }
+  expect(within(dialog()!).getByRole('heading', { name: 'Contents' })).toBeInTheDocument()
+  expect(count()).toMatch(/^Page 1 of \d+$/)
 })
 
-test('every card in the standard deck shows once, face up, under its rarity with its copies', async () => {
+test('the contents list every section and the cards, each with its page', async () => {
   await openDialog()
-  const shown = [...dialog()!.querySelectorAll<HTMLElement>('li[data-kind]')]
+  const items = within(dialog()!).getAllByRole('listitem')
+  expect(items.map((li) => li.querySelector('span')!.textContent)).toEqual([
+    ...RULE_SECTIONS.map((section) => section.title),
+    'The cards',
+  ])
+  for (const item of items) expect(item).toHaveTextContent(/, page \d+$/)
+})
+
+test('each rule section starts its own page, and every card shows on some page', async () => {
+  const user = await openDialog()
+  const pages = await readEveryPage(user)
+  for (const section of RULE_SECTIONS) {
+    const page = pages.find((p) => p.querySelector('h3')?.textContent === section.title)
+    expect(page, section.title).toBeDefined()
+    expect(page!.querySelector('.book-text')!.firstElementChild!.tagName).toBe('H3')
+    for (const line of section.lines) expect(page).toHaveTextContent(line)
+  }
+  const shown = pages.flatMap((p) => [...p.querySelectorAll<HTMLElement>('li[data-kind]')])
   expect(shown.map((li) => li.dataset.kind).sort()).toEqual(IN_DECK.map((d) => d.kind).sort())
   for (const def of IN_DECK) {
-    const list = within(dialog()!).getByRole('list', {
-      name: `${def.rarity[0].toUpperCase()}${def.rarity.slice(1)} cards`,
-    })
-    const item = list.querySelector<HTMLElement>(`li[data-kind="${def.kind}"]`)!
-    expect(item).not.toBeNull()
-    const card = within(item).getByRole('img')
-    expect(card).toHaveAccessibleName(cardLabel(def.kind))
-    expect(card).toHaveAttribute('data-face', 'up')
-    expect(card).toHaveAttribute('data-rarity', def.rarity)
+    const item = shown.find((li) => li.dataset.kind === def.kind)!
+    expect(item.closest('ul')).toHaveAttribute('aria-label', `${RARITY_NAMES[def.rarity]} cards`)
+    expect(item).toHaveAttribute('data-rarity', def.rarity)
+    expect(item.querySelector('h5')).toHaveTextContent(def.name)
+    expect(item).toHaveTextContent(def.text)
     const copies = COPIES[def.kind]
     expect(item).toHaveTextContent(
       `${copies} ${copies === 1 ? 'copy' : 'copies'} in the standard deck`,
     )
     expect(item).toHaveTextContent(CARD_RULINGS[def.kind])
-  }
-  for (const def of SWITCHED_OFF) {
-    expect(dialog()!.querySelector(`[data-kind="${def.kind}"]`)).toBeNull()
+    expect(item.querySelector('.book-art img')).toHaveAttribute('src')
   }
   const total = IN_DECK.reduce((sum, def) => sum + COPIES[def.kind], 0)
-  expect(dialog()).toHaveTextContent(`The standard deck holds ${total} cards.`)
+  const deckLine = `The standard deck holds ${total} cards.`
+  expect(pages.some((p) => p.textContent!.includes(deckLine))).toBe(true)
+  for (const def of SWITCHED_OFF) {
+    expect(pages.some((p) => p.querySelector(`[data-kind="${def.kind}"]`))).toBe(false)
+  }
+})
+
+test('a spread shows two pages and counts them; Back returns; the ends stay put', async () => {
+  const user = await openDialog()
+  expect(back()).toHaveAttribute('aria-disabled', 'true')
+  expect(shownPages()).toHaveLength(1)
+  await user.click(next())
+  expect(count()).toMatch(/^Page 2–3 of \d+$/)
+  expect(shownPages()).toHaveLength(2)
+  await user.click(back())
+  expect(count()).toMatch(/^Page 1 of /)
+  await user.click(back())
+  expect(count()).toMatch(/^Page 1 of /)
+  expect(back()).toHaveAttribute('aria-disabled', 'true')
+})
+
+test('the arrow keys turn the pages', async () => {
+  const user = await openDialog()
+  await user.keyboard('{ArrowRight}')
+  expect(count()).toMatch(/^Page 2–3 of /)
+  await user.keyboard('{ArrowLeft}')
+  expect(count()).toMatch(/^Page 1 of /)
+})
+
+test('a phone held upright reads one page at a time', async () => {
+  const width = window.innerWidth
+  window.innerWidth = 390
+  try {
+    const user = await openDialog()
+    expect(document.querySelector('.book-viewer')).toHaveAttribute('data-shape', 'single')
+    expect(count()).toMatch(/^Page 1 of \d+$/)
+    await user.click(next())
+    expect(count()).toMatch(/^Page 2 of \d+$/)
+    expect(dialog()!.querySelectorAll('.book-slot')).toHaveLength(1)
+  } finally {
+    window.innerWidth = width
+  }
 })
 
 test('the groups run common, rare, legendary and match the standard deck', () => {
@@ -129,13 +191,13 @@ test('the Close button closes it and focus goes back to the button', async () =>
   expect(openButton()).toHaveFocus()
 })
 
-test('a tap outside the panel closes it; a press inside that ends outside does not', async () => {
+test('a tap outside the book closes it; a press on the book that ends outside does not', async () => {
   await openDialog()
-  const backdrop = document.querySelector('.rules-viewer')!
-  fireEvent.pointerDown(dialog()!)
+  const backdrop = document.querySelector('.book-viewer')!
+  fireEvent.pointerDown(book())
   fireEvent.click(backdrop)
   expect(dialog()).toBeInTheDocument()
-  fireEvent.click(dialog()!)
+  fireEvent.click(book())
   expect(dialog()).toBeInTheDocument()
   fireEvent.pointerDown(backdrop)
   fireEvent.click(backdrop)
@@ -150,7 +212,7 @@ describe('in the app', () => {
     render(<App connect={connect} />)
     act(() => room.push(fakeView()))
     await user.click(openButton())
-    expect(rulesBox()).toHaveFocus()
+    expect(book()).toHaveFocus()
     expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('inert')
     await user.keyboard('{Escape}')
     expect(openButton()).toHaveFocus()
