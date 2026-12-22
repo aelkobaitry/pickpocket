@@ -450,7 +450,7 @@ describe('a choice', () => {
     expect(choiceSummary(game(), NAMES)).toBeNull()
   })
 
-  test('a pick from your own hand runs on the longer own-choice length', () => {
+  test('a pick from your own hand or a face-up look at another hand runs longer', () => {
     const config = game().config
     const choosing = (own: boolean) =>
       choiceOf(
@@ -459,7 +459,13 @@ describe('a choice', () => {
         'fox',
       )
     expect(choiceLength(choosing(true))).toBe(config.ownChoiceMs)
-    expect(choiceLength(choosing(false))).toBe(config.choiceMs)
+    expect(choiceLength(choosing(false))).toBe(config.faceUpChoiceMs)
+    const faceDown = choiceOf(
+      cityTax,
+      [{ seat: 'fox', kind: 'blind' as const, count: 1, own: false, answered: false, from: 'owl' }],
+      'fox',
+    )
+    expect(choiceLength(faceDown)).toBe(config.choiceMs)
     expect(choiceLength(game())).toBe(config.choiceMs)
     expect(secondsLeftText(1)).toBe('1 second left')
     expect(secondsLeftText(59)).toBe('59 seconds left')

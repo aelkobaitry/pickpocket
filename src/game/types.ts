@@ -9,6 +9,8 @@ export interface GameConfig extends DeckConfig {
   firstTurnMs: number
   windowMs: number
   choiceMs: number
+  // Pickpocket's face-up look at another hand: time to read it before choosing.
+  faceUpChoiceMs: number
   // A pick from your own hand, such as which card to give up, is worth thinking over.
   ownChoiceMs: number
   botDelayMs: number
@@ -20,12 +22,13 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   firstTurnMs: 120_000,
   windowMs: 7_000,
   choiceMs: 15_000,
+  faceUpChoiceMs: 60_000,
   ownChoiceMs: 60_000,
   botDelayMs: 1_500,
 }
 
 // Bumped when a stored game can no longer be read by this code, so the server clears it.
-export const RULES = 6
+export const RULES = 7
 
 export interface Seat {
   id: string

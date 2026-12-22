@@ -34,7 +34,14 @@ function view(you: string | null, hand: Card[] | null, log: LogEntry[] = START):
     finishOrder: [],
     phase: { kind: 'play', deadline: 0 },
     log,
-    config: { turnMs: 1, windowMs: 1, choiceMs: 1, ownChoiceMs: 1, botDelayMs: 1 },
+    config: {
+      turnMs: 1,
+      windowMs: 1,
+      choiceMs: 1,
+      faceUpChoiceMs: 1,
+      ownChoiceMs: 1,
+      botDelayMs: 1,
+    },
   }
 }
 

@@ -150,11 +150,13 @@ test('the groups run common, rare, legendary and match the standard deck', () =>
 
 test('the rules give the game’s own times', () => {
   const text = RULE_SECTIONS.flatMap((section) => section.lines).join(' ')
-  const { turnMs, firstTurnMs, windowMs, choiceMs, ownChoiceMs } = DEFAULT_GAME_CONFIG
+  const { turnMs, firstTurnMs, windowMs, choiceMs, faceUpChoiceMs, ownChoiceMs } =
+    DEFAULT_GAME_CONFIG
   expect(text).toContain(`A turn lasts ${seconds(turnMs)}.`)
   expect(text).toContain(`first turn of each game lasts ${duration(firstTurnMs)}`)
   expect(text).toContain(`opens a ${duration(windowMs)} window`)
   expect(text).toContain(`takes ${duration(choiceMs)}`)
+  expect(text).toContain(`gives you ${duration(faceUpChoiceMs)} to pick`)
   expect(text).toContain(`gives you ${duration(ownChoiceMs)} to choose`)
   expect(text).toContain(
     `An extra play in a turn (after Adrenaline Rush, say) gets the usual ${seconds(turnMs)}.`,

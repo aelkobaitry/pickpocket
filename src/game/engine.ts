@@ -530,8 +530,9 @@ function proceed(
     if (open.length > 0) {
       const allAway = open.every((c) => seatById(draft, c.seat).away)
       const own = open.some((c) => c.kind === 'cards' && c.pickFrom === 'own-hand')
-      const { botDelayMs, ownChoiceMs, choiceMs } = draft.config
-      const length = allAway ? botDelayMs : own ? ownChoiceMs : choiceMs
+      const faceUp = open.some((c) => c.kind === 'cards' && c.pickFrom !== 'own-hand')
+      const { botDelayMs, ownChoiceMs, faceUpChoiceMs, choiceMs } = draft.config
+      const length = allAway ? botDelayMs : own ? ownChoiceMs : faceUp ? faceUpChoiceMs : choiceMs
       draft.phase = {
         kind: 'choice',
         played,

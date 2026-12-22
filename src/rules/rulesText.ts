@@ -26,6 +26,7 @@ const {
   firstTurnMs,
   windowMs,
   choiceMs,
+  faceUpChoiceMs,
   ownChoiceMs,
 } = DEFAULT_GAME_CONFIG
 
@@ -68,7 +69,8 @@ export const RULE_SECTIONS: readonly RuleSection[] = [
     title: 'Picks',
     lines: [
       'Cards that take random cards from a hand have you pick face down: you see that player’s cards as backs, in the order they arranged them, and get the ones you pick.',
-      `A pick from another player’s hand, face up or face down, or a pick of a rarity, takes ${duration(choiceMs)}.`,
+      `Pickpocket shows you another player’s hand face up and gives you ${duration(faceUpChoiceMs)} to pick.`,
+      `A face-down pick from another player’s hand, or a pick of a rarity, takes ${duration(choiceMs)}.`,
       `Giving up a card from your own hand, for City Tax, gives you ${duration(ownChoiceMs)} to choose.`,
       'A pick that runs out is made at random. Letting a pick from your own hand run out marks you away, the same as letting your turn run out.',
     ],
@@ -85,7 +87,7 @@ export const RULE_SECTIONS: readonly RuleSection[] = [
 
 // Shown under each card in the dialog and in italics after its line in the README.
 export const CARD_RULINGS: Readonly<Record<string, string>> = {
-  pickpocket: `You see their hand face up and pick within ${duration(choiceMs)}.`,
+  pickpocket: `You see their hand face up and pick within ${duration(faceUpChoiceMs)}.`,
   burgle: 'A face-down pick.',
   burn: 'A face-down pick.',
   'city-tax': `Each player has ${duration(ownChoiceMs)} to choose.`,

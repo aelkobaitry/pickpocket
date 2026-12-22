@@ -53,7 +53,8 @@ test('each README card line ends with the ruling How to play shows under that ca
 
 test('README’s numbers are the game’s own', () => {
   const { handSize, pileSize, minPlayers, maxPlayers } = DEFAULT_GAME_CONFIG
-  const { turnMs, firstTurnMs, windowMs, choiceMs, ownChoiceMs } = DEFAULT_GAME_CONFIG
+  const { turnMs, firstTurnMs, windowMs, choiceMs, faceUpChoiceMs, ownChoiceMs } =
+    DEFAULT_GAME_CONFIG
   const phrases = [
     `for ${minPlayers} to ${maxPlayers} friends`,
     `Everyone starts with ${handSize} cards.`,
@@ -65,7 +66,7 @@ test('README’s numbers are the game’s own', () => {
     `gets the usual ${seconds(turnMs)}.`,
     `### Answering a card: the ${windowMs / 1000}-second window`,
     `Every card played opens a ${windowMs / 1000}-second window.`,
-    `Pickpocket shows you their hand; pick within ${duration(choiceMs)}.`,
+    `Pickpocket shows you their hand; pick within ${duration(faceUpChoiceMs)}.`,
     `A face-down pick lasts ${duration(choiceMs)}.`,
     `**A rarity** (Looting Spree): ${duration(choiceMs)}.`,
     `**Giving up a card from your own hand** (City Tax): ${duration(ownChoiceMs)}, so`,

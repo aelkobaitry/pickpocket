@@ -484,7 +484,9 @@ export function choiceLength(game: PlayerView): number {
   const away = (id: string) => game.seats.find((s) => s.id === id)?.away === true
   // The engine gives a choice left only to away seats the bot delay, not the full length.
   if (open.length > 0 && open.every((c) => away(c.seat))) return config.botDelayMs
-  return phase.choices.some((c) => c.own) ? config.ownChoiceMs : config.choiceMs
+  if (phase.choices.some((c) => c.own)) return config.ownChoiceMs
+  if (phase.choices.some((c) => c.kind === 'cards')) return config.faceUpChoiceMs
+  return config.choiceMs
 }
 
 export function secondsLeftText(seconds: number): string {

@@ -131,11 +131,12 @@ interface Rig {
   emptyDraw?: boolean
   windowMs?: number
   choiceMs?: number
+  faceUpChoiceMs?: number
   ownChoiceMs?: number
 }
 
 // Test-only: dealing is random, so a test that needs someone to hold a certain card changes one
-// card's kind in that seat's hand. The windowMs and choiceMs options can outlast the 5 s heartbeat
+// card's kind in that seat's hand. The windowMs and choice-length options can outlast the 5 s heartbeat
 // that is all a browser without Realtime hears of a new phase by. deal and emptyDraw shrink hands
 // and the draw pile so a game can be played to its end; the cards taken go to the discard pile.
 // A card with an optional extra play would hold the turn open for its End turn.
@@ -182,6 +183,7 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
     }
     if (rig.windowMs !== undefined) game.config.windowMs = rig.windowMs
     if (rig.choiceMs !== undefined) game.config.choiceMs = rig.choiceMs
+    if (rig.faceUpChoiceMs !== undefined) game.config.faceUpChoiceMs = rig.faceUpChoiceMs
     if (rig.ownChoiceMs !== undefined) game.config.ownChoiceMs = rig.ownChoiceMs
     await sql`update rooms set game = ${sql.json(game as unknown as Parameters<typeof sql.json>[0])}, version = version + 1 where id = 'main'`
     return null
