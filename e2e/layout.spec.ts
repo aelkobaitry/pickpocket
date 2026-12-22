@@ -666,7 +666,7 @@ test.describe('on a desktop', () => {
 async function lastCardShown(page: Page, size: Size): Promise<string[]> {
   const found = await page.evaluate(() => {
     const body = document.querySelector('.rules-body')!
-    const item = body.querySelector<HTMLElement>('.rules-cards > li:last-child')!
+    const item = [...body.querySelectorAll<HTMLElement>('.rules-cards > li')].at(-1)!
     const r = (el: Element) => {
       const b = el.getBoundingClientRect()
       return `${Math.round(b.left)},${Math.round(b.top)} to ${Math.round(b.right)},${Math.round(b.bottom)}`
