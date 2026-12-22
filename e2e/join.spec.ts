@@ -126,7 +126,8 @@ test('How to play opens from the join screen as a book and closes again', async 
   expect([...seen].sort()).toEqual(STANDARD_DECK.map(({ def }) => def.kind).sort())
   const last = STANDARD_DECK.at(-1)!.def
   await expect(dialog.locator(`li[data-kind="${last.kind}"]`)).toContainText(last.name)
-  await expect(dialog.locator(`li[data-kind="${last.kind}"]`)).toContainText(
+  await expect(dialog.locator(`li[data-kind="${last.kind}"]`)).toContainText(last.text)
+  await expect(dialog.locator(`li[data-kind="${last.kind}"]`)).not.toContainText(
     CARD_RULINGS[last.kind],
   )
   await screenshot(page, testInfo, 'join-how-to-play')

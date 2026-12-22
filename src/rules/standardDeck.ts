@@ -23,6 +23,3 @@ export const DECK_BY_RARITY: readonly RarityGroup[] = RARITIES.map((rarity) => (
   rarity,
   cards: STANDARD_DECK.filter((entry) => entry.def.rarity === rarity),
 })).filter((group) => group.cards.length > 0)
-
-export const copiesText = (copies: number) =>
-  `${copies} ${copies === 1 ? 'copy' : 'copies'} in the standard deck`

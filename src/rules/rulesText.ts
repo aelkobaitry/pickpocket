@@ -85,7 +85,7 @@ export const RULE_SECTIONS: readonly RuleSection[] = [
   },
 ]
 
-// Shown under each card in the dialog and in italics after its line in the README.
+// In italics after each card's line in the README; the rule book shows only the printed text.
 export const CARD_RULINGS: Readonly<Record<string, string>> = {
   pickpocket: `You see their hand face up and pick within ${duration(faceUpChoiceMs)}.`,
   burgle: 'A face-down pick.',

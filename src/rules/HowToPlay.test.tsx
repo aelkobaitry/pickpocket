@@ -91,11 +91,9 @@ test('each rule section starts its own page, and every card shows on some page',
     expect(item).toHaveAttribute('data-rarity', def.rarity)
     expect(item.querySelector('h5')).toHaveTextContent(def.name)
     expect(item).toHaveTextContent(def.text)
-    const copies = COPIES[def.kind]
-    expect(item).toHaveTextContent(
-      `${copies} ${copies === 1 ? 'copy' : 'copies'} in the standard deck`,
-    )
-    expect(item).toHaveTextContent(CARD_RULINGS[def.kind])
+    // The book shows a card's own words only; its ruling lives in the README.
+    expect(item).not.toHaveTextContent(CARD_RULINGS[def.kind])
+    expect(item).not.toHaveTextContent(/in the standard deck/)
     expect(item.querySelector('.book-art img')).toHaveAttribute('src')
   }
   const total = IN_DECK.reduce((sum, def) => sum + COPIES[def.kind], 0)

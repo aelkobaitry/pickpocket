@@ -56,7 +56,7 @@ The discard pile is face up. Tap or click it to look through every card in it, n
 
 ## The cards
 
-The standard deck holds 56 cards: 7 common cards with 4 copies each, 6 rare cards with 3 copies each and 5 legendary cards with 2 copies each. A card's border shows its rarity. Each card below has its text as printed, then in italics its ruling from [`docs/rules.md`](docs/rules.md), the same one How to play shows under the card.
+The standard deck holds 56 cards: 7 common cards with 4 copies each, 6 rare cards with 3 copies each and 5 legendary cards with 2 copies each. A card's border shows its rarity. Each card below has its text as printed, then in italics its ruling from [`docs/rules.md`](docs/rules.md). How to play shows only the printed text.
 
 ### Common: 4 copies each
 
