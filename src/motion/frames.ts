@@ -1,5 +1,5 @@
 import type { Place } from './places.ts'
-import { ARC_PX, EASE_OUT } from './tokens.ts'
+import { ARC_PX, EASE_OUT_POINTS } from './tokens.ts'
 
 interface Size {
   w: number
@@ -14,25 +14,55 @@ export function transformAt(place: Place, base: Size, lift = 0, grow = 1): strin
   return `translate(${round(x)}px, ${round(y)}px) rotate(${round(place.rot)}deg) scale(${round(scale, 4)})`
 }
 
-const halfway = (a: Place, b: Place): Place => ({
-  x: (a.x + b.x) / 2,
-  y: (a.y + b.y) / 2,
-  w: (a.w + b.w) / 2,
-  h: (a.h + b.h) / 2,
-  rot: (a.rot + b.rot) / 2,
-})
+// Each flight is sampled into many linear keyframes along one curve and one easing, so the card
+// never slows to a stop between two keyframes (per-keyframe easing paused it at every one).
+const SAMPLES = 24
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+
+// A move from one place to another, arcing `arc` px above the straight line at its middle.
+function leg(from: Place, to: Place, arc: number, swell: number, ease: (t: number) => number) {
+  return (t: number, base: Size): string => {
+    const p = ease(t)
+    const bow = 4 * p * (1 - p)
+    const at: Place = {
+      x: lerp(from.x, to.x, p),
+      y: lerp(from.y, to.y, p),
+      w: lerp(from.w, to.w, p),
+      h: lerp(from.h, to.h, p),
+      rot: lerp(from.rot, to.rot, p),
+    }
+    return transformAt(at, base, arc * bow, 1 + (swell - 1) * bow)
+  }
+}
+
+function sample(
+  parts: { share: number; at: (t: number, base: Size) => string }[],
+  base: Size,
+): Keyframe[] {
+  const total = parts.reduce((sum, part) => sum + part.share, 0)
+  const frames: Keyframe[] = []
+  let start = 0
+  for (const part of parts) {
+    const n = Math.max(2, Math.round((SAMPLES * part.share) / total))
+    for (let i = frames.length === 0 ? 0 : 1; i <= n; i++) {
+      frames.push({
+        offset: (start + (part.share * i) / n) / total,
+        transform: part.at(i / n, base),
+      })
+    }
+    start += part.share
+  }
+  frames[frames.length - 1].offset = 1
+  return frames
+}
+
+const easeOut = cubicBezier(EASE_OUT_POINTS)
+const easeInOut = cubicBezier([0.42, 0, 0.58, 1])
 
 // From one place to another on a slight arc, swelling a little at the top of it.
 export function travelFrames(from: Place, to: Place, base: Size): Keyframe[] {
-  return [
-    { offset: 0, transform: transformAt(from, base), easing: EASE_OUT },
-    {
-      offset: 0.5,
-      transform: transformAt(halfway(from, to), base, ARC_PX, 1.08),
-      easing: EASE_OUT,
-    },
-    { offset: 1, transform: transformAt(to, base) },
-  ]
+  return sample([{ share: 1, at: leg(from, to, ARC_PX, 1.08, easeOut) }], base)
 }
 
 // A played card: up to the middle, a beat there with a slight swell, then down to where it lands.
@@ -43,26 +73,43 @@ export function playFrames(
   base: Size,
   [lift, show, land]: [number, number, number],
 ): Keyframe[] {
-  const total = lift + show + land
-  const up = lift / total
-  const down = (lift + show) / total
-  return [
-    { offset: 0, transform: transformAt(from, base), easing: EASE_OUT },
-    {
-      offset: up / 2,
-      transform: transformAt(halfway(from, center), base, ARC_PX),
-      easing: EASE_OUT,
-    },
-    { offset: up, transform: transformAt(center, base), easing: 'ease-in-out' },
-    {
-      offset: (up + down) / 2,
-      transform: transformAt(center, base, 0, 1.03),
-      easing: 'ease-in-out',
-    },
-    { offset: down, transform: transformAt(center, base), easing: EASE_OUT },
-    { offset: (down + 1) / 2, transform: transformAt(halfway(center, to), base, ARC_PX / 2) },
-    { offset: 1, transform: transformAt(to, base) },
-  ]
+  return sample(
+    [
+      { share: lift, at: leg(from, center, ARC_PX, 1, easeOut) },
+      { share: show, at: leg(center, center, 0, 1.03, easeInOut) },
+      { share: land, at: leg(center, to, ARC_PX / 2, 1, easeOut) },
+    ],
+    base,
+  )
+}
+
+// The CSS cubic-bezier timing function, solved for x by Newton's method then bisection.
+export function cubicBezier([x1, y1, x2, y2]: readonly [number, number, number, number]) {
+  const at = (a: number, b: number, t: number) =>
+    3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3
+  const slope = (a: number, b: number, t: number) =>
+    3 * a * (1 - t) ** 2 + 6 * (b - a) * t * (1 - t) + 3 * (1 - b) * t * t
+  return (x: number): number => {
+    if (x <= 0) return 0
+    if (x >= 1) return 1
+    let t = x
+    for (let i = 0; i < 8; i++) {
+      const d = slope(x1, x2, t)
+      if (Math.abs(d) < 1e-6) break
+      t -= (at(x1, x2, t) - x) / d
+    }
+    if (t < 0 || t > 1 || Math.abs(at(x1, x2, t) - x) > 1e-4) {
+      let lo = 0
+      let hi = 1
+      t = x
+      for (let i = 0; i < 30; i++) {
+        if (at(x1, x2, t) < x) lo = t
+        else hi = t
+        t = (lo + hi) / 2
+      }
+    }
+    return at(y1, y2, t)
+  }
 }
 
 // A back that turns face up at `at` (0 to 1 through the flight): it narrows to an edge, then the

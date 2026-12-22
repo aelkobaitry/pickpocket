@@ -156,7 +156,6 @@
   left: 0;
   transform-origin: 50% 50%;
   will-change: transform;
-  filter: drop-shadow(0 6px 12px rgb(0 0 0 / 0.45));
 }
 
 .motion-flip,
@@ -242,4 +241,9 @@
   .motion-banner {
     animation-name: banner-still;
   }
+}
+
+/* The shadow belongs to the card, so a flying card's layer is drawn once and only moves. */
+.motion-flip > .card {
+  box-shadow: 0 6px 12px rgb(0 0 0 / 0.45);
 }

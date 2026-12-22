@@ -3,7 +3,8 @@ export const QUICK_MS = 160
 export const MOVE_MS = 520
 export const REVEAL_MS = 380
 export const STAGGER_MS = 70
-export const EASE_OUT = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
+export const EASE_OUT_POINTS = [0.2, 0.8, 0.2, 1] as const
+export const EASE_OUT = `cubic-bezier(${EASE_OUT_POINTS.join(', ')})`
 // How high a card arcs on its way, in px.
 export const ARC_PX = 30
 
