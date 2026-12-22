@@ -1,0 +1,115 @@
+/* The dialog's frame is the discard viewer's (table.css). */
+
+.rules-body {
+  min-height: 0;
+  padding: 2px 4px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+}
+
+.rules-section + .rules-section {
+  margin-top: 14px;
+}
+
+.rules-section h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-card);
+  font-size: 1.05rem;
+  color: var(--card);
+}
+
+.rules-section p {
+  margin: 0;
+  max-width: 40rem;
+  font-size: 0.9rem;
+  color: var(--on-felt);
+}
+
+.rules-section p + p {
+  margin-top: 4px;
+}
+
+.rules-rarity {
+  margin-top: 12px;
+}
+
+.rules-rarity h4 {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-felt-soft);
+}
+
+/* Two cards a row on a phone held upright, as large as the room allows: 58px is the dialog's
+   padding, the panel's and the body's, and the gap between the two cards. On a phone on its
+   side a whole card, its copies and its ruling still fit in the scrolling box. */
+.rules-cards {
+  --rules-card-w: min(
+    var(--card-w-large),
+    calc((100vw - 58px) / 2),
+    calc((100dvh - 210px) / var(--card-ratio))
+  );
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rules-cards > li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: var(--rules-card-w);
+}
+
+.rules-cards > li > .card {
+  --w: var(--rules-card-w);
+}
+
+.rules-copies {
+  font-size: 0.8rem;
+  text-align: center;
+  color: var(--on-felt-soft);
+}
+
+.rules-body:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.rules-cards .rules-ruling {
+  margin: 0;
+  font-size: 0.8rem;
+  font-style: italic;
+  text-align: center;
+  color: var(--on-felt);
+}
+
+/* On a phone on its side height runs out: each card sits beside its copies and ruling, two to a
+   row, so a long ruling doesn't make it taller than the box. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .rules-cards > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    column-gap: 10px;
+    width: calc(50% - 5px);
+  }
+
+  .rules-cards > li > .card {
+    grid-row: span 2;
+  }
+
+  .rules-copies,
+  .rules-cards .rules-ruling {
+    text-align: left;
+  }
+}

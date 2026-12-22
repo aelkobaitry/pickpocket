@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 import { previewView } from '../src/preview/previewGame.ts'
+import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
 import type { Size } from './layout.ts'
 import {
   DESKTOP_SIZES,
@@ -12,6 +13,8 @@ import {
   frontCards,
   motionClear,
   readyCards,
+  rulesDialogChecks,
+  rulesFit,
   tableChecks,
   tableShape,
 } from './layout.ts'
@@ -348,6 +351,32 @@ test.describe('on a phone', () => {
     expect(problems).toEqual([])
   })
 
+  test('how to play opens over the join screen and scrolls through every card', async ({
+    page,
+  }, testInfo) => {
+    const problems: string[] = []
+    for (const size of PHONE_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto('/?preview=how-to-play')
+      await expect(page.locator('.rules-panel')).toBeVisible()
+      await expect(page.locator('.rules-body')).toBeFocused()
+      problems.push(...(await audit(page, size, rulesDialogChecks(true, STANDARD_DECK.length))))
+      problems.push(...(await rulesFit(page, size)))
+      problems.push(...(await cardArt(page, size)))
+      problems.push(...(await facesFit(page, size)))
+      await screenshot(page, testInfo, `layout-how-to-play-${size.width}x${size.height}`)
+      const last = page.locator('.rules-cards > li').last()
+      await last.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(300)
+      problems.push(...(await lastCardShown(page, size)))
+      await screenshot(page, testInfo, `layout-how-to-play-end-${size.width}x${size.height}`)
+      await page.locator('.rules-close').tap()
+      await expect(page.locator('.rules-panel')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'How to play' })).toBeFocused()
+    }
+    expect(problems).toEqual([])
+  })
+
   const SCREEN_PARTS = ['h1', '.panel', '.button', 'input']
 
   test('the join screen fits a phone', async ({ page, request }, testInfo) => {
@@ -595,6 +624,28 @@ test.describe('on a desktop', () => {
     expect(problems).toEqual([])
   })
 
+  test('how to play opens over the join screen, every card face whole', async ({
+    page,
+  }, testInfo) => {
+    const problems: string[] = []
+    for (const size of DESKTOP_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto('/?preview=how-to-play')
+      await expect(page.locator('.rules-panel')).toBeVisible()
+      problems.push(...(await audit(page, size, rulesDialogChecks(false, STANDARD_DECK.length))))
+      problems.push(...(await rulesFit(page, size)))
+      problems.push(...(await cardArt(page, size)))
+      problems.push(...(await facesFit(page, size)))
+      if (size.width === 1280) {
+        await screenshot(page, testInfo, `layout-how-to-play-${size.width}x${size.height}`)
+      }
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.rules-panel')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'How to play' })).toBeFocused()
+    }
+    expect(problems).toEqual([])
+  })
+
   test('every face on the cards preview fits', async ({ page }, testInfo) => {
     const problems: string[] = []
     for (const size of DESKTOP_SIZES) {
@@ -610,3 +661,28 @@ test.describe('on a desktop', () => {
     expect(problems).toEqual([])
   })
 })
+
+// After scrolling to it, the last card sits wholly inside the scrolling box and the screen.
+async function lastCardShown(page: Page, size: Size): Promise<string[]> {
+  const found = await page.evaluate(() => {
+    const body = document.querySelector('.rules-body')!
+    const item = [...body.querySelectorAll<HTMLElement>('.rules-cards > li')].at(-1)!
+    const r = (el: Element) => {
+      const b = el.getBoundingClientRect()
+      return `${Math.round(b.left)},${Math.round(b.top)} to ${Math.round(b.right)},${Math.round(b.bottom)}`
+    }
+    const a = item.getBoundingClientRect()
+    const c = body.getBoundingClientRect()
+    const vw = window.visualViewport?.width ?? innerWidth
+    const vh = window.visualViewport?.height ?? innerHeight
+    const inside =
+      a.left >= c.left - 1 &&
+      a.right <= c.right + 1 &&
+      a.top >= c.top - 1 &&
+      a.bottom <= c.bottom + 1
+    const onScreen = a.left >= -1 && a.top >= -1 && a.right <= vw + 1 && a.bottom <= vh + 1
+    if (inside && onScreen) return ''
+    return `last card ${item.dataset.kind} at ${r(item)}, rules box ${r(body)} scrolled ${body.scrollTop} of ${body.scrollHeight - body.clientHeight}, panel ${r(body.parentElement!)}, screen ${vw}x${vh} (layout ${document.documentElement.clientWidth}x${document.documentElement.clientHeight})`
+  })
+  return found ? [`${size.name}: ${found}`] : []
+}

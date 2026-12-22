@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../live/index.js'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
+import { useHowToPlay } from '../rules/useHowToPlay.tsx'
 import { useRoom } from '../room/context.ts'
 import {
   MAX_SEATS,
@@ -28,13 +29,14 @@ function outcomeText({ gameOn, outcome }: TableSummary): string {
   return `All ${MAX_SEATS} seats are taken. You’ll watch, and get a seat if one frees up.`
 }
 
-export function JoinScreen() {
+export function JoinScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {}) {
   const { view, api, tokens } = useRoom()
   const [nickname, setNickname] = useState(() => tokens.nickname() ?? '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const table = view ? describeTable(view) : null
+  const rules = useHowToPlay(rulesOpen)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -59,43 +61,47 @@ export function JoinScreen() {
   }
 
   return (
-    <main className="app-shell felt join-screen">
-      <header className="join-header">
-        <h1>Pickpocket</h1>
-        <ConnectionLine />
-      </header>
-      <section className="panel" aria-labelledby="table-heading">
-        <h2 id="table-heading">At the table</h2>
-        {table ? <TableInfo table={table} /> : <p>Checking who’s here…</p>}
-      </section>
-      <form className="panel join-form" onSubmit={submit} noValidate aria-busy={busy}>
-        <label htmlFor="nickname">Your nickname</label>
-        <input
-          ref={input}
-          id="nickname"
-          name="nickname"
-          value={nickname}
-          onChange={(event) => setNickname(event.target.value)}
-          readOnly={busy}
-          autoComplete="nickname"
-          autoCapitalize="words"
-          spellCheck={false}
-          enterKeyHint="go"
-          aria-invalid={error !== null}
-          aria-describedby="nickname-hint join-error"
-        />
-        <p id="nickname-hint" className="hint">
-          1 to {NICKNAME_MAX} characters, different from everyone else’s here.
-        </p>
-        {table && <p className="outcome">{outcomeText(table)}</p>}
-        <button type="submit" className="button button-primary" disabled={busy}>
-          {busy ? 'Joining…' : ACTION[table?.outcome ?? 'seated']}
-        </button>
-        <p id="join-error" className="form-error" role="alert">
-          {error}
-        </p>
-      </form>
-    </main>
+    <>
+      <main className="app-shell felt join-screen" inert={rules.open}>
+        <header className="join-header">
+          <h1>Pickpocket</h1>
+          <ConnectionLine />
+          {rules.button}
+        </header>
+        <section className="panel" aria-labelledby="table-heading">
+          <h2 id="table-heading">At the table</h2>
+          {table ? <TableInfo table={table} /> : <p>Checking who’s here…</p>}
+        </section>
+        <form className="panel join-form" onSubmit={submit} noValidate aria-busy={busy}>
+          <label htmlFor="nickname">Your nickname</label>
+          <input
+            ref={input}
+            id="nickname"
+            name="nickname"
+            value={nickname}
+            onChange={(event) => setNickname(event.target.value)}
+            readOnly={busy}
+            autoComplete="nickname"
+            autoCapitalize="words"
+            spellCheck={false}
+            enterKeyHint="go"
+            aria-invalid={error !== null}
+            aria-describedby="nickname-hint join-error"
+          />
+          <p id="nickname-hint" className="hint">
+            1 to {NICKNAME_MAX} characters, different from everyone else’s here.
+          </p>
+          {table && <p className="outcome">{outcomeText(table)}</p>}
+          <button type="submit" className="button button-primary" disabled={busy}>
+            {busy ? 'Joining…' : ACTION[table?.outcome ?? 'seated']}
+          </button>
+          <p id="join-error" className="form-error" role="alert">
+            {error}
+          </p>
+        </form>
+      </main>
+      {rules.dialog}
+    </>
   )
 }
 

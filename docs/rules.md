@@ -11,7 +11,7 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 ## A turn
 
 - Draw a card if the pile has any, then play exactly one card, unless a card lets you play more.
-- A turn lasts 60 seconds, except each player's first turn of the game, which lasts 2 minutes. An extra play in that turn (after Adrenaline Rush, say) gets the usual 60 seconds. A skipped turn doesn't count as that first turn; a first turn played for you while you are away does. If a turn runs out, a random card is played at a random player.
+- A turn lasts 60 seconds, except each player's first turn of the game, which lasts 2 minutes. An extra play in that turn (after Adrenaline Rush, say) gets the usual 60 seconds. A skipped turn doesn't count as that first turn; a first turn played for you while you are away does. If a turn runs out before its play, a random card is played at a random player and the player is marked away; if an extra play runs out, the turn just ends.
 - Hands are hidden; everyone sees how many cards each player holds.
 - The discard pile is face up: anyone at the table, or watching, can open it and look through every card in it, newest first, burned and discarded cards included.
 - You can arrange the cards in your hand at any time, even during someone else's turn: drag a card to a new place (on a phone, press and hold it first). Cards you draw, steal or are given go to the right end of your hand. The order you set is kept by the table.

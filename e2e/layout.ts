@@ -637,3 +637,47 @@ export async function motionClear(page: Page, size: Size): Promise<string[]> {
   const problems = await page.evaluate(clearPage)
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
+
+// How to play, open over the join screen: the dialog fits, only its controls take a touch, and
+// the rules and cards scroll inside it without running sideways.
+export function rulesDialogChecks(touch = true, cards = 0) {
+  const parts = ['.rules-panel', '.rules-top', '.rules-close', '.rules-body']
+  return {
+    required: parts,
+    counts: { '.rules-cards > li': cards },
+    inView: parts,
+    apart: [],
+    pageScrolls: true,
+    touch,
+    touchIn: '.rules-panel',
+  }
+}
+
+// Runs in the page, so it can't use anything from this module.
+function rulesPage(): string[] {
+  const problems: string[] = []
+  const body = document.querySelector('.rules-body')
+  if (!body) return ['no rules body']
+  if (body.scrollWidth > body.clientWidth + 1) {
+    problems.push(`the rules scroll sideways: ${body.scrollWidth}px in ${body.clientWidth}px`)
+  }
+  if (body.scrollHeight > body.clientHeight + 1 && getComputedStyle(body).overflowY !== 'auto') {
+    problems.push('the rules run past the panel without scrolling')
+  }
+  const inner = body.getBoundingClientRect()
+  for (const item of body.querySelectorAll<HTMLElement>('.rules-cards > li')) {
+    const box = item.getBoundingClientRect()
+    if (box.left < inner.left - 1 || box.right > inner.right + 1) {
+      problems.push(`${item.dataset.kind} runs out of the panel sideways`)
+    }
+    const card = item.querySelector('.card')!.getBoundingClientRect()
+    if (card.width < 120)
+      problems.push(`${item.dataset.kind} is too small to read: ${card.width}px`)
+  }
+  return problems
+}
+
+export async function rulesFit(page: Page, size: Size): Promise<string[]> {
+  const problems = await page.evaluate(rulesPage)
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}
