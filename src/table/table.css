@@ -800,7 +800,7 @@ button.card:focus-visible {
   will-change: transform;
 }
 
-/* The marks under a name sit on dark pills, so they read on the felt and on a dimmed seat. */
+/* The marks under a name sit on dark pills, so they read on the stone and on a dimmed seat. */
 .seat-marks {
   display: flex;
   flex-wrap: wrap;

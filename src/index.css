@@ -1,12 +1,9 @@
 /* Palette and sizes shared by every screen. */
 :root {
-  --felt: #22663f;
-  --felt-light: #2d7a4c;
-  --felt-dark: #15452b;
   --wood: #5a3720;
   --wood-light: #7a4b2a;
   --wood-dark: #34200f;
-  /* The game table: damp dungeon stone in dark timber. The felt is the join and lobby screens'. */
+  /* Damp dungeon stone in dark timber, on the table and the join and lobby screens. */
   --stone: #0b0d0b;
   --stone-light: rgb(191 224 192 / 0.12);
   --timber-light: #3a2d1f;
@@ -128,15 +125,17 @@ button {
   }
 }
 
-.felt {
+/* The join and lobby screens stand on the same damp dungeon stone as the table. */
+.stone {
   background:
     radial-gradient(
-      ellipse at 50% 40%,
-      var(--felt-light) 0%,
-      var(--felt) 45%,
-      var(--felt-dark) 100%
+      ellipse 115% 90% at 50% 0%,
+      var(--stone-light) 0%,
+      rgb(0 0 0 / 0) 55%,
+      rgb(0 0 0 / 0.7) 100%
     ),
-    var(--felt);
+    url('./table/dungeon.svg') center / cover no-repeat,
+    var(--stone);
 }
 
 .app-shell {

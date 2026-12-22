@@ -316,7 +316,7 @@ function HowToPlayPreview() {
 
 function CardsPreview() {
   return (
-    <main className="preview-cards felt">
+    <main className="preview-cards stone">
       <PreviewHeader />
       {CARD_ROWS.map(({ size, w, label }) => {
         const style = w === undefined ? undefined : ({ '--w': w } as CSSProperties)

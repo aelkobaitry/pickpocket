@@ -754,7 +754,7 @@ function marksPage({ phone, turn, shielded }: MarksArgs): string[] {
     }
   }
 
-  // Each mark's own pill sits under its text, so the text keeps its contrast on any felt.
+  // Each mark's own pill sits under its text, so the text keeps its contrast on any stone.
   for (const tags of [...document.querySelectorAll('.seat-tags')].filter(shown)) {
     const { backgroundColor, fontSize } = getComputedStyle(tags)
     const alpha = Number(/rgba?\([^)]*?([\d.]+)\)$/.exec(backgroundColor)?.[1] ?? 1)
