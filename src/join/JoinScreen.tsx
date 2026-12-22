@@ -62,7 +62,7 @@ export function JoinScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {}) 
 
   return (
     <>
-      <main className="app-shell felt join-screen" inert={rules.open}>
+      <main className="app-shell stone join-screen" inert={rules.open}>
         <header className="join-header">
           <h1>Pickpocket</h1>
           <ConnectionLine />

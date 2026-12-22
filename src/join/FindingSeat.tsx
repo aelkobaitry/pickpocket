@@ -2,7 +2,7 @@ import { ConnectionLine } from '../room/ConnectionLine.tsx'
 
 export function FindingSeat() {
   return (
-    <main className="app-shell felt join-screen">
+    <main className="app-shell stone join-screen">
       <header className="join-header">
         <h1>Pickpocket</h1>
         <ConnectionLine />

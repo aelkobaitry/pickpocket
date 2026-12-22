@@ -17,7 +17,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
 
   return (
     <>
-      <main className="app-shell felt join-screen lobby" inert={rules.open}>
+      <main className="app-shell stone join-screen lobby" inert={rules.open}>
         <header className="join-header">
           <h1>Pickpocket</h1>
           <ConnectionLine />

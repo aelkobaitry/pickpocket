@@ -13,8 +13,8 @@
   min-height: 44px;
   padding: 0.35rem 0.75rem;
   color: var(--on-felt);
-  background: var(--felt);
-  border: 1px solid var(--felt-dark);
+  background: rgb(8 10 8 / 0.7);
+  border: 1px solid rgb(247 240 222 / 0.18);
   border-radius: 8px;
   counter-increment: seat;
 }
