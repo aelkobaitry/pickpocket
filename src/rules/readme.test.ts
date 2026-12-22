@@ -41,7 +41,7 @@ test('README names every switched-off card and gives the standard deck’s size'
   expect(readme).toContain(`The standard deck holds ${total} cards`)
 })
 
-test('each README card line ends with the ruling How to play shows under that card', () => {
+test('each README card line ends with its ruling from rulesText', () => {
   const inDeck = CARD_DEFS.filter((def) => COPIES[def.kind] > 0)
   expect(Object.keys(CARD_RULINGS).sort()).toEqual(inDeck.map((def) => def.kind).sort())
   for (const def of inDeck) {
