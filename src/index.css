@@ -112,6 +112,11 @@ button {
   outline-offset: 2px;
 }
 
+/* A heading takes focus only from code, to move a screen reader to it, so it shows no ring. */
+:is(h1, h2, h3, h4, h5, h6)[tabindex='-1']:focus {
+  outline: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

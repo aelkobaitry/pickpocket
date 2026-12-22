@@ -179,15 +179,30 @@
   background: var(--gold);
 }
 
+/* The log sits on a dark strip at the right, so its newest line reads over a busy table. */
 .event-log {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: flex-end;
-  text-align: right;
+  width: fit-content;
+  max-width: 100%;
+  margin: 2px 0 0 auto;
+  padding: 2px 3px 2px 10px;
   gap: 8px;
-  margin-top: 2px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px rgb(247 240 222 / 0.16);
+  text-align: right;
   font-size: 0.8rem;
   color: var(--on-felt-soft);
+  background: rgb(12 9 5 / 0.58);
+}
+
+.event-log[data-open] {
+  align-items: flex-start;
+}
+
+.event-log:not(:has(.event-more)) {
+  padding-right: 10px;
 }
 
 .event-lines {
@@ -227,6 +242,11 @@
 }
 
 @media (pointer: coarse) {
+  /* The button alone sets the strip's height, so the row is no taller on a phone. */
+  .event-log {
+    padding-block: 0;
+  }
+
   .event-more {
     position: relative;
     min-width: 44px;
@@ -632,5 +652,38 @@ button.card[aria-disabled='true'] {
 
   .choice-cards > .card {
     --w: max(44px, var(--card-w-small));
+  }
+}
+
+/* Docked beside your hand on a wide screen, the panels give up height to the table, as on a phone
+   on its side: a long pick list or the game-over panel scrolls inside itself. */
+@media (orientation: landscape) and (min-width: 768px) and (min-height: 600px) {
+  .table-status > .play-status {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+
+  .play-status > *,
+  .table-status > .event-log {
+    flex: none;
+  }
+
+  .play-status > .choice-panel,
+  .play-status > .over-panel {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .blind-rows,
+  .choice-cards {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+
+  .choice-panel,
+  .window-panel,
+  .over-panel {
+    width: 100%;
   }
 }
