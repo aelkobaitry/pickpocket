@@ -34,7 +34,7 @@ Every card played opens a 7-second window. In it anyone may cancel the card with
 
 ### Picks
 
-- **From another player's hand, face up**: Pickpocket shows you their hand; pick within 15 seconds.
+- **From another player's hand, face up**: Pickpocket shows you their hand; pick within 1 minute.
 - **Face down**: a card that takes or discards "random" cards from a hand has you pick them face down. You see that player's cards as backs, in the order they arranged them, and get exactly the cards at the places you pick. A face-down pick lasts 15 seconds. Everyone sees who is picking from whom; nobody sees which cards are where.
 - **A rarity** (Looting Spree): 15 seconds.
 - **Giving up a card from your own hand** (City Tax): 1 minute, so you can choose with care.
@@ -60,7 +60,7 @@ The standard deck holds 56 cards: 7 common cards with 4 copies each, 6 rare card
 
 ### Common: 4 copies each
 
-- **Pickpocket**: Look at another player's hand and steal 1 card. _You see their hand face up and pick within 15 seconds._
+- **Pickpocket**: Look at another player's hand and steal 1 card. _You see their hand face up and pick within 1 minute._
 - **Burgle**: Steal 2 random cards from another player. _A face-down pick._
 - **Burn**: Take 3 random cards from another player and discard them. _A face-down pick._
 - **City Tax**: Every other player must give you 1 card of their choice. _Each player has 1 minute to choose._

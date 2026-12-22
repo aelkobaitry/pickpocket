@@ -107,7 +107,7 @@ describe('newGame', () => {
     const first = state.turn.seat
     state.seats.forEach((s, i) => expect(s.hand).toHaveLength(i === first ? 8 : 7))
     expect(state.drawPile).toHaveLength(12 - 1)
-    expect(state.rules).toBe(6)
+    expect(state.rules).toBe(7)
     expect(state.discard).toEqual([])
     expect(state.turn.bonusPlays).toBe(0)
     expect(state.phase).toEqual({ kind: 'play', deadline: T0 + firstTurnMs })
@@ -614,7 +614,7 @@ const PURIFY = CARD_DEFS.find((d) => d.effect.type === 'discard-random' && d.eff
 const RAISE = CARD_DEFS.find((d) => d.effect.type === 'draw-discard' && d.effect.dropHand)!
 const SHIELD = defOf('shield')
 const DECOY = defOf('cancel')
-const { choiceMs } = DEFAULT_GAME_CONFIG
+const { choiceMs, faceUpChoiceMs } = DEFAULT_GAME_CONFIG
 
 function patch(state: GameState, seats: Record<string, Partial<Seat>>): GameState {
   return { ...state, seats: state.seats.map((s) => ({ ...s, ...seats[s.id] })) }
@@ -661,7 +661,7 @@ describe('take-chosen', () => {
       choices: [
         { kind: 'cards', seat: 'p0', pickFrom: { seat: 'p1' }, count: PICKPOCKET.effect.count },
       ],
-      deadline: T0 + 5 + choiceMs,
+      deadline: T0 + 5 + faceUpChoiceMs,
     })
     expect(opened.turn.seat).toBe(0)
 
@@ -680,6 +680,39 @@ describe('take-chosen', () => {
     expect(after.turn.seat).toBe(1)
     expect(after.phase).toEqual({ kind: 'play', deadline: T0 + 9 + turnMs })
     namesNoMovedCard(after, picked)
+  })
+
+  test('gives a minute to pick face up, where a face-down pick gets 15 seconds', () => {
+    expect(faceUpChoiceMs).toBe(60_000)
+    expect(choiceMs).toBe(15_000)
+    for (const [kind, length] of [
+      [PICKPOCKET.kind, faceUpChoiceMs],
+      [BURGLE.kind, choiceMs],
+    ] as const) {
+      const mine = cards(kind, 2)
+      const state = table([mine, cards(SELF, 4), cards(SELF, 2)], 0, [])
+      const opened = unpicked(state, play('p0', mine[0].id, 'p1'), T0)
+      expect(choiceOf(opened).deadline).toBe(T0 + length)
+    }
+  })
+
+  test('when the minute runs out a random card is taken and nobody is marked away', () => {
+    const mine = cards(PICKPOCKET.kind, 2)
+    const theirs = cards(SELF, 6)
+    const base = table([mine, theirs, cards(SELF, 2)], 0, [])
+    const taken = new Set(
+      Array.from({ length: 12 }, (_, i) => {
+        const state = { ...base, rng: newGame(ids(3), [i, 7, 7, 7], T0, DECK).rng }
+        const opened = unpicked(state, play('p0', mine[0].id, 'p1'), T0)
+        expect(advance(opened, T0 + faceUpChoiceMs - 1).phase.kind).toBe('choice')
+        const after = advance(opened, T0 + faceUpChoiceMs)
+        expect(after.phase).toEqual({ kind: 'play', deadline: T0 + faceUpChoiceMs + turnMs })
+        expect(after.seats.map((s) => s.away)).toEqual([false, false, false])
+        expect(hand(after, 1)).toHaveLength(theirs.length - PICKPOCKET.effect.count)
+        return hand(after, 0).at(-1)
+      }),
+    )
+    expect(taken.size).toBeGreaterThan(1)
   })
 
   test('a target holding count or fewer hands them all over with no choice', () => {
@@ -1496,7 +1529,8 @@ describe('choice deadlines', () => {
       const mine = cards(kind, 2)
       const state = table([mine, cards(SELF, 4), cards(SELF, 4)], 0)
       const opened = unpicked(state, play('p0', mine[0].id, 'p1'), T0)
-      expect(opened.phase).toMatchObject({ kind: 'choice', deadline: T0 + choiceMs })
+      const length = kind === PICKPOCKET.kind ? faceUpChoiceMs : choiceMs
+      expect(opened.phase).toMatchObject({ kind: 'choice', deadline: T0 + length })
       // Looting Spree follows its rarity with a pull, and each match opens another pair of picks.
       let after = opened
       while (after.phase.kind === 'choice') after = advance(after, after.phase.deadline)
@@ -1759,7 +1793,7 @@ describe('Decoy Trap windows', () => {
     const state = table([mine, theirs, cards(SELF, 3)], 0, [])
     const opened = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
     const closes = T0 + windowMs
-    const picks = closes + choiceMs
+    const picks = closes + faceUpChoiceMs
     expect(choiceOf(advance(opened, closes)).deadline).toBe(picks)
     const after = advance(opened, picks + turnMs)
     expect(after.log.find((e) => e.type === 'took')).toMatchObject({ at: picks, seat: 'p0' })
@@ -2200,7 +2234,8 @@ function phaseLength(state: GameState): number {
   if (phase.kind === 'choice') {
     if (phase.choices.every((c) => isAway(c.seat))) return config.botDelayMs
     const own = phase.choices.some((c) => c.kind === 'cards' && c.pickFrom === 'own-hand')
-    return own ? config.ownChoiceMs : config.choiceMs
+    if (own) return config.ownChoiceMs
+    return phase.choices.some((c) => c.kind === 'cards') ? config.faceUpChoiceMs : config.choiceMs
   }
   return 0
 }

@@ -218,6 +218,7 @@ const PREVIEW_CONFIG = {
   turnMs: 60_000,
   windowMs: 7_000,
   choiceMs: 15_000,
+  faceUpChoiceMs: 60_000,
   ownChoiceMs: 60_000,
   botDelayMs: 1_500,
 }

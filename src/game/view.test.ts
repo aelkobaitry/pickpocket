@@ -361,6 +361,7 @@ describe('viewFor', () => {
       turnMs: 60_000,
       windowMs: 7_000,
       choiceMs: 15_000,
+      faceUpChoiceMs: 60_000,
       ownChoiceMs: 60_000,
       botDelayMs: 1_500,
     })
@@ -654,6 +655,7 @@ test('a view holds only the agreed fields', () => {
     expect(Object.keys(view.config).sort()).toEqual([
       'botDelayMs',
       'choiceMs',
+      'faceUpChoiceMs',
       'ownChoiceMs',
       'turnMs',
       'windowMs',

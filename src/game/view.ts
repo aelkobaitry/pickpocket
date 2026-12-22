@@ -97,6 +97,7 @@ export interface PlayerView {
     turnMs: number
     windowMs: number
     choiceMs: number
+    faceUpChoiceMs: number
     ownChoiceMs: number
     botDelayMs: number
   }
@@ -105,7 +106,7 @@ export interface PlayerView {
 export function viewFor(state: GameState, seatId: string | null): PlayerView {
   const me = seatId === null ? undefined : state.seats.find((s) => s.id === seatId)
   if (seatId !== null && !me) throw new Error(`Unknown seat: ${seatId}`)
-  const { turnMs, windowMs, choiceMs, ownChoiceMs, botDelayMs } = state.config
+  const { turnMs, windowMs, choiceMs, faceUpChoiceMs, ownChoiceMs, botDelayMs } = state.config
   return {
     you: me ? me.id : null,
     hand: me ? cardsOf(me.hand) : null,
@@ -116,7 +117,7 @@ export function viewFor(state: GameState, seatId: string | null): PlayerView {
     finishOrder: state.finishOrder.map((group) => group.slice()),
     phase: phaseView(state, me),
     log: state.log.map((entry) => logView(entry, me?.id ?? null)),
-    config: { turnMs, windowMs, choiceMs, ownChoiceMs, botDelayMs },
+    config: { turnMs, windowMs, choiceMs, faceUpChoiceMs, ownChoiceMs, botDelayMs },
   }
 }
 

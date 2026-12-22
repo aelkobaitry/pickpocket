@@ -20,7 +20,7 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 
 ## Picks
 
-- Picking a card from another player's hand (Pickpocket) or a rarity (Looting Spree): 15 seconds.
+- Picking a card from another player's hand face up (Pickpocket): 1 minute, also for a Counterattacker answering it. Picking a rarity (Looting Spree): 15 seconds.
 - A card that takes or discards "random" cards from another player's hand has you pick them face down instead: you see that player's cards as backs, in the order they arranged them, and get exactly the cards at the places you pick. It is still random to you, but the owner can arrange their hand to bluff. This covers Burgle, Adrenaline Rush, Apprehend, Looting Spree, Rough 'Em Up, Burn, Purify and Corpse Explosion, and the switched-off Rapid Strikes, Wildfire, Blazing Uppercut and Full Combo. A face-down pick lasts 15 seconds. Everyone sees who is picking from whom; nobody sees which cards are where. When the pick must take every card that player holds, there is nothing to choose: they all go at once.
 - Picking a card from your own hand to give up (City Tax) or to discard (Recycle): 1 minute, so it can be a tactical choice.
 - When a pick runs out, it is made at random.

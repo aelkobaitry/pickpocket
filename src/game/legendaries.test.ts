@@ -10,7 +10,7 @@ import { canCounterAmong, windowOutcome } from './window'
 
 const T0 = 1_000_000
 const SEED = [1, 2, 3, 4]
-const { turnMs, windowMs, choiceMs, ownChoiceMs, botDelayMs } = DEFAULT_GAME_CONFIG
+const { turnMs, windowMs, choiceMs, faceUpChoiceMs, ownChoiceMs, botDelayMs } = DEFAULT_GAME_CONFIG
 const DECK: DeckList = Object.fromEntries(CARD_DEFS.map((d) => [d.kind, 4]))
 
 const kindOf = (type: Effect['type']) => CARD_DEFS.find((d) => d.effect.type === type)!.kind
@@ -365,9 +365,13 @@ describe('Counterattack', () => {
       const state = table([mine, theirs, cards(SHIELD, 3)], 0, [])
       let s = ok(applyAction(state, play('p0', mine[0].id, 'p1'), T0))
       s = ok(applyAction(s, counter('p1', theirs[0].id), T0 + 1))
+      const closes = s.phase.kind === 'window' ? s.phase.deadline : NaN
       const asked = close(s)
       const choice = choiceOf(asked).choices[0]
       expect(choice.seat).toBe('p1')
+      expect(choiceOf(asked).deadline).toBe(
+        closes + (kind === PICKPOCKET ? faceUpChoiceMs : choiceMs),
+      )
       if (choice.kind === 'cards') expect(choice.pickFrom).toEqual({ seat: 'p0' })
       const view = viewFor(asked, 'p1')
       expect(view.phase).toMatchObject({ strike: { seat: 'p1', target: 'p0' } })
@@ -522,7 +526,7 @@ describe('Dual Wield', () => {
     const second = ok(applyAction(first, pick(first), T0 + windowMs + 1))
     expect(choiceOf(second)).toMatchObject({ repeats: 0, strike: { target: 'p1' } })
     expect(second.phase.kind === 'choice' && second.phase.deadline).toBe(
-      T0 + windowMs + 1 + choiceMs,
+      T0 + windowMs + 1 + faceUpChoiceMs,
     )
     const after = ok(applyAction(second, pick(second), T0 + windowMs + 2))
     expect(after.seats[1].hand).toHaveLength(2)
