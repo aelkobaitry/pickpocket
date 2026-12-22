@@ -52,7 +52,7 @@ test('a seated player sees the table with whose turn it is, the others and their
   expect(screen.getByText('Fox’s turn')).toBeInTheDocument()
   expect(screen.getByText('Game 2')).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'Cat, 7 cards' })).toBeInTheDocument()
-  expect(screen.getByRole('group', { name: 'Fox, 8 cards, Their turn, Host' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Fox, 8 cards, Their turn' })).toBeInTheDocument()
   expect(
     within(screen.getByRole('group', { name: 'Your hand' })).getAllByRole('button'),
   ).toHaveLength(7)
@@ -1513,7 +1513,7 @@ describe('the new legendaries at the table', () => {
     game.seats[2] = { ...game.seats[2], skipNext: true, noDraw: true, turnPlays: 2 }
     act(() => t.room.push(room('Owl', game)))
     expect(
-      screen.getByRole('group', { name: 'Fox, 8 cards, Their turn, Host, Extra turn' }),
+      screen.getByRole('group', { name: 'Fox, 8 cards, Their turn, Extra turn' }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('group', { name: `Cat, 7 cards, ${nameOf('no-retreat')}, Skips turn` }),

@@ -4,7 +4,6 @@ import { effectName } from './cardLook.ts'
 
 export interface SeatMarks {
   turn: boolean
-  host: boolean
   shielded: boolean
   away: boolean
   // Left the game: a bot plays the seat, so this replaces the away mark.
@@ -35,7 +34,6 @@ export interface Seating {
 
 export interface SeatingInput {
   names: Readonly<Record<string, string>>
-  hostId?: string | null
   left?: Iterable<string>
   // From the room: also covers heartbeat-stale players, whose seats the engine doesn't mark.
   away?: Iterable<string>
@@ -43,7 +41,7 @@ export interface SeatingInput {
 
 export function seatingFor(
   game: PlayerView,
-  { names, hostId, left = [], away = [] }: SeatingInput,
+  { names, left = [], away = [] }: SeatingInput,
 ): Seating {
   const leftIds = new Set(left)
   const awayIds = new Set(away)
@@ -54,7 +52,6 @@ export function seatingFor(
     count: seat.cardCount,
     inFront: seat.inFront,
     turn: !over && seat.id === game.turn.seat,
-    host: seat.id === hostId,
     shielded: seat.shielded,
     away: seat.away || awayIds.has(seat.id),
     left: leftIds.has(seat.id),
@@ -91,12 +88,16 @@ export function turnText(game: PlayerView, seating: Seating): string {
   return bonusPlays > 0 ? `Your turn · up to ${bonusPlays + 1} plays` : 'Your turn'
 }
 
+// Shown as its own gold badge rather than in the line of marks.
+export function shieldTag(): string {
+  return effectName('shield') ?? 'Shielded'
+}
+
 export function seatTags(marks: Partial<SeatMarks>): string[] {
   return [
     marks.turn && (marks.you ? 'Your turn' : 'Their turn'),
     marks.you && 'You',
-    marks.host && 'Host',
-    marks.shielded && (effectName('shield') ?? 'Shielded'),
+    marks.shielded && shieldTag(),
     marks.noDraw && (effectName('no-retreat') ?? 'No draws'),
     marks.skipNext && 'Skips turn',
     !!marks.extraTurns && (marks.extraTurns > 1 ? `${marks.extraTurns} extra turns` : 'Extra turn'),

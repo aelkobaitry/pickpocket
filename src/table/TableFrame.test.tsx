@@ -3,6 +3,7 @@ import { CardStack } from './CardStack'
 import { Pile } from './Pile'
 import { Seat } from './Seat'
 import { TableFrame } from './TableFrame'
+import { effectName } from './cardLook'
 
 function renderTable(opponents: number) {
   const seats = Array.from({ length: opponents }, (_, i) => (
@@ -70,8 +71,23 @@ test('the seat groups run left, top, right, so one row can line them up clockwis
 })
 
 test('a seat names the player, their card count and their state', () => {
-  render(<Seat name="Fox" count={1} turn host away />)
-  expect(screen.getByRole('group')).toHaveAccessibleName('Fox, 1 card, Their turn, Host, Away')
+  render(<Seat name="Fox" count={1} turn away />)
+  expect(screen.getByRole('group')).toHaveAccessibleName('Fox, 1 card, Their turn, Away')
+})
+
+test('a shielded seat shows a gold badge in place of the shield in its line of marks', () => {
+  const { container } = render(<Seat name="Fox" count={3} shielded skipNext />)
+  expect(screen.getByRole('group')).toHaveAccessibleName(
+    `Fox, 3 cards, ${effectName('shield')}, Skips turn`,
+  )
+  expect(container.querySelector('.shield-badge')).toHaveTextContent('Shielded')
+  expect(container.querySelector('.seat-tags')).toHaveTextContent(/^Skips turn$/)
+})
+
+test('a seat with no marks shows no line for them', () => {
+  const { container } = render(<Seat name="Fox" count={3} />)
+  expect(container.querySelector('.seat-marks')).toBeNull()
+  expect(container.querySelector('.turn-coin')).not.toHaveAttribute('data-on')
 })
 
 test('another player’s hand shows one back per card and the count', () => {
