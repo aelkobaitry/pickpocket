@@ -459,19 +459,6 @@
   line-height: 1.25;
 }
 
-.book-page .book-card-copies,
-.book-page .book-card-ruling {
-  margin: 0;
-  color: #5e3f22;
-  font-size: 0.88em;
-  font-style: italic;
-  line-height: 1.25;
-}
-
-.book-page .book-card-ruling {
-  margin-top: 0.2em;
-}
-
 /* A page turning: its front and back lie back to back, hinged on the spine. */
 .book-leaf {
   position: absolute;

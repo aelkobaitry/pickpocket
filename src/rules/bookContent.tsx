@@ -2,9 +2,9 @@ import type { ReactNode } from 'react'
 import type { Rarity } from '../game/index.js'
 import { artFor } from '../table/cardArt.ts'
 import { RARITY_NAMES, cardLook } from '../table/cardLook.ts'
-import { DECK_BY_RARITY, STANDARD_DECK, copiesText } from './standardDeck.ts'
+import { DECK_BY_RARITY, STANDARD_DECK } from './standardDeck.ts'
 import type { DeckEntry } from './standardDeck.ts'
-import { CARD_RULINGS, RULE_SECTIONS } from './rulesText.ts'
+import { RULE_SECTIONS } from './rulesText.ts'
 
 const DECK_SIZE = STANDARD_DECK.reduce((sum, entry) => sum + entry.copies, 0)
 export const CARDS_TITLE = 'The cards'
@@ -64,10 +64,9 @@ export function headingPages(pages: readonly number[][]): Map<string, number> {
 }
 
 function cardEntry(entry: DeckEntry, measuring: boolean) {
-  const { def, copies } = entry
+  const { def } = entry
   const look = cardLook(def.kind)
   const art = artFor(def.kind)
-  const ruling = CARD_RULINGS[def.kind]
   return (
     <>
       <span className="book-art" aria-hidden="true">
@@ -80,8 +79,6 @@ function cardEntry(entry: DeckEntry, measuring: boolean) {
       <div className="book-card-words">
         <h5 className="book-card-name">{def.name}</h5>
         <p className="book-card-text">{def.text}</p>
-        <p className="book-card-copies">{copiesText(copies)}</p>
-        {ruling && <p className="book-card-ruling">{ruling}</p>}
       </div>
     </>
   )
