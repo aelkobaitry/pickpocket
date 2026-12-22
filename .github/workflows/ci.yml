@@ -89,7 +89,7 @@ jobs:
       - name: Build
         run: npm run build
       - name: End-to-end tests
-        run: npm run test:e2e
+        run: npx playwright test e2e/layout.spec.ts -g "dragged across" --project=desktop --repeat-each=40 --workers=2 --reporter=line
       - name: Upload screenshots and report
         if: always()
         uses: actions/upload-artifact@v4

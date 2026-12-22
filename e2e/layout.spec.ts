@@ -586,9 +586,46 @@ test.describe('on a desktop', () => {
       const lift = await mouseDrag(page, start, end, { release: false })
       await expect(page.locator('.hand')).toHaveAttribute('data-dragging', '')
       await expect(page.locator('.hand-detail')).toHaveCount(0)
-      problems.push(
-        ...(await audit(page, size, tableChecks(seatsIn('6'), false, inFrontOf('6', size)))),
-      )
+      const snap = () =>
+        page.evaluate(() => {
+          const r = (el: Element | null) => {
+            if (!el) return null
+            const b = el.getBoundingClientRect()
+            return [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)]
+          }
+          return {
+            t: Math.round(performance.now()),
+            surface: r(document.querySelector('.table-surface')),
+            handHover: document.querySelector('.hand')?.matches(':hover'),
+            cards: [...document.querySelectorAll('.hand > .card')].map((el) => {
+              const cs = getComputedStyle(el)
+              return {
+                kind: (el as HTMLElement).dataset.kind,
+                cls: el.className,
+                style: (el as HTMLElement).getAttribute('style'),
+                box: r(el),
+                rotate: cs.rotate,
+                translate: cs.translate,
+                transform: cs.transform,
+                hover: el.matches(':hover'),
+                anims: el.getAnimations().map((a) => [
+                  (a as CSSTransition).transitionProperty,
+                  a.playState,
+                  Math.round(Number(a.currentTime)),
+                ]),
+              }
+            }),
+          }
+        })
+      const s0 = await snap()
+      const found = await audit(page, size, tableChecks(seatsIn('6'), false, inFrontOf('6', size)))
+      const s1 = await snap()
+      await page.waitForTimeout(400)
+      const s2 = await snap()
+      if (found.length) {
+        console.log('DRAGDEBUG', JSON.stringify({ size, found, s0, s1, s2 }))
+      }
+      problems.push(...found)
       problems.push(...(await dockClear(page, size)))
       if (size.width === 1280) {
         await screenshot(page, testInfo, `layout-dragging-${size.width}x${size.height}`)
