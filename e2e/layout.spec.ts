@@ -9,12 +9,15 @@ import {
   audit,
   cardArt,
   discardViewerChecks,
+  dockClear,
   facesFit,
   frontCards,
   motionClear,
+  phoneLayout,
   readyCards,
   rulesDialogChecks,
   rulesFit,
+  seatMarks,
   tableChecks,
   tableShape,
 } from './layout.ts'
@@ -87,8 +90,19 @@ function seatsIn(mode: string): number {
   return game.seats.length - (game.you === null ? 0 : 1)
 }
 
-function inFrontOf(mode: string): number {
+// A phone leaves the cards in front of seats out: they are too small to read there.
+function inFrontOf(mode: string, size: Size): number {
+  if (phoneLayout(size)) return 0
   return previewView(mode)?.seats.reduce((sum, seat) => sum + seat.inFront.length, 0) ?? 0
+}
+
+// One coin while it is somebody's turn, and a badge under each shielded name, yours included.
+function marksOf(mode: string) {
+  const game = previewView(mode)
+  return {
+    turn: !!game && game.phase.kind !== 'over' && game.seats.some((s) => s.id === game.turn.seat),
+    shielded: game?.seats.filter((seat) => seat.shielded).length ?? 0,
+  }
 }
 
 // The window previews hold a Decoy Trap, and the Counterattack one a Counterattack too.
@@ -135,10 +149,11 @@ test.describe('on a phone', () => {
         await page.goto(`/?preview=${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
         problems.push(
-          ...(await audit(page, size, tableChecks(seatsIn(mode), true, inFrontOf(mode)))),
+          ...(await audit(page, size, tableChecks(seatsIn(mode), true, inFrontOf(mode, size)))),
         )
         problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
         problems.push(...(await frontCards(page, size)))
+        problems.push(...(await seatMarks(page, size, marksOf(mode))))
         problems.push(...(await readyCards(page, size, READY[mode] ?? 0)))
         problems.push(...(await cardArt(page, size)))
         problems.push(...(await facesFit(page, size)))
@@ -159,7 +174,11 @@ test.describe('on a phone', () => {
       await expect(page.locator('.window-panel')).toBeVisible()
       problems.push(...(await readyCards(page, size, READY.counter!, { still: true })))
       problems.push(
-        ...(await audit(page, size, tableChecks(seatsIn('counter'), true, inFrontOf('counter')))),
+        ...(await audit(
+          page,
+          size,
+          tableChecks(seatsIn('counter'), true, inFrontOf('counter', size)),
+        )),
       )
       await screenshot(page, testInfo, `layout-counter-still-${size.width}x${size.height}`)
     }
@@ -199,7 +218,9 @@ test.describe('on a phone', () => {
         const kind = (await card.getAttribute('data-kind'))!
         await expect(page.locator('.hand-detail')).toHaveAttribute('data-card-kind', kind)
         await expect(page.locator('.hand-detail > .card')).toBeVisible()
-        problems.push(...(await audit(page, size, tableChecks(seatsIn('6'), true, inFrontOf('6')))))
+        problems.push(
+          ...(await audit(page, size, tableChecks(seatsIn('6'), true, inFrontOf('6', size)))),
+        )
         problems.push(...(await cardArt(page, size)))
         problems.push(...(await facesFit(page, size)))
         await screenshot(page, testInfo, `layout-enlarged-${nth}-${size.width}x${size.height}`)
@@ -223,7 +244,7 @@ test.describe('on a phone', () => {
       // The held card covers its neighbours, so touch targets are checked once it is down.
       problems.push(
         ...(await audit(page, size, {
-          ...tableChecks(seatsIn('6'), false, inFrontOf('6')),
+          ...tableChecks(seatsIn('6'), false, inFrontOf('6', size)),
           touch: false,
         })),
       )
@@ -237,7 +258,7 @@ test.describe('on a phone', () => {
       await page.waitForTimeout(400)
       const scrolled = await page.evaluate(() => [window.scrollX, window.scrollY])
       if (scrolled.some((n) => n !== 0)) problems.push(`${size.name}: page scrolled ${scrolled}`)
-      const rest = await audit(page, size, tableChecks(seatsIn('6'), true, inFrontOf('6')))
+      const rest = await audit(page, size, tableChecks(seatsIn('6'), true, inFrontOf('6', size)))
       if (rest.length > 0) {
         const facts = await page.evaluate(() => {
           const row = document.querySelector('.hand')!
@@ -267,7 +288,11 @@ test.describe('on a phone', () => {
       await page.setViewportSize(size)
       await page.goto('/?preview=discard-pile')
       await expect(page.locator('.discard-panel')).toBeVisible()
-      const checks = discardViewerChecks(seatsIn('discard-pile'), true, inFrontOf('discard-pile'))
+      const checks = discardViewerChecks(
+        seatsIn('discard-pile'),
+        true,
+        inFrontOf('discard-pile', size),
+      )
       problems.push(...(await audit(page, size, checks)))
       problems.push(...(await cardArt(page, size)))
       await screenshot(page, testInfo, `layout-discard-pile-${size.width}x${size.height}`)
@@ -315,7 +340,11 @@ test.describe('on a phone', () => {
         ...(await audit(
           page,
           size,
-          discardViewerChecks(seatsIn('discard-pile-empty'), true, inFrontOf('discard-pile-empty')),
+          discardViewerChecks(
+            seatsIn('discard-pile-empty'),
+            true,
+            inFrontOf('discard-pile-empty', size),
+          ),
         )),
       )
       await screenshot(page, testInfo, `layout-discard-pile-empty-${size.width}x${size.height}`)
@@ -491,10 +520,12 @@ test.describe('on a desktop', () => {
         await page.goto(`/?preview=${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
         problems.push(
-          ...(await audit(page, size, tableChecks(seatsIn(mode), false, inFrontOf(mode)))),
+          ...(await audit(page, size, tableChecks(seatsIn(mode), false, inFrontOf(mode, size)))),
         )
         problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
         problems.push(...(await frontCards(page, size)))
+        problems.push(...(await seatMarks(page, size, marksOf(mode))))
+        problems.push(...(await dockClear(page, size)))
         problems.push(...(await readyCards(page, size, READY[mode] ?? 0)))
         problems.push(...(await facesFit(page, size)))
         if (SHOWN_ON_DESKTOP.has(mode)) {
@@ -526,6 +557,7 @@ test.describe('on a desktop', () => {
         const kind = (await card.getAttribute('data-kind'))!
         await expect(page.locator('.hand-detail')).toHaveAttribute('data-card-kind', kind)
         await expect(page.locator('.hand-detail > .card')).toBeVisible()
+        problems.push(...(await dockClear(page, size)))
         problems.push(...(await cardArt(page, size)))
         problems.push(...(await facesFit(page, size)))
         if (size.width === 1280) {
@@ -551,7 +583,10 @@ test.describe('on a desktop', () => {
       const lift = await mouseDrag(page, start, end, { release: false })
       await expect(page.locator('.hand')).toHaveAttribute('data-dragging', '')
       await expect(page.locator('.hand-detail')).toHaveCount(0)
-      problems.push(...(await audit(page, size, tableChecks(seatsIn('6'), false, inFrontOf('6')))))
+      problems.push(
+        ...(await audit(page, size, tableChecks(seatsIn('6'), false, inFrontOf('6', size)))),
+      )
+      problems.push(...(await dockClear(page, size)))
       if (size.width === 1280) {
         await screenshot(page, testInfo, `layout-dragging-${size.width}x${size.height}`)
       }
@@ -571,7 +606,11 @@ test.describe('on a desktop', () => {
       await page.setViewportSize(size)
       await page.goto('/?preview=discard-pile')
       await expect(page.locator('.discard-panel')).toBeVisible()
-      const checks = discardViewerChecks(seatsIn('discard-pile'), false, inFrontOf('discard-pile'))
+      const checks = discardViewerChecks(
+        seatsIn('discard-pile'),
+        false,
+        inFrontOf('discard-pile', size),
+      )
       problems.push(...(await audit(page, size, checks)))
       for (const nth of [2, 6]) {
         const card = page.locator('.discard-cards > .card').nth(nth)
@@ -610,7 +649,7 @@ test.describe('on a desktop', () => {
           discardViewerChecks(
             seatsIn('discard-pile-empty'),
             false,
-            inFrontOf('discard-pile-empty'),
+            inFrontOf('discard-pile-empty', size),
           ),
         )),
       )
@@ -644,6 +683,13 @@ test.describe('on a desktop', () => {
       await expect(page.getByRole('button', { name: 'How to play' })).toBeFocused()
     }
     expect(problems).toEqual([])
+  })
+
+  test('the game-over heading takes focus without a focus ring', async ({ page }) => {
+    await page.goto('/?preview=over')
+    const heading = page.locator('.over-heading')
+    await expect(heading).toBeFocused()
+    await expect(heading).toHaveCSS('outline-style', 'none')
   })
 
   test('every face on the cards preview fits', async ({ page }, testInfo) => {

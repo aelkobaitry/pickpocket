@@ -20,7 +20,7 @@ test.each([
 test('the 6-player table shows every seat mark', () => {
   render(<Preview mode="6" />)
   expect(screen.getByRole('group', { name: 'Magpie, 7 cards, Their turn' })).toBeInTheDocument()
-  expect(screen.getByRole('group', { name: 'Fox, 5 cards, Host' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Fox, 5 cards' })).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'Raven, 8 cards, Giant Shield' })).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'Otter, 3 cards, Away' })).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'Badger, 0 cards, Out' })).toBeInTheDocument()

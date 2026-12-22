@@ -245,6 +245,8 @@ const TABLE_PARTS = [
   '.hand:not([data-scroll]) > .card',
   '.hand-detail > .card',
   '.seat-front-card',
+  '.turn-coin[data-on]',
+  '.shield-badge',
   '.button',
 ]
 
@@ -376,10 +378,13 @@ function shapePage({ ring, log: wantLog }: { ring: boolean; log: boolean }): str
     if (felt.right - end > 40)
       problems.push(`the log ends ${Math.round(felt.right - end)}px from the right`)
     const status = document.querySelector('.table-status')
+    const foot = document.querySelector('.table-foot')
+    // Beside the piles on a phone on its side, beside your hand on a computer.
     const column =
-      status &&
-      center &&
-      status.getBoundingClientRect().left >= center.getBoundingClientRect().right
+      (foot && getComputedStyle(foot).display === 'flex') ||
+      (status &&
+        center &&
+        status.getBoundingClientRect().left >= center.getBoundingClientRect().right)
     if (column && felt.bottom - l.bottom > 40) {
       problems.push(`the log sits ${Math.round(felt.bottom - l.bottom)}px above the table's foot`)
     }
@@ -412,8 +417,8 @@ function frontPage({ ring }: { ring: boolean }): string[] {
     '.table-header',
     '.seat',
     '.fan',
-    '.seat-name',
-    '.seat-tags',
+    '.seat-label',
+    '.seat-marks',
     '.pile',
     '.hand > .card',
     '.hand-empty',
@@ -576,6 +581,8 @@ export async function cardArt(page: Page, size: Size): Promise<string[]> {
 function facePage(): string[] {
   const problems: string[] = []
   for (const card of document.querySelectorAll<HTMLElement>('.card[data-art]')) {
+    // A phone leaves the cards in front of seats out of its layout.
+    if (!card.checkVisibility()) continue
     const text = card.querySelector<HTMLElement>('.card-text')
     const name = card.querySelector<HTMLElement>('.card-name')
     const label = card.getAttribute('aria-label')?.split(/[,:]/)[0]
@@ -625,7 +632,8 @@ export async function facesFit(page: Page, size: Size): Promise<string[]> {
 // their computed pointer-events are the guard.
 function clearPage(): string[] {
   const problems: string[] = []
-  for (const el of document.querySelectorAll('.motion-layer, .motion-layer *, .turn-aura')) {
+  const layers = '.motion-layer, .motion-layer *, .turn-aura, .turn-coin-flyer, .turn-coin-flyer *'
+  for (const el of document.querySelectorAll(layers)) {
     if (getComputedStyle(el).pointerEvents !== 'none') {
       problems.push(`${el.className || el.tagName} takes presses`)
     }
@@ -677,7 +685,160 @@ function rulesPage(): string[] {
   return problems
 }
 
+// Runs in the page, like auditPage.
+function marksPage({ phone, turn, shielded }: MarksArgs): string[] {
+  const problems: string[] = []
+  const shown = (el: Element) => {
+    const box = el.getBoundingClientRect()
+    return el.checkVisibility({ visibilityProperty: true }) && box.width > 1 && box.height > 1
+  }
+  const round = (n: number) => Math.round(n)
+  const place = (box: DOMRect) =>
+    `at ${round(box.left)},${round(box.top)} ${round(box.width)}x${round(box.height)}`
+  const overlap = (p: DOMRect, q: DOMRect) =>
+    Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 &&
+    Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1
+
+  const coins = [...document.querySelectorAll('.turn-coin[data-on]')].filter(shown)
+  if (coins.length !== (turn ? 1 : 0)) {
+    problems.push(`${coins.length} turn coins show, expected ${turn ? 1 : 0}`)
+  }
+  const others = [
+    '.seat-name',
+    '.your-name',
+    '.seat-marks',
+    '.stack-count',
+    '.card',
+    '.seat-front-card',
+    '.pile',
+    '.turn-pill',
+    '.table-header',
+    '.table-status',
+  ].flatMap((selector) =>
+    [...document.querySelectorAll(selector)].filter(shown).map((el) => ({ selector, el })),
+  )
+  for (const coin of coins) {
+    const box = coin.getBoundingClientRect()
+    const name = coin.parentElement?.querySelector('.seat-name, .your-name')
+    if (!name) {
+      problems.push(`the turn coin ${place(box)} is not beside a name`)
+      continue
+    }
+    const n = name.getBoundingClientRect()
+    if (box.left < n.right - 1 || box.top > n.bottom || box.bottom < n.top) {
+      problems.push(`the turn coin ${place(box)} is not to the right of ${name.textContent}`)
+    }
+    for (const { selector, el } of others) {
+      if (el.contains(coin)) continue
+      const q = el.getBoundingClientRect()
+      if (overlap(box, q))
+        problems.push(`the turn coin ${place(box)} overlaps ${selector} ${place(q)}`)
+    }
+  }
+
+  const badges = [...document.querySelectorAll('.shield-badge')].filter(shown)
+  if (badges.length !== shielded) {
+    problems.push(`${badges.length} shield badges show, expected ${shielded}`)
+  }
+  for (const badge of badges) {
+    if (!/Shielded/.test(badge.textContent ?? '')) problems.push('a shield badge has no word')
+    const word = badge.querySelector('.shield-badge-word')
+    if (word && word.scrollWidth > word.clientWidth + 1) problems.push('a shield badge is cut off')
+  }
+
+  const fronts = [...document.querySelectorAll('.seat-front-card')]
+  if (phone && fronts.some(shown)) problems.push('a phone shows a card in front of a seat')
+  for (const card of phone ? [] : fronts.filter(shown)) {
+    if (!/\b242, 199, 92\b/.test(getComputedStyle(card).boxShadow)) {
+      problems.push(`a card in front ${place(card.getBoundingClientRect())} doesn't glow`)
+    }
+  }
+
+  // Each mark's own pill sits under its text, so the text keeps its contrast on any felt.
+  for (const tags of [...document.querySelectorAll('.seat-tags')].filter(shown)) {
+    const { backgroundColor, fontSize } = getComputedStyle(tags)
+    const alpha = Number(/rgba?\([^)]*?([\d.]+)\)$/.exec(backgroundColor)?.[1] ?? 1)
+    if (!backgroundColor.startsWith('rgb') || alpha < 0.5) {
+      problems.push(`seat marks "${tags.textContent}" have no dark pill (${backgroundColor})`)
+    }
+    if (Number.parseFloat(fontSize) < 11) problems.push(`seat marks are ${fontSize}`)
+  }
+  if (document.querySelector('.table-frame')?.textContent?.match(/\bHost\b/)) {
+    problems.push('the table names the host')
+  }
+  return problems
+}
+
 export async function rulesFit(page: Page, size: Size): Promise<string[]> {
   const problems = await page.evaluate(rulesPage)
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}
+
+export interface MarksArgs {
+  phone: boolean
+  // Somebody's turn is on, so one coin shows.
+  turn: boolean
+  shielded: number
+}
+
+// A phone's layouts: under 600px across, or on its side.
+export const phoneLayout = (size: Size) =>
+  size.width < 600 || (size.width > size.height && size.height <= 500)
+
+// The gold coin by the name of whoever's turn it is clears everything, the shield badge shows under
+// each shielded name, and the cards in front show only on a computer, glowing.
+export async function seatMarks(
+  page: Page,
+  size: Size,
+  marks: Omit<MarksArgs, 'phone'>,
+): Promise<string[]> {
+  const problems = await page.evaluate(marksPage, { ...marks, phone: phoneLayout(size) })
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}
+
+// Runs in the page, like auditPage.
+function dockPage(): string[] {
+  const problems: string[] = []
+  const foot = document.querySelector('.table-foot')
+  const status = document.querySelector('.table-status')
+  if (!foot || getComputedStyle(foot).display !== 'flex') return ['the status is not docked']
+  if (!status) return []
+  const shown = (el: Element) => {
+    const box = el.getBoundingClientRect()
+    return el.checkVisibility() && box.width > 1 && box.height > 1
+  }
+  const round = (n: number) => Math.round(n)
+  const place = (box: DOMRect) =>
+    `at ${round(box.left)},${round(box.top)} ${round(box.width)}x${round(box.height)}`
+  const d = status.getBoundingClientRect()
+  const hand = ['.hand > .card', '.hand-detail > .card', '.hand-empty', '.your-seat', '.turn-pill']
+  for (const selector of hand) {
+    for (const el of [...document.querySelectorAll(selector)].filter(shown)) {
+      let q = el.getBoundingClientRect()
+      // A hand too big for its row scrolls, and the row hides the cards scrolled past its ends.
+      const row = el.parentElement
+      if (row?.matches('.hand') && getComputedStyle(row).overflowX !== 'visible') {
+        const r = row.getBoundingClientRect()
+        const left = Math.max(q.left, r.left)
+        q = new DOMRect(left, q.top, Math.max(0, Math.min(q.right, r.right) - left), q.height)
+      }
+      const x = Math.min(d.right, q.right) - Math.max(d.left, q.left)
+      const y = Math.min(d.bottom, q.bottom) - Math.max(d.top, q.top)
+      if (x > 1 && y > 1) problems.push(`the dock ${place(d)} overlaps ${selector} ${place(q)}`)
+    }
+  }
+  const row = document.querySelector('.table-hand')?.getBoundingClientRect()
+  if (row && d.left < row.right) problems.push(`the dock ${place(d)} is not right of your hand`)
+  const felt = document.querySelector('.table-surface')?.getBoundingClientRect()
+  if (felt && felt.bottom - d.bottom > 40) {
+    problems.push(`the dock sits ${round(felt.bottom - d.bottom)}px above the table's foot`)
+  }
+  return problems
+}
+
+// On a computer the status and the log sit together beside your hand, bottom right, and never cover
+// a card of it, enlarged, raised or dragged.
+export async function dockClear(page: Page, size: Size): Promise<string[]> {
+  const problems = await page.evaluate(dockPage)
   return problems.map((problem) => `${size.name}: ${problem}`)
 }

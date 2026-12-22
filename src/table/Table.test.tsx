@@ -27,15 +27,11 @@ test('a player sees the others around the table, the piles and their own hand', 
   game.seats[0].shielded = true
   game.seats[1] = { ...game.seats[1], away: true }
   game.seats[3] = { ...game.seats[3], out: true, cardCount: 0 }
-  renderTable(game, { names: NAMES, hostId: 'b' })
+  renderTable(game, { names: NAMES })
 
   expect(document.querySelectorAll('.seat-slot')).toHaveLength(3)
   expect(seatNames().sort()).toEqual(
-    [
-      'Elk, 0 cards, Out',
-      'Fox, 8 cards, Their turn, Giant Shield',
-      'Owl, 7 cards, Host, Away',
-    ].sort(),
+    ['Elk, 0 cards, Out', 'Fox, 8 cards, Their turn, Giant Shield', 'Owl, 7 cards, Away'].sort(),
   )
   expect(screen.getByRole('img', { name: 'Draw pile, 17 cards' })).toBeInTheDocument()
   expect(
@@ -47,6 +43,22 @@ test('a player sees the others around the table, the piles and their own hand', 
   const hand = screen.getByRole('group', { name: 'Your hand' })
   expect(within(hand).getAllByRole('button')).toHaveLength(7)
   expect(screen.getByRole('group', { name: 'Cat, 7 cards, You' })).toHaveTextContent('Cat7 cards')
+})
+
+test('the table names no host: that belongs to the lobby', () => {
+  const game = fakeGame(IDS, 'c')
+  renderTable(game, { names: NAMES })
+  expect(document.querySelector('.table-frame')).not.toHaveTextContent(/host/i)
+  expect(seatNames().join()).not.toMatch(/host/i)
+})
+
+test('your shield shows as a gold badge on your line too', () => {
+  const game = fakeGame(IDS, 'c')
+  game.seats[2] = { ...game.seats[2], shielded: true }
+  renderTable(game, { names: NAMES })
+  const you = document.querySelector('.your-seat')!
+  expect(you.querySelector('.shield-badge')).toHaveTextContent('Shielded')
+  expect(you).toHaveTextContent(/^Cat7 cardsShielded$/)
 })
 
 test('a Giant Shield lies face up in front of the seat it protects, yours included', () => {

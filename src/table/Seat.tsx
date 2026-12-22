@@ -2,7 +2,8 @@ import type { Card as CardData } from '../game/index.js'
 import { Card } from './Card.tsx'
 import { CardFan } from './CardFan.tsx'
 import { cardLook, plural } from './cardLook.ts'
-import { frontCount, seatTags } from './seating.ts'
+import { ShieldBadge, TurnCoin } from './SeatBadges.tsx'
+import { frontCount, seatTags, shieldTag } from './seating.ts'
 import type { SeatMarks } from './seating.ts'
 
 interface SeatProps extends Partial<SeatMarks> {
@@ -18,7 +19,8 @@ interface SeatProps extends Partial<SeatMarks> {
 
 export function Seat({ id, name, count, inFront = [], held = 0, arriving, ...marks }: SeatProps) {
   const tags = seatTags(marks)
-  const shown = tags.filter((tag) => tag !== 'Their turn' && tag !== 'Your turn')
+  const hidden = ['Their turn', 'Your turn', shieldTag()]
+  const shown = tags.filter((tag) => !hidden.includes(tag))
   return (
     <div
       className="seat"
@@ -40,10 +42,18 @@ export function Seat({ id, name, count, inFront = [], held = 0, arriving, ...mar
         <CardFan count={count} held={held} />
         <InFront cards={inFront} arriving={arriving} />
       </div>
-      <span className="seat-name">{name}</span>
-      {shown.length > 0 && (
-        <span className="seat-tags" aria-hidden="true" title={shown.join(' · ')}>
-          {shown.join(' · ')}
+      <span className="seat-label">
+        <span className="seat-name">{name}</span>
+        <TurnCoin seat={id} on={!!marks.turn} />
+      </span>
+      {(marks.shielded || shown.length > 0) && (
+        <span className="seat-marks">
+          {marks.shielded && <ShieldBadge />}
+          {shown.length > 0 && (
+            <span className="seat-tags" aria-hidden="true" title={shown.join(' · ')}>
+              {shown.join(' · ')}
+            </span>
+          )}
         </span>
       )}
     </div>
@@ -51,7 +61,7 @@ export function Seat({ id, name, count, inFront = [], held = 0, arriving, ...mar
 }
 
 // The seat's label already names the shield, so this only shows the card. A view from a server
-// older than this bundle has no cards in front.
+// older than this bundle has no cards in front. Phones leave these out (table.css): too small to read.
 export function InFront({
   cards = [],
   arriving = [],

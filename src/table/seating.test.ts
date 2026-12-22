@@ -30,15 +30,15 @@ test('each seat carries its count and marks', () => {
   game.seats[1].shielded = true
   game.seats[2].away = true
   game.seats[3] = { ...game.seats[3], out: true, cardCount: 0, away: true }
-  const seating = seatingFor(game, { names: { a: 'Fox' }, hostId: 'c', left: ['d'] })
+  const seating = seatingFor(game, { names: { a: 'Fox' }, left: ['d'] })
   const [b, c, d] = seating.opponents
   expect(seating.you).toMatchObject({ name: 'Fox', count: 8, you: true, turn: false })
-  expect(b).toMatchObject({ name: 'Player', count: 7, turn: true, shielded: true, host: false })
-  expect(c).toMatchObject({ host: true, away: true, left: false })
+  expect(b).toMatchObject({ name: 'Player', count: 7, turn: true, shielded: true })
+  expect(c).toMatchObject({ away: true, left: false })
   expect(d).toMatchObject({ count: 0, out: true, left: true })
   expect(seating.turn?.id).toBe('b')
   expect(seatTags(b)).toEqual(['Their turn', 'Giant Shield'])
-  expect(seatTags(c)).toEqual(['Host', 'Away'])
+  expect(seatTags(c)).toEqual(['Away'])
   expect(seatTags(d)).toEqual(['Left', 'Out'])
   expect(seatTags({ ...seating.you!, turn: true })).toEqual(['Your turn', 'You'])
 })

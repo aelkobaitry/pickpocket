@@ -71,8 +71,11 @@ export function TableFrame({
           <div className="table-center" style={centerStyle}>
             {center}
           </div>
-          {status && <div className="table-status">{status}</div>}
-          <div className="table-hand">{hand}</div>
+          {/* Only a computer's layout draws this box: the status sits beside the hand there. */}
+          <div className="table-foot">
+            {status && <div className="table-status">{status}</div>}
+            <div className="table-hand">{hand}</div>
+          </div>
         </div>
       </div>
     </div>

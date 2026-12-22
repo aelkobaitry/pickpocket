@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Card as CardData, PlayerView } from '../game/index.js'
-import { MotionLayer, NOTHING_HELD, TurnAura } from '../motion/index.ts'
+import { MotionLayer, NOTHING_HELD, TurnAura, useCoinSlide } from '../motion/index.ts'
 import type { Held } from '../motion/index.ts'
 import { DiscardViewer } from './DiscardViewer.tsx'
 import { Pile } from './Pile.tsx'
 import { PlayerHand } from './PlayerHand.tsx'
 import { InFront, Seat } from './Seat.tsx'
+import { ShieldBadge, TurnCoin } from './SeatBadges.tsx'
 import { TableFrame } from './TableFrame.tsx'
 import { plural } from './cardLook.ts'
-import { frontCount, seatTags } from './seating.ts'
+import { frontCount, seatTags, shieldTag } from './seating.ts'
 import type { SeatInfo, Seating } from './seating.ts'
 
 interface TableProps {
@@ -47,6 +48,7 @@ export function Table({
   const [viewing, setViewing] = useState(showDiscard)
   const [held, setHeld] = useState<Held>(NOTHING_HELD)
   const scope = useRef<HTMLDivElement>(null)
+  useCoinSlide(scope, seating.turn?.id ?? null)
   const yourTurn =
     !!seating.you && game.you !== null && game.turn.seat === game.you && game.phase.kind !== 'over'
   // Each of your turns, extra ones too, starts the glow's pulse again.
@@ -142,7 +144,8 @@ function YourPlace({
   turn?: ReactNode
 }) {
   const tags = seatTags(seat)
-  const shown = tags.filter((tag) => tag !== 'You' && tag !== 'Your turn')
+  const hidden = ['You', 'Your turn', shieldTag()]
+  const shown = tags.filter((tag) => !hidden.includes(tag))
   return (
     <div className="your-place">
       {turn}
@@ -163,8 +166,12 @@ function YourPlace({
         aria-label={[seat.name, plural(seat.count), ...tags].join(', ')}
         data-turn={seat.turn || undefined}
       >
-        <span className="your-name">{seat.name}</span>
+        <span className="your-label">
+          <span className="your-name">{seat.name}</span>
+          <TurnCoin seat={seat.id} on={seat.turn} />
+        </span>
         <span aria-hidden="true">{[plural(seat.count), ...shown].join(' · ')}</span>
+        {seat.shielded && <ShieldBadge />}
       </p>
     </div>
   )

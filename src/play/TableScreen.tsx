@@ -25,9 +25,8 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const names = namesOf(view)
   const left = view.room.people.filter((p) => p.status === 'left').map((p) => p.id)
   const away = view.room.people.filter((p) => p.away).map((p) => p.id)
-  const hostId = view.room.hostId
   const playing = game.you !== null
-  const seating = seatingFor(game, { names, hostId, left, away })
+  const seating = seatingFor(game, { names, left, away })
   const play = usePlay(game)
   const alibi = useAlibi(game)
   const choice = useChoice(game)

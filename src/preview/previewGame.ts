@@ -25,7 +25,6 @@ const FULL_ART_AT = HAND.indexOf('giant-shield')
 export interface PreviewGame {
   game: PlayerView
   names: Record<string, string>
-  hostId: string
 }
 
 export type PreviewChoice =
@@ -185,7 +184,7 @@ export function previewGame(
     game.log.push({ at: 9, type: 'play', ...played }, ...(CHOICE_LOGS[choice]?.(ids) ?? []))
   }
   const names = Object.fromEntries(ids.map((id, i) => [id, PREVIEW_NAMES[i]]))
-  return { game, names, hostId: 'p2' } satisfies PreviewGame
+  return { game, names } satisfies PreviewGame
 }
 
 const card = (id: string, kind: string): Card => ({ id, kind })
@@ -480,6 +479,8 @@ const OVER: Record<PreviewOver, OverSetup> = {
 }
 
 export interface PreviewOverGame extends PreviewGame {
+  // For the lobby's next game, not the table: the table names no host.
+  hostId: string
   people: { id: string; nickname: string; status: 'seated' | 'watching' }[]
   you: { id: string; nickname: string; status: 'seated' | 'watching' }
 }

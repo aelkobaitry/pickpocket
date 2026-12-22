@@ -49,7 +49,7 @@ const CARD_ROWS: { size: CardSize; w?: string; label: string }[] = [
 ]
 
 function TablePreview(props: Parameters<typeof previewGame>[1] & { players: number }) {
-  const { game, names, hostId } = previewGame(props.players, props)
+  const { game, names } = previewGame(props.players, props)
   const answers = answerCardIds(game)
   // Arranging works here too, kept in the page only.
   const [order, setOrder] = useState<string[] | null>(null)
@@ -60,7 +60,7 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
           game.hand.map((card) => card.id),
         ).map((id) => game.hand!.find((card) => card.id === id)!)
       : game.hand
-  const seating = seatingFor(game, { names, hostId })
+  const seating = seatingFor(game, { names })
   return (
     <Table
       game={game}
@@ -136,7 +136,7 @@ function MotionPreview() {
     return () => clearTimeout(id)
   }, [beat, beats])
   const game = beats[beat].game
-  const seating = seatingFor(game, { names, hostId: 'p2' })
+  const seating = seatingFor(game, { names })
   return (
     <Table
       game={game}
@@ -175,7 +175,7 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
   return (
     <Table
       game={game}
-      seating={seatingFor(game, { names, hostId })}
+      seating={seatingFor(game, { names })}
       header={<PreviewHeader />}
       status={
         <>
