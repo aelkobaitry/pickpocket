@@ -6,6 +6,12 @@
   --wood: #5a3720;
   --wood-light: #7a4b2a;
   --wood-dark: #34200f;
+  /* The game table: damp dungeon stone in dark timber. The felt is the join and lobby screens'. */
+  --stone: #0b0d0b;
+  --stone-light: rgb(191 224 192 / 0.12);
+  --timber-light: #3a2d1f;
+  --timber: #2e2418;
+  --timber-dark: #120d08;
   --card: #f7f0de;
   --card-shade: #e8dcc0;
   --card-edge: #c9b68f;

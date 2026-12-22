@@ -15,7 +15,7 @@ interface TableFrameProps {
   centerStyle?: CSSProperties
   // While a panel over the table is open, nothing under it can be pressed or focused.
   inert?: boolean
-  // Drawn on the felt, under everything on it.
+  // Drawn on the table, under everything on it.
   aura?: ReactNode
 }
 

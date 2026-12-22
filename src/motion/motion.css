@@ -4,7 +4,7 @@
   display: contents;
 }
 
-/* The glow sits on the felt, under the seats, piles and hand. */
+/* The glow sits on the table, under the seats, piles and hand. */
 .table-surface {
   position: relative;
   isolation: isolate;

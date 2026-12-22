@@ -28,10 +28,10 @@ Only transform and opacity animate.
 
 ## Your turn
 
-- A gold glow round the felt's edge (`TurnAura`): it pulses once strongly as your turn starts
+- A gold glow round the table's edge (`TurnAura`): it pulses once strongly as your turn starts
   (1.4 s), then breathes between 0.7 and 0.4 opacity every 2.6 s for the whole turn, through
   windows, picks and optional plays. It fades out (`--dur-reveal`) when your turn ends. Each new
-  turn, an extra one too, pulses again. It sits on the felt under everything else, takes no
+  turn, an extra one too, pulses again. It sits on the table under everything else, takes no
   press, and someone watching never sees it.
 - While you have a card to play, a gold "Your turn" pill with your timer pops in over your hand
   (`TurnPill`), and the header's turn line and timer step aside so neither shows twice. It straddles
