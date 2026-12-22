@@ -367,7 +367,8 @@ test.describe('on a phone', () => {
       await screenshot(page, testInfo, `layout-how-to-play-${size.width}x${size.height}`)
       const last = page.locator('.rules-cards > li').last()
       await last.scrollIntoViewIfNeeded()
-      await expect(last).toBeInViewport({ ratio: 1 })
+      await page.waitForTimeout(300)
+      problems.push(...(await lastCardShown(page, size)))
       await screenshot(page, testInfo, `layout-how-to-play-end-${size.width}x${size.height}`)
       await page.locator('.rules-close').tap()
       await expect(page.locator('.rules-panel')).toHaveCount(0)
@@ -660,3 +661,28 @@ test.describe('on a desktop', () => {
     expect(problems).toEqual([])
   })
 })
+
+// After scrolling to it, the last card sits wholly inside the scrolling box and the screen.
+async function lastCardShown(page: Page, size: Size): Promise<string[]> {
+  const found = await page.evaluate(() => {
+    const body = document.querySelector('.rules-body')!
+    const item = body.querySelector<HTMLElement>('.rules-cards > li:last-child')!
+    const r = (el: Element) => {
+      const b = el.getBoundingClientRect()
+      return `${Math.round(b.left)},${Math.round(b.top)} to ${Math.round(b.right)},${Math.round(b.bottom)}`
+    }
+    const a = item.getBoundingClientRect()
+    const c = body.getBoundingClientRect()
+    const vw = window.visualViewport?.width ?? innerWidth
+    const vh = window.visualViewport?.height ?? innerHeight
+    const inside =
+      a.left >= c.left - 1 &&
+      a.right <= c.right + 1 &&
+      a.top >= c.top - 1 &&
+      a.bottom <= c.bottom + 1
+    const onScreen = a.left >= -1 && a.top >= -1 && a.right <= vw + 1 && a.bottom <= vh + 1
+    if (inside && onScreen) return ''
+    return `last card ${item.dataset.kind} at ${r(item)}, rules box ${r(body)} scrolled ${body.scrollTop} of ${body.scrollHeight - body.clientHeight}, panel ${r(body.parentElement!)}, screen ${vw}x${vh} (layout ${document.documentElement.clientWidth}x${document.documentElement.clientHeight})`
+  })
+  return found ? [`${size.name}: ${found}`] : []
+}
