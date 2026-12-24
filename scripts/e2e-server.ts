@@ -121,7 +121,7 @@ async function serveApi(
 // Printed so that a replayed seed can be shown to give the same game, move for move. Person ids are
 // random and times count from when the server started, so neither goes in.
 function fingerprint(game: GameState): string {
-  const moves = game.log.map(({ at: _, ...entry }) => entry)
+  const moves = game.log.map((entry) => ({ ...entry, at: undefined }))
   const text = game.seats.reduce(
     (json, seat, i) => json.replaceAll(seat.id, `seat ${i}`),
     JSON.stringify([moves, game.seats, game.drawPile, game.discard]),
