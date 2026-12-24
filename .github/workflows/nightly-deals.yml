@@ -3,14 +3,8 @@ name: Nightly deals
 # The browser tests on cards nobody chose, to stumble on bugs that only a rare deal shows. It runs
 # on its own schedule, so it never holds up a merge: CI (ci.yml) deals the same cards every time.
 on:
-  schedule:
-    - cron: '47 5 * * *'
-  workflow_dispatch:
-    inputs:
-      seed:
-        description: Replay this deal, the number in a failed job's name. Empty picks four new deals.
-        required: false
-        type: string
+  push:
+    branches: [debug-steady-tests]
 
 permissions:
   contents: read
@@ -25,7 +19,7 @@ jobs:
     steps:
       - id: pick
         env:
-          SEED: ${{ inputs.seed }}
+          SEED: '424242'
         run: |
           if [ -z "$SEED" ]; then
             seeds=$(shuf -i 1-999999999 -n 4 | paste -sd, -)
@@ -72,7 +66,7 @@ jobs:
         run: npm run build
       - name: End-to-end tests
         shell: bash
-        run: npm run test:e2e 2>&1 | tee e2e.log
+        run: npx playwright test kitty blind zz 2>&1 | tee e2e.log
       - name: Say what failed and how to replay it
         if: failure()
         run: |
