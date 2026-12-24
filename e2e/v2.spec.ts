@@ -131,7 +131,8 @@ test('v2 keeps a question and the log in view on a computer', async ({ page, isM
       const ask = await box(panel)
       const buttons = await page.locator(`${panel} button`).all()
       for (const card of await page.locator('.player-hand button.card').all()) {
-        await card.hover()
+        // On its left strip, the part the next card leaves in view.
+        await card.hover({ ...CLICK, position: { x: 20, y: 40 } })
         // Past the card's 0.12 s lift.
         await page.waitForTimeout(200)
         for (const button of buttons) {
