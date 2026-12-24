@@ -126,6 +126,27 @@ test('a double-click plays the card once', async () => {
   }
 })
 
+test('after a press elsewhere, such as Cancel, the same card answers at once', async () => {
+  // Time stands still, so the second click could never pass for a late one.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const onPlay = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <>
+        <PlayerHand cards={HAND} onPlay={onPlay} />
+        <button type="button">Cancel</button>
+      </>,
+    )
+    await user.click(cardButton('burn'))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(cardButton('burn'))
+    expect(onPlay).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test('a quick extra tap plays the card once, and a later tap may try again', () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   try {

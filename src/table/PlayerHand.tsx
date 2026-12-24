@@ -130,11 +130,17 @@ export function PlayerHand({
   }
 
   useEffect(() => {
-    const onKey = () => {
+    // Input outside the hand, such as Cancel, ends a double-click: the next press is meant.
+    const onOther = (event: Event) => {
+      if (!root.current?.contains(event.target as Node)) lastPlay.current = null
+    }
+    const onKey = (event: globalThis.KeyboardEvent) => {
       lastInput.current = 'key'
+      onOther(event)
     }
     const onPointer = (event: PointerEvent) => {
       lastInput.current = event.pointerType === 'mouse' ? 'mouse' : 'touch'
+      onOther(event)
     }
     document.addEventListener('keydown', onKey, true)
     document.addEventListener('pointerdown', onPointer, true)
