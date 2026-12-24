@@ -36,9 +36,6 @@ export interface Rig {
   deal?: { nickname: string; effects: string[] }[]
   emptyDraw?: boolean
   windowMs?: number
-  choiceMs?: number
-  faceUpChoiceMs?: number
-  ownChoiceMs?: number
   kittyMs?: number
 }
 
@@ -47,6 +44,30 @@ export async function rigGame(request: APIRequestContext, rig: Rig): Promise<voi
   const reply = await request.post('/__e2e/rig', { data: rig })
   expect(reply.status(), await reply.text()).toBe(204)
   expect(new URL(reply.url()).hostname).toBe('127.0.0.1')
+}
+
+// The game's clock stands still, so a window, a pick or a turn stays open until a test lets it run
+// out here. Waits for the server to reach that phase first, since a play may still be on its way.
+export async function runOut(
+  request: APIRequestContext,
+  phase: 'window' | 'choice',
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const reply = await request.post('/__e2e/pass', { data: { phase } })
+        return reply.status() === 204 ? 'ran out' : reply.text()
+      },
+      { timeout: 15_000 },
+    )
+    .toBe('ran out')
+}
+
+// Lets the game run to the next kitty's move or the end of a window, but never past a person.
+// Returns the room's version, which goes up with every move.
+export async function runKitties(request: APIRequestContext): Promise<string> {
+  const reply = await request.post('/__e2e/pass', { data: { phase: 'kitties' } })
+  return reply.headers()['x-room-version']
 }
 
 export function newContextLike(
@@ -114,7 +135,7 @@ export async function touchDrag(
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: Point[]) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
   await touch('touchStart', [start])
-  await page.waitForTimeout(600)
+  await expect(page.locator('.hand[data-dragging]')).toBeVisible()
   const steps = 8
   for (let k = 1; k <= steps; k++) {
     await touch('touchMove', [

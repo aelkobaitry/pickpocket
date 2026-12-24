@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
+import { settled } from './layout.ts'
 import {
   guard,
   handDragPoints,
@@ -69,7 +70,7 @@ test('a card dragged to a new place in your hand stays there after a reload', as
     if (!touch) {
       // The hand fans out under the pointer, so measure once it has.
       await hand.locator('button.card').first().hover()
-      await mover.waitForTimeout(400)
+      await settled(mover)
     }
     const { start: grab, end } = await handDragPoints(mover, 0, [2, 3])
     const drag = touch ? touchDrag : mouseDrag

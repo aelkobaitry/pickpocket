@@ -4,20 +4,23 @@ import { previewView } from '../src/preview/previewGame.ts'
 import type { Size } from './layout.ts'
 import {
   DESKTOP_SIZES,
+  MOTION_LOOP_MS,
   PHONE_SIZES,
   audit,
   cardArt,
   circle,
   facesFit,
+  frameByFrame,
   frontCards,
   motionClear,
   phoneLayout,
   readyCards,
   seatMarks,
+  settled,
   tableChecks,
   tableShape,
 } from './layout.ts'
-import { guard, newContextLike, resetRoom, rigGame, screenshot } from './support.ts'
+import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
 // The v2 look, behind ?ui=v2. Every other spec runs without the flag, on the current look.
 let unexpected: string[] = []
@@ -129,6 +132,7 @@ test('v2 keeps a question and the log in view on a computer', async ({ page, isM
       await page.goto(`/?preview=${mode}&ui=v2`)
       const panel = mode === 'pair' || mode === 'target' ? '.play-prompt' : '.window-panel'
       await expect(page.locator(panel)).toBeVisible()
+      await settled(page)
       const ask = await box(panel)
       const hand = await box('.player-hand .hand')
       let raised = 0
@@ -179,13 +183,10 @@ test('v2 cards fly over the table without covering anything', async ({ page, isM
   const problems: string[] = []
   for (const size of isMobile ? PHONE_SIZES.slice(1) : DESKTOP_SIZES.slice(2, 3)) {
     await page.setViewportSize(size)
-    await page.goto('/?preview=motion&ui=v2')
-    await expect(page.locator('.table-frame')).toBeVisible()
-    for (let i = 0; i < 18; i++) {
-      await page.waitForTimeout(450)
-      problems.push(...(await audit(page, size, tableChecks(3, false, 0))))
+    await frameByFrame(page, '/?preview=motion&ui=v2', MOTION_LOOP_MS, async () => {
+      problems.push(...(await audit(page, size, tableChecks(3, false, 0), { moving: true })))
       problems.push(...(await motionClear(page, size)))
-    }
+    })
   }
   expect([...new Set(problems)]).toEqual([])
 })
@@ -293,9 +294,15 @@ test('someone on v2 and someone without it play in the same game', async ({
     await expect(old.locator('.table-turn')).toContainText(`${moverName}’s turn`)
 
     await expect(mover.locator('.status-title')).toHaveText('Your turn', SOON)
-    await rigGame(request, { give: [{ nickname: moverName, effect: 'take-random' }] })
-    const burgle = mover.locator('.player-hand button.card[data-kind="burgle"]').first()
-    await expect(burgle).toBeVisible(SOON)
+    // Mid-hand, right under the question it asks, so it rises towards the Cancel button.
+    const shields = (n: number) => Array.from({ length: n }, () => 'shield')
+    await rigGame(request, {
+      deal: [{ nickname: moverName, effects: [...shields(3), 'take-random', ...shields(4)] }],
+    })
+    const dealt = mover.locator('.player-hand button.card')
+    await expect(dealt.and(mover.locator('[data-effect="shield"]'))).toHaveCount(7, SOON)
+    const burgle = dealt.and(mover.locator('[data-kind="burgle"]'))
+    await expect(burgle).toHaveCount(1)
     if (touch) {
       await burgle.tap(CLICK)
       await expect(mover.locator('.hand-detail')).toBeVisible()
@@ -320,9 +327,10 @@ test('someone on v2 and someone without it play in the same game', async ({
     await expect(old.locator('.table-turn')).toContainText(`${moverName}’s turn`)
     await screenshot(mover, testInfo, 'v2-game-window')
     await screenshot(old, testInfo, 'v2-game-window-old')
+    await runOut(request, 'window')
 
     const pick = mover.locator('.choice-panel[data-mine]')
-    await expect(pick).toBeVisible({ timeout: 40_000 })
+    await expect(pick).toBeVisible(SOON)
     await pick.locator('.blind-cards button.card').nth(0).click(CLICK)
     await pick.locator('.blind-cards button.card').nth(2).click(CLICK)
     await screenshot(mover, testInfo, 'v2-game-pick')

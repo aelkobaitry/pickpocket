@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, rigGame, screenshot } from './support.ts'
+import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
 // A Burgle played with a Dual Wield is turned back on its player by the target's Counterattack.
 let unexpected: string[] = []
 
 const SOON = { timeout: 30_000 }
 const LATER = { timeout: 60_000 }
-// Long enough to answer after the 5 s heartbeat that tells a browser without Realtime of a window.
+// Long enough that a browser held up between polls doesn't count the window down to 0:00.
 const WINDOW_MS = 20_000
 // A click otherwise waits for the whole test's timeout, and then the report can't say which one.
 const CLICK = { timeout: 15_000 }
@@ -132,9 +132,11 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
       await expect(player.locator('.window-panel')).toHaveAttribute('data-state', 'turned', SOON)
     }
     await screenshot(mover, testInfo, 'table-counter-turned')
+    await runOut(request, 'window')
 
     await expect(mover.locator('.window-panel')).toHaveCount(0, LATER)
     await expect(mover.getByRole('log')).toContainText('was turned back on you', SOON)
+    await runOut(request, 'choice')
     for (const player of players) {
       await expect(player.locator('.player-hand [data-ready]')).toHaveCount(0, SOON)
     }

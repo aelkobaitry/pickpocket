@@ -1,14 +1,13 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, rigGame, screenshot } from './support.ts'
+import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
 // A targeted card is cancelled by its target, and a third player cancels the cancel.
 let unexpected: string[] = []
 
 const SOON = { timeout: 30_000 }
 const LATER = { timeout: 60_000 }
-// Without Realtime a browser hears of a new window on the 5 s heartbeat, so the test lengthens
-// the window to leave time to answer it after that.
+// Long enough that a browser held up between polls doesn't count the window down to 0:00.
 const WINDOW_MS = 20_000
 
 test.beforeEach(async ({ page, request }) => {
@@ -129,7 +128,9 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
     }
 
     // Two cancels leave the card standing, so it takes cards once the window closes.
+    await runOut(request, 'window')
     await expect(mover.locator('.window-panel')).toHaveCount(0, LATER)
+    await runOut(request, 'choice')
     await expect(mover.getByRole('log')).toContainText(`You took `, SOON)
     for (const player of players) {
       await expect(player.locator('.player-hand [data-ready]')).toHaveCount(0, SOON)

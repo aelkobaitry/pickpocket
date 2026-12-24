@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
+import { settled } from './layout.ts'
 import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
 
 // Three browsers start a game and a fourth joins during it, but only on the local server.
@@ -134,6 +135,7 @@ test('a big hand fits a narrow phone', async ({ page }, testInfo) => {
   await page.goto('/?preview=hand')
   const cards = page.getByRole('group', { name: 'Your hand' }).locator('button.card')
   await expect(cards).toHaveCount(20)
+  await settled(page)
   for (const box of await Promise.all((await cards.all()).map((card) => card.boundingBox()))) {
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(360)
@@ -154,6 +156,7 @@ test('a hand too big for a narrow phone scrolls sideways in its own row', async 
   expect(await hand.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   const last = cards.last()
   await last.scrollIntoViewIfNeeded()
+  await settled(page)
   const box = (await last.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(360)

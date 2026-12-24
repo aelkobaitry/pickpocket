@@ -15,6 +15,7 @@ const NAMES = { a: 'Fox', b: 'Owl', c: 'Cat' }
 // told to finish.
 let finishing: (() => void)[] = []
 beforeEach(() => {
+  vi.useFakeTimers()
   finishing = []
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
     DOMRect.fromRect({ x: 20, y: 30, width: 40, height: 56 }),
@@ -27,6 +28,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   delete (Element.prototype as { animate?: unknown }).animate
 })
@@ -35,7 +37,7 @@ async function landAll() {
   await act(async () => {
     for (let round = 0; round < 6; round++) {
       finishing.splice(0).forEach((done) => done())
-      await new Promise((resolve) => setTimeout(resolve, 200))
+      await vi.advanceTimersByTimeAsync(200)
     }
   })
 }
@@ -320,18 +322,18 @@ test('an explosion burst plays out after the burned cards land', async () => {
     ),
   )
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, BANNER_LEAD_MS + 200))
+    await vi.advanceTimersByTimeAsync(BANNER_LEAD_MS + 200)
   })
   expect(document.querySelectorAll('.motion-card')).toHaveLength(1)
   expect(document.querySelector('.motion-burst')).not.toBeNull()
   await act(async () => {
     finishing.splice(0).forEach((done) => done())
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await vi.advanceTimersByTimeAsync(50)
   })
   // The card has landed, but the burst is still fading.
   expect(document.querySelector('.motion-burst')).not.toBeNull()
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, BURST_MS))
+    await vi.advanceTimersByTimeAsync(BURST_MS)
   })
   expect(document.querySelector('.motion-burst')).toBeNull()
   expect(document.querySelectorAll('.motion-card')).toHaveLength(0)

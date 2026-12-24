@@ -5,6 +5,7 @@ import { createSql } from '../db.js'
 import * as endpoints from '../endpoints.js'
 import { HIDDEN_HEADER } from '../../src/live/protocol.js'
 import { serve } from '../http.js'
+import { fixChance } from './chance.js'
 
 export const DATABASE_URL = process.env.DATABASE_URL
 
@@ -13,13 +14,14 @@ export interface TestDatabase {
   admin: Sql
   name: string
   reset(): Promise<void>
+  resetChance(): void
   drop(): Promise<void>
 }
 
 // Each test file gets its own database, so files can run in parallel.
 export async function createTestDatabase(): Promise<TestDatabase> {
   const admin = createSql(DATABASE_URL!, { max: 2 })
-  const name = `pickpocket_test_${process.pid}_${Math.floor(Math.random() * 1e9)}`
+  const name = `pickpocket_test_${crypto.randomUUID().replaceAll('-', '')}`
   await admin.unsafe(`create database ${name}`)
   for (const role of ['anon', 'authenticated', 'service_role']) {
     await admin.unsafe(`do $$ begin create role ${role} nologin;
@@ -34,11 +36,14 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     .sort()) {
     await sql.file(joinPath(dir, file))
   }
+  const resetChance = fixChance()
   return {
     sql,
     admin,
     name,
+    resetChance,
     async reset() {
+      resetChance()
       await sql`delete from people`
       await sql`update rooms set version = 0, game = null, seat_names = null, game_number = 0`
     },
