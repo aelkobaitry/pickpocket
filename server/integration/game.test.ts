@@ -8,8 +8,8 @@ import {
   it,
   onTestFailed,
 } from 'vitest'
-import { cardDef } from '../../src/game/index.js'
-import type { PlayerView } from '../../src/game/index.js'
+import { cardDef, LOG_MAX } from '../../src/game/index.js'
+import type { GameState, PlayerView } from '../../src/game/index.js'
 import type { RoomView } from '../../src/live/protocol.js'
 import { clock } from '../cycle.js'
 import { call, createTestDatabase, DATABASE_URL, joinAs } from './harness.js'
@@ -529,6 +529,48 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     expect(cleared.room).toMatchObject({ seatNames: null, gameNumber: 1 })
     expect(await storedRoom()).toMatchObject({ game: null, seat_names: null })
     expect(await statusOf(watcher.id)).toBe('seated')
+  })
+
+  it('keeps nobody and no game once everyone has closed the tab, from the next visit on', async () => {
+    const empty = async () => {
+      expect(await storedRoom()).toMatchObject({ game: null, seat_names: null })
+      expect(await db.sql`select id from people`).toHaveLength(0)
+    }
+    const everyoneGone = () =>
+      db.sql`update people set last_seen = statement_timestamp() - interval '1 hour'`
+
+    await joinAs(db.sql, 'ace')
+    await joinAs(db.sql, 'bea')
+    await everyoneGone()
+    expectOk(await call(db.sql, 'view'))
+    await empty()
+
+    await startWith('ace', 'bea', 'cy')
+    await joinAs(db.sql, 'late')
+    await everyoneGone()
+    t += 60 * 60 * 1000
+    expectOk(await call(db.sql, 'view'))
+    await empty()
+
+    await finishGame(await startWith('ace', 'bea', 'cy'))
+    expect((await storedRoom()).game).not.toBeNull()
+    await everyoneGone()
+    expectOk(await call(db.sql, 'view'))
+    await empty()
+  })
+
+  it('stores only the end of a long log, and tells browsers how much is missing', async () => {
+    const players = await startWith('ace', 'bea', 'cy', 'dee', 'eve', 'fay')
+    await finishGame(players)
+    const { game } = (await storedRoom()) as { game: GameState }
+    expect(game.logStart).toBeGreaterThan(0)
+    expect(game.log.length).toBeLessThanOrEqual(LOG_MAX)
+    expect(game.log[0].type).toBe('turn')
+    expect(game.log.at(-1)!.type).toBe('over')
+
+    const view = await gameOf(players[0])
+    expect(view.logStart).toBe(game.logStart)
+    expect(view.log).toHaveLength(game.log.length)
   })
 
   it('turns a card back with a counter sent through the action endpoint', async () => {

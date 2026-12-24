@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { canDouble, needsSecondTarget } from '../game/index.js'
+import { canDouble, logEnd, needsSecondTarget } from '../game/index.js'
 import type { PlayerView } from '../game/index.js'
 import type { ClientAction } from '../live/index.js'
 import { useRoom } from '../room/context.ts'
@@ -38,7 +38,7 @@ export function usePlay(game: PlayerView): PlayControls {
   const [sending, setSending] = useState(false)
   const busy = useRef(false)
   // Every play adds to the log, so its length tells one moment of the game from the next.
-  const at = game.log.length
+  const at = logEnd(game)
   // After a play is accepted the old view still shows the card until the new one arrives.
   const ready = canPlay(game) && !sending && sent !== at
 

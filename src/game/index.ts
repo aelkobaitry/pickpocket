@@ -1,6 +1,7 @@
 export * from './cards.js'
 export * from './deck.js'
 export * from './engine.js'
+export * from './log.js'
 export * from './rng.js'
 export * from './types.js'
 export * from './view.js'

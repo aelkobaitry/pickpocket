@@ -61,7 +61,8 @@ export function Table({
   const yourTurn =
     !!seating.you && game.you !== null && game.turn.seat === game.you && game.phase.kind !== 'over'
   // Each of your turns, extra ones too, starts the glow's pulse again.
-  const yourTurns = game.log.filter((e) => e.type === 'turn' && e.seat === game.you).length
+  const lastTurn = game.log.findLastIndex((e) => e.type === 'turn' && e.seat === game.you)
+  const yourTurnKey = lastTurn < 0 ? 'none' : (game.logStart ?? 0) + lastTurn
   const needsYou = [
     !!ready?.length && 'answer',
     game.phase.kind === 'play' && !!seating.turn?.you && 'play',
@@ -107,7 +108,7 @@ export function Table({
       <TableFrame
         inert={viewing}
         header={header}
-        aura={<TurnAura key={yourTurns} on={yourTurn} />}
+        aura={<TurnAura key={yourTurnKey} on={yourTurn} />}
         opponents={seating.opponents.map((seat) => (
           <Seat
             key={seat.id}

@@ -30,6 +30,19 @@ A trigger refuses a seventh `seated` row per room. The server checks first and r
 
 Access: row-level security on for every table with no policies, and `anon`, `authenticated` and `service_role` have every privilege revoked on the tables, the sequence and the trigger function (Supabase grants new public objects to them by default). The server connects as `postgres`, which owns the tables, so RLS doesn't apply to it; it never goes through the Data API. Never `force row level security`. The tables are in no publication, so Realtime can't stream their rows. `supabase/tests/01_tables.sql` fails if any table, column, sequence or function in `public` becomes reachable by those roles, or if a `public` table is added to a publication.
 
+## Space
+
+The database is on Supabase's free plan, so a room keeps only what a live game needs:
+
+- **Game.** One row, overwritten by every save: no history, no copy per move. Its log is cut as it grows (`trimLog`, see Log in `docs/design/engine.md`). A full table's game is at most about 10 KB of JSON, under 3 KB as Postgres stores it; before the cut (T-62) it was 25 KB and 5 KB.
+- **People.** About 110 bytes a row, 50 rows at most, deleted when they leave or go quiet (see Presence). Kitties go with the last person.
+- **Everyone closed the tab.** No request comes, so the last game and its people wait, a few KB, until anyone next opens the page. That one request plays the game out, deletes everyone stale and clears the game. No timer does it: one room can leave only one room's worth behind.
+- **Broadcasts** go over REST without `persist`, so Realtime stores nothing in `realtime.messages`.
+
+What fills the free plan first is data sent out of the database, not space: every `view`, `heartbeat` and `tick` reads the whole game.
+
+**With several rooms** (a later version), the visit that clears a dead room may never come, since nobody opens an old code. Creating a room must then also delete every room where no person has been seen for a while (`people` goes with it, by the foreign key), which keeps what is left behind bounded without a scheduled job. It needs a rule for when a room is dead, an index on `people (room_id, last_seen)` if there are many, and a room id in place of `'main'` in `cycle.ts`, the broadcast topic and the browser's channel.
+
 ## Migrations
 
 Migrations reach production through the Supabase GitHub integration when a PR merges to `main` (its "Deploy to production" option). The integration finds `supabase/migrations/` through its working-directory setting (the repo root here); `supabase/config.toml` marks that folder as a Supabase project. Never add a `[remotes]` entry for the production project to `config.toml`: with one, the rest of `config.toml` (auth, API and other settings) is pushed to production on merge, over what is set in the dashboard. The Vercel build must not also apply migrations: no `supabase db push` or migration step in `npm run build` or a deploy hook.
@@ -79,7 +92,7 @@ So only the first `tick` at a deadline saves. The others either read after that 
 2. Read the room's `people` with the same two staleness flags; authenticate; `update people set last_seen = statement_timestamp() where id = $me`.
 3. `game = advance(game, now)`, then the presence rules below, then the request's own change (`applyAction`, join, leave, start). A refused `join`, `leave` or `start` rolls back and saves nothing. A refused `action` (`403 not-playing` or an engine error, `409 {error}`) changes nothing itself, but the attempt still saves what advance and presence changed and answers the refusal after the commit (see Actions, tick and presence).
 4. If nothing changed, commit and return the current `version`.
-5. Otherwise `update rooms set game = $game, seat_names = $names, version = version + 1, updated_at = now() where id = 'main' and version = $read returning version`, then the `people` writes (deletes, `left` changes, demotions back to `waiting` of seats past the 6-seat cap, promotions, then a joiner's insert, so a seated joiner's `seat_order` comes after anyone promoted in the same save), then commit. Under the lock the version always matches; the compare stays as an assertion.
+5. Otherwise cut a long log (`trimLog`), then `update rooms set game = $game, seat_names = $names, version = version + 1, updated_at = now() where id = 'main' and version = $read returning version`, then the `people` writes (deletes, `left` changes, demotions back to `waiting` of seats past the 6-seat cap, promotions, then a joiner's insert, so a seated joiner's `seat_order` comes after anyone promoted in the same save), then commit. Under the lock the version always matches; the compare stays as an assertion.
 6. Zero rows from step 5, or SQLSTATE `40P01` (deadlock) or `40001` (serialization failure) anywhere: roll back and rerun from step 1, up to 3 retries, then `503 {error: 'busy'}`. Steps 2-4 are pure given the rows, the flags and `now`, so a rerun is safe.
 7. After commit, broadcast the new version (see Realtime).
 

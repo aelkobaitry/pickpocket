@@ -1,3 +1,4 @@
+import { logEnd } from '../game/index.js'
 import type { Card, LogEntry, PlayerView } from '../game/index.js'
 
 // Where a card is on the table. A seat that is you means your hand.
@@ -30,8 +31,9 @@ const seatSpot = (seat: string): Spot => ({ at: 'seat', seat })
 // The steps that show how the table got from one view to the next, from the log entries added in
 // between. Only what the newer view lets this viewer see is used.
 export function motionSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
-  if (prev.you !== next.you || !continues(prev.log, next.log)) return []
-  const added = next.log.slice(prev.log.length)
+  if (prev.you !== next.you || !continues(prev, next)) return []
+  const start = logEnd(prev) - (next.logStart ?? 0)
+  const added = next.log.slice(start)
   const raised = raisedShields(prev, next)
   const steps: MotionStep[] = raised.length > 0 ? [{ kind: 'move', flights: raised }] : []
   if (added.length === 0) return steps
@@ -60,7 +62,6 @@ export function motionSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
     steps.push({ kind: 'move', flights: shieldsDropped })
   }
 
-  const start = prev.log.length
   for (let i = 0; i < added.length; i++) {
     const entry = added[i]
     switch (entry.type) {
@@ -109,13 +110,17 @@ export function motionSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
   return steps
 }
 
+type Logged = Pick<PlayerView, 'log' | 'logStart'>
+
 // The newer log carries on from the older one, so its new entries are what happened in between.
-export function continues(prev: readonly LogEntry[], next: readonly LogEntry[]): boolean {
-  if (next.length < prev.length) return false
-  if (prev.length === 0) return true
-  const a = prev[prev.length - 1]
-  const b = next[prev.length - 1]
-  return a.at === b.at && a.type === b.type
+// Not when the newer one has dropped entries this browser never saw.
+export function continues(prev: Logged, next: Logged): boolean {
+  const seen = logEnd(prev) - (next.logStart ?? 0)
+  if (seen < 0 || next.log.length < seen) return false
+  if (prev.log.length === 0) return seen === 0
+  const a = prev.log[prev.log.length - 1]
+  const b = next.log[seen - 1]
+  return b !== undefined && a.at === b.at && a.type === b.type
 }
 
 function draw(seat: string, you: string | null, drawn: Card[]): Flight {

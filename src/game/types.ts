@@ -173,6 +173,8 @@ export interface GameState {
   phase: Phase
   rng: RngState
   log: LogEntry[]
+  // Entries dropped from the start of log (trimLog); left out until the first cut.
+  logStart?: number
   finishOrder: string[][]
 }
 

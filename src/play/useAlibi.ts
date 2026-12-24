@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { logEnd } from '../game/index.js'
 import type { PlayerView } from '../game/index.js'
 import { useRoom } from '../room/context.ts'
 import {
@@ -39,7 +40,7 @@ export function useAlibi(game: PlayerView): AlibiControls {
   const [sending, setSending] = useState(false)
   const busy = useRef(false)
   // Every cancel and every play adds to the log, so its length tells one window from the next.
-  const at = game.log.length
+  const at = logEnd(game)
   const latest = useRef(at)
   useEffect(() => {
     latest.current = at
