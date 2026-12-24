@@ -856,8 +856,17 @@
     outline: none;
   }
 
-  .over-place {
+  .over-place,
+  .window-badge {
     text-shadow: none;
+  }
+
+  .blind-row-label {
+    text-align: center;
+  }
+
+  .blind-cards {
+    justify-content: safe center;
   }
 
   @media (max-width: 767px) {
