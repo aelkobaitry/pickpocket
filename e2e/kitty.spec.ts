@@ -107,6 +107,9 @@ async function lobbyFits(page: Page, testInfo: TestInfo, look: string): Promise<
         touch: !!testInfo.project.use.isMobile,
       })),
     )
+    for (const remove of await page.locator('.kitty-remove').all()) {
+      await remove.click({ ...CLICK, trial: true })
+    }
     await screenshot(page, testInfo, `kitty-${look}-lobby-${size.width}x${size.height}`)
   }
   await page.setViewportSize(usual)

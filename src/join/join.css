@@ -141,7 +141,7 @@
   cursor: pointer;
 }
 
-.button:hover:not(:disabled) {
+.button:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--card-shade);
 }
 
@@ -154,7 +154,7 @@
   background: var(--wood-light);
 }
 
-.button:disabled {
+.button:is(:disabled, [aria-disabled='true']) {
   opacity: 0.65;
   cursor: default;
 }

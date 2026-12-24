@@ -1,11 +1,12 @@
+import { useRef } from 'react'
 import type { RoomView } from '../live/index.js'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
 import { useHowToPlay } from '../rules/useHowToPlay.tsx'
+import { AddKitty } from './AddKitty.tsx'
 import { RemoveKitty } from './RemoveKitty.tsx'
 import { countsText, describeLobby, youText } from './lobbyText.ts'
 import type { LobbySummary } from './lobbyText.ts'
 import { useKitties } from './useKitties.ts'
-import type { KittyControls } from './useKitties.ts'
 import { useLeave } from './useLeave.ts'
 import { useStart } from './useStart.ts'
 
@@ -16,6 +17,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
   const { leaving, error: leaveError, leave } = useLeave()
   const { pending, error: startError, start, clearError } = useStart(view.version)
   const kitties = useKitties(view.version)
+  const add = useRef<HTMLButtonElement>(null)
   const busy = pending || leaving || kitties.pending
   const rules = useHowToPlay()
 
@@ -30,8 +32,18 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
         <section className="panel" aria-labelledby="lobby-heading" data-status={you.status}>
           <h2 id="lobby-heading">Lobby</h2>
           <p className="outcome">{youText(you)}</p>
-          <SeatList lobby={lobby} kitties={kitties} busy={busy} />
-          <p className="table-counts">{countsText(lobby)}</p>
+          <SeatList
+            lobby={lobby}
+            busy={busy}
+            onRemove={(id) => {
+              clearError()
+              void kitties.remove(id)
+              add.current?.focus()
+            }}
+          />
+          <p className="table-counts" aria-live="polite">
+            {countsText(lobby)}
+          </p>
         </section>
         <section className="panel lobby-actions" aria-label="Game">
           {lobby.isHost ? (
@@ -54,17 +66,14 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
               >
                 {pending ? 'Starting…' : 'Start the game'}
               </button>
-              <button
-                type="button"
-                className="button"
-                disabled={!lobby.canAddKitty || busy}
-                onClick={() => {
+              <AddKitty
+                ref={add}
+                off={!lobby.canAddKitty || busy}
+                onAdd={() => {
                   clearError()
                   void kitties.add()
                 }}
-              >
-                Add kitty
-              </button>
+              />
             </>
           ) : (
             <>
@@ -100,11 +109,11 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
 
 interface SeatListProps {
   lobby: LobbySummary
-  kitties: KittyControls
   busy: boolean
+  onRemove: (id: string) => void
 }
 
-function SeatList({ lobby, kitties, busy }: SeatListProps) {
+function SeatList({ lobby, busy, onRemove }: SeatListProps) {
   if (lobby.seated.length === 0) return <p>Nobody has sat down yet.</p>
   return (
     <ol className="lobby-seats" aria-label="Seated">
@@ -116,11 +125,7 @@ function SeatList({ lobby, kitties, busy }: SeatListProps) {
           {person.away && <span className="tag">away</span>}
           {person.kitty && <span className="tag">kitty</span>}
           {person.kitty && lobby.isHost && (
-            <RemoveKitty
-              kitty={person}
-              disabled={busy}
-              onRemove={(id) => void kitties.remove(id)}
-            />
+            <RemoveKitty kitty={person} disabled={busy} onRemove={onRemove} />
           )}
         </li>
       ))}

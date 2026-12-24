@@ -1,12 +1,13 @@
+import { useRef } from 'react'
 import type { CSSProperties } from 'react'
 import type { RoomView } from '../live/index.js'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
 import { useHowToPlay } from '../rules/useHowToPlay.tsx'
+import { AddKitty } from '../lobby/AddKitty.tsx'
 import { RemoveKitty } from '../lobby/RemoveKitty.tsx'
 import { countsText, describeLobby, youText } from '../lobby/lobbyText.ts'
 import type { LobbySummary } from '../lobby/lobbyText.ts'
 import { useKitties } from '../lobby/useKitties.ts'
-import type { KittyControls } from '../lobby/useKitties.ts'
 import { useLeave } from '../lobby/useLeave.ts'
 import { useStart } from '../lobby/useStart.ts'
 import { LOBBY_RING, hereText, lobbyPlaces } from './lobbyPlaces.ts'
@@ -18,6 +19,7 @@ export function LobbyV2({ view, you }: { view: RoomView; you: You }) {
   const { leaving, error: leaveError, leave } = useLeave()
   const { pending, error: startError, start, clearError } = useStart(view.version)
   const kitties = useKitties(view.version)
+  const add = useRef<HTMLButtonElement>(null)
   const busy = pending || leaving || kitties.pending
   const rules = useHowToPlay()
 
@@ -25,7 +27,15 @@ export function LobbyV2({ view, you }: { view: RoomView; you: You }) {
     <>
       <main className="app-shell stone join-screen lobby lobby-round" inert={rules.open}>
         <div className="lobby-table">
-          <SeatList lobby={lobby} kitties={kitties} busy={busy} />
+          <SeatList
+            lobby={lobby}
+            busy={busy}
+            onRemove={(id) => {
+              clearError()
+              void kitties.remove(id)
+              add.current?.focus()
+            }}
+          />
           <section className="panel lobby-actions" aria-labelledby="lobby-heading">
             <h1 id="lobby-heading">
               <span className="visually-hidden">Lobby:</span> {hereText(lobby)}
@@ -35,7 +45,10 @@ export function LobbyV2({ view, you }: { view: RoomView; you: You }) {
             <p className={you.status === 'seated' ? 'visually-hidden' : 'outcome'}>
               {youText(you)}
             </p>
-            <p className={lobby.waiting + lobby.watching === 0 ? 'visually-hidden' : undefined}>
+            <p
+              aria-live="polite"
+              className={lobby.waiting + lobby.watching === 0 ? 'visually-hidden' : undefined}
+            >
               {countsText(lobby)}
             </p>
             {lobby.isHost ? (
@@ -54,17 +67,14 @@ export function LobbyV2({ view, you }: { view: RoomView; you: You }) {
                 >
                   {pending ? 'Starting…' : 'Start the game'}
                 </button>
-                <button
-                  type="button"
-                  className="button lobby-add"
-                  disabled={!lobby.canAddKitty || busy}
-                  onClick={() => {
+                <AddKitty
+                  ref={add}
+                  off={!lobby.canAddKitty || busy}
+                  onAdd={() => {
                     clearError()
                     void kitties.add()
                   }}
-                >
-                  Add kitty
-                </button>
+                />
               </>
             ) : (
               <>
@@ -104,11 +114,11 @@ export function LobbyV2({ view, you }: { view: RoomView; you: You }) {
 
 interface SeatListProps {
   lobby: LobbySummary
-  kitties: KittyControls
   busy: boolean
+  onRemove: (id: string) => void
 }
 
-function SeatList({ lobby, kitties, busy }: SeatListProps) {
+function SeatList({ lobby, busy, onRemove }: SeatListProps) {
   const { seated, you, host } = lobby
   const mine = Math.max(
     0,
@@ -137,11 +147,7 @@ function SeatList({ lobby, kitties, busy }: SeatListProps) {
             {person.away && <span className="tag">away</span>}
             {person.kitty && <span className="tag">kitty</span>}
             {person.kitty && lobby.isHost && (
-              <RemoveKitty
-                kitty={person}
-                disabled={busy}
-                onRemove={(id) => void kitties.remove(id)}
-              />
+              <RemoveKitty kitty={person} disabled={busy} onRemove={onRemove} />
             )}
           </li>
         )

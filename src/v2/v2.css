@@ -152,7 +152,7 @@
     border-radius: 12px;
   }
 
-  .button:hover:not(:disabled) {
+  .button:hover:not(:disabled, [aria-disabled='true']) {
     color: var(--on-felt);
     background: var(--quiet);
   }
@@ -410,6 +410,8 @@
 
   .lobby-actions .lobby-add {
     width: min(100%, 15rem);
+    color: var(--on-felt);
+    background: var(--quiet);
   }
 
   /* Over the middle of the kitty's cards, so the seat takes no more room. */
@@ -417,6 +419,8 @@
     position: absolute;
     top: calc(var(--card-w-small) * 1.05 - 22px);
     left: calc(50% - 22px);
+    /* The panel's top padding lies over the seat across from you. */
+    z-index: 2;
     margin: 0;
     color: var(--on-felt);
   }

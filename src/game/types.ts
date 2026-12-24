@@ -14,7 +14,7 @@ export interface GameConfig extends DeckConfig {
   // A pick from your own hand, such as which card to give up, is worth thinking over.
   ownChoiceMs: number
   botDelayMs: number
-  // The longest a kitty takes; on a shorter timer it takes half (kittyDelay).
+  // The longest a kitty takes; on a shorter timer it takes half.
   kittyMs: number
 }
 
