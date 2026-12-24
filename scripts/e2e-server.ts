@@ -127,7 +127,7 @@ function fingerprint(game: GameState): string {
     JSON.stringify([moves, game.seats, game.drawPile, game.discard]),
   )
   const hash = createHash('sha256').update(text).digest('hex').slice(0, 12)
-  return `game ${hash}, ${moves.length} log entries`
+  return `game ${hash}, ${(game.logStart ?? 0) + moves.length} log entries`
 }
 
 // Test-only: empties the room so each spec file starts from the same state. It never exists in api/.
