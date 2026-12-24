@@ -23,6 +23,8 @@ import { guard, newContextLike, resetRoom, rigGame, screenshot } from './support
 let unexpected: string[] = []
 
 const SOON = { timeout: 15_000 }
+// A click otherwise waits for the whole test's timeout, and then the report can't say which one.
+const CLICK = { timeout: 15_000 }
 const GLOW = '158, 92, 255'
 
 test.beforeEach(({ page }) => {
@@ -37,6 +39,7 @@ test.afterEach(() => {
 // A laptop's short windows as well as the usual sizes.
 const COMPUTERS: Size[] = [
   ...DESKTOP_SIZES,
+  { name: 'laptop 1024x600', width: 1024, height: 600 },
   { name: 'laptop 1280x620', width: 1280, height: 620 },
   { name: 'laptop 1366x650', width: 1366, height: 650 },
   { name: 'laptop 1536x730', width: 1536, height: 730 },
@@ -111,10 +114,34 @@ for (const mode of PREVIEWS) {
   })
 }
 
+test('v2 keeps a question and the log in view on a computer', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'the enlarged card follows a mouse')
+  const problems: string[] = []
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!
+  for (const size of COMPUTERS) {
+    await page.setViewportSize(size)
+    for (const mode of ['window', 'counter', 'pair']) {
+      await page.goto(`/?preview=${mode}&ui=v2`)
+      await page.locator('.player-hand button.card').nth(3).hover()
+      await expect(page.locator('.hand-detail')).toBeVisible()
+      const card = await box('.hand-detail > .card')
+      const ask = await box(mode === 'pair' ? '.play-prompt' : '.window-panel')
+      if (card.x + card.width > ask.x) problems.push(`${size.name}: a card covers the ${mode}`)
+      if (card.x < 0 || card.y < 0) problems.push(`${size.name}: the ${mode} card is cut off`)
+    }
+    await page.goto('/?preview=6&ui=v2')
+    await page.getByRole('button', { name: 'More' }).click()
+    const checks = tableChecks(5, false, 0)
+    const apart = [...checks.apart, '.play-status', '.event-log']
+    problems.push(...(await audit(page, size, { ...checks, counts: { '.seat': 5 }, apart })))
+  }
+  expect(problems).toEqual([])
+})
+
 test('v2 cards fly over the table without covering anything', async ({ page, isMobile }) => {
   test.setTimeout(90_000)
   const problems: string[] = []
-  for (const size of isMobile ? PHONE_SIZES.slice(1) : COMPUTERS.slice(2, 3)) {
+  for (const size of isMobile ? PHONE_SIZES.slice(1) : DESKTOP_SIZES.slice(2, 3)) {
     await page.setViewportSize(size)
     await page.goto('/?preview=motion&ui=v2')
     await expect(page.locator('.table-frame')).toBeVisible()
@@ -214,7 +241,7 @@ test('someone on v2 and someone without it play in the same game', async ({
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'v2')
     await screenshot(page, testInfo, 'v2-game-lobby')
 
-    await page.getByRole('button', { name: 'Start the game' }).click()
+    await page.getByRole('button', { name: 'Start the game' }).click(CLICK)
     let turn = -1
     for (const [i, player] of players.entries()) {
       await expect(player.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
@@ -234,11 +261,11 @@ test('someone on v2 and someone without it play in the same game', async ({
     const burgle = mover.locator('.player-hand button.card[data-kind="burgle"]').first()
     await expect(burgle).toBeVisible(SOON)
     if (touch) {
-      await burgle.tap()
+      await burgle.tap(CLICK)
       await expect(mover.locator('.hand-detail')).toBeVisible()
-      await burgle.tap()
+      await burgle.tap(CLICK)
     } else {
-      await burgle.click()
+      await burgle.click(CLICK)
     }
 
     await expect(mover.locator('.status-title')).toHaveText('Burgle who?')
@@ -246,12 +273,12 @@ test('someone on v2 and someone without it play in the same game', async ({
     await expect(mover.locator('.hand-detail:visible')).toHaveCount(0)
     await expect(mover.locator('.seat[data-aim="yes"]')).toHaveCount(2)
     await screenshot(mover, testInfo, 'v2-game-target')
-    await mover.getByRole('button', { name: 'Cancel' }).click()
+    await mover.getByRole('button', { name: 'Cancel' }).click(CLICK)
     await expect(mover.locator('.seat-target')).toHaveCount(0)
 
-    if (touch) await burgle.tap()
-    await (touch ? burgle.tap() : burgle.click())
-    await mover.getByRole('button', { name: new RegExp(`^${oldName}, `) }).click()
+    if (touch) await burgle.tap(CLICK)
+    await (touch ? burgle.tap(CLICK) : burgle.click(CLICK))
+    await mover.getByRole('button', { name: new RegExp(`^${oldName}, `) }).click(CLICK)
     await expect(mover.locator('.window-panel')).toBeVisible(SOON)
     await expect(old.locator('.window-panel')).toContainText(`${moverName} played Burgle`, SOON)
     await expect(old.locator('.table-turn')).toContainText(`${moverName}’s turn`)
@@ -260,10 +287,10 @@ test('someone on v2 and someone without it play in the same game', async ({
 
     const pick = mover.locator('.choice-panel[data-mine]')
     await expect(pick).toBeVisible({ timeout: 40_000 })
-    await pick.locator('.blind-cards button.card').nth(0).click()
-    await pick.locator('.blind-cards button.card').nth(2).click()
+    await pick.locator('.blind-cards button.card').nth(0).click(CLICK)
+    await pick.locator('.blind-cards button.card').nth(2).click(CLICK)
     await screenshot(mover, testInfo, 'v2-game-pick')
-    await pick.getByRole('button', { name: 'Confirm' }).click()
+    await pick.getByRole('button', { name: 'Confirm' }).click(CLICK)
     await expect(pick).toHaveCount(0, SOON)
     await expect(old.getByRole('log')).toContainText(`${moverName} took 2 cards from you`, SOON)
   } finally {

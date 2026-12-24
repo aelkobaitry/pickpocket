@@ -1,4 +1,5 @@
 import type { Card as CardData } from '../game/index.js'
+import { TARGET_ASK_ID } from '../v2/targetText.ts'
 import { Card } from './Card.tsx'
 import { CardFan } from './CardFan.tsx'
 import { cardLook, plural } from './cardLook.ts'
@@ -75,6 +76,7 @@ export function Seat({
           className="seat-target"
           data-target-id={aim.id}
           aria-label={`${name}, ${plural(count)}`}
+          aria-describedby={TARGET_ASK_ID}
           disabled={aim.targets.busy}
           onClick={() => aim.targets.pick(aim.id)}
         />

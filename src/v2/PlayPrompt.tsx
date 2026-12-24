@@ -5,7 +5,7 @@ import { DOUBLE_NAME, aimText } from '../play/playText.ts'
 import { TurnTimer } from '../play/TurnTimer.tsx'
 import { cardLook } from '../table/index.ts'
 import { StatusTitle } from './TurnStatus.tsx'
-import { targetAsk } from './targetText.ts'
+import { TARGET_ASK_ID, targetAsk } from './targetText.ts'
 
 // Asks who a card hits. The players themselves are the buttons (Seat.tsx), so this holds only the
 // question and Cancel.
@@ -28,11 +28,14 @@ export function PlayPrompt({
   const paired = prompt.kind !== 'pair' && prompt.with !== undefined ? prompt.with : undefined
   const played = paired === undefined ? card : `${card} with ${DOUBLE_NAME}`
   const aimed = prompt.kind === 'pick' ? prompt.first : undefined
+  const first = prompt.kind === 'pick' ? prompt.targets[0] : undefined
   const at = aimed === undefined ? '' : ` at ${names[aimed] ?? 'Player'}`
 
   useEffect(() => {
-    const seat = document.querySelector<HTMLElement>('.seat-target')
-    ;(seat ?? button.current)?.focus()
+    const seats = [...document.querySelectorAll<HTMLElement>('.seat-target')]
+    ;(seats.find((el) => el.dataset.targetId === first) ?? button.current)?.focus()
+    // Only when the question changes, so a player who drops out doesn't move the focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardId, aimed])
 
   function cancel() {
@@ -63,11 +66,15 @@ export function PlayPrompt({
     <div className="play-prompt" role="group" aria-label={label} data-kind={prompt.kind}>
       {prompt.kind === 'pick' ? (
         <>
-          <StatusTitle>{targetAsk(prompt.cardKind, aimed !== undefined)}</StatusTitle>
+          <StatusTitle id={TARGET_ASK_ID}>
+            {targetAsk(prompt.cardKind, aimed !== undefined)}
+          </StatusTitle>
           <div className="status-line">
             {timer}
             <p className="play-waiting">
-              {aimed === undefined ? (
+              {play.sending ? (
+                'Playing…'
+              ) : aimed === undefined ? (
                 <>
                   <span className="play-hint-touch">Tap a player</span>
                   <span className="play-hint-mouse">Click a player</span>

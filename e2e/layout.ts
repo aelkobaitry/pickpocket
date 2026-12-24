@@ -929,11 +929,10 @@ function circlePage({ inset }: { inset: number }): string[] {
     last = angle
     const want = (360 / (fans.length + 1)) * (i + 1)
     if (Math.abs(turn - want) > 8) problems.push(`${name}'s hand is turned ${turn}, not ${want}`)
-    const mirror = fans[fans.length - 1 - i]
-    if (
-      Math.abs(fan.x - across + (mirror.fan.x - across)) > 2 ||
-      Math.abs(fan.y - mirror.fan.y) > 24
-    )
+    // By the whole seat, since a card in front of one moves its fan aside.
+    const mirror = middle(fans[fans.length - 1 - i].seat)
+    const place = middle(seat)
+    if (Math.abs(place.x + mirror.x - 2 * across) > 2 || Math.abs(place.y - mirror.y) > 2)
       problems.push(`${name} has no mirror image across the table`)
     const edge = Math.min(seat.left - table.left, table.right - seat.right)
     if (edge < inset) problems.push(`${name} sits ${Math.round(edge)}px from the screen's edge`)

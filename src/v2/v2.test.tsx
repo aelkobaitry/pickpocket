@@ -102,6 +102,7 @@ test('a card that hits someone asks who, and the players are the buttons', async
   const targets = [...document.querySelectorAll<HTMLElement>('.seat-target')]
   expect(targets.map((b) => b.dataset.targetId)).toEqual(['cat', 'elk'])
   expect(targets[0]).toHaveFocus()
+  expect(targets[0]).toHaveAccessibleDescription('Burgle who?')
   expect(document.querySelector('[data-seat-id="owl"]')).toHaveAttribute('data-aim', 'no')
   await user.keyboard('{Escape}')
   expect(document.querySelector('.seat-target')).toBeNull()

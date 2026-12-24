@@ -6,6 +6,9 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
+  /* Its own line box is far taller than its letters. */
+  ascent-override: 78%;
+  descent-override: 24%;
   src: url('../assets/fonts/almendra-700-latin-ext.woff2') format('woff2');
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
@@ -18,6 +21,8 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
+  ascent-override: 78%;
+  descent-override: 24%;
   src: url('../assets/fonts/almendra-700-latin.woff2') format('woff2');
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
@@ -76,7 +81,7 @@
   --violet: #8e3bea;
   --violet-deep: #742bc6;
   --glow: 158 92 255;
-  --face: #1c1a2e;
+  --card-face: #1c1a2e;
   --chip: #34324b;
   --quiet: rgb(255 255 255 / 0.1);
   --card: #f4f3fa;
@@ -165,11 +170,8 @@
     background: var(--violet-deep);
   }
 
-  .button:disabled {
-    opacity: 1;
-  }
-
   .button-primary:disabled {
+    opacity: 1;
     color: var(--on-felt-soft);
     background: var(--chip);
   }
@@ -414,7 +416,7 @@
 
   .card-face {
     color: var(--on-felt);
-    background: var(--face);
+    background: var(--card-face);
   }
 
   .card-face:not([data-art], [data-ready]) {
@@ -452,7 +454,7 @@
 
   .card.card-face[data-art] {
     background:
-      linear-gradient(var(--face), var(--face)) padding-box,
+      linear-gradient(var(--card-face), var(--card-face)) padding-box,
       linear-gradient(155deg, var(--tier-hi), var(--tier) 42%, var(--tier-lo)) border-box;
   }
 
@@ -643,6 +645,10 @@
     animation: seat-ask 0.9s ease-in-out infinite alternate;
   }
 
+  .seat:has(.seat-target:disabled) .fan-cards {
+    animation: none;
+  }
+
   .seat[data-aim='yes'] .seat-name {
     padding: 1px 10px;
     border-radius: 8px;
@@ -650,7 +656,8 @@
     background: var(--violet);
   }
 
-  .seat[data-aim='no'] {
+  /* Its marks stay clear, since a shield there is the reason. */
+  .seat[data-aim='no'] > :not(.seat-marks) {
     opacity: 0.45;
   }
 
@@ -665,6 +672,10 @@
     background: none;
     cursor: pointer;
     touch-action: manipulation;
+  }
+
+  .seat-target:disabled {
+    cursor: default;
   }
 
   @media (hover: hover) {
@@ -789,6 +800,32 @@
     gap: 4px 14px;
   }
 
+  .play-end-turn {
+    margin-block: 4px;
+  }
+
+  @media (max-width: 767px) {
+    .choice-panel {
+      gap: 2px;
+      padding-block: 0;
+    }
+
+    .choice-heading {
+      font-size: 1.15rem;
+      line-height: 1.02;
+    }
+
+    .choice-played,
+    .choice-answered {
+      font-size: 0.8rem;
+      line-height: 1.2;
+    }
+
+    .blind-rows {
+      max-height: calc(max(44px, var(--card-w-small)) * 1.75 + 34px);
+    }
+  }
+
   .choice-tray {
     position: relative;
     display: flex;
@@ -836,8 +873,10 @@
   }
 
   /* The pointer still rests on the card just pressed, and its large copy would hide the question. */
-  .table-surface:has(.play-prompt[data-kind='pick']) .hand-detail {
-    display: none;
+  @media (hover: hover) and (pointer: fine) {
+    .table-surface:has(.play-prompt[data-kind='pick']) .hand-detail {
+      display: none;
+    }
   }
 
   @media (orientation: landscape) and (max-height: 500px) {
@@ -869,8 +908,9 @@
       --mid-y: calc((58px + var(--tall) - var(--foot) / 2) / 2 - 24px);
       --ring-y: calc(var(--mid-y) - 58px);
       --ring-x: min(calc(var(--ring-y) * var(--out)), calc(50cqw - 92px));
-      --clear: calc(2 * (var(--low) * var(--ring-x) - 76px));
+      --clear: calc(2 * (var(--low) * var(--ring-x) - 82px));
       --status-w: var(--clear);
+      --ask-w: var(--status-w);
       --log-w: clamp(9rem, 19cqw, 17rem);
       --seat-w: 136px;
       height: var(--tall);
@@ -963,7 +1003,7 @@
       min-width: 108px;
       max-width: 190px;
       padding: 2px;
-      gap: 2px;
+      gap: 6px;
     }
 
     .seat-slot .seat-label {
@@ -993,9 +1033,21 @@
     .play-status {
       grid-area: status;
       justify-self: center;
-      width: min(100%, var(--status-w));
+      width: min(100%, var(--ask-w));
       max-height: 38cqh;
       min-height: 0;
+    }
+
+    /* A question that waits on you stays in view: the enlarged card moves to its left. */
+    .table-surface:has(.window-panel, .play-prompt:not([data-kind='pick'])) {
+      --ask-w: min(var(--status-w), 25rem);
+    }
+
+    .table-surface:has(.window-panel, .play-prompt, .choice-panel) .hand-detail {
+      --detail-w: min(var(--card-w-large), calc(34dvh / var(--card-ratio)));
+      right: calc(50% + min(var(--ask-w) / 2 + 8px, 50cqw - 8px - var(--detail-w)));
+      left: auto;
+      translate: none;
     }
 
     .play-status > .choice-panel,
@@ -1018,7 +1070,7 @@
       justify-self: end;
       z-index: 1;
       max-width: var(--log-w);
-      max-height: 100%;
+      max-height: calc(100% - 28px);
       margin: 0;
       overflow-y: auto;
     }
@@ -1083,7 +1135,7 @@
 
     /* Between the high side seats too, since a tall question reaches up to them. */
     .table-frame[data-opponents='5'] .table-surface {
-      --status-w: calc(2 * (0.839 * var(--ring-x) - 76px));
+      --status-w: calc(2 * (0.839 * var(--ring-x) - 82px));
     }
 
     .seat-slot .fan,

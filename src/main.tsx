@@ -12,7 +12,7 @@ import App from './App.tsx'
 import { UiContext, uiVersion } from './v2/version.ts'
 
 const root = createRoot(document.getElementById('root')!)
-const ui = uiVersion(window.location.search)
+let ui = uiVersion(window.location.search)
 // ?preview shows the table with made-up data, for screenshots; it never talks to the server.
 const preview = new URLSearchParams(window.location.search).get('preview')
 
@@ -36,8 +36,12 @@ function start() {
 
 if (ui === 'v2') {
   document.documentElement.dataset.ui = 'v2'
-  // Its styles sit on top of the ones above, so without them the current look still works.
-  void import('./v2/styles.ts').catch(() => undefined).then(start)
+  void import('./v2/styles.ts')
+    .catch(() => {
+      ui = 'v1'
+      delete document.documentElement.dataset.ui
+    })
+    .then(start)
 } else {
   start()
 }
