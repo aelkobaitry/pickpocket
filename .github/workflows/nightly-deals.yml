@@ -72,7 +72,8 @@ jobs:
         run: npm run build
       - name: End-to-end tests
         shell: bash
-        run: npm run test:e2e 2>&1 | tee e2e.log
+        # Stops itself before the job's limit, which would drop the report of a deal that hangs.
+        run: npm run test:e2e -- --global-timeout=2700000 2>&1 | tee e2e.log
       - name: Say what failed and how to replay it
         if: failure()
         run: |
@@ -83,7 +84,7 @@ jobs:
             grep '✘' e2e.log 2>/dev/null || echo 'It failed outside the tests; see the log.'
             echo '```'
             echo
-            echo "On commit $GITHUB_SHA. Replay it: **Run workflow** with seed $TEST_SEED, or \`TEST_SEED=$TEST_SEED npm run test:e2e\`."
+            echo "Replay it with \`TEST_SEED=$TEST_SEED npm run test:e2e\` on commit $GITHUB_SHA, or with **Run workflow** and seed $TEST_SEED on the latest code."
             echo "Traces, screenshots and the report are in the artifact deal-$TEST_SEED."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::error title=Deal $TEST_SEED failed::Replay it with TEST_SEED=$TEST_SEED npm run test:e2e"
