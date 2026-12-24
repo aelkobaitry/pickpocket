@@ -793,6 +793,9 @@ function marksPage({ phone, turn, shielded, glow = '242, 199, 92' }: MarksArgs):
     for (const { selector, el } of others) {
       if (el.contains(coin)) continue
       const q = el.getBoundingClientRect()
+      // A row of face-down cards scrolled out of view.
+      const rows = el.closest('.blind-rows')?.getBoundingClientRect()
+      if (rows && (q.top >= rows.bottom || q.bottom <= rows.top)) continue
       if (overlap(box, q))
         problems.push(`the turn coin ${place(box)} overlaps ${selector} ${place(q)}`)
     }

@@ -108,6 +108,10 @@ for (const mode of PREVIEWS) {
       await page.goto(`/?preview=${mode}&ui=v2`)
       await expect(page.locator('.table-frame')).toBeVisible()
       problems.push(...(await checkTable(page, mode, size, !!isMobile)))
+      // Nothing lies over a player you can pick.
+      for (const seat of await page.locator('.seat-target').all()) {
+        await seat.click({ ...CLICK, trial: true })
+      }
       await screenshot(page, testInfo, `v2-${mode}-${size.width}x${size.height}`)
     }
     expect(problems).toEqual([])

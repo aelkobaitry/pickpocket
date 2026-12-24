@@ -899,14 +899,14 @@
 
     .table-frame .table-surface {
       --step: 180deg;
-      --top-room: 118px;
+      --top-room: 122px;
       --out: 1.5;
       /* How far out the lowest side seats reach, as a share of the circle's width. */
       --low: 1;
       --tall: min(100cqh, 860px);
       --foot: calc(var(--card-w) * 1.7 + 34px);
-      --mid-y: calc((58px + var(--tall) - var(--foot) / 2) / 2 - 24px);
-      --ring-y: calc(var(--mid-y) - 58px);
+      --mid-y: calc((62px + var(--tall) - var(--foot) / 2) / 2 - 24px);
+      --ring-y: calc(var(--mid-y) - 62px);
       --ring-x: min(calc(var(--ring-y) * var(--out)), calc(50cqw - 92px));
       --clear: calc(2 * (var(--low) * var(--ring-x) - 82px));
       --status-w: var(--clear);
@@ -950,6 +950,15 @@
 
     .table-foot {
       display: contents;
+    }
+
+    /* The piles' box spans the table, so only the piles themselves take a press meant for a seat. */
+    .table-center {
+      pointer-events: none;
+    }
+
+    .table-center > * {
+      pointer-events: auto;
     }
 
     .seats .seat-gap {
@@ -1121,7 +1130,7 @@
   /* A laptop's short window. */
   @media (orientation: landscape) and (min-width: 768px) and (min-height: 600px) and (max-height: 720px) {
     .table-frame .table-surface {
-      --top-room: 112px;
+      --top-room: 118px;
       --out: 1.75;
     }
 
@@ -1129,8 +1138,14 @@
       --top-room: 10px;
     }
 
+    /* The two high seats come down beside the piles. */
     .table-frame[data-opponents='4'] .table-surface {
       --top-room: 60px;
+      --out: 1.85;
+    }
+
+    .table-frame[data-opponents='4'] .table-center {
+      --pile-gap: 16px;
     }
 
     /* Between the high side seats too, since a tall question reaches up to them. */
