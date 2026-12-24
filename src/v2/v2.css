@@ -661,6 +661,21 @@
     opacity: 0.45;
   }
 
+  /* Room on the left of a name as wide as the coin's on its right keeps the name under its cards,
+     and a long name takes that room back. */
+  @media not ((orientation: landscape) and (max-height: 500px)) {
+    .seat-label::before {
+      content: '';
+      flex: 0 9999 1rem;
+    }
+  }
+
+  /* While you pick a player the coin is yours, so the names take all the room. */
+  .seat[data-aim] .seat-label::before,
+  .seat[data-aim] .turn-coin {
+    display: none;
+  }
+
   .seat-target {
     position: absolute;
     inset: 0;
@@ -802,6 +817,19 @@
 
   .play-end-turn {
     margin-block: 4px;
+  }
+
+  .play-prompt .button:not(.button-primary) {
+    background: var(--quiet);
+  }
+
+  /* It takes the focus so a screen reader hears it, but nothing in the box itself is pressed. */
+  .choice-panel:focus-visible {
+    outline: none;
+  }
+
+  .over-place {
+    text-shadow: none;
   }
 
   @media (max-width: 767px) {
@@ -1033,6 +1061,20 @@
       --deep: max(sin(var(--at)), -1 * sin(var(--at)));
       width: calc(var(--wide) * var(--len) + var(--deep) * var(--thick));
       height: calc(var(--deep) * var(--len) + var(--wide) * var(--thick));
+    }
+
+    /* The count sits on the lowest corner of the turned hand, not on the corner of its box. */
+    .seat-slot .fan .stack-count {
+      --sx: clamp(-1, 1000 * sin(var(--at)) - 2, 1);
+      --sy: clamp(-1, 1000 * cos(var(--at)) - 2, 1);
+      top: calc(50% + 0.42 * (var(--deep) * var(--len) + var(--wide) * var(--thick)));
+      right: auto;
+      bottom: auto;
+      left: calc(
+        50% + 0.42 *
+          (var(--sx) * cos(var(--at)) * var(--len) - var(--sy) * sin(var(--at)) * var(--thick))
+      );
+      translate: -50% -50%;
     }
 
     .table-status {
