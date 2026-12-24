@@ -36,8 +36,9 @@ describe('trimLog', () => {
   it.each(GAMES)('plays the same game with a cut log: $players players, deal $seed', (game) => {
     const states = playOut(game.players, game.seed)
     for (const { full, short } of states) {
-      const { log, ...rest } = full
+      const { log, logStart: none, ...rest } = full
       const { log: kept, logStart = 0, ...shortRest } = short
+      expect(none).toBe(0)
       expect(shortRest).toEqual(rest)
       expect(kept).toEqual(log.slice(logStart))
       expect(logEnd(short)).toBe(log.length)
@@ -74,7 +75,7 @@ describe('trimLog', () => {
         : { at: i, type: 'pass', seat: 'p0' }
     const logged = (n: number) => ({ ...base, log: Array.from({ length: n }, (_, i) => entry(i)) })
     expect(trimLog(logged(LOG_MAX)).log).toHaveLength(LOG_MAX)
-    expect(trimLog(logged(LOG_MAX))).not.toHaveProperty('logStart')
+    expect(trimLog(logged(LOG_MAX)).logStart).toBe(0)
 
     const cut = trimLog(logged(LOG_MAX + 1))
     expect(cut.log[0]).toMatchObject({ type: 'turn' })
@@ -84,6 +85,12 @@ describe('trimLog', () => {
 
     const oneTurn = { ...base, log: [entry(0), ...Array.from({ length: 60 }, () => entry(1))] }
     expect(trimLog(oneTurn).log).toHaveLength(61)
+  })
+
+  it('leaves the whole log of a game started before logs were cut', () => {
+    const { logStart: _, ...older } = playOut(6, 1).at(-1)!.full
+    expect(older.log.length).toBeGreaterThan(LOG_MAX)
+    expect(trimLog(older)).toBe(older)
   })
 
   it('animates nothing for a browser that missed entries the log has dropped', () => {

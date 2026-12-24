@@ -7,11 +7,11 @@ export const LOG_MAX = 40
 
 // Cuts where a turn starts: a line's wording only ever looks back as far as its own turn.
 export function trimLog(state: GameState): GameState {
-  if (state.log.length <= LOG_MAX) return state
+  if (state.logStart === undefined || state.log.length <= LOG_MAX) return state
   let cut = state.log.length - LOG_KEEP
   while (cut > 0 && state.log[cut].type !== 'turn') cut--
   if (cut === 0) return state
-  return { ...state, log: state.log.slice(cut), logStart: (state.logStart ?? 0) + cut }
+  return { ...state, log: state.log.slice(cut), logStart: state.logStart + cut }
 }
 
 // How many entries the game has logged so far, dropped ones too.
