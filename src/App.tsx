@@ -7,9 +7,12 @@ import { TableScreen } from './play/TableScreen.tsx'
 import { RoomProvider } from './room/RoomProvider.tsx'
 import { useRoom } from './room/context.ts'
 import type { RoomDeps } from './room/context.ts'
+import { LobbyV2 } from './v2/LobbyV2.tsx'
+import { useV2 } from './v2/version.ts'
 
 function Screen() {
   const { view, tokens } = useRoom()
+  const LobbyScreen = useV2() ? LobbyV2 : Lobby
   const token = useSyncExternalStore(tokens.listen, tokens.get)
   if (!token) return <JoinScreen />
   // A saved token: the next view says whose it is, or a 401 clears it and the join screen returns.
@@ -19,7 +22,7 @@ function Screen() {
   if (view.game && (view.game.phase.kind !== 'over' || anyPlayerStayed(view, view.game))) {
     return <TableScreen key={view.room.gameNumber} view={view} you={view.you} game={view.game} />
   }
-  return <Lobby view={view} you={view.you} />
+  return <LobbyScreen view={view} you={view.you} />
 }
 
 // The server clears a finished game in the save that removes its last player; this covers an older server.

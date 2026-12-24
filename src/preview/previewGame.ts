@@ -50,6 +50,8 @@ export interface PreviewOptions {
   pair?: boolean
   // The prompt for a card's second player, the first already picked.
   combo?: boolean
+  // The question a card asks before it hits someone.
+  target?: boolean
   // Your optional play after an Adrenaline Rush, with End turn.
   more?: boolean
   // Your optional second play of a No Retreat turn, with End turn.
@@ -75,6 +77,7 @@ export function previewGame(
     marks = false,
     pair = false,
     combo = false,
+    target = false,
     more = false,
     retreat = false,
     shield = false,
@@ -93,6 +96,7 @@ export function previewGame(
   if (counter) hand.splice(0, 1, card('c1', COUNTER_KIND))
   if (pair) hand.splice(0, 1, card('c1', DOUBLE_KIND))
   if (combo) hand.splice(0, 1, card('c1', COMBO_KIND))
+  if (target) hand.splice(0, 1, card('c1', 'burgle'))
   const game: PlayerView = {
     you: watching ? null : 'p0',
     hand: watching ? null : hand,
@@ -126,7 +130,9 @@ export function previewGame(
     drawCount: 9,
     turn: {
       seat:
-        (choice && YOUR_PLAYS.includes(choice)) || more || pair || combo || retreat ? 'p0' : 'p1',
+        (choice && YOUR_PLAYS.includes(choice)) || more || pair || combo || target || retreat
+          ? 'p0'
+          : 'p1',
       bonusPlays: 0,
     },
     finishOrder: [],
@@ -146,7 +152,7 @@ export function previewGame(
     game.phase = { kind: 'play', deadline: PREVIEW_NOW + 42_000 }
     game.log.push({ at: 9, type: 'turn', seat: ids[0], drew: true })
   }
-  if (pair || combo) game.phase = { kind: 'play', deadline: PREVIEW_NOW + 38_000 }
+  if (pair || combo || target) game.phase = { kind: 'play', deadline: PREVIEW_NOW + 38_000 }
   if (retreat) {
     game.phase = { kind: 'play', deadline: PREVIEW_NOW + 51_000, optional: true }
     game.log.push(
@@ -528,6 +534,7 @@ export type PreviewSetup =
   | { kind: 'cards' }
   | { kind: 'motion' }
   | { kind: 'how-to-play' }
+  | { kind: 'lobby' }
   | { kind: 'table'; players: number; options: PreviewOptions }
   | { kind: 'over'; variant: PreviewOver }
 
@@ -567,7 +574,9 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'window') return table(4, { window: true })
   if (mode === 'counter') return table(4, { counter: true })
   if (mode === 'marks') return table(6, { marks: true })
+  if (mode === 'lobby') return { kind: 'lobby' }
   if (mode === 'pair') return table(4, { pair: true })
+  if (mode === 'target') return table(6, { target: true })
   if (mode === 'combo') return table(4, { combo: true })
   if (mode === 'more') return table(4, { more: true })
   if (mode === 'retreat') return table(4, { retreat: true })

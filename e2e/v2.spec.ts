@@ -1,0 +1,273 @@
+import { expect, test } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
+import { previewView } from '../src/preview/previewGame.ts'
+import type { Size } from './layout.ts'
+import {
+  DESKTOP_SIZES,
+  PHONE_SIZES,
+  audit,
+  cardArt,
+  circle,
+  facesFit,
+  frontCards,
+  motionClear,
+  phoneLayout,
+  readyCards,
+  seatMarks,
+  tableChecks,
+  tableShape,
+} from './layout.ts'
+import { guard, newContextLike, resetRoom, rigGame, screenshot } from './support.ts'
+
+// The v2 look, behind ?ui=v2. Every other spec runs without the flag, on the current look.
+let unexpected: string[] = []
+
+const SOON = { timeout: 15_000 }
+const GLOW = '158, 92, 255'
+
+test.beforeEach(({ page }) => {
+  unexpected = []
+  guard(page, unexpected)
+})
+
+test.afterEach(() => {
+  expect(unexpected).toEqual([])
+})
+
+// A laptop's short windows as well as the usual sizes.
+const COMPUTERS: Size[] = [
+  ...DESKTOP_SIZES,
+  { name: 'laptop 1280x620', width: 1280, height: 620 },
+  { name: 'laptop 1366x650', width: 1366, height: 650 },
+  { name: 'laptop 1536x730', width: 1536, height: 730 },
+]
+
+const PREVIEWS = [
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  'huge',
+  'watch',
+  'window',
+  'counter',
+  'target',
+  'combo',
+  'pair',
+  'marks',
+  'choice',
+  'discard',
+  'rarity',
+  'more',
+  'shield',
+  'shield-3',
+  'shield-5',
+  'blind',
+  'blind-explosion',
+  'your-turn',
+  'over',
+  'over-host',
+]
+const READY: Partial<Record<string, number>> = { window: 1, counter: 2 }
+
+async function checkTable(page: Page, mode: string, size: Size, touch: boolean): Promise<string[]> {
+  const game = previewView(mode)!
+  const seats = game.seats.length - (game.you === null ? 0 : 1)
+  const phone = phoneLayout(size)
+  const front = phone ? 0 : game.seats.reduce((sum, seat) => sum + seat.inFront.length, 0)
+  const checks = tableChecks(seats, touch, front)
+  const problems = await audit(page, size, {
+    ...checks,
+    apart: [...checks.apart, '.play-status', '.event-log'],
+  })
+  if (phone) problems.push(...(await tableShape(page, size)))
+  else problems.push(...(await circle(page, size)))
+  problems.push(...(await frontCards(page, size)))
+  problems.push(
+    ...(await seatMarks(page, size, {
+      turn: game.phase.kind !== 'over' && game.seats.some((s) => s.id === game.turn.seat),
+      shielded: game.seats.filter((seat) => seat.shielded).length,
+      glow: GLOW,
+    })),
+  )
+  problems.push(...(await readyCards(page, size, READY[mode] ?? 0, { glow: GLOW })))
+  problems.push(...(await cardArt(page, size)))
+  problems.push(...(await facesFit(page, size)))
+  return problems
+}
+
+for (const mode of PREVIEWS) {
+  test(`v2 preview ${mode} fits`, async ({ page, isMobile }, testInfo) => {
+    const problems: string[] = []
+    for (const size of isMobile ? PHONE_SIZES : COMPUTERS) {
+      await page.setViewportSize(size)
+      await page.goto(`/?preview=${mode}&ui=v2`)
+      await expect(page.locator('.table-frame')).toBeVisible()
+      problems.push(...(await checkTable(page, mode, size, !!isMobile)))
+      await screenshot(page, testInfo, `v2-${mode}-${size.width}x${size.height}`)
+    }
+    expect(problems).toEqual([])
+  })
+}
+
+test('v2 cards fly over the table without covering anything', async ({ page, isMobile }) => {
+  test.setTimeout(90_000)
+  const problems: string[] = []
+  for (const size of isMobile ? PHONE_SIZES.slice(1) : COMPUTERS.slice(2, 3)) {
+    await page.setViewportSize(size)
+    await page.goto('/?preview=motion&ui=v2')
+    await expect(page.locator('.table-frame')).toBeVisible()
+    for (let i = 0; i < 18; i++) {
+      await page.waitForTimeout(450)
+      problems.push(...(await audit(page, size, tableChecks(3, false, 0))))
+      problems.push(...(await motionClear(page, size)))
+    }
+  }
+  expect([...new Set(problems)]).toEqual([])
+})
+
+test('v2 faces fit at every size', async ({ page, isMobile }, testInfo) => {
+  const problems: string[] = []
+  for (const size of isMobile ? PHONE_SIZES : DESKTOP_SIZES.slice(2, 3)) {
+    await page.setViewportSize(size)
+    await page.goto('/?preview=cards&ui=v2')
+    await expect(page.locator('.preview-cards')).toBeVisible()
+    problems.push(...(await cardArt(page, size)))
+    problems.push(...(await facesFit(page, size)))
+    await screenshot(page, testInfo, `v2-cards-${size.width}x${size.height}`)
+  }
+  expect(problems).toEqual([])
+})
+
+test('v2 join screen and lobby fit', async ({ page, isMobile, request }, testInfo) => {
+  await resetRoom(request)
+  const problems: string[] = []
+  for (const size of isMobile ? PHONE_SIZES : COMPUTERS) {
+    await page.setViewportSize(size)
+    await page.goto('/?ui=v2')
+    await expect(page.getByRole('button', { name: 'Take a seat' })).toBeVisible()
+    const parts = ['h1', '.button', 'input']
+    const checks = { apart: [...parts], pageScrolls: true, touch: !!isMobile }
+    problems.push(...(await audit(page, size, { ...checks, required: parts, inView: parts })))
+    await screenshot(page, testInfo, `v2-join-${size.width}x${size.height}`)
+
+    await page.goto('/?preview=lobby&ui=v2')
+    await expect(page.getByRole('heading', { name: '4 of 6 are here' })).toBeVisible()
+    const lobby = ['h1', '.button', '.lobby-seats li', '.lobby-fan']
+    problems.push(
+      ...(await audit(page, size, {
+        ...checks,
+        required: lobby,
+        inView: lobby,
+        apart: ['h1', '.button', '.lobby-seats li'],
+      })),
+    )
+    await screenshot(page, testInfo, `v2-lobby-${size.width}x${size.height}`)
+  }
+  expect(problems).toEqual([])
+})
+
+test('without the flag nothing of v2 loads', async ({ page, request }) => {
+  await resetRoom(request)
+  const files: string[] = []
+  page.on('request', (r) => files.push(new URL(r.url()).pathname))
+  for (const path of ['/', '/?ui=v1', '/?preview=6']) {
+    await page.goto(path)
+    await expect(page.locator('main, .table-frame').first()).toBeVisible()
+    await expect(page.locator('html')).not.toHaveAttribute('data-ui', /.*/)
+    await expect(page.locator('.join-fan, .status-title')).toHaveCount(0)
+  }
+  expect(files.filter((file) => /almendra|alegreya|styles-/.test(file))).toEqual([])
+})
+
+test('someone on v2 and someone without it play in the same game', async ({
+  page,
+  browser,
+  baseURL,
+  request,
+}, testInfo) => {
+  test.setTimeout(120_000)
+  await resetRoom(request)
+  const touch = !!testInfo.project.use.hasTouch
+  const names = ['New', 'Old', 'Third'].map((name) => `${name} ${testInfo.project.name}`)
+  const contexts: BrowserContext[] = []
+  const players: Page[] = [page]
+  try {
+    for (let i = 1; i < 3; i++) {
+      const context = await newContextLike(browser, page, testInfo, baseURL!)
+      contexts.push(context)
+      const other = await context.newPage()
+      guard(other, unexpected)
+      players.push(other)
+    }
+    for (const [i, player] of players.entries()) {
+      await player.goto('/?ui=v2')
+      const box = player.getByRole('textbox', { name: 'Your nickname' })
+      await box.fill(names[i])
+      await box.press('Enter')
+      await expect(player.getByText(`You’re seated as ${names[i]}.`)).toBeVisible()
+    }
+    // The flag is part of the address, so it lasts through joining and a reload.
+    await page.reload()
+    await expect(page.getByRole('heading', { name: '3 of 6 are here' })).toBeVisible(SOON)
+    await expect(page.locator('html')).toHaveAttribute('data-ui', 'v2')
+    await screenshot(page, testInfo, 'v2-game-lobby')
+
+    await page.getByRole('button', { name: 'Start the game' }).click()
+    let turn = -1
+    for (const [i, player] of players.entries()) {
+      await expect(player.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
+      if ((await player.locator('.your-seat').getAttribute('data-turn')) !== null) turn = i
+    }
+    expect(turn).toBeGreaterThanOrEqual(0)
+    const [mover, old] = [players[turn], players[(turn + 1) % 3]]
+    const [moverName, oldName] = [names[turn], names[(turn + 1) % 3]]
+    // Opened without the flag, the same seat shows the current look.
+    await old.goto('/')
+    await expect(old.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
+    await expect(old.locator('html')).not.toHaveAttribute('data-ui', /.*/)
+    await expect(old.locator('.table-turn')).toContainText(`${moverName}’s turn`)
+
+    await expect(mover.locator('.status-title')).toHaveText('Your turn', SOON)
+    await rigGame(request, { give: [{ nickname: moverName, effect: 'take-random' }] })
+    const burgle = mover.locator('.player-hand button.card[data-kind="burgle"]').first()
+    await expect(burgle).toBeVisible(SOON)
+    if (touch) {
+      await burgle.tap()
+      await expect(mover.locator('.hand-detail')).toBeVisible()
+      await burgle.tap()
+    } else {
+      await burgle.click()
+    }
+
+    await expect(mover.locator('.status-title')).toHaveText('Burgle who?')
+    // The pointer still rests on the card, whose large copy would cover the question.
+    await expect(mover.locator('.hand-detail:visible')).toHaveCount(0)
+    await expect(mover.locator('.seat[data-aim="yes"]')).toHaveCount(2)
+    await screenshot(mover, testInfo, 'v2-game-target')
+    await mover.getByRole('button', { name: 'Cancel' }).click()
+    await expect(mover.locator('.seat-target')).toHaveCount(0)
+
+    if (touch) await burgle.tap()
+    await (touch ? burgle.tap() : burgle.click())
+    await mover.getByRole('button', { name: new RegExp(`^${oldName}, `) }).click()
+    await expect(mover.locator('.window-panel')).toBeVisible(SOON)
+    await expect(old.locator('.window-panel')).toContainText(`${moverName} played Burgle`, SOON)
+    await expect(old.locator('.table-turn')).toContainText(`${moverName}’s turn`)
+    await screenshot(mover, testInfo, 'v2-game-window')
+    await screenshot(old, testInfo, 'v2-game-window-old')
+
+    const pick = mover.locator('.choice-panel[data-mine]')
+    await expect(pick).toBeVisible({ timeout: 40_000 })
+    await pick.locator('.blind-cards button.card').nth(0).click()
+    await pick.locator('.blind-cards button.card').nth(2).click()
+    await screenshot(mover, testInfo, 'v2-game-pick')
+    await pick.getByRole('button', { name: 'Confirm' }).click()
+    await expect(pick).toHaveCount(0, SOON)
+    await expect(old.getByRole('log')).toContainText(`${moverName} took 2 cards from you`, SOON)
+  } finally {
+    for (const context of contexts) await context.close()
+    await resetRoom(request)
+  }
+})

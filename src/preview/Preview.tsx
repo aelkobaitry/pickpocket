@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { CARD_DEFS } from '../game/index.js'
 import type { PlayerView } from '../game/index.js'
 import './preview.css'
@@ -8,6 +8,7 @@ import { EventLog } from '../play/EventLog.tsx'
 import { GameOverPanel } from '../play/GameOverPanel.tsx'
 import { WindowPanel } from '../play/WindowPanel.tsx'
 import { PlayStatus } from '../play/PlayStatus.tsx'
+import type { PlayControls } from '../play/usePlay.ts'
 import { TurnPill } from '../play/TurnPill.tsx'
 import {
   answerCardIds,
@@ -18,6 +19,7 @@ import {
   waitingText,
 } from '../play/playText.ts'
 import { describeLobby } from '../lobby/lobbyText.ts'
+import { Lobby } from '../lobby/Lobby.tsx'
 import { JoinScreen } from '../join/JoinScreen.tsx'
 import { createApi, createTokenStore } from '../live/index.js'
 import type { RoomView } from '../live/index.js'
@@ -27,6 +29,9 @@ import { Card, CardStack, Pile, Table, seatingFor, turnText } from '../table/ind
 import type { Seating } from '../table/index.ts'
 import type { CardSize } from '../table/index.ts'
 import { reconcileOrder } from '../table/handOrder.ts'
+import { LobbyV2 } from '../v2/LobbyV2.tsx'
+import { TurnStatus } from '../v2/TurnStatus.tsx'
+import { useV2 } from '../v2/version.ts'
 import {
   PREVIEW_FIRST_TARGET,
   PREVIEW_NOW,
@@ -61,11 +66,20 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
         ).map((id) => game.hand!.find((card) => card.id === id)!)
       : game.hand
   const seating = seatingFor(game, { names })
+  const v2 = useV2()
+  const asked =
+    props.pair || props.combo || props.target
+      ? askedPlay(game, props.combo ? PREVIEW_FIRST_TARGET : undefined)
+      : null
+  const { prompt } = asked ?? {}
   return (
     <Table
       game={game}
       seating={seating}
-      turn={yourPill(game, seating)}
+      turn={v2 ? undefined : yourPill(game, seating)}
+      targets={
+        v2 && prompt?.kind === 'pick' ? { ids: prompt.targets, busy: false, pick() {} } : undefined
+      }
       ready={answers}
       hand={hand}
       onArrange={game.hand ? setOrder : undefined}
@@ -94,15 +108,10 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
               />
             ) : game.phase.kind === 'choice' ? (
               <PreviewChoicePanel game={game} names={names} />
-            ) : props.pair || props.combo ? (
-              <PreviewPrompt
-                game={game}
-                names={names}
-                first={props.combo ? PREVIEW_FIRST_TARGET : undefined}
-              />
+            ) : asked ? (
+              <PlayStatus game={game} names={names} play={asked} now={() => PREVIEW_NOW} />
             ) : (
-              <p className="play-waiting" data-your-turn={game.turn.seat === game.you || undefined}>
-                {waitingText(game, names)}
+              <PreviewTurn game={game} names={names} seating={seating}>
                 {game.phase.kind === 'play' && game.phase.optional && (
                   <>
                     {' '}
@@ -111,7 +120,7 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
                     </button>
                   </>
                 )}
-              </p>
+              </PreviewTurn>
             )}
           </div>
           <EventLog lines={logLines(game, names)} />
@@ -137,18 +146,17 @@ function MotionPreview() {
   }, [beat, beats])
   const game = beats[beat].game
   const seating = seatingFor(game, { names })
+  const v2 = useV2()
   return (
     <Table
       game={game}
       seating={seating}
-      turn={yourPill(game, seating)}
+      turn={v2 ? undefined : yourPill(game, seating)}
       header={<PreviewHeader />}
       status={
         <>
           <div className="play-status">
-            <p className="play-waiting" data-your-turn={game.turn.seat === game.you || undefined}>
-              {waitingText(game, names)}
-            </p>
+            <PreviewTurn game={game} names={names} seating={seating} />
           </div>
           <EventLog lines={logLines(game, names)} />
         </>
@@ -195,29 +203,48 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
   )
 }
 
-function PreviewPrompt({
+// The question a pressed card asks before it can be played; pressing its buttons does nothing.
+function askedPlay(game: PlayerView, first?: string): PlayControls {
+  const start = startPlay(game, game.hand![0].id, undefined, first)
+  return {
+    prompt: start && start.kind !== 'send' ? start : null,
+    sending: false,
+    error: null,
+    target() {},
+    cancel() {},
+  }
+}
+
+// Whose turn it is, as PlayStatus shows it.
+function PreviewTurn({
   game,
   names,
-  first,
+  seating,
+  children,
 }: {
   game: PlayerView
   names: Readonly<Record<string, string>>
-  first?: string
+  seating: Seating
+  children?: ReactNode
 }) {
-  const start = startPlay(game, game.hand![0].id, undefined, first)
+  const v2 = useV2()
+  const yourTurn = game.turn.seat === game.you
+  const waiting = (
+    <p className="play-waiting" data-your-turn={yourTurn || undefined}>
+      {waitingText(game, names)}
+      {children}
+    </p>
+  )
+  if (!v2 || game.phase.kind !== 'play') return waiting
   return (
-    <PlayStatus
-      game={game}
-      names={names}
-      play={{
-        prompt: start && start.kind !== 'send' ? start : null,
-        sending: false,
-        error: null,
-        target() {},
-        cancel() {},
-      }}
+    <TurnStatus
+      title={turnText(game, seating)}
+      phase={game.phase}
+      yourTurn={yourTurn}
       now={() => PREVIEW_NOW}
-    />
+    >
+      {waiting}
+    </TurnStatus>
   )
 }
 
@@ -274,42 +301,57 @@ function PreviewChoicePanel({
   )
 }
 
+// A room that never talks to the server, for the screens before a game.
+function previewRoom(nicknames: string[], me: string | null): RoomHandle {
+  const people = nicknames.map((nickname, i) => ({
+    id: `p${i + 1}`,
+    nickname,
+    status: 'seated' as const,
+    isHost: i === 0,
+    away: false,
+  }))
+  const you = people.find((person) => person.nickname === me)
+  const view: RoomView = {
+    version: 1,
+    serverNow: PREVIEW_NOW,
+    room: { people, hostId: 'p1', gameNumber: 0, seatNames: null },
+    you: you ? { id: you.id, nickname: you.nickname, status: you.status } : null,
+    game: null,
+  }
+  return {
+    view,
+    status: 'SUBSCRIBED',
+    connection: 'live',
+    error: null,
+    serverNow: () => PREVIEW_NOW,
+    retry() {},
+    api: createApi({
+      token: () => null,
+      fetchImpl: async () => new Response('{"error":"preview"}', { status: 503 }),
+    }),
+    tokens: createTokenStore(null, null),
+  }
+}
+
 // The join screen as someone arriving at a table of three sees it, with How to play open.
-// Nothing here talks to the server.
 function HowToPlayPreview() {
-  const [room] = useState((): RoomHandle => {
-    const people = ['Fox', 'Owl', 'Cat'].map((nickname, i) => ({
-      id: `p${i + 1}`,
-      nickname,
-      status: 'seated' as const,
-      isHost: i === 0,
-      away: false,
-    }))
-    const view: RoomView = {
-      version: 1,
-      serverNow: PREVIEW_NOW,
-      room: { people, hostId: 'p1', gameNumber: 0, seatNames: null },
-      you: null,
-      game: null,
-    }
-    return {
-      view,
-      status: 'SUBSCRIBED',
-      connection: 'live',
-      error: null,
-      serverNow: () => PREVIEW_NOW,
-      retry() {},
-      api: createApi({
-        token: () => null,
-        fetchImpl: async () => new Response('{"error":"preview"}', { status: 503 }),
-      }),
-      tokens: createTokenStore(null, null),
-    }
-  })
+  const [room] = useState(() => previewRoom(['Fox', 'Owl', 'Cat'], null))
   return (
     <RoomContext.Provider value={room}>
       <PreviewHeader />
       <JoinScreen rulesOpen />
+    </RoomContext.Provider>
+  )
+}
+
+// The lobby as its host sees it, with two seats still free.
+function LobbyPreview() {
+  const [room] = useState(() => previewRoom(['Wren', 'Magpie', 'Fox', 'Raven'], 'Wren'))
+  const Screen = useV2() ? LobbyV2 : Lobby
+  return (
+    <RoomContext.Provider value={room}>
+      <PreviewHeader />
+      <Screen view={room.view!} you={room.view!.you!} />
     </RoomContext.Provider>
   )
 }
@@ -343,47 +385,58 @@ function CardsPreview() {
   )
 }
 
+const LINKS = [
+  ['2', '2 players'],
+  ['3', '3 players'],
+  ['6', '6 players'],
+  ['hand', 'Big hand'],
+  ['huge', 'Huge hand'],
+  ['watch', 'Watching'],
+  ['window', 'Cancel window'],
+  ['counter', 'Counterattack'],
+  ['pair', 'Dual Wield'],
+  ['target', 'Pick a player'],
+  ['combo', 'Two players'],
+  ['marks', 'Seat marks'],
+  ['choice', 'Take a card'],
+  ['give', 'Give a card'],
+  ['discard', 'Discard a card'],
+  ['rarity', 'Pick a rarity'],
+  ['more', 'Play another'],
+  ['retreat', 'No Retreat'],
+  ['shield', 'Shields in front'],
+  ['shield-2', 'Shields, 2 players'],
+  ['shield-3', 'Shields, 3 players'],
+  ['shield-4', 'Shields, 4 players'],
+  ['shield-5', 'Shields, 5 players'],
+  ['pick-wait', 'Someone picking'],
+  ['blind', 'Face-down pick'],
+  ['blind-explosion', 'Explosion pick'],
+  ['blind-wait', 'Picked from you'],
+  ['loot-again', 'Loot again'],
+  ['discard-pile', 'Discard pile'],
+  ['discard-pile-empty', 'Empty discard pile'],
+  ['over', 'Game over'],
+  ['over-tie', 'Tie'],
+  ['over-host', 'Play again'],
+  ['over-watch', 'Over, watching'],
+  ['your-turn', 'Your turn'],
+  ['motion', 'Motion'],
+  ['cards', 'Cards'],
+  ['how-to-play', 'How to play'],
+  ['lobby', 'Lobby'],
+]
+
 function PreviewHeader() {
+  const v2 = useV2()
   return (
     <nav className="preview-nav" aria-label="Previews">
       <strong>Pickpocket preview</strong>
-      <a href="?preview=2">2 players</a>
-      <a href="?preview=3">3 players</a>
-      <a href="?preview=6">6 players</a>
-      <a href="?preview=hand">Big hand</a>
-      <a href="?preview=huge">Huge hand</a>
-      <a href="?preview=watch">Watching</a>
-      <a href="?preview=window">Cancel window</a>
-      <a href="?preview=counter">Counterattack</a>
-      <a href="?preview=pair">Dual Wield</a>
-      <a href="?preview=combo">Two players</a>
-      <a href="?preview=marks">Seat marks</a>
-      <a href="?preview=choice">Take a card</a>
-      <a href="?preview=give">Give a card</a>
-      <a href="?preview=discard">Discard a card</a>
-      <a href="?preview=rarity">Pick a rarity</a>
-      <a href="?preview=more">Play another</a>
-      <a href="?preview=retreat">No Retreat</a>
-      <a href="?preview=shield">Shields in front</a>
-      <a href="?preview=shield-2">Shields, 2 players</a>
-      <a href="?preview=shield-3">Shields, 3 players</a>
-      <a href="?preview=shield-4">Shields, 4 players</a>
-      <a href="?preview=shield-5">Shields, 5 players</a>
-      <a href="?preview=pick-wait">Someone picking</a>
-      <a href="?preview=blind">Face-down pick</a>
-      <a href="?preview=blind-explosion">Explosion pick</a>
-      <a href="?preview=blind-wait">Picked from you</a>
-      <a href="?preview=loot-again">Loot again</a>
-      <a href="?preview=discard-pile">Discard pile</a>
-      <a href="?preview=discard-pile-empty">Empty discard pile</a>
-      <a href="?preview=over">Game over</a>
-      <a href="?preview=over-tie">Tie</a>
-      <a href="?preview=over-host">Play again</a>
-      <a href="?preview=over-watch">Over, watching</a>
-      <a href="?preview=your-turn">Your turn</a>
-      <a href="?preview=motion">Motion</a>
-      <a href="?preview=cards">Cards</a>
-      <a href="?preview=how-to-play">How to play</a>
+      {LINKS.map(([mode, label]) => (
+        <a key={mode} href={`?preview=${mode}${v2 ? '&ui=v2' : ''}`}>
+          {label}
+        </a>
+      ))}
     </nav>
   )
 }
@@ -393,6 +446,7 @@ export default function Preview({ mode }: { mode: string }) {
   if (setup.kind === 'cards') return <CardsPreview />
   if (setup.kind === 'motion') return <MotionPreview />
   if (setup.kind === 'how-to-play') return <HowToPlayPreview />
+  if (setup.kind === 'lobby') return <LobbyPreview />
   if (setup.kind === 'over') return <OverPreview variant={setup.variant} />
   return <TablePreview players={setup.players} {...setup.options} />
 }

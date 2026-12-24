@@ -18,6 +18,7 @@ import { useAlibi } from './useAlibi.ts'
 import { useArrange } from './useArrange.ts'
 import { useChoice } from './useChoice.ts'
 import { usePlay } from './usePlay.ts'
+import { useV2 } from '../v2/version.ts'
 
 type You = NonNullable<RoomView['you']>
 
@@ -33,10 +34,14 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const arranged = useArrange(game)
   const start = useStart(view.version)
   const { serverNow } = useRoom()
+  const v2 = useV2()
   const over = game.phase.kind === 'over'
   const onCard = play.onPlay ?? (alibi.ready ? alibi.onCard : undefined)
   // While you have a card to play, your turn and its time sit over your hand instead.
-  const pill = playing && !!seating.turn?.you && game.phase.kind === 'play'
+  const pill = !v2 && playing && !!seating.turn?.you && game.phase.kind === 'play'
+  // v2 says whose turn it is once, large, by the piles.
+  const said = pill || (v2 && game.phase.kind === 'play')
+  const { prompt } = play
   return (
     <Table
       game={game}
@@ -50,13 +55,22 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
           <TurnPill text={turnText(game, seating)} phase={game.phase} now={serverNow} />
         ) : undefined
       }
+      targets={
+        v2 && prompt?.kind === 'pick'
+          ? {
+              ids: prompt.targets,
+              busy: play.sending,
+              pick: (id) => play.target(prompt.cardId, id, prompt.with),
+            }
+          : undefined
+      }
       header={
         <>
           <p className="table-turn">
             <span className="table-game">Game {view.room.gameNumber}</span>{' '}
-            {pill ? null : turnText(game, seating)}
+            {said ? null : turnText(game, seating)}
           </p>
-          {!pill && (
+          {!said && (
             <TurnTimer phase={game.phase} yourTurn={seating.turn?.you ?? false} now={serverNow} />
           )}
           <TableConnection />
@@ -82,6 +96,7 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
               />
             }
             now={serverNow}
+            title={turnText(game, seating)}
           />
           <EventLog lines={logLines(game, names)} />
         </>

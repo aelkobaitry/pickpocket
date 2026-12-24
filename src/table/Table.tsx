@@ -30,6 +30,14 @@ interface TableProps {
   showDiscard?: boolean
   // Over your hand while it is your turn to play: whose turn and the time left.
   turn?: ReactNode
+  // While a card waits for its player, the seats that can be picked are buttons (v2).
+  targets?: Targets
+}
+
+export interface Targets {
+  ids: readonly string[]
+  busy: boolean
+  pick: (id: string) => void
 }
 
 export function Table({
@@ -44,6 +52,7 @@ export function Table({
   onArrange,
   showDiscard = false,
   turn,
+  targets,
 }: TableProps) {
   const [viewing, setViewing] = useState(showDiscard)
   const [held, setHeld] = useState<Held>(NOTHING_HELD)
@@ -100,7 +109,13 @@ export function Table({
         header={header}
         aura={<TurnAura key={yourTurns} on={yourTurn} />}
         opponents={seating.opponents.map((seat) => (
-          <Seat key={seat.id} {...seat} held={held.seats[seat.id]} arriving={held.front} />
+          <Seat
+            key={seat.id}
+            {...seat}
+            held={held.seats[seat.id]}
+            arriving={held.front}
+            targets={targets}
+          />
         ))}
         center={
           <>

@@ -492,7 +492,15 @@ export async function frontCards(page: Page, size: Size): Promise<string[]> {
 }
 
 // Runs in the page, like auditPage.
-function readyPage({ want, still }: { want: number; still: boolean }): string[] {
+function readyPage({
+  want,
+  still,
+  glow,
+}: {
+  want: number
+  still: boolean
+  glow: string
+}): string[] {
   const problems: string[] = []
   const cards = [...document.querySelectorAll<HTMLElement>('.hand > .card[data-ready]')]
   if (cards.length !== want) problems.push(`${cards.length} cards rise and glow, expected ${want}`)
@@ -512,7 +520,7 @@ function readyPage({ want, still }: { want: number; still: boolean }): string[] 
     if (rise < rest.height * 0.05) {
       problems.push(`${name} is ready but rises ${Math.round(rise)}px out of the fan`)
     }
-    if (!/\b255, 150, 40\b/.test(boxShadow)) problems.push(`${name} is ready but doesn't glow`)
+    if (!boxShadow.includes(glow)) problems.push(`${name} is ready but doesn't glow`)
     if (animationName !== 'none') problems.push(`${name} glows with an animation, ${animationName}`)
     if (still && transitionDuration.split(',').some((d) => parseFloat(d) > 0)) {
       problems.push(`${name} slides up although motion is reduced`)
@@ -534,9 +542,9 @@ export async function readyCards(
   page: Page,
   size: Size,
   want: number,
-  { still = false } = {},
+  { still = false, glow = '255, 150, 40' } = {},
 ): Promise<string[]> {
-  const problems = await page.evaluate(readyPage, { want, still })
+  const problems = await page.evaluate(readyPage, { want, still, glow })
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
@@ -740,7 +748,7 @@ export async function rulesFit(page: Page, size: Size) {
 }
 
 // Runs in the page, like auditPage.
-function marksPage({ phone, turn, shielded }: MarksArgs): string[] {
+function marksPage({ phone, turn, shielded, glow = '242, 199, 92' }: MarksArgs): string[] {
   const problems: string[] = []
   const shown = (el: Element) => {
     const box = el.getBoundingClientRect()
@@ -803,7 +811,7 @@ function marksPage({ phone, turn, shielded }: MarksArgs): string[] {
   const fronts = [...document.querySelectorAll('.seat-front-card')]
   if (phone && fronts.some(shown)) problems.push('a phone shows a card in front of a seat')
   for (const card of phone ? [] : fronts.filter(shown)) {
-    if (!/\b242, 199, 92\b/.test(getComputedStyle(card).boxShadow)) {
+    if (!getComputedStyle(card).boxShadow.includes(glow)) {
       problems.push(`a card in front ${place(card.getBoundingClientRect())} doesn't glow`)
     }
   }
@@ -828,6 +836,8 @@ export interface MarksArgs {
   // Somebody's turn is on, so one coin shows.
   turn: boolean
   shielded: number
+  // The colour a card in front glows in, as computed styles write it.
+  glow?: string
 }
 
 // A phone's layouts: under 600px across, or on its side.
@@ -889,5 +899,52 @@ function dockPage(): string[] {
 // a card of it, enlarged, raised or dragged.
 export async function dockClear(page: Page, size: Size): Promise<string[]> {
   const problems = await page.evaluate(dockPage)
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}
+
+// Runs in the page, like auditPage.
+function circlePage({ inset }: { inset: number }): string[] {
+  const problems: string[] = []
+  const middle = (box: DOMRect) => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
+  const boxOf = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+  const table = boxOf('.table-surface')
+  const hand = middle(boxOf('.table-hand'))
+  const slots = [...document.querySelectorAll<HTMLElement>('.seat-slot[data-seat-index]')].sort(
+    (a, b) => Number(a.dataset.seatIndex) - Number(b.dataset.seatIndex),
+  )
+  const fans = slots.map((slot) => ({
+    fan: middle(slot.querySelector('.fan')!.getBoundingClientRect()),
+    seat: slot.querySelector('.seat')!.getBoundingClientRect(),
+    turn: Number.parseFloat(getComputedStyle(slot.querySelector('.fan-cards')!).rotate),
+    name: slot.querySelector('.seat-name')?.textContent,
+  }))
+  const top = Math.min(...fans.map(({ fan }) => fan.y))
+  const across = (table.left + table.right) / 2
+  const around = { x: across, y: (Math.min(top, hand.y - 200) + hand.y) / 2 }
+  if (Math.abs(hand.x - across) > 2) problems.push('your hand is not in the middle')
+  let last = 0
+  for (const [i, { fan, seat, turn, name }] of fans.entries()) {
+    const angle = ((Math.atan2(around.x - fan.x, fan.y - around.y) * 180) / Math.PI + 360) % 360
+    if (angle <= last) problems.push(`${name} breaks the clockwise circle at ${Math.round(angle)}`)
+    last = angle
+    const want = (360 / (fans.length + 1)) * (i + 1)
+    if (Math.abs(turn - want) > 8) problems.push(`${name}'s hand is turned ${turn}, not ${want}`)
+    const mirror = fans[fans.length - 1 - i]
+    if (
+      Math.abs(fan.x - across + (mirror.fan.x - across)) > 2 ||
+      Math.abs(fan.y - mirror.fan.y) > 24
+    )
+      problems.push(`${name} has no mirror image across the table`)
+    const edge = Math.min(seat.left - table.left, table.right - seat.right)
+    if (edge < inset) problems.push(`${name} sits ${Math.round(edge)}px from the screen's edge`)
+  }
+  return problems
+}
+
+// v2 on a computer: the hands sit on one circle round the piles, a step apart, each turned to the
+// middle and in from the screen's edges.
+export async function circle(page: Page, size: Size): Promise<string[]> {
+  const inset = size.width >= 1280 ? 100 : 10
+  const problems = await page.evaluate(circlePage, { inset })
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
