@@ -135,10 +135,17 @@ test('v2 keeps a question and the log in view on a computer', async ({ page, isM
       // Across the hand by position, since the cards slide apart under the pointer.
       for (const share of [0.3, 0.4, 0.5, 0.6, 0.7]) {
         await page.mouse.move(hand.x + hand.width * share, hand.y + hand.height * 0.6)
-        // Past the card's 0.15 s lift.
-        await page.waitForTimeout(250)
-        const covered = await page.evaluate((from) => {
-          const card = document.querySelector('.player-hand button.card:hover')
+        const covered = await page.evaluate(async (from) => {
+          const hand = document.querySelector('.player-hand .hand')!
+          const hovered = () => hand.querySelector('button.card:hover')
+          // Until the same card has stayed under the pointer, at rest, for three frames.
+          let card = hovered()
+          for (let calm = 0; calm < 3;) {
+            await new Promise(requestAnimationFrame)
+            const still = hand.getAnimations({ subtree: true }).length === 0
+            calm = still && hovered() === card ? calm + 1 : 0
+            card = hovered()
+          }
           if (!card) return null
           const lifted = card.getBoundingClientRect()
           return [...document.querySelectorAll(`${from} button`)]
