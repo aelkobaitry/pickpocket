@@ -19,6 +19,8 @@ export interface PersonView {
   status: Status
   isHost: boolean
   away: boolean
+  // A bot the host added in the lobby.
+  kitty?: true
 }
 
 export interface RoomView {

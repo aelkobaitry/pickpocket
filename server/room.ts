@@ -5,6 +5,7 @@ import type { PlayerAction } from './action.js'
 import { FILE_DECK, deckError, deckFrom } from './deck.js'
 import type { DeckSource } from './deck.js'
 import { ApiError } from './errors.js'
+import { kittyHash, pickKittyName } from './kitty.js'
 
 export const MAX_SEATS = 6
 export const MIN_PLAYERS = 2
@@ -22,6 +23,8 @@ export interface Person {
   away: boolean
   // last_seen more than 2 minutes ago
   stale: boolean
+  // A bot the host sat down: always seated, never away or stale.
+  kitty: boolean
 }
 
 export interface Room {
@@ -93,7 +96,7 @@ export function seatOf(game: GameState | null, id: string | null): string | null
 }
 
 export function hostId(people: readonly Person[]): string | null {
-  const seated = bySeatOrder(people.filter((p) => p.status === 'seated'))
+  const seated = bySeatOrder(people.filter((p) => p.status === 'seated' && !p.kitty))
   return (seated.find((p) => !p.away) ?? seated[0])?.id ?? null
 }
 
@@ -124,9 +127,11 @@ export function applyPresence(d: Draft, now: number): void {
 }
 
 export function settle(d: Draft): void {
+  dropKittyGame(d)
   if (isRunning(d.room.game)) return
   remove(d, (p) => p.status === 'left' || (p.status === 'seated' && p.stale))
   clearAbandonedGame(d)
+  if (d.people.every((p) => p.kitty)) remove(d, () => true)
   const seated = bySeatOrder(d.people.filter((p) => p.status === 'seated'))
   // Seats from when the table took more players wait for a seat like anyone else.
   for (const person of seated.slice(MAX_SEATS)) {
@@ -164,9 +169,32 @@ export function addPerson(
     seatOrder: status === 'seated' ? nextSeatOrder(d) : null,
     away: false,
     stale: false,
+    kitty: false,
   })
   d.inserts.push({ ...joiner, status })
   return status
+}
+
+export function addKitty(d: Draft, id: string, roll: number): void {
+  requireHostBetweenGames(d)
+  if (d.people.filter((p) => p.status === 'seated').length >= MAX_SEATS) {
+    throw new ApiError(409, 'table-full')
+  }
+  if (d.people.length >= MAX_PEOPLE) throw new ApiError(409, 'room-full')
+  const nickname = pickKittyName(
+    d.people.map((p) => p.nickname),
+    roll,
+  )
+  if (nickname === null) throw new ApiError(409, 'no-kitty-left')
+  const kitty: NewPerson = { id, nickname, tokenHash: kittyHash(), status: 'seated' }
+  d.people.push({ ...kitty, seatOrder: nextSeatOrder(d), away: false, stale: false, kitty: true })
+  d.inserts.push(kitty)
+}
+
+export function removeKitty(d: Draft, id: string): void {
+  requireHostBetweenGames(d)
+  if (!d.people.some((p) => p.id === id && p.kitty)) throw new ApiError(409, 'not-a-kitty')
+  remove(d, (p) => p.id === id)
 }
 
 export function removePerson(d: Draft, now: number): void {
@@ -188,9 +216,7 @@ export function startGame(
   seed: readonly number[],
   deckSource: DeckSource = FILE_DECK,
 ): void {
-  const me = requireMe(d)
-  if (hostId(d.people) !== me.id) throw new ApiError(403, 'not-host')
-  if (isRunning(d.room.game)) throw new ApiError(409, 'game-running')
+  requireHostBetweenGames(d)
   remove(d, (p) => p.status === 'left')
   const seated = bySeatOrder(d.people.filter((p) => p.status === 'seated'))
   if (seated.length < MIN_PLAYERS || seated.length > MAX_SEATS) {
@@ -204,6 +230,8 @@ export function startGame(
       seed,
       now,
       deck,
+      {},
+      seated.filter((p) => p.kitty).map((p) => p.id),
     )
   } catch (error) {
     throw deckError(error, deckSource)
@@ -241,6 +269,7 @@ export function roomView(d: Draft, version: number, now: number): RoomView {
         status: p.status,
         isHost: p.id === host,
         away: p.away || (isRunning(game) && !!game.seats.find((s) => s.id === p.id)?.away),
+        ...(p.kitty ? { kitty: true as const } : {}),
       })),
       hostId: host,
       gameNumber: d.room.gameNumber,
@@ -257,17 +286,30 @@ function requireMe(d: Draft): Person {
   return me
 }
 
+function requireHostBetweenGames(d: Draft): void {
+  if (hostId(d.people) !== requireMe(d).id) throw new ApiError(403, 'not-host')
+  if (isRunning(d.room.game)) throw new ApiError(409, 'game-running')
+}
+
 function setGame(d: Draft, game: GameState): void {
   if (game === d.room.game) return
   d.room.game = game
   d.roomChanged = true
 }
 
+// Kitties would play on alone for minutes, holding the table from whoever comes next.
+function dropKittyGame(d: Draft): void {
+  const game = d.room.game
+  if (!isRunning(game) || !game.seats.some((s) => s.kitty)) return
+  const playing = (p: Person) => !p.kitty && p.status !== 'left' && !p.stale
+  if (!d.people.some((p) => playing(p) && seatOf(game, p.id))) clearGame(d)
+}
+
 // Same rule as the client's results screen: people who weren't in the game see the lobby either way.
 function clearAbandonedGame(d: Draft): void {
   const game = d.room.game
   if (!game) return
-  const here = new Set(d.people.filter((p) => p.status !== 'left').map((p) => p.id))
+  const here = new Set(d.people.filter((p) => p.status !== 'left' && !p.kitty).map((p) => p.id))
   if (game.seats.some((s) => here.has(s.id))) return
   clearGame(d)
 }

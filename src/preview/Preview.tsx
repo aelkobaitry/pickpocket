@@ -302,13 +302,14 @@ function PreviewChoicePanel({
 }
 
 // A room that never talks to the server, for the screens before a game.
-function previewRoom(nicknames: string[], me: string | null): RoomHandle {
+function previewRoom(nicknames: string[], me: string | null, kitties: string[] = []): RoomHandle {
   const people = nicknames.map((nickname, i) => ({
     id: `p${i + 1}`,
     nickname,
     status: 'seated' as const,
     isHost: i === 0,
     away: false,
+    ...(kitties.includes(nickname) ? { kitty: true as const } : {}),
   }))
   const you = people.find((person) => person.nickname === me)
   const view: RoomView = {
@@ -344,9 +345,11 @@ function HowToPlayPreview() {
   )
 }
 
-// The lobby as its host sees it, with two seats still free.
+// The lobby as its host sees it, with two kitties and two seats still free.
 function LobbyPreview() {
-  const [room] = useState(() => previewRoom(['Wren', 'Magpie', 'Fox', 'Raven'], 'Wren'))
+  const [room] = useState(() =>
+    previewRoom(['Wren', 'Magpie', 'Patchie', 'Tumble'], 'Wren', ['Patchie', 'Tumble']),
+  )
   const Screen = useV2() ? LobbyV2 : Lobby
   return (
     <RoomContext.Provider value={room}>

@@ -152,7 +152,7 @@
     border-radius: 12px;
   }
 
-  .button:hover:not(:disabled) {
+  .button:hover:not(:disabled, [aria-disabled='true']) {
     color: var(--on-felt);
     background: var(--quiet);
   }
@@ -347,6 +347,7 @@
   }
 
   .lobby-round .lobby-seats li {
+    position: relative;
     grid-area: var(--place);
     display: flex;
     flex-wrap: wrap;
@@ -405,6 +406,33 @@
     width: min(100%, 15rem);
     min-height: 54px;
     font-size: 1.25rem;
+  }
+
+  .lobby-actions .lobby-add {
+    width: min(100%, 15rem);
+    color: var(--on-felt);
+    background: var(--quiet);
+  }
+
+  /* Over the middle of the kitty's cards, so the seat takes no more room. */
+  .lobby-round .kitty-remove {
+    position: absolute;
+    top: calc(var(--card-w-small) * 1.05 - 22px);
+    left: calc(50% - 22px);
+    /* The panel's top padding lies over the seat across from you. */
+    z-index: 2;
+    margin: 0;
+    color: var(--on-felt);
+  }
+
+  .kitty-remove > span {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding-bottom: 3px;
+    background: var(--chip);
+    border-radius: 50%;
   }
 
   .lobby-foot {

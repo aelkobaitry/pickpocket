@@ -133,6 +133,7 @@ interface Rig {
   choiceMs?: number
   faceUpChoiceMs?: number
   ownChoiceMs?: number
+  kittyMs?: number
 }
 
 // Test-only: dealing is random, so a test that needs someone to hold a certain card changes one
@@ -185,6 +186,7 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
     if (rig.choiceMs !== undefined) game.config.choiceMs = rig.choiceMs
     if (rig.faceUpChoiceMs !== undefined) game.config.faceUpChoiceMs = rig.faceUpChoiceMs
     if (rig.ownChoiceMs !== undefined) game.config.ownChoiceMs = rig.ownChoiceMs
+    if (rig.kittyMs !== undefined) game.config.kittyMs = rig.kittyMs
     await sql`update rooms set game = ${sql.json(game as unknown as Parameters<typeof sql.json>[0])}, version = version + 1 where id = 'main'`
     return null
   })

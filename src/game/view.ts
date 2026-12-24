@@ -63,9 +63,16 @@ export type MyChoiceView =
   | { kind: 'rarity'; from: string; options: Rarity[] }
   | { kind: 'blind'; picks: BlindPickView[]; discard: boolean }
 
+// kittyAt: when a kitty next moves, so browsers know to ask the server to play it.
 export type PhaseView =
-  | { kind: 'play'; deadline: number; optional?: true }
-  | { kind: 'window'; played: PlayedView; alibis: PlayedView[]; deadline: number }
+  | { kind: 'play'; deadline: number; kittyAt?: number; optional?: true }
+  | {
+      kind: 'window'
+      played: PlayedView
+      alibis: PlayedView[]
+      deadline: number
+      kittyAt?: number
+    }
   | {
       kind: 'choice'
       played: PlayedView
@@ -77,6 +84,7 @@ export type PhaseView =
       // Looting Spree's rarity pick after a pull that matched.
       again?: true
       deadline: number
+      kittyAt?: number
     }
   | { kind: 'over'; winners: string[]; tie: boolean }
 
@@ -138,17 +146,23 @@ function seatView(seat: Seat): SeatView {
 
 function phaseView(state: GameState, me: Seat | undefined): PhaseView {
   const phase: Phase = state.phase
+  const kitty =
+    phase.kind === 'over' || phase.kittyAt === undefined ? {} : { kittyAt: phase.kittyAt }
   switch (phase.kind) {
     case 'play':
-      return phase.optional
-        ? { kind: 'play', deadline: phase.deadline, optional: true }
-        : { kind: 'play', deadline: phase.deadline }
+      return {
+        kind: 'play',
+        deadline: phase.deadline,
+        ...kitty,
+        ...(phase.optional ? { optional: true as const } : {}),
+      }
     case 'window':
       return {
         kind: 'window',
         played: playedView(phase.played),
         alibis: phase.alibis.map(playedView),
         deadline: phase.deadline,
+        ...kitty,
       }
     case 'choice': {
       const open = me && phase.choices.find((c) => c.seat === me.id && c.picked === undefined)
@@ -178,6 +192,7 @@ function phaseView(state: GameState, me: Seat | undefined): PhaseView {
         ...(phase.step?.kind === 'explode' ? { round: phase.step.round } : {}),
         ...(phase.step?.kind === 'pull' && phase.step.again ? { again: true as const } : {}),
         deadline: phase.deadline,
+        ...kitty,
       }
     }
     case 'over':

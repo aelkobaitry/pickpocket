@@ -3,6 +3,7 @@ import type { Sql, TransactionSql } from 'postgres'
 import type { GameState } from '../src/game/index.js'
 import { broadcastVersion } from './broadcast.js'
 import { ApiError } from './errors.js'
+import { isKittyHash } from './kitty.js'
 import { applyPresence, draftOf, hasChanges, settle } from './room.js'
 import type { Draft, Person, Room, Status } from './room.js'
 import { hashToken } from './token.js'
@@ -141,15 +142,20 @@ async function selectPeople(db: Db): Promise<Person[]> {
     from people
     where room_id = 'main'
     order by joined_at, id`
-  return rows.map((r) => ({
-    id: r.id as string,
-    nickname: r.nickname as string,
-    status: r.status as Status,
-    seatOrder: r.seat_order === null ? null : Number(r.seat_order),
-    tokenHash: (r.token_hash as Buffer | null) ?? null,
-    away: r.away as boolean,
-    stale: r.stale as boolean,
-  }))
+  return rows.map((r) => {
+    const tokenHash = (r.token_hash as Buffer | null) ?? null
+    const kitty = isKittyHash(tokenHash)
+    return {
+      id: r.id as string,
+      nickname: r.nickname as string,
+      status: r.status as Status,
+      seatOrder: r.seat_order === null ? null : Number(r.seat_order),
+      tokenHash,
+      away: !kitty && (r.away as boolean),
+      stale: !kitty && (r.stale as boolean),
+      kitty,
+    }
+  })
 }
 
 function authenticate(people: readonly Person[], auth: Auth): Person | null {

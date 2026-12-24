@@ -29,7 +29,7 @@ Full art (T-32): a card definition's optional `fullArt` says how many copies get
 ```ts
 interface GameState {
   rules: 6 // RULES; a stored game without it, or holding a card kind CARD_DEFS lacks, is from older rules
-  config: GameConfig // handSize 7, pileSize 12, 2 to 6 players, turnMs 60_000, firstTurnMs 120_000, windowMs 7_000, choiceMs 15_000, faceUpChoiceMs 60_000, ownChoiceMs 60_000, botDelayMs 1_500
+  config: GameConfig // handSize 7, pileSize 12, 2 to 6 players, turnMs 60_000, firstTurnMs 120_000, windowMs 7_000, choiceMs 15_000, faceUpChoiceMs 60_000, ownChoiceMs 60_000, botDelayMs 1_500, kittyMs 10_000
   seats: Seat[] // clockwise order, fixed for the game
   drawPile: Card[] // top = index 0
   discard: Card[] // top = last
@@ -53,6 +53,7 @@ interface Seat {
   shielded: boolean // Giant Shield, cleared when this seat's turn starts or is skipped
   inFront: Card[] // face up in front of the seat: its Giant Shield while it protects them
   away: boolean
+  kitty?: true // a bot the host added; see Kitties
   skipNext: boolean // Apprehend: the next turn this seat would start is skipped
   extraTurns: number // turns to take right after this one
   plannedTurns: number // Tactical Planning: moved into extraTurns when this seat's next turn in rotation starts or is skipped
@@ -62,6 +63,7 @@ interface Seat {
 }
 
 type Phase =
+  // each but `over` also has kittyAt?: number, when its kitties move (see Kitties)
   | { kind: 'play'; deadline: number; optional?: true }
   | { kind: 'window'; played: Played; alibis: Played[]; deadline: number }
   | {
@@ -140,6 +142,18 @@ The cancel card is Decoy Trap; the engine still calls its window entries `alibis
 `advance(state, now)` loops while the phase deadline is `<= now`: a required `play` deadline marks the turn seat away (it let a whole turn run out, so it plays fast from then on until the server marks it back) and plays a random card (any card in hand, Decoy Trap included) at a random legal target, opening its window like any play; an optional `play` deadline ends the turn, logged as `pass` with `auto`, plays nothing and marks nobody away; a `window` deadline resolves; a `choice` deadline marks away every seat whose pick from its own hand is still open (see below), then fills every missing pick (cards, face-down places or rarity) at random. When a deadline settles, the next one is counted from the deadline that passed, not from `now`, so a game that nobody looked at for a while replays the same way it would have live.
 
 Every deadline is `openedAt + length`, where `openedAt` is the deadline that just passed when `advance` opens the phase, and `now` when an action opens it. A `play` phase for an away seat, and a `choice` phase where every chooser still to answer is away, use `botDelayMs` as the length, so away players act without waiting; an away seat's optional play therefore ends its turn after the bot delay. The length is picked when the phase opens; only `setAway` changes a running deadline, as in its row above. A choice that still waits on someone who is here keeps its full length: `ownChoiceMs` (1 minute) when any of its picks is from the chooser's own hand, so a City Tax giver can think over what to give up, `faceUpChoiceMs` (1 minute) when a pick is face up from another seat's hand (Pickpocket's, a Counterattacker's or Dual Wield's second strike included), so the picker can read that hand, and `choiceMs` otherwise; the away seats' picks are filled at random when it ends, or as soon as everyone else has answered. Away seats never play a Decoy Trap in a window and never shorten a window: a window always runs its full `windowMs` so players who are here get their chance. The engine never plays a Decoy Trap for an away seat; an action a seat sends itself is judged the same whether or not it is marked away, so the server marks a seat back with `setAway` when it hears from it. Two things mark a seat away: the engine, when that seat's required `play` deadline passes or its pick from its own hand runs out (above), and the server, when its player has left the room. A pick from your own hand that runs out counts as a missed turn under the owner's away rule: its minute is for thinking it over, so a player who walked off would otherwise hold up every later City Tax for a minute (2 with Dual Wield, whose second strike then opens on `botDelayMs`) until their own turn timed out. The mark clears like any engine mark, when the player's own next request (not a hidden-tab read) reaches the server. A heartbeat that goes quiet marks no one, and a `window` or optional `play` deadline, or a `choice` deadline for a pick from someone else's hand (face up or face down) or a rarity, never marks anyone away. A later play in the turn that timed out opens for an away seat, so it runs on `botDelayMs` as part of the same missed turn.
+
+## Kitties (T-59)
+
+A kitty is a bot the host sat down: `newGame`'s last argument lists their seat ids, and those seats carry `kitty: true`. It plays at random but is not an away seat: it is never marked away, its plays are not logged as `auto`, and its phases keep their full deadlines, since a person may be picking in the same phase.
+
+When a kitty has something to do, the phase also carries `kittyAt`, the time it does it: `openedAt + min(length / 2, kittyMs)`, with `kittyMs` 10 seconds. By the owner's rule that is 10 seconds on the 1 and 2 minute timers and half of the shorter ones (7.5 s of a face-down or rarity pick, 3.5 s of a window). `advance` treats `kittyAt` as due before the deadline, removes it, then moves the kitties:
+
+- `play`: a random card at a random legal target. An optional play is used, not passed.
+- `choice`: every kitty with an open pick picks at random. The effect goes on if nobody else has a pick open; otherwise the phase stays open to its deadline for them.
+- `window`: `kittyAt` is there whenever the card, as the stack stands, hits a kitty (`hitSeatsAmong`), which everyone can see, so it never shows what a kitty holds. Going clockwise from the first seat, each kitty that is hit and holds a Decoy Trap or a Counterattack uses one half the time, picked at random if it holds several. The first to do so answers, which restarts the window, with a new `kittyAt` if the stack then hits a kitty.
+
+A stored game from before kitties has neither field and plays on as before, so `RULES` didn't change.
 
 ## Who moves time forward
 
