@@ -120,18 +120,32 @@ for (const mode of PREVIEWS) {
 
 test('v2 keeps a question and the log in view on a computer', async ({ page, isMobile }) => {
   test.skip(!!isMobile, 'the enlarged card follows a mouse')
+  test.setTimeout(180_000)
   const problems: string[] = []
   const box = async (selector: string) => (await page.locator(selector).boundingBox())!
   for (const size of COMPUTERS) {
     await page.setViewportSize(size)
-    for (const mode of ['window', 'counter', 'pair']) {
+    for (const mode of ['window', 'counter', 'pair', 'target']) {
       await page.goto(`/?preview=${mode}&ui=v2`)
-      await page.locator('.player-hand button.card').nth(3).hover()
-      await expect(page.locator('.hand-detail')).toBeVisible()
-      const card = await box('.hand-detail > .card')
-      const ask = await box(mode === 'pair' ? '.play-prompt' : '.window-panel')
-      if (card.x + card.width > ask.x) problems.push(`${size.name}: a card covers the ${mode}`)
-      if (card.x < 0 || card.y < 0) problems.push(`${size.name}: the ${mode} card is cut off`)
+      const panel = mode === 'pair' || mode === 'target' ? '.play-prompt' : '.window-panel'
+      const ask = await box(panel)
+      const buttons = await page.locator(`${panel} button`).all()
+      for (const card of await page.locator('.player-hand button.card').all()) {
+        await card.hover()
+        // Past the card's 0.12 s lift.
+        await page.waitForTimeout(200)
+        for (const button of buttons) {
+          const [lifted, under] = [(await card.boundingBox())!, (await button.boundingBox())!]
+          const beside = lifted.x > under.x + under.width || lifted.x + lifted.width < under.x
+          if (!beside && lifted.y < under.y + under.height) {
+            problems.push(`${size.name}: a raised card covers a button of the ${mode}`)
+          }
+        }
+        if (mode === 'target') continue
+        const large = await box('.hand-detail > .card')
+        if (large.x + large.width > ask.x) problems.push(`${size.name}: a card covers the ${mode}`)
+        if (large.x < 0 || large.y < 0) problems.push(`${size.name}: the ${mode} card is cut off`)
+      }
     }
     await page.goto('/?preview=6&ui=v2')
     await page.getByRole('button', { name: 'More' }).click()
