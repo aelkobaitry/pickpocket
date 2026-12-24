@@ -6,6 +6,9 @@ import { ChoicePanel } from './ChoicePanel.tsx'
 import type { AlibiControls } from './useAlibi.ts'
 import type { ChoiceControls } from './useChoice.ts'
 import type { PlayControls } from './usePlay.ts'
+import { PlayPrompt as PlayPromptV2 } from '../v2/PlayPrompt.tsx'
+import { TurnStatus } from '../v2/TurnStatus.tsx'
+import { useV2 } from '../v2/version.ts'
 import { WindowPanel } from './WindowPanel.tsx'
 import { resultSummary } from './overText.ts'
 import {
@@ -28,9 +31,22 @@ interface PlayStatusProps {
   // What shows once the game is over, in place of the waiting line.
   over?: ReactNode
   now: () => number
+  // Whose turn it is, which v2 shows large here instead of in the header and over your hand.
+  title?: string
 }
 
-export function PlayStatus({ game, names, play, alibi, choice, over, now }: PlayStatusProps) {
+export function PlayStatus({
+  game,
+  names,
+  play,
+  alibi,
+  choice,
+  over,
+  now,
+  title = '',
+}: PlayStatusProps) {
+  const v2 = useV2()
+  const Prompt = v2 ? PlayPromptV2 : PlayPrompt
   const { prompt, sending } = play
   const error = play.error ?? alibi?.error ?? choice?.error ?? null
   const summary = alibi?.ready ? windowSummary(game, names) : null
@@ -45,41 +61,52 @@ export function PlayStatus({ game, names, play, alibi, choice, over, now }: Play
   else if (aim) announce = `You can play your ${CANCEL_NAME} now to cancel ${aim}.`
   else if (ask) announce = `Your turn to pick. ${ask}`
   else if (game.phase.kind === 'over') announce = resultSummary(game, names)?.headline ?? ''
+  const yourTurn = game.turn.seat === game.you
+  // The title already says it is your turn.
+  const text = waitingText(game, names)
+  const said = v2 ? text.replace(/^Your turn: play a card\.\s*/, '') : text
+  const waiting = (
+    <p className="play-waiting" data-your-turn={yourTurn || undefined}>
+      {sending ? 'Playing…' : said}
+      {!sending && game.phase.kind === 'play' && yourTurn && (
+        <>
+          {' '}
+          <span className="play-hint play-hint-touch">
+            Tap a card, then tap it again to play it.
+          </span>
+          <span className="play-hint play-hint-mouse">Click a card to play it.</span>
+        </>
+      )}
+      {play.endTurn && (
+        <>
+          {' '}
+          <button
+            type="button"
+            className="button button-small play-end-turn"
+            onClick={play.endTurn}
+          >
+            End turn
+          </button>
+        </>
+      )}
+    </p>
+  )
   return (
     <div className="play-status">
       {prompt ? (
-        <PlayPrompt game={game} names={names} play={play} prompt={prompt} now={now} />
+        <Prompt game={game} names={names} play={play} prompt={prompt} now={now} />
       ) : game.phase.kind === 'window' ? (
         <WindowPanel game={game} names={names} now={now} alibi={alibi} />
       ) : game.phase.kind === 'choice' ? (
         <ChoicePanel game={game} names={names} now={now} choice={choice} />
       ) : game.phase.kind === 'over' ? (
         over
+      ) : v2 ? (
+        <TurnStatus title={title} phase={game.phase} yourTurn={yourTurn} now={now}>
+          {waiting}
+        </TurnStatus>
       ) : (
-        <p className="play-waiting" data-your-turn={game.turn.seat === game.you || undefined}>
-          {sending ? 'Playing…' : waitingText(game, names)}
-          {!sending && game.phase.kind === 'play' && game.turn.seat === game.you && (
-            <>
-              {' '}
-              <span className="play-hint play-hint-touch">
-                Tap a card, then tap it again to play it.
-              </span>
-              <span className="play-hint play-hint-mouse">Click a card to play it.</span>
-            </>
-          )}
-          {play.endTurn && (
-            <>
-              {' '}
-              <button
-                type="button"
-                className="button button-small play-end-turn"
-                onClick={play.endTurn}
-              >
-                End turn
-              </button>
-            </>
-          )}
-        </p>
+        waiting
       )}
       {/* Always mounted so it is announced when filled; only the screen it concerns fills it. */}
       <span className="visually-hidden" aria-live="polite">

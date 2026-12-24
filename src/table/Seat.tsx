@@ -1,10 +1,12 @@
 import type { Card as CardData } from '../game/index.js'
+import { TARGET_ASK_ID } from '../v2/targetText.ts'
 import { Card } from './Card.tsx'
 import { CardFan } from './CardFan.tsx'
 import { cardLook, plural } from './cardLook.ts'
 import { ShieldBadge, TurnCoin } from './SeatBadges.tsx'
 import { frontCount, seatTags, shieldTag } from './seating.ts'
 import type { SeatMarks } from './seating.ts'
+import type { Targets } from './Table.tsx'
 
 interface SeatProps extends Partial<SeatMarks> {
   id?: string
@@ -15,12 +17,23 @@ interface SeatProps extends Partial<SeatMarks> {
   held?: number
   // Cards in front still on their way there, by id.
   arriving?: readonly string[]
+  targets?: Targets
 }
 
-export function Seat({ id, name, count, inFront = [], held = 0, arriving, ...marks }: SeatProps) {
+export function Seat({
+  id,
+  name,
+  count,
+  inFront = [],
+  held = 0,
+  arriving,
+  targets,
+  ...marks
+}: SeatProps) {
   const tags = seatTags(marks)
   const hidden = ['Their turn', 'Your turn', shieldTag()]
   const shown = tags.filter((tag) => !hidden.includes(tag))
+  const aim = id !== undefined && targets?.ids.includes(id) ? { id, targets } : null
   return (
     <div
       className="seat"
@@ -36,6 +49,7 @@ export function Seat({ id, name, count, inFront = [], held = 0, arriving, ...mar
       data-extra-turns={marks.extraTurns || undefined}
       data-you={marks.you || undefined}
       data-front={inFront.length > 0 || undefined}
+      data-aim={targets ? (aim ? 'yes' : 'no') : undefined}
       style={frontCount(inFront)}
     >
       <div className="seat-cards">
@@ -55,6 +69,17 @@ export function Seat({ id, name, count, inFront = [], held = 0, arriving, ...mar
             </span>
           )}
         </span>
+      )}
+      {aim && (
+        <button
+          type="button"
+          className="seat-target"
+          data-target-id={aim.id}
+          aria-label={`${name}, ${plural(count)}`}
+          aria-describedby={TARGET_ASK_ID}
+          disabled={aim.targets.busy}
+          onClick={() => aim.targets.pick(aim.id)}
+        />
       )}
     </div>
   )
