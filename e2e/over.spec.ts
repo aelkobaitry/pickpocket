@@ -1,14 +1,12 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, rigGame, screenshot } from './support.ts'
+import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
 // Three players play a dealt-down game to its end while a fourth waits, then the host plays again.
 let unexpected: string[] = []
 
 const SOON = { timeout: 30_000 }
 const LATER = { timeout: 60_000 }
-// Nobody answers the windows here, so they stay short.
-const WINDOW_MS = 1_500
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = []
@@ -95,11 +93,12 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
         { nickname: lastName, effects: ['shield', 'shield'] },
       ],
       emptyDraw: true,
-      windowMs: WINDOW_MS,
     })
     await playOnly(mover, touch)
+    await runOut(request, 'window')
     await expect(mover.getByText('You’re out of cards.').first()).toBeVisible(LATER)
     await playOnly(next, touch)
+    await runOut(request, 'window')
 
     const heading = (player: Page) => player.getByRole('heading', { level: 2 })
     await expect(heading(last)).toHaveText('You won the game.', LATER)

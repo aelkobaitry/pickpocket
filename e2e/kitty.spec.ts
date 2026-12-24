@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page, TestInfo } from '@playwright/test'
 import { PHONE_SIZES, audit } from './layout.ts'
-import { guard, resetRoom, rigGame, screenshot } from './support.ts'
+import { guard, resetRoom, rigGame, runKitties, screenshot } from './support.ts'
 
 // One person against three kitties, in both looks, from the lobby to the result.
 let unexpected: string[] = []
@@ -156,8 +156,8 @@ for (const [look, path] of [
     const names = await kittyNames(page)
     await page.getByRole('button', { name: 'Start the game' }).click(SOON)
     await expect(page.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
-    // The real timings are in the engine's tests; here they shrink so a game fits in a test.
-    await rigGame(request, { emptyDraw: true, windowMs: 800, choiceMs: 8_000, kittyMs: 400 })
+    // The real timings are in the engine's tests; short ones here have the browser ask sooner.
+    await rigGame(request, { emptyDraw: true, windowMs: 800, kittyMs: 400 })
 
     const over = page.locator('#over-heading')
     const parts = new Set<string>()
@@ -166,6 +166,7 @@ for (const [look, path] of [
     while (Date.now() < until && !(await over.isVisible())) {
       const part = await takePart(page, touch)
       if (part) parts.add(part)
+      else await runKitties(request)
       if (part === 'play' && !shot) {
         shot = true
         await screenshot(page, testInfo, `kitty-${look}-game`)

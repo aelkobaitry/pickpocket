@@ -1,16 +1,12 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, rigGame, screenshot } from './support.ts'
+import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
 // A City Tax has both others pick a card to give, then a Pickpocket picks a card from another hand.
 let unexpected: string[] = []
 
 const SOON = { timeout: 30_000 }
 const LATER = { timeout: 60_000 }
-// Nobody answers the windows here, so they stay short; the choice outlasts the 5 s heartbeat that
-// tells a browser without Realtime that it has cards to pick.
-const WINDOW_MS = 2_000
-const CHOICE_MS = 30_000
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = []
@@ -86,11 +82,7 @@ test('a give and a take are picked in the choice panel', async ({
     const [mover, target, third] = [0, 1, 2].map((k) => players[(turn + k) % 3])
     const [moverName, targetName, thirdName] = [0, 1, 2].map((k) => names[(turn + k) % 3])
 
-    await rigGame(request, {
-      give: [{ nickname: moverName, effect: 'collect' }],
-      windowMs: WINDOW_MS,
-      choiceMs: CHOICE_MS,
-    })
+    await rigGame(request, { give: [{ nickname: moverName, effect: 'collect' }] })
     const tax = mover.locator('.player-hand button.card[data-effect="collect"]').first()
     await expect(tax).toBeVisible(SOON)
     await expect(hand(target)).toHaveCount(7)
@@ -101,6 +93,7 @@ test('a give and a take are picked in the choice panel', async ({
     } else {
       await tax.click()
     }
+    await runOut(request, 'window')
 
     const gives = [target, third].map((giver) =>
       giver.getByRole('region', { name: `Pick 1 card to give to ${moverName}.` }),
@@ -151,6 +144,7 @@ test('a give and a take are picked in the choice panel', async ({
     await expect(pickpocket).toBeVisible(SOON)
     await expect(hand(third)).toHaveCount(6)
     await playAt(target, pickpocket, thirdName, touch)
+    await runOut(request, 'window')
 
     const take = target.getByRole('region', {
       name: `Pick 1 card to take from ${thirdName}’s hand.`,

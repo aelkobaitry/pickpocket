@@ -5,12 +5,14 @@ import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
 import type { Size } from './layout.ts'
 import {
   DESKTOP_SIZES,
+  MOTION_LOOP_MS,
   PHONE_SIZES,
   audit,
   cardArt,
   discardViewerChecks,
   dockClear,
   facesFit,
+  frameByFrame,
   frontCards,
   motionClear,
   phoneLayout,
@@ -18,6 +20,7 @@ import {
   rulesDialogChecks,
   rulesFit,
   seatMarks,
+  settled,
   tableChecks,
   tableShape,
 } from './layout.ts'
@@ -116,22 +119,22 @@ function logShown(mode: string): boolean {
   return !!previewView(mode)?.log.some((entry) => entry.type !== 'turn')
 }
 
-// The motion preview loops a short game; sampled through one loop, flying cards never scroll the
+// The motion preview loops a short game; through one whole loop, flying cards never scroll the
 // page or cover anything that takes a press, and the table keeps to its layout under them.
 async function watchMotion(page: Page, sizes: Size[], touch: boolean, testInfo: TestInfo) {
   const problems: string[] = []
   for (const size of sizes) {
     await page.setViewportSize(size)
-    await page.goto('/?preview=motion')
-    await expect(page.locator('.table-frame')).toBeVisible()
     let flying = 0
-    for (let i = 0; i < 18; i++) {
-      await page.waitForTimeout(450)
+    await frameByFrame(page, '/?preview=motion', MOTION_LOOP_MS, async (frame) => {
       flying += await page.locator('.motion-card').count()
-      problems.push(...(await audit(page, size, tableChecks(seatsIn('motion'), touch, 0))))
+      const checks = tableChecks(seatsIn('motion'), touch, 0)
+      problems.push(...(await audit(page, size, checks, { moving: true })))
       problems.push(...(await motionClear(page, size)))
-      if (i === 4) await screenshot(page, testInfo, `layout-motion-${size.width}x${size.height}`)
-    }
+      if (frame === 9) {
+        await screenshot(page, testInfo, `layout-motion-${size.width}x${size.height}`)
+      }
+    })
     if (flying === 0) problems.push(`${size.name}: no card flew in the motion preview`)
   }
   return [...new Set(problems)]
@@ -196,11 +199,9 @@ test.describe('on a phone', () => {
   test('with reduced motion no card flies, and the turn glow holds still', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize(PHONE_SIZES[0])
-    await page.goto('/?preview=motion')
-    for (let i = 0; i < 16; i++) {
-      await page.waitForTimeout(500)
-      await expect(page.locator('.motion-card')).toHaveCount(0)
-    }
+    await frameByFrame(page, '/?preview=motion', MOTION_LOOP_MS, async () => {
+      expect(await page.locator('.motion-card').count()).toBe(0)
+    })
     await page.goto('/?preview=your-turn')
     await expect(page.locator('.turn-aura')).toHaveAttribute('data-on', 'true')
     await expect(page.locator('.turn-aura')).toHaveCSS('animation-name', 'none')
@@ -254,8 +255,7 @@ test.describe('on a phone', () => {
         .poll(() => handOrder(page))
         .toEqual([before[1], before[2], before[0], ...before.slice(3)])
       await expect(page.locator('.hand-detail')).toHaveCount(0)
-      // Let the cards settle where they rest before measuring them.
-      await page.waitForTimeout(400)
+      await settled(page)
       const scrolled = await page.evaluate(() => [window.scrollX, window.scrollY])
       if (scrolled.some((n) => n !== 0)) problems.push(`${size.name}: page scrolled ${scrolled}`)
       const rest = await audit(page, size, tableChecks(seatsIn('6'), true, inFrontOf('6', size)))
@@ -556,10 +556,12 @@ test.describe('on a desktop', () => {
         // The hand fans out under the pointer, so the second hover lands on the card's new place.
         const card = page.locator('.hand > .card').nth(nth)
         await card.hover()
+        await settled(page)
         await card.hover()
         const kind = (await card.getAttribute('data-kind'))!
         await expect(page.locator('.hand-detail')).toHaveAttribute('data-card-kind', kind)
         await expect(page.locator('.hand-detail > .card')).toBeVisible()
+        await settled(page)
         problems.push(...(await dockClear(page, size)))
         problems.push(...(await cardArt(page, size)))
         problems.push(...(await facesFit(page, size)))
@@ -580,16 +582,12 @@ test.describe('on a desktop', () => {
       await page.goto('/?preview=6')
       const first = page.locator('.hand > .card').first()
       await first.hover()
-      await page.waitForTimeout(400)
+      await settled(page)
       const before = await handOrder(page)
       const { start, end } = await handDragPoints(page, 0, [2, 3])
       const lift = await mouseDrag(page, start, end, { release: false })
       await expect(page.locator('.hand')).toHaveAttribute('data-dragging', '')
       await expect(page.locator('.hand-detail')).toHaveCount(0)
-      // The cards slide 0.15s to open the gap; check where they come to rest.
-      await page.waitForFunction(() =>
-        [...document.querySelectorAll('.hand > .card')].every((el) => !el.getAnimations().length),
-      )
       problems.push(
         ...(await audit(page, size, tableChecks(seatsIn('6'), false, inFrontOf('6', size)))),
       )
@@ -625,6 +623,7 @@ test.describe('on a desktop', () => {
         const kind = (await card.getAttribute('data-kind'))!
         const detail = page.locator('.discard-detail[data-shown]')
         await expect(detail).toHaveAttribute('data-card-kind', kind)
+        await settled(page)
         const big = (await detail.locator('.card').boundingBox())!
         const small = (await card.boundingBox())!
         const apart =

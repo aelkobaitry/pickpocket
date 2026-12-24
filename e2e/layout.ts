@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { previewMotion } from '../src/preview/previewGame.ts'
 
 export interface Size {
   name: string
@@ -225,11 +226,90 @@ function auditPage({
   return problems
 }
 
+// Resolves once fonts are in and nothing on the page is still on its way somewhere, so what is
+// measured next is where it rests. Endless glows and the countdown bars don't count.
+export async function settled(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const moving = () =>
+      document
+        .getAnimations()
+        .filter(
+          (a) => a.playState === 'running' && Number(a.effect?.getComputedTiming().endTime) < 3_000,
+        )
+    // A change starts its transition a frame later, so look only after two.
+    for (let calm = 0; calm < 2; calm++) {
+      await frame()
+      const running = moving()
+      if (running.length === 0) continue
+      await Promise.allSettled(running.map((a) => a.finished))
+      calm = -1
+    }
+  })
+}
+
+const FRAME_MS = 200
+export const MOTION_LOOP_MS = previewMotion().beats.reduce((sum, beat) => sum + beat.ms, 0)
+
+const clockHeld = new WeakSet<Page>()
+
+// Plays a page's timers and animations by hand, FRAME_MS at a time, and calls look after each. The
+// same moments come up in every run, however slow the machine is.
+export async function frameByFrame(
+  page: Page,
+  url: string,
+  totalMs: number,
+  look: (frame: number) => Promise<void>,
+): Promise<void> {
+  if (!clockHeld.has(page)) {
+    clockHeld.add(page)
+    await page.clock.install({ time: 0 })
+    await page.clock.pauseAt(1_000)
+  }
+  await page.goto(url)
+  await expect(page.locator('.table-frame')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (let i = 0; i * FRAME_MS < totalMs; i++) {
+    await page.clock.runFor(FRAME_MS)
+    await page.evaluate(async (ms) => {
+      // React and promises run on real messages, which the paused clock leaves alone.
+      const flush = async () => {
+        for (let n = 0; n < 4; n++) {
+          await new Promise<void>((resolve) => {
+            const { port1, port2 } = new MessageChannel()
+            port1.onmessage = () => resolve()
+            port2.postMessage(null)
+          })
+        }
+      }
+      const held = window as unknown as { heldAnimations?: WeakSet<Animation> }
+      const seen = (held.heldAnimations ??= new WeakSet())
+      await flush()
+      for (const animation of document.getAnimations()) {
+        const known = seen.has(animation)
+        const at = known ? Number(animation.currentTime) + ms : 0
+        if (!known) {
+          seen.add(animation)
+          animation.pause()
+        }
+        if (at >= Number(animation.effect?.getComputedTiming().endTime)) animation.finish()
+        else animation.currentTime = at
+      }
+      await flush()
+    }, FRAME_MS)
+    await look(i)
+  }
+}
+
 export async function audit(
   page: Page,
   size: Size,
   checks: Omit<AuditArgs, 'width' | 'height'>,
+  // Measures a page mid-move, as frameByFrame holds it.
+  { moving = false } = {},
 ): Promise<string[]> {
+  if (!moving) await settled(page)
   const problems = await page.evaluate(auditPage, { ...checks, ...size })
   return problems.map((problem) => `${size.name}: ${problem}`)
 }

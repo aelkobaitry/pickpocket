@@ -1,16 +1,20 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
-import { guard, handOrder, newContextLike, resetRoom, rigGame, screenshot } from './support.ts'
+import {
+  guard,
+  handOrder,
+  newContextLike,
+  resetRoom,
+  rigGame,
+  runOut,
+  screenshot,
+} from './support.ts'
 
 // A Burgle picks two face-down cards from the target's hand, at places in the order it is arranged.
 let unexpected: string[] = []
 
 const SOON = { timeout: 30_000 }
 const LATER = { timeout: 60_000 }
-// Nobody answers the window, so it stays short; the pick outlasts the 5 s heartbeat that tells a
-// browser without Realtime that it has places to pick.
-const WINDOW_MS = 2_000
-const CHOICE_MS = 30_000
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = []
@@ -70,11 +74,7 @@ test('a Burgle picks two face-down places and gets exactly those cards', async (
     const [mover, target, third] = [0, 1, 2].map((k) => players[(turn + k) % 3])
     const [moverName, targetName] = [0, 1].map((k) => names[(turn + k) % 3])
 
-    await rigGame(request, {
-      give: [{ nickname: moverName, effect: 'take-random' }],
-      windowMs: WINDOW_MS,
-      choiceMs: CHOICE_MS,
-    })
+    await rigGame(request, { give: [{ nickname: moverName, effect: 'take-random' }] })
     const burgle = mover.locator('.player-hand button.card[data-kind="burgle"]').first()
     await expect(burgle).toBeVisible(SOON)
     await expect(hand(target)).toHaveCount(7)
@@ -87,6 +87,7 @@ test('a Burgle picks two face-down places and gets exactly those cards', async (
     }
     const picker = mover.getByRole('group', { name: /: pick a player\.$/ })
     await picker.locator('button[data-target-id]', { hasText: targetName }).click()
+    await runOut(request, 'window')
 
     const pick = mover.getByRole('region', { name: `Pick 2 cards from ${targetName}’s hand.` })
     await expect(pick).toBeVisible(LATER)

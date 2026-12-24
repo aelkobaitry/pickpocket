@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, rigGame, screenshot } from './support.ts'
+import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
 let unexpected: string[] = []
 
@@ -8,12 +8,8 @@ const SOON = { timeout: 30_000 }
 const LATER = { timeout: 60_000 }
 // A click otherwise waits for the whole test's timeout, and then the report can't say which one.
 const CLICK = { timeout: 15_000 }
-// Without Realtime a browser hears of a new window on the 5 s heartbeat, so a window someone answers
-// opens long; the answer restarts it at the short length, which every other window keeps.
-const QUICK_MS = 1_000
-const ANSWER_MS = 20_000
-// Every pick is made, which ends a choice at once; this only has to outlast the heartbeat.
-const CHOICE_MS = 30_000
+// Long enough that a browser held up between polls doesn't count the window down to 0:00.
+const WINDOW_MS = 20_000
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = []
@@ -88,9 +84,10 @@ async function pick(player: Page, effect: string): Promise<void> {
 async function answer(player: Page, selector: string, request: APIRequestContext): Promise<void> {
   const button = player.locator(selector)
   await expect(button).toBeEnabled(SOON)
-  await rigGame(request, { windowMs: QUICK_MS })
   await button.click(CLICK)
-  await expect(button).toHaveCount(0, SOON)
+  // The answer opens a window of its own, so that is the one to run out.
+  await expect(player.locator('.window-panel')).toHaveAttribute('data-alibis', '1', SOON)
+  await runOut(request, 'window')
 }
 
 test('three players play a game from the lobby to the result', async ({
@@ -141,19 +138,19 @@ test('three players play a game from the lobby to the result', async ({
         { nickname: cName, effects: ['take-random', 'reflect', 'shield', 'shield'] },
       ],
       emptyDraw: true,
-      windowMs: QUICK_MS,
-      choiceMs: CHOICE_MS,
-      ownChoiceMs: CHOICE_MS,
+      windowMs: WINDOW_MS,
     })
     for (const player of players) await expect(hand(player)).toHaveCount(4, SOON)
 
     await play(a, 'take-chosen', touch, bName)
+    await runOut(request, 'window')
     await pick(a, 'take-random')
     await expect(a.getByRole('log')).toContainText(`You took a card from ${bName}: `, SOON)
     await expect(hand(a)).toHaveCount(4)
     await expect(hand(b)).toHaveCount(3, SOON)
 
     await play(b, 'collect', touch)
+    await runOut(request, 'window')
     await pick(a, 'shield')
     await pick(c, 'shield')
     await expect(b.getByRole('log')).toContainText(`${aName} gave you a card: `, SOON)
@@ -161,7 +158,6 @@ test('three players play a game from the lobby to the result', async ({
     await expect(b.locator('.player-hand button.card[data-effect="shield"]')).toHaveCount(4)
     for (const player of [a, c]) await expect(hand(player)).toHaveCount(3, SOON)
 
-    await rigGame(request, { windowMs: ANSWER_MS })
     await play(c, 'take-random', touch, aName)
     await answer(a, '.window-alibi', request)
     await expect(c.getByRole('log')).toContainText(/Your .+ was cancelled\./, SOON)
@@ -169,7 +165,6 @@ test('three players play a game from the lobby to the result', async ({
     await expect(hand(c)).toHaveCount(2)
 
     // Turned back, the steal takes A's last card.
-    await rigGame(request, { windowMs: ANSWER_MS })
     await play(a, 'take-random', touch, cName)
     await answer(c, '.window-counter', request)
     await expect(a.getByRole('log')).toContainText(`was turned back on you, as if ${cName}`, SOON)
@@ -182,10 +177,14 @@ test('three players play a game from the lobby to the result', async ({
 
     // With A out and B shielded, C's steal has nobody to target.
     await play(b, 'shield', touch)
+    await runOut(request, 'window')
     await play(c, 'take-random', touch, null)
+    await runOut(request, 'window')
     await expect(c.getByRole('log')).toContainText('Nobody could be targeted.', SOON)
     await play(b, 'shield', touch)
+    await runOut(request, 'window')
     await play(c, 'shield', touch)
+    await runOut(request, 'window')
 
     const heading = (player: Page) => player.getByRole('heading', { level: 2 })
     await expect(heading(b)).toHaveText('You won the game.', LATER)

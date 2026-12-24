@@ -42,6 +42,12 @@ const url = new URL(DATABASE_URL!)
 url.pathname = `/${database.name}`
 process.env.POSTGRES_URL = url.toString()
 
+// Test-only: the game's clock stands still, so no window, pick or turn runs out while a slow run is
+// still looking at it. A test that wants one to run out says so (POST /__e2e/pass).
+const { clock } = await import('../server/cycle.js')
+let gameNow = Date.now()
+clock.now = () => gameNow
+
 type Handler = { fetch(request: Request): Promise<Response> }
 const handlers = new Map<string, Promise<Handler>>()
 
@@ -113,6 +119,7 @@ async function serveApi(
 
 // Test-only: empties the room so each spec file starts from the same state. It never exists in api/.
 async function resetRoom(response: ServerResponse): Promise<void> {
+  database.resetChance()
   await database.sql.begin(async (sql) => {
     await sql`select 1 from rooms where id = 'main' for update`
     await sql`delete from people`
@@ -131,14 +138,11 @@ interface Rig {
   emptyDraw?: boolean
   windowMs?: number
   choiceMs?: number
-  faceUpChoiceMs?: number
-  ownChoiceMs?: number
   kittyMs?: number
 }
 
-// Test-only: dealing is random, so a test that needs someone to hold a certain card changes one
-// card's kind in that seat's hand. The windowMs and choice-length options can outlast the 5 s heartbeat
-// that is all a browser without Realtime hears of a new phase by. deal and emptyDraw shrink hands
+// Test-only: a test that needs someone to hold a certain card changes one card's kind in that seat's
+// hand. The lengths only set how long a browser counts down for. deal and emptyDraw shrink hands
 // and the draw pile so a game can be played to its end; the cards taken go to the discard pile.
 // A card with an optional extra play would hold the turn open for its End turn.
 function kindFor(effect: string): string | undefined {
@@ -184,8 +188,6 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
     }
     if (rig.windowMs !== undefined) game.config.windowMs = rig.windowMs
     if (rig.choiceMs !== undefined) game.config.choiceMs = rig.choiceMs
-    if (rig.faceUpChoiceMs !== undefined) game.config.faceUpChoiceMs = rig.faceUpChoiceMs
-    if (rig.ownChoiceMs !== undefined) game.config.ownChoiceMs = rig.ownChoiceMs
     if (rig.kittyMs !== undefined) game.config.kittyMs = rig.kittyMs
     await sql`update rooms set game = ${sql.json(game as unknown as Parameters<typeof sql.json>[0])}, version = version + 1 where id = 'main'`
     return null
@@ -194,10 +196,32 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
   response.writeHead(204, { 'cache-control': 'no-store' }).end()
 }
 
+// Test-only: moves the game's clock to when the open phase ends, if that is the phase the test means;
+// the next browser to ask the server then settles it. 'kitties' runs to the next kitty's move or
+// window end, never past a person's own turn or pick.
+async function passTime(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const { phase: wanted } = JSON.parse((await readBody(request)).toString('utf8')) as {
+    phase: 'play' | 'window' | 'choice' | 'kitties'
+  }
+  const refuse = (why: string) =>
+    void response.writeHead(409, { 'content-type': 'text/plain' }).end(why)
+  const [room] = await database.sql`select game from rooms where id = 'main'`
+  const phase = (room?.game as GameState | null)?.phase
+  if (!phase || phase.kind === 'over') return refuse('no game running')
+  let due = phase.deadline
+  if (wanted === 'kitties') {
+    if (phase.kittyAt === undefined && phase.kind !== 'window') return refuse('a person is asked')
+    due = phase.kittyAt ?? phase.deadline
+  } else if (phase.kind !== wanted) return refuse(`in a ${phase.kind} phase`)
+  gameNow = Math.max(gameNow, due)
+  response.writeHead(204, { 'cache-control': 'no-store' }).end()
+}
+
 async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const { pathname } = new URL(request.url ?? '/', 'http://localhost')
   if (pathname === '/__e2e/reset' && request.method === 'POST') return resetRoom(response)
   if (pathname === '/__e2e/rig' && request.method === 'POST') return rigGame(request, response)
+  if (pathname === '/__e2e/pass' && request.method === 'POST') return passTime(request, response)
   const api = pathname.match(/^\/api\/([^/]+)$/)
   if (!api) return serveStatic(pathname, response)
   const handler = apiHandler(api[1])
