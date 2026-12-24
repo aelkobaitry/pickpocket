@@ -1,71 +1,27 @@
-name: CI
-
+name: Debug steady tests
 on:
-  pull_request:
   push:
-    branches: [main]
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+    branches: [debug-steady-tests-2]
 permissions:
   contents: read
-
+concurrency:
+  group: debug-steady-tests-2
+  cancel-in-progress: true
 jobs:
-  checks:
-    name: Lint, types, tests and build
+  repeat:
+    name: ${{ matrix.what }} ${{ matrix.project }} seeds ${{ matrix.seeds }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - name: Check formatting
-        run: npm run format:check
-      - name: Lint
-        run: npm run lint
-      - name: Type-check
-        run: npm run typecheck
-      - name: Unit tests
-        run: npm test
-      - name: Build
-        run: npm run build
-
-  database:
-    name: Database migrations and policies
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s
-          --health-timeout 5s --health-retries 10
-    env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-      REQUIRE_DBLINK: '1'
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run test:db
-      - name: Server against Postgres
-        run: npm run test:server
-
-  e2e:
-    name: End-to-end
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        include:
+          - { what: kitty, project: desktop, seeds: '1 1 1 1', args: 'kitty' }
+          - { what: kitty, project: phone, seeds: '1 1 1 1', args: 'kitty' }
+          - { what: slow-kitty, project: desktop, seeds: '1 1', args: 'kitty' }
+          - { what: slow-kitty, project: phone, seeds: '1 1', args: 'kitty' }
+          - { what: kitty-long, project: desktop, seeds: '16 28 35', args: 'kitty' }
     services:
       postgres:
         image: postgres:17
@@ -84,20 +40,15 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-      - name: Build
-        run: npm run build
-      - name: End-to-end tests
-        run: npm run test:e2e
-      - name: Upload screenshots and report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-results
-          path: |
-            e2e-results/
-            playwright-report/
-            test-results/
-          if-no-files-found: warn
-          retention-days: 14
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Repeat
+        run: |
+          bad=''
+          case '${{ matrix.what }}' in slow*) for n in $(seq $(nproc)); do yes > /dev/null & done;; esac
+          for seed in ${{ matrix.seeds }}; do
+            echo "=== SEED $seed"
+            TEST_SEED=$seed npx playwright test ${{ matrix.args }} --project=${{ matrix.project }} || bad="$bad $seed"
+          done
+          echo "=== BAD SEEDS:$bad"
+          [ -z "$bad" ]
