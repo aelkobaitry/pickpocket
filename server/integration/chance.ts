@@ -6,7 +6,6 @@ export function fixChance(): () => void {
   const seed = Number(process.env.TEST_SEED ?? 1)
   if (!Number.isInteger(seed)) throw new Error('TEST_SEED must be a whole number')
   let deals = 0
-  let rolls = seedFrom([seed, 0, 0, 0])
   const randomValues = crypto.getRandomValues.bind(crypto)
   crypto.getRandomValues = (array) => {
     // Only a deal's seed asks for 32-bit words. Tokens ask for bytes, and stay random.
@@ -16,13 +15,11 @@ export function fixChance(): () => void {
     array.set([seed, deals])
     return array
   }
-  Math.random = () => {
-    const [value, after] = next(rolls)
-    rolls = after
-    return value
-  }
+  // One number for good: the database client draws too, whenever it happens to connect, so a
+  // sequence would hand the kitties different names from run to run.
+  const [roll] = next(seedFrom([seed, 0, 0, 0]))
+  Math.random = () => roll
   return () => {
     deals = 0
-    rolls = seedFrom([seed, 0, 0, 0])
   }
 }

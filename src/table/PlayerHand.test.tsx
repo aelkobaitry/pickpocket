@@ -114,11 +114,16 @@ test('a mouse click leaves nothing enlarged once the pointer leaves the hand', a
 })
 
 test('a double-click plays the card once', async () => {
-  const onPlay = vi.fn()
-  const user = userEvent.setup()
-  render(<PlayerHand cards={HAND} onPlay={onPlay} />)
-  await user.dblClick(cardButton('burn'))
-  expect(onPlay).toHaveBeenCalledExactlyOnceWith('c2')
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const onPlay = vi.fn()
+    const user = userEvent.setup()
+    render(<PlayerHand cards={HAND} onPlay={onPlay} />)
+    await user.dblClick(cardButton('burn'))
+    expect(onPlay).toHaveBeenCalledExactlyOnceWith('c2')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('a quick extra tap plays the card once, and a later tap may try again', () => {

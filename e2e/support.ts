@@ -51,7 +51,7 @@ export async function rigGame(request: APIRequestContext, rig: Rig): Promise<voi
 // out here. Waits for the server to reach that phase first, since a play may still be on its way.
 export async function runOut(
   request: APIRequestContext,
-  phase: 'play' | 'window' | 'choice',
+  phase: 'window' | 'choice',
 ): Promise<void> {
   await expect
     .poll(
@@ -64,9 +64,9 @@ export async function runOut(
     .toBe('ran out')
 }
 
-// Lets the game run to the next kitty's move or the end of a window. False while a person is asked.
-export async function runKitties(request: APIRequestContext): Promise<boolean> {
-  return (await request.post('/__e2e/pass', { data: { phase: 'kitties' } })).status() === 204
+// Lets the game run to the next kitty's move or the end of a window, but never past a person.
+export async function runKitties(request: APIRequestContext): Promise<void> {
+  await request.post('/__e2e/pass', { data: { phase: 'kitties' } })
 }
 
 export function newContextLike(

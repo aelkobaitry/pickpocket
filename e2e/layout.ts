@@ -226,11 +226,13 @@ function auditPage({
   return problems
 }
 
+const clockHeld = new WeakSet<Page>()
+
 // Resolves once fonts are in and nothing on the page is still on its way somewhere, so what is
 // measured next is where it rests. Endless glows and the countdown bars don't count.
 export async function settled(page: Page): Promise<void> {
+  if (clockHeld.has(page)) throw new Error('This page moves only through frameByFrame')
   await page.evaluate(async () => {
-    await document.fonts.ready
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
     const moving = () =>
       document
@@ -241,6 +243,7 @@ export async function settled(page: Page): Promise<void> {
     // A change starts its transition a frame later, so look only after two.
     for (let calm = 0; calm < 2; calm++) {
       await frame()
+      await document.fonts.ready
       const running = moving()
       if (running.length === 0) continue
       await Promise.allSettled(running.map((a) => a.finished))
@@ -251,8 +254,6 @@ export async function settled(page: Page): Promise<void> {
 
 const FRAME_MS = 200
 export const MOTION_LOOP_MS = previewMotion().beats.reduce((sum, beat) => sum + beat.ms, 0)
-
-const clockHeld = new WeakSet<Page>()
 
 // Plays a page's timers and animations by hand, FRAME_MS at a time, and calls look after each. The
 // same moments come up in every run, however slow the machine is.
@@ -265,8 +266,13 @@ export async function frameByFrame(
   if (!clockHeld.has(page)) {
     clockHeld.add(page)
     await page.clock.install({ time: 0 })
-    await page.clock.pauseAt(1_000)
+    // Far ahead, since the clock runs until it is paused and can't pause in its own past.
+    await page.clock.pauseAt(3_600_000)
   }
+  // Timers alone would leave animations playing in real time between two looks.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Animation.enable')
+  await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 })
   await page.goto(url)
   await expect(page.locator('.table-frame')).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
@@ -285,21 +291,28 @@ export async function frameByFrame(
       }
       const held = window as unknown as { heldAnimations?: WeakSet<Animation> }
       const seen = (held.heldAnimations ??= new WeakSet())
-      await flush()
-      for (const animation of document.getAnimations()) {
-        const known = seen.has(animation)
-        const at = known ? Number(animation.currentTime) + ms : 0
-        if (!known) {
+      const hold = () => {
+        for (const animation of document.getAnimations()) {
+          if (seen.has(animation)) continue
           seen.add(animation)
           animation.pause()
+          animation.currentTime = 0
         }
+      }
+      const known = document.getAnimations().filter((animation) => seen.has(animation))
+      await flush()
+      hold()
+      for (const animation of known) {
+        const at = Number(animation.currentTime) + ms
         if (at >= Number(animation.effect?.getComputedTiming().endTime)) animation.finish()
         else animation.currentTime = at
       }
       await flush()
+      hold()
     }, FRAME_MS)
     await look(i)
   }
+  await cdp.detach()
 }
 
 export async function audit(
@@ -712,6 +725,7 @@ function facePage(): string[] {
 }
 
 export async function facesFit(page: Page, size: Size): Promise<string[]> {
+  await settled(page)
   const problems = await page.evaluate(facePage)
   return problems.map((problem) => `${size.name}: ${problem}`)
 }

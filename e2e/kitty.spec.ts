@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { Page, TestInfo } from '@playwright/test'
+import type { APIRequestContext, Page, TestInfo } from '@playwright/test'
 import { PHONE_SIZES, audit } from './layout.ts'
 import { guard, resetRoom, rigGame, runKitties, screenshot } from './support.ts'
 
@@ -7,7 +7,8 @@ import { guard, resetRoom, rigGame, runKitties, screenshot } from './support.ts'
 let unexpected: string[] = []
 
 const SOON = { timeout: 15_000 }
-const CLICK = { timeout: 2_000 }
+// A click otherwise waits for the whole test's timeout, and then the report can't say which one.
+const CLICK = { timeout: 15_000 }
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = []
@@ -41,48 +42,73 @@ async function addKitties(page: Page, count: number): Promise<void> {
   }
 }
 
-// Does whatever the table asks of you next, if anything. The table can move on between the look
-// and the press, so a press that finds its control gone is not a failure.
-async function takePart(page: Page, touch: boolean): Promise<string | null> {
-  const press = async (selector: string, nth = 0) => {
-    const found = page.locator(selector).nth(nth)
-    if (!(await found.isVisible())) return false
-    return found.click(CLICK).then(
-      () => true,
-      () => false,
+type Ask = 'over' | 'rarity' | 'pick' | 'play'
+
+// What the table asks of you now, once it takes a press: a sent answer locks it until the next view.
+async function askOf(page: Page): Promise<Ask | null> {
+  const shows = async (selector: string) => (await page.locator(selector).count()) > 0
+  if (await shows('#over-heading')) return 'over'
+  if (await shows('.choice-rarities button:enabled')) return 'rarity'
+  if (
+    await shows('.choice-panel[data-mine] :is(.choice-cards, .blind-cards) button.card:enabled')
+  ) {
+    return 'pick'
+  }
+  return (await shows('.play-waiting[data-your-turn] .play-hint')) ? 'play' : null
+}
+
+// The kitties play on until the table asks something of you.
+async function nextAsk(page: Page, request: APIRequestContext): Promise<Ask> {
+  let ask: Ask | null = null
+  await expect
+    .poll(
+      async () => {
+        ask = await askOf(page)
+        if (ask === null) await runKitties(request)
+        return ask
+      },
+      { timeout: 30_000, intervals: [50] },
     )
+    .not.toBeNull()
+  return ask!
+}
+
+async function pickFirst(page: Page): Promise<void> {
+  const panel = page.locator('.choice-panel[data-mine]')
+  const trays = panel.locator('.choice-cards, .blind-cards')
+  const confirm = panel.locator('.choice-actions button')
+  for (let tray = 0; tray < (await trays.count()); tray++) {
+    const cards = trays.nth(tray).locator('button.card')
+    const label = panel.locator('.blind-row-label, .choice-count').nth(tray)
+    const wanted = Number(/(?:pick | of )(\d+)/.exec((await label.textContent()) ?? '')![1])
+    for (let n = 0; n < wanted; n++) await cards.nth(n).click(CLICK)
   }
-  const panel = '.choice-panel[data-mine]'
-  if (await page.locator(panel).isVisible()) {
-    if (await press(`${panel} .choice-rarities button:enabled`)) return 'rarity'
-    const confirm = `${panel} .choice-actions button:enabled`
-    const rows = await page.locator(`${panel} .blind-row`).count()
-    for (let n = 0; n < 6 && !(await page.locator(confirm).isVisible()); n++) {
-      if (rows === 0) await press(`${panel} .choice-cards button.card`, n)
-      for (let row = 1; row <= rows; row++) {
-        await press(`${panel} .blind-rows > :nth-child(${row}) button.card`, n)
-      }
-    }
-    return (await press(confirm)) ? 'pick' : null
+  await confirm.click(CLICK)
+}
+
+async function playLast(page: Page, touch: boolean): Promise<void> {
+  const hand = page.locator('.player-hand button.card')
+  const held = await hand.count()
+  // A Dual Wield would ask for a partner, so it goes last of all.
+  const plain = page.locator('.player-hand button.card:not([data-effect="double"])')
+  const card = ((await plain.count()) > 0 ? plain : hand).last()
+  if (touch) {
+    if ((await card.getAttribute('aria-pressed')) !== 'true') await card.tap(CLICK)
+    await expect(card).toHaveAttribute('aria-pressed', 'true')
+    await card.tap(CLICK)
+  } else {
+    await card.click(CLICK)
+    // A card enlarged under the pointer would cover the question it asks.
+    await page.mouse.move(2, 2)
   }
-  for (const target of [
-    '.play-prompt [data-target-id]:enabled',
-    '.seat-target:enabled',
-    '.play-prompt .button-primary:enabled',
-  ]) {
-    if (await press(target)) return 'target'
+  const question = page.locator('.play-prompt')
+  await expect(question.or(page.locator('.window-panel')).first()).toBeVisible(SOON)
+  if (await question.isVisible()) {
+    const target = page.locator('.play-prompt [data-target-id], .seat-target')
+    const button = (await target.count()) > 0 ? target : question.locator('.button-primary')
+    await button.first().click(CLICK)
   }
-  if ((await page.locator('.play-waiting[data-your-turn]').count()) === 0) return null
-  const card = '.player-hand button.card:not([data-effect="double"])'
-  const played = (await page.locator(card).count()) > 0 ? card : '.player-hand button.card'
-  const already = (await page.locator(played).last().getAttribute('aria-pressed')) === 'true'
-  const last = (await page.locator(played).count()) - 1
-  if (last < 0) return null
-  if (!(await press(played, last))) return null
-  if (touch && !already) await press(played, last)
-  // A card enlarged under the pointer would cover the question it asks.
-  if (!touch) await page.mouse.move(2, 2)
-  return 'play'
+  await expect(hand).toHaveCount(held - 1, SOON)
 }
 
 async function lobbyFits(page: Page, testInfo: TestInfo, look: string): Promise<string[]> {
@@ -160,21 +186,21 @@ for (const [look, path] of [
     await rigGame(request, { emptyDraw: true, windowMs: 800, kittyMs: 400 })
 
     const over = page.locator('#over-heading')
-    const parts = new Set<string>()
-    let shot = false
-    const until = Date.now() + 200_000
-    while (Date.now() < until && !(await over.isVisible())) {
-      const part = await takePart(page, touch)
-      if (part) parts.add(part)
-      else await runKitties(request)
-      if (part === 'play' && !shot) {
-        shot = true
-        await screenshot(page, testInfo, `kitty-${look}-game`)
+    let plays = 0
+    for (
+      let ask = await nextAsk(page, request);
+      ask !== 'over';
+      ask = await nextAsk(page, request)
+    ) {
+      if (ask === 'rarity') await page.locator('.choice-rarities button').first().click(CLICK)
+      else if (ask === 'pick') await pickFirst(page)
+      else {
+        await playLast(page, touch)
+        if (plays++ === 0) await screenshot(page, testInfo, `kitty-${look}-game`)
       }
-      await page.waitForTimeout(150)
     }
     await expect(over).toHaveText(/ won the game\.$|tie/i)
-    expect(parts).toContain('play')
+    expect(plays).toBeGreaterThan(0)
     const order = page.getByRole('list', { name: 'Finishing order' })
     for (const name of names) await expect(order).toContainText(name)
     // Only a kitty the server took for a person who walked off would have run out of time.

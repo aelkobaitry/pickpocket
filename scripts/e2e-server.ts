@@ -196,12 +196,11 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
   response.writeHead(204, { 'cache-control': 'no-store' }).end()
 }
 
-// Test-only: moves the game's clock to when the open phase ends, if that is the phase the test means;
-// the next browser to ask the server then settles it. 'kitties' runs to the next kitty's move or
-// window end, never past a person's own turn or pick.
+// Test-only: the next browser to ask the server settles what ran out. 'kitties' never runs past a
+// person's own turn or pick.
 async function passTime(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const { phase: wanted } = JSON.parse((await readBody(request)).toString('utf8')) as {
-    phase: 'play' | 'window' | 'choice' | 'kitties'
+    phase: 'window' | 'choice' | 'kitties'
   }
   const refuse = (why: string) =>
     void response.writeHead(409, { 'content-type': 'text/plain' }).end(why)
@@ -226,6 +225,8 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   if (!api) return serveStatic(pathname, response)
   const handler = apiHandler(api[1])
   if (!handler) return void response.writeHead(404).end()
+  // Browsers tell one pick from the next by its deadline, so two must never open at the same moment.
+  if (api[1] === 'action') gameNow += 1
   await serveApi(await handler, request, response)
 }
 
