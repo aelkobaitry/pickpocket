@@ -96,6 +96,8 @@ export function createApi({
       return reply
     },
     start: () => write<VersionReply>('start', {}),
+    addKitty: () => write<VersionReply>('kitty', { add: true }),
+    removeKitty: (id: string) => write<VersionReply>('kitty', { remove: id }),
     action: (action: ClientAction) => write<VersionReply>('action', { action }),
   }
 }

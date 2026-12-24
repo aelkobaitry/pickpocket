@@ -36,7 +36,7 @@ import type {
   Strike,
 } from './types.js'
 import { DEFAULT_GAME_CONFIG, RULES } from './types.js'
-import { canCounterAmong, windowOutcome } from './window.js'
+import { canCounterAmong, hitSeatsAmong, windowOutcome } from './window.js'
 
 export function newGame(
   seatIds: readonly string[],
@@ -44,6 +44,7 @@ export function newGame(
   now: number,
   deck: DeckList,
   config: Partial<GameConfig> = {},
+  kitties: readonly string[] = [],
 ): GameState {
   if (seatIds.some((id) => id.length === 0) || new Set(seatIds).size !== seatIds.length) {
     throw new RangeError('Seat ids must be unique and non-empty')
@@ -67,6 +68,7 @@ export function newGame(
       firstTurnOver: false,
       noDraw: false,
       turnPlays: 1,
+      ...(kitties.includes(id) ? { kitty: true as const } : {}),
     })),
     drawPile: deal.drawPile,
     discard: [],
@@ -135,12 +137,14 @@ export function advance(state: GameState, now: number): GameState {
   const draft = draftOf(state)
   while (isDue(draft.phase, now)) {
     const phase = draft.phase
-    if (phase.kind === 'play' && phase.optional) {
+    if (phase.kittyAt !== undefined) {
+      moveKitties(draft, phase, phase.kittyAt)
+    } else if (phase.kind === 'play' && phase.optional) {
       passTurn(draft, phase.deadline, true)
     } else if (phase.kind === 'play') {
       // A seat that let a whole turn run out is played fast until its player is heard from again.
       draft.seats[draft.turn.seat].away = true
-      autoPlay(draft, phase.deadline)
+      autoPlay(draft, phase.deadline, true)
     } else if (phase.kind === 'window') closeWindow(draft, phase, phase.deadline)
     else {
       markMissedOwnPicks(draft, phase)
@@ -150,6 +154,38 @@ export function advance(state: GameState, now: number): GameState {
   return draft
 }
 
+// Clearing kittyAt first is what makes each move happen once, whoever's request gets here first.
+function moveKitties(draft: GameState, phase: TimedPhase, at: number): void {
+  delete phase.kittyAt
+  if (phase.kind === 'play') autoPlay(draft, at, false)
+  else if (phase.kind === 'window') answerForKitties(draft, phase, at)
+  else {
+    for (const [i, choice] of phase.choices.entries()) {
+      if (choice.picked === undefined && seatById(draft, choice.seat).kitty) {
+        phase.choices[i] = randomPick(draft, choice)
+      }
+    }
+    if (waitsOnlyOnAway(draft, phase)) finishChoice(draft, phase, at)
+  }
+}
+
+// The owner's rule: only a kitty the card would hit may answer it, and it does so half the time.
+function answerForKitties(draft: GameState, phase: WindowPhase, at: number): void {
+  for (const id of hitSeatsAmong(draft.seats, phase.played, phase.alibis)) {
+    const seat = seatById(draft, id)
+    const answers = seat.hand.filter((c) => isCancelCard(c.kind) || isCounterCard(c.kind))
+    if (!seat.kitty || answers.length === 0) continue
+    let roll: number
+    ;[roll, draft.rng] = nextInt(draft.rng, 2)
+    if (roll === 0) continue
+    ;[roll, draft.rng] = nextInt(draft.rng, answers.length)
+    const card = answers[roll]
+    addAnswer(draft, phase, seat, card, isCancelCard(card.kind) ? 'alibi' : 'counter', at)
+    return
+  }
+}
+
+type TimedPhase = Exclude<Phase, { kind: 'over' }>
 type WindowPhase = Extract<Phase, { kind: 'window' }>
 type ChoicePhase = Extract<Phase, { kind: 'choice' }>
 
@@ -163,8 +199,8 @@ function markMissedOwnPicks(draft: GameState, phase: ChoicePhase): void {
   }
 }
 
-function isDue(phase: Phase, now: number): phase is Exclude<Phase, { kind: 'over' }> {
-  return phase.kind !== 'over' && phase.deadline <= now
+function isDue(phase: Phase, now: number): phase is TimedPhase {
+  return phase.kind !== 'over' && (phase.kittyAt ?? phase.deadline) <= now
 }
 
 function turnSeatOf(state: GameState, seatId: string): Seat | ActionResult {
@@ -261,14 +297,50 @@ function answerWindow(
   now: number,
 ): ActionResult {
   const draft = draftOf(state)
-  const phase = draft.phase as WindowPhase
-  const mover = seatById(draft, seatId)
-  mover.hand = mover.hand.filter((c) => c.id !== card.id)
-  draft.discard.push(card)
-  phase.alibis.push({ seat: seatId, card })
-  phase.deadline = now + draft.config.windowMs
-  draft.log.push({ at: now, type, seat: seatId, card })
+  addAnswer(draft, draft.phase as WindowPhase, seatById(draft, seatId), card, type, now)
   return { ok: true, state: draft }
+}
+
+function addAnswer(
+  draft: GameState,
+  phase: WindowPhase,
+  seat: Seat,
+  card: Card,
+  type: 'alibi' | 'counter',
+  at: number,
+): void {
+  seat.hand = seat.hand.filter((c) => c.id !== card.id)
+  draft.discard.push(card)
+  draft.log.push({ at, type, seat: seat.id, card })
+  openWindow(draft, phase.played, [...phase.alibis, { seat: seat.id, card }], at)
+}
+
+// Who the card hits is public, so kittyAt never shows whether a kitty holds an answer.
+function openWindow(draft: GameState, played: Played, alibis: Played[], at: number): void {
+  const hit = hitSeatsAmong(draft.seats, played, alibis)
+  const { windowMs } = draft.config
+  draft.phase = {
+    kind: 'window',
+    played,
+    alibis,
+    deadline: at + windowMs,
+    ...kittyAt(
+      draft,
+      hit.map((id) => seatById(draft, id)),
+      at,
+      windowMs,
+    ),
+  }
+}
+
+function kittyAt(
+  draft: GameState,
+  movers: readonly Seat[],
+  openedAt: number,
+  length: number,
+): { kittyAt?: number } {
+  if (!movers.some((s) => s.kitty)) return {}
+  return { kittyAt: openedAt + Math.min(length / 2, draft.config.kittyMs) }
 }
 
 function openChoice(
@@ -416,7 +488,7 @@ function waitsOnlyOnAway(state: GameState, phase: ChoicePhase): boolean {
     .every((c) => seatById(state, c.seat).away)
 }
 
-function autoPlay(draft: GameState, openedAt: number): void {
+function autoPlay(draft: GameState, openedAt: number, timedOut: boolean): void {
   const seat = draft.seats[draft.turn.seat]
   let index: number
   ;[index, draft.rng] = nextInt(draft.rng, seat.hand.length)
@@ -436,7 +508,7 @@ function autoPlay(draft: GameState, openedAt: number): void {
       }
     }
   }
-  playCard(draft, toPlayed(seat.id, card, target, second), openedAt, true)
+  playCard(draft, toPlayed(seat.id, card, target, second), openedAt, timedOut)
 }
 
 function playCard(draft: GameState, played: Played, openedAt: number, auto: boolean): void {
@@ -456,7 +528,7 @@ function playCard(draft: GameState, played: Played, openedAt: number, auto: bool
     ...(auto ? { auto } : {}),
   })
   // Every play opens the full window, so its timing never shows whether anyone holds a cancel card.
-  draft.phase = { kind: 'window', played, alibis: [], deadline: openedAt + draft.config.windowMs }
+  openWindow(draft, played, [], openedAt)
 }
 
 function closeWindow(draft: GameState, phase: WindowPhase, at: number): void {
@@ -541,6 +613,12 @@ function proceed(
         choices: current.choices,
         ...(current.step ? { step: current.step } : {}),
         deadline: at + length,
+        ...kittyAt(
+          draft,
+          open.map((c) => seatById(draft, c.seat)),
+          at,
+          length,
+        ),
       }
       return
     }
@@ -816,19 +894,21 @@ function blind(picker: Seat, from: Seat, count: number, discard: boolean): Blind
 
 function finishChoice(draft: GameState, phase: ChoicePhase, at: number): void {
   for (const [i, choice] of phase.choices.entries()) {
-    if (choice.picked !== undefined) continue
-    if (choice.kind === 'rarity') {
-      let index: number
-      ;[index, draft.rng] = nextInt(draft.rng, RARITIES.length)
-      phase.choices[i] = { ...choice, picked: RARITIES[index] }
-    } else {
-      let cards: Card[]
-      ;[cards, draft.rng] = pickSome(sourceOf(draft, choice).hand, choice.count, draft.rng)
-      phase.choices[i] = { ...choice, picked: cards.map((c) => c.id) }
-    }
+    if (choice.picked === undefined) phase.choices[i] = randomPick(draft, choice)
   }
   const { played, strike, repeats, choices, step } = phase
   proceed(draft, played, strike, repeats, { choices, ...(step ? { step } : {}) }, at)
+}
+
+function randomPick(draft: GameState, choice: Choice): Choice {
+  if (choice.kind === 'rarity') {
+    let index: number
+    ;[index, draft.rng] = nextInt(draft.rng, RARITIES.length)
+    return { ...choice, picked: RARITIES[index] }
+  }
+  let cards: Card[]
+  ;[cards, draft.rng] = pickSome(sourceOf(draft, choice).hand, choice.count, draft.rng)
+  return { ...choice, picked: cards.map((c) => c.id) }
 }
 
 function settle(draft: GameState, strike: Strike, choices: Choice[], at: number): Settled {
@@ -901,8 +981,7 @@ function continueTurn(draft: GameState, openedAt: number): void {
   const current = draft.seats[draft.turn.seat]
   if (current.hand.length > 0 && draft.turn.bonusPlays > 0) {
     draft.turn = { ...draft.turn, bonusPlays: draft.turn.bonusPlays - 1 }
-    const deadline = openedAt + playLength(draft, current, true)
-    draft.phase = { kind: 'play', deadline, optional: true }
+    draft.phase = { ...playPhase(draft, current, openedAt, true), optional: true }
     return
   }
   endOfTurn(draft, openedAt)
@@ -977,7 +1056,7 @@ function startTurn(draft: GameState, index: number, openedAt: number, extra = fa
     drew: drawn !== undefined,
     ...(extra ? { extra } : {}),
   })
-  draft.phase = { kind: 'play', deadline: openedAt + playLength(draft, seat) }
+  draft.phase = playPhase(draft, seat, openedAt)
 }
 
 function planTurns(seat: Seat): void {
@@ -1004,6 +1083,12 @@ function toPlayed(
     ...(target === undefined ? {} : { target }),
     ...(secondTarget === undefined ? {} : { secondTarget }),
   }
+}
+
+function playPhase(draft: GameState, seat: Seat, openedAt: number, optional = false) {
+  const length = playLength(draft, seat, optional)
+  const deadline = openedAt + length
+  return { kind: 'play' as const, deadline, ...kittyAt(draft, [seat], openedAt, length) }
 }
 
 // The owner gave the first turn's longer time to its first play only.

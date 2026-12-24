@@ -42,6 +42,17 @@ The rules agreed with the owner, in short. Card names and texts live in `src/gam
 - Rough 'Em Up: pick 2 face-down cards to discard; then, if they still hold more cards than you, pick 1 to steal.
 - Purify: you pick only as many face-down cards as leave them 3.
 
+## Kitties
+
+The owner's rules for the bots (Dec 24):
+
+- One press of Add kitty adds one, up to 6 players at the table. Only the host adds or removes them.
+- They are named at random from Yoda, Patchie, Skye, Tumble, Cleo and Leia, never the same name twice.
+- They play a random card and make random picks, 10 seconds into a 1 or 2 minute timer and halfway through a shorter one.
+- A kitty hit by a card may use its Decoy Trap or Counterattack, half the time.
+
+Built in without a ruling: a kitty always uses an optional extra play, and never pairs a Dual Wield with another card.
+
 ## Deprecated cards (switched off)
 
 Six cards from the slides' deprecated section are in the game but switched off in the card pool: Recycle, Rapid Strikes, Wildfire, Blazing Uppercut, Switcheroo and Full Combo. They play by every rule above (Decoy Trap, Counterattack, Giant Shield, Dual Wield, out only at the end of a turn). The slides give them no rarity, so these were picked from what each card does, and are open points for the owner: Rapid Strikes, Wildfire and Blazing Uppercut common; Recycle and Full Combo rare; Switcheroo legendary.

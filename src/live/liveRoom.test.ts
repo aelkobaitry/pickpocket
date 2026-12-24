@@ -481,6 +481,32 @@ describe('ticks and the clock', () => {
     expect(t.tick).toHaveBeenCalledOnce()
   })
 
+  test('ticks when a kitty is due to move, then again at the deadline that is left', async () => {
+    const t = setup()
+    const start = Date.now()
+    const phase = (kitty: object) => ({
+      version: t.server.version,
+      serverNow: Date.now(),
+      game: { phase: { kind: 'play' as const, deadline: start + 60_000, ...kitty } },
+    })
+    t.fetchView.mockImplementation(async () =>
+      phase(t.server.version === 1 ? { kittyAt: start + 10_000 } : {}),
+    )
+    t.tick.mockImplementationOnce(async () => {
+      t.server.version = 2
+      return { version: 2 }
+    })
+    t.room.start()
+    await advance(10_000 + TICK_DELAY_MS - 1)
+    expect(t.tick).not.toHaveBeenCalled()
+    await advance(1)
+    expect(t.tick).toHaveBeenCalledOnce()
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(deadlineOf(t.room.getState().view)).toBe(start + 60_000)
+    await advance(60_000)
+    expect(t.tick.mock.calls.length).toBeGreaterThan(1)
+  })
+
   test('retries a tick once, 1 s later, when the version did not change', async () => {
     const t = setup()
     t.server.deadline = Date.now() + 1_000

@@ -71,9 +71,10 @@ export interface LiveRoom<V> {
   refresh(): void
 }
 
+// When the game next needs a tick: a kitty's move or, with none due, the phase's deadline.
 export function deadlineOf(view: LiveView | null): number | null {
   const phase = view?.game?.phase
-  return phase && 'deadline' in phase ? phase.deadline : null
+  return phase && 'deadline' in phase ? (phase.kittyAt ?? phase.deadline) : null
 }
 
 const defaultTimers: Timers = {
