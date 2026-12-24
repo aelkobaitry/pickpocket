@@ -136,6 +136,7 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
 
     await expect(mover.locator('.window-panel')).toHaveCount(0, LATER)
     await expect(mover.getByRole('log')).toContainText('was turned back on you', SOON)
+    await runOut(request, 'choice')
     for (const player of players) {
       await expect(player.locator('.player-hand [data-ready]')).toHaveCount(0, SOON)
     }

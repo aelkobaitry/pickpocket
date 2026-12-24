@@ -130,6 +130,7 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
     // Two cancels leave the card standing, so it takes cards once the window closes.
     await runOut(request, 'window')
     await expect(mover.locator('.window-panel')).toHaveCount(0, LATER)
+    await runOut(request, 'choice')
     await expect(mover.getByRole('log')).toContainText(`You took `, SOON)
     for (const player of players) {
       await expect(player.locator('.player-hand [data-ready]')).toHaveCount(0, SOON)
