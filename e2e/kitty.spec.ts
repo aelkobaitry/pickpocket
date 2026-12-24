@@ -57,20 +57,23 @@ async function askOf(page: Page): Promise<Ask | null> {
   return (await shows('.play-waiting[data-your-turn] .play-hint')) ? 'play' : null
 }
 
-// The kitties play on until the table asks something of you.
+// The kitties play on until the table asks something of you. The limit is for one move, however many
+// they make, so a long round on a slow machine never runs into it.
 async function nextAsk(page: Page, request: APIRequestContext): Promise<Ask> {
-  let ask: Ask | null = null
-  await expect
-    .poll(
-      async () => {
-        ask = await askOf(page)
-        if (ask === null) await runKitties(request)
-        return ask
-      },
-      { timeout: 30_000, intervals: [50] },
-    )
-    .not.toBeNull()
-  return ask!
+  for (;;) {
+    const version = await runKitties(request)
+    let ask: Ask | null = null
+    await expect
+      .poll(
+        async () => {
+          ask = await askOf(page)
+          return ask !== null || (await runKitties(request)) !== version
+        },
+        { timeout: 30_000, intervals: [50] },
+      )
+      .toBe(true)
+    if (ask !== null) return ask
+  }
 }
 
 async function pickFirst(page: Page): Promise<void> {

@@ -137,7 +137,6 @@ interface Rig {
   deal?: { nickname: string; effects: string[] }[]
   emptyDraw?: boolean
   windowMs?: number
-  choiceMs?: number
   kittyMs?: number
 }
 
@@ -187,7 +186,6 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
       game.drawPile = []
     }
     if (rig.windowMs !== undefined) game.config.windowMs = rig.windowMs
-    if (rig.choiceMs !== undefined) game.config.choiceMs = rig.choiceMs
     if (rig.kittyMs !== undefined) game.config.kittyMs = rig.kittyMs
     await sql`update rooms set game = ${sql.json(game as unknown as Parameters<typeof sql.json>[0])}, version = version + 1 where id = 'main'`
     return null
@@ -202,9 +200,10 @@ async function passTime(request: IncomingMessage, response: ServerResponse): Pro
   const { phase: wanted } = JSON.parse((await readBody(request)).toString('utf8')) as {
     phase: 'window' | 'choice' | 'kitties'
   }
+  const [room] = await database.sql`select game, version from rooms where id = 'main'`
+  const headers = { 'cache-control': 'no-store', 'x-room-version': String(room?.version) }
   const refuse = (why: string) =>
-    void response.writeHead(409, { 'content-type': 'text/plain' }).end(why)
-  const [room] = await database.sql`select game from rooms where id = 'main'`
+    void response.writeHead(409, { ...headers, 'content-type': 'text/plain' }).end(why)
   const phase = (room?.game as GameState | null)?.phase
   if (!phase || phase.kind === 'over') return refuse('no game running')
   let due = phase.deadline
@@ -213,7 +212,7 @@ async function passTime(request: IncomingMessage, response: ServerResponse): Pro
     due = phase.kittyAt ?? phase.deadline
   } else if (phase.kind !== wanted) return refuse(`in a ${phase.kind} phase`)
   gameNow = Math.max(gameNow, due)
-  response.writeHead(204, { 'cache-control': 'no-store' }).end()
+  response.writeHead(204, headers).end()
 }
 
 async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {

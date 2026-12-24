@@ -135,7 +135,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-`test:e2e` serves the built app and the API locally on a fresh database and saves screenshots to `e2e-results/screenshots/`, so run `npm run build` first. The specs share one room; each empties it through `POST /__e2e/reset`, which only the local test server (`scripts/e2e-server.ts`) answers; that server alone also answers `POST /__e2e/rig`, which hands a seat a card of a given effect, deals hands down, empties the draw pile and sets the cancel and pick times. Nothing in these tests is left to chance: the deals, who starts and the kitties' names are the same in every run (`TEST_SEED=2 npm run test:e2e` tries others), and the game's clock stands still until a spec lets a window, pick or turn run out through `POST /__e2e/pass`. `e2e/game.spec.ts` uses it to play a whole three-player game to its result.
+`test:e2e` serves the built app and the API locally on a fresh database and saves screenshots to `e2e-results/screenshots/`, so run `npm run build` first. The specs share one room; each empties it through `POST /__e2e/reset`, which only the local test server (`scripts/e2e-server.ts`) answers; that server alone also answers `POST /__e2e/rig`, which hands a seat a card of a given effect, deals hands down, empties the draw pile and sets how long a cancel window and a kitty's wait last. Nothing in these tests is left to chance: the deals, who starts and the kitties' names are the same in every run (`TEST_SEED=2 npm run test:e2e` tries others), and the game's clock stands still until a spec lets a window or pick run out, or the kitties move, through `POST /__e2e/pass`. `e2e/game.spec.ts` uses it to play a whole three-player game to its result.
 
 CI runs the same checks on every pull request.
 

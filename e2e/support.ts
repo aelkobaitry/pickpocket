@@ -36,7 +36,6 @@ export interface Rig {
   deal?: { nickname: string; effects: string[] }[]
   emptyDraw?: boolean
   windowMs?: number
-  choiceMs?: number
   kittyMs?: number
 }
 
@@ -65,8 +64,10 @@ export async function runOut(
 }
 
 // Lets the game run to the next kitty's move or the end of a window, but never past a person.
-export async function runKitties(request: APIRequestContext): Promise<void> {
-  await request.post('/__e2e/pass', { data: { phase: 'kitties' } })
+// Returns the room's version, which goes up with every move.
+export async function runKitties(request: APIRequestContext): Promise<string> {
+  const reply = await request.post('/__e2e/pass', { data: { phase: 'kitties' } })
+  return reply.headers()['x-room-version']
 }
 
 export function newContextLike(
