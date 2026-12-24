@@ -128,25 +128,35 @@ test('v2 keeps a question and the log in view on a computer', async ({ page, isM
     for (const mode of ['window', 'counter', 'pair', 'target']) {
       await page.goto(`/?preview=${mode}&ui=v2`)
       const panel = mode === 'pair' || mode === 'target' ? '.play-prompt' : '.window-panel'
+      await expect(page.locator(panel)).toBeVisible()
       const ask = await box(panel)
-      const buttons = await page.locator(`${panel} button`).all()
-      // The middle card, right under the question.
-      const card = page.locator('.player-hand button.card').nth(3)
-      await card.hover(CLICK)
-      // Past the card's 0.15 s lift.
-      await page.waitForTimeout(250)
-      const lifted = (await card.boundingBox())!
-      for (const button of buttons) {
-        const under = (await button.boundingBox())!
-        const beside = lifted.x > under.x + under.width || lifted.x + lifted.width < under.x
-        if (!beside && lifted.y < under.y + under.height) {
-          problems.push(`${size.name}: a raised card covers a button of the ${mode}`)
-        }
+      const hand = await box('.player-hand .hand')
+      let raised = 0
+      // Across the hand by position, since the cards slide apart under the pointer.
+      for (const share of [0.3, 0.4, 0.5, 0.6, 0.7]) {
+        await page.mouse.move(hand.x + hand.width * share, hand.y + hand.height * 0.6)
+        // Past the card's 0.15 s lift.
+        await page.waitForTimeout(250)
+        const covered = await page.evaluate((from) => {
+          const card = document.querySelector('.player-hand button.card:hover')
+          if (!card) return null
+          const lifted = card.getBoundingClientRect()
+          return [...document.querySelectorAll(`${from} button`)]
+            .map((button) => ({ name: button.textContent, box: button.getBoundingClientRect() }))
+            .filter(({ box: b }) => lifted.left < b.right && lifted.right > b.left)
+            .filter(({ box: b }) => lifted.top < b.bottom)
+            .map(({ name }) => name)
+        }, panel)
+        if (covered === null) continue
+        raised++
+        for (const name of covered) problems.push(`${size.name}: a raised card covers ${name}`)
+        if (mode === 'target') continue
+        const large = await box('.hand-detail > .card')
+        if (large.x + large.width > ask.x) problems.push(`${size.name}: a card covers the ${mode}`)
+        if (large.x < 0 || large.y < 0) problems.push(`${size.name}: the ${mode} card is cut off`)
       }
-      if (mode === 'target') continue
-      const large = await box('.hand-detail > .card')
-      if (large.x + large.width > ask.x) problems.push(`${size.name}: a card covers the ${mode}`)
-      if (large.x < 0 || large.y < 0) problems.push(`${size.name}: the ${mode} card is cut off`)
+      if (raised < 2)
+        problems.push(`${size.name}: the pointer raised ${raised} cards of the ${mode}`)
     }
     await page.goto('/?preview=6&ui=v2')
     await page.getByRole('button', { name: 'More' }).click()
