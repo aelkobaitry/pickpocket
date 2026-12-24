@@ -139,6 +139,8 @@ npm run test:e2e
 
 CI runs the same checks on every pull request.
 
+Each night at 05:47 UTC, [Nightly deals](.github/workflows/nightly-deals.yml) runs the end-to-end tests on four random deals, to find bugs that only a rare deal shows. It never holds up a merge. A failed job is named after its seed, and its summary lists the tests that failed; to deal the same cards again, run the workflow by hand with that seed, or `TEST_SEED=<seed> npm run test:e2e`. The server prints a fingerprint of the game on the table each time a test clears it, so two runs of one seed can be compared. Most tests hand out the cards they need, so the random deals matter most in the full games against kitties.
+
 ### How it's built
 
 - React and TypeScript, built with Vite.
