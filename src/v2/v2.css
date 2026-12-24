@@ -689,6 +689,21 @@
     opacity: 0.45;
   }
 
+  /* Room on the left of a name as wide as the coin's on its right keeps the name under its cards,
+     and a long name takes that room back. */
+  @media not ((orientation: landscape) and (max-height: 500px)) {
+    .seat-label::before {
+      content: '';
+      flex: 0 9999 1rem;
+    }
+  }
+
+  /* While you pick a player the coin is yours, so the names take all the room. */
+  .seat[data-aim] .seat-label::before,
+  .seat[data-aim] .turn-coin {
+    display: none;
+  }
+
   .seat-target {
     position: absolute;
     inset: 0;
@@ -830,6 +845,28 @@
 
   .play-end-turn {
     margin-block: 4px;
+  }
+
+  .play-prompt .button:not(.button-primary) {
+    background: var(--quiet);
+  }
+
+  /* It takes the focus so a screen reader hears it, but nothing in the box itself is pressed. */
+  .choice-panel:focus-visible {
+    outline: none;
+  }
+
+  .over-place,
+  .window-badge {
+    text-shadow: none;
+  }
+
+  .blind-row-label {
+    text-align: center;
+  }
+
+  .blind-cards {
+    justify-content: safe center;
   }
 
   @media (max-width: 767px) {
@@ -1063,6 +1100,20 @@
       height: calc(var(--deep) * var(--len) + var(--wide) * var(--thick));
     }
 
+    /* The count sits on the lowest corner of the turned hand, not on the corner of its box. */
+    .seat-slot .fan .stack-count {
+      --sx: clamp(-1, 1000 * sin(var(--at)) - 2, 1);
+      --sy: clamp(-1, 1000 * cos(var(--at)) - 2, 1);
+      top: calc(50% + 0.42 * (var(--deep) * var(--len) + var(--wide) * var(--thick)));
+      right: auto;
+      bottom: auto;
+      left: calc(
+        50% + 0.42 *
+          (var(--sx) * cos(var(--at)) * var(--len) - var(--sy) * sin(var(--at)) * var(--thick))
+      );
+      translate: -50% -50%;
+    }
+
     .table-status {
       display: contents;
     }
@@ -1078,6 +1129,13 @@
     /* A question that waits on you stays in view: the enlarged card moves to its left. */
     .table-surface:has(.window-panel, .play-prompt:not([data-kind='pick'])) {
       --ask-w: min(var(--status-w), 25rem);
+    }
+
+    /* The card under the pointer rises less then, since at its full lift it covers the buttons. */
+    .table-surface:has(.window-panel, .play-prompt, .choice-panel)
+      .hand
+      > button.card:is(:hover, :focus-visible):not(:disabled, .card-dragging) {
+      transform: translateY(-8%) scale(1.06);
     }
 
     .table-surface:has(.window-panel, .play-prompt, .choice-panel) .hand-detail {
