@@ -16,6 +16,7 @@ import {
   phoneLayout,
   readyCards,
   seatMarks,
+  settled,
   tableChecks,
   tableShape,
 } from './layout.ts'
@@ -131,6 +132,7 @@ test('v2 keeps a question and the log in view on a computer', async ({ page, isM
       await page.goto(`/?preview=${mode}&ui=v2`)
       const panel = mode === 'pair' || mode === 'target' ? '.play-prompt' : '.window-panel'
       await expect(page.locator(panel)).toBeVisible()
+      await settled(page)
       const ask = await box(panel)
       const hand = await box('.player-hand .hand')
       let raised = 0
