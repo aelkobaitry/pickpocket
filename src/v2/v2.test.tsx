@@ -108,9 +108,9 @@ test('a card that hits someone asks who, and the players are the buttons', async
   expect(card('Burgle')).toHaveFocus()
   expect(sent(t)).toEqual([])
 
-  await user.click(card('Burgle'))
+  await user.click(card('Burn'))
   await user.click(screen.getByRole('button', { name: 'Cat, 7 cards' }))
-  expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'c2', target: 'cat' } }])
+  expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'c4', target: 'cat' } }])
 })
 
 test('a card that takes two players asks for each in turn', async () => {

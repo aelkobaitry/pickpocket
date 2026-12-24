@@ -24,8 +24,7 @@ export function LobbyV2({ view, you }: { view: RoomView; you: You }) {
           <SeatList lobby={lobby} />
           <section className="panel lobby-actions" aria-labelledby="lobby-heading">
             <h1 id="lobby-heading">
-              <span className="visually-hidden">Lobby: </span>
-              {hereText(lobby)}
+              <span className="visually-hidden">Lobby:</span> {hereText(lobby)}
             </h1>
             <ConnectionLine />
             {/* A seated player reads their own name at the foot of the table. */}
