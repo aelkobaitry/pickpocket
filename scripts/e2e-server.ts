@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -117,11 +118,24 @@ async function serveApi(
   response.end(Buffer.from(await reply.arrayBuffer()))
 }
 
+// Printed so that a replayed seed can be shown to give the same game, move for move. Person ids are
+// random and times count from when the server started, so neither goes in.
+function fingerprint(game: GameState): string {
+  const moves = game.log.map(({ at: _, ...entry }) => entry)
+  const text = game.seats.reduce(
+    (json, seat, i) => json.replaceAll(seat.id, `seat ${i}`),
+    JSON.stringify([moves, game.seats, game.drawPile, game.discard]),
+  )
+  const hash = createHash('sha256').update(text).digest('hex').slice(0, 12)
+  return `game ${hash}, ${moves.length} log entries`
+}
+
 // Test-only: empties the room so each spec file starts from the same state. It never exists in api/.
 async function resetRoom(response: ServerResponse): Promise<void> {
   database.resetChance()
   await database.sql.begin(async (sql) => {
-    await sql`select 1 from rooms where id = 'main' for update`
+    const [room] = await sql`select game from rooms where id = 'main' for update`
+    if (room?.game) console.log(fingerprint(room.game as GameState))
     await sql`delete from people`
     // The version only goes up, so a tab still open never ignores the next view.
     await sql`update rooms set game = null, seat_names = null, version = version + 1 where id = 'main'`
@@ -243,7 +257,9 @@ server.on('error', (error) => {
 })
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`e2e server on http://127.0.0.1:${port}, database ${database.name}`)
+  console.log(
+    `e2e server on http://127.0.0.1:${port}, database ${database.name}, seed ${process.env.TEST_SEED ?? 1}`,
+  )
 })
 
 let closing = false
