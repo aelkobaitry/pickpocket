@@ -1,11 +1,19 @@
 import type { Sql } from 'postgres'
-import { parsePlayerAction } from './action.js'
+import { MAX_ID_LENGTH, parsePlayerAction } from './action.js'
 import { readOrLock, runLocked } from './cycle.js'
 import { readDeck } from './deck.js'
 import { ApiError } from './errors.js'
 import type { ApiInput, ApiResult } from './http.js'
 import { normalizeNickname } from './nickname.js'
-import { addPerson, removePerson, roomView, startGame, takeAction } from './room.js'
+import {
+  addKitty,
+  addPerson,
+  removeKitty,
+  removePerson,
+  roomView,
+  startGame,
+  takeAction,
+} from './room.js'
 import { hashToken, newSeed, newToken } from './token.js'
 
 export async function join(sql: Sql, input: ApiInput): Promise<ApiResult> {
@@ -31,6 +39,21 @@ export async function start(sql: Sql, input: ApiInput): Promise<ApiResult> {
   const seed = newSeed()
   const deck = await readDeck(sql)
   const result = await runLocked(sql, required(input), (d, now) => startGame(d, now, seed, deck))
+  return ok({ version: result.version })
+}
+
+export async function kitty(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const { add, remove } = input.body
+  if (add === true && remove === undefined) {
+    const id = crypto.randomUUID()
+    const roll = Math.random()
+    const result = await runLocked(sql, required(input), (d) => addKitty(d, id, roll))
+    return ok({ version: result.version })
+  }
+  if (add !== undefined || typeof remove !== 'string' || remove.length > MAX_ID_LENGTH) {
+    throw new ApiError(400, 'bad-request')
+  }
+  const result = await runLocked(sql, required(input), (d) => removeKitty(d, remove))
   return ok({ version: result.version })
 }
 

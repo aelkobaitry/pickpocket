@@ -32,6 +32,7 @@ function person(id: string, status: Status, extra: Partial<Person> = {}): Person
     tokenHash: status === 'left' ? null : new Uint8Array(32),
     away: false,
     stale: false,
+    kitty: false,
     ...extra,
   }
 }

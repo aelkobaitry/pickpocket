@@ -17,6 +17,7 @@ export interface LobbySummary {
   watching: number
   canStart: boolean
   blocker: string | null
+  canAddKitty: boolean
 }
 
 export function describeLobby(view: RoomView, you: You): LobbySummary {
@@ -37,6 +38,7 @@ export function describeLobby(view: RoomView, you: You): LobbySummary {
     watching: people.filter((p) => p.status === 'watching').length,
     canStart: isHost && blocker === null,
     blocker,
+    canAddKitty: isHost && seated.length < MAX_SEATS,
   }
 }
 
@@ -54,6 +56,19 @@ export function countsText({ seated, waiting, watching }: LobbySummary): string 
   if (waiting > 0) parts.push(`${waiting} waiting`)
   parts.push(watching === 0 ? 'nobody watching' : `${watching} watching`)
   return parts.join(' · ')
+}
+
+export function kittyErrorText(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'not-host') return 'Only the host can add or remove a kitty.'
+    if (error.code === 'table-full') return 'Every seat is taken, so there’s no room for a kitty.'
+    if (error.code === 'no-kitty-left') return 'Every kitty’s name is already in the room.'
+    if (error.code === 'not-a-kitty') return 'That kitty has already left.'
+    if (error.code === 'game-running') return 'A game has already started.'
+    if (error.status === 503) return 'The table is busy. Try again in a moment.'
+    if (error.status <= 500) return 'Something went wrong at the table. Try again.'
+  }
+  return 'The table can’t be reached. Try again.'
 }
 
 export function startErrorText(error: unknown): string {

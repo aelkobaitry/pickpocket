@@ -14,6 +14,8 @@ export interface GameConfig extends DeckConfig {
   // A pick from your own hand, such as which card to give up, is worth thinking over.
   ownChoiceMs: number
   botDelayMs: number
+  // The longest a kitty takes; on a shorter timer it takes half (kittyDelay).
+  kittyMs: number
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
@@ -25,6 +27,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   faceUpChoiceMs: 60_000,
   ownChoiceMs: 60_000,
   botDelayMs: 1_500,
+  kittyMs: 10_000,
 }
 
 // Bumped when a stored game can no longer be read by this code, so the server clears it.
@@ -38,6 +41,8 @@ export interface Seat {
   // Face up in front of the seat, out of the discard pile: a Giant Shield while it protects them.
   inFront: Card[]
   away: boolean
+  // A bot the host sat down. It never goes away: it moves at a phase's kittyAt.
+  kitty?: true
   skipNext: boolean
   extraTurns: number
   // Tactical Planning: added to extraTurns when this seat's next turn in rotation starts or is skipped.
@@ -110,9 +115,10 @@ export type Step =
   | { kind: 'combo-discard' }
   | { kind: 'draw' }
 
+// kittyAt: when the phase's kitties move, always before the deadline; gone once they have.
 export type Phase =
-  | { kind: 'play'; deadline: number; optional?: true }
-  | { kind: 'window'; played: Played; alibis: Played[]; deadline: number }
+  | { kind: 'play'; deadline: number; kittyAt?: number; optional?: true }
+  | { kind: 'window'; played: Played; alibis: Played[]; deadline: number; kittyAt?: number }
   | {
       kind: 'choice'
       played: Played
@@ -123,6 +129,7 @@ export type Phase =
       // Left out when the picks end the effect.
       step?: Step
       deadline: number
+      kittyAt?: number
     }
   | { kind: 'over'; winners: string[]; tie: boolean }
 

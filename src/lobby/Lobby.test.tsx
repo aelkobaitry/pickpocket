@@ -201,6 +201,60 @@ describe('lobby', () => {
   })
 })
 
+describe('kitties', () => {
+  const kitty = (nickname: string): PersonView => ({ ...person(nickname), kitty: true })
+  const addButton = () => screen.getByRole('button', { name: 'Add kitty' })
+  const bodies = (t: ReturnType<typeof setup>) =>
+    t.fetchImpl.mock.calls.map(([url, init]) => [String(url), JSON.parse(String(init!.body))])
+
+  test('the host adds one kitty per press, waiting for each to sit down', async () => {
+    const t = setup({ kitty: async () => json({ version: 5 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room(seated(1), 'Fox', { version: 4 })))
+    await user.click(addButton())
+    expect(bodies(t)).toEqual([['/api/kitty', { add: true }]])
+    expect(addButton()).toBeDisabled()
+    act(() => t.room.push(room([...seated(1), kitty('Yoda')], 'Fox', { version: 5 })))
+    expect(addButton()).toBeEnabled()
+    expect(startButton()).toBeEnabled()
+    const rows = within(screen.getByRole('list', { name: 'Seated' })).getAllByRole('listitem')
+    expect(rows[1]).toHaveTextContent('Yodakitty')
+  })
+
+  test('the host removes the kitty whose button they press', async () => {
+    const t = setup({ kitty: async () => json({ version: 2 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room([...seated(1), kitty('Yoda'), kitty('Cleo')], 'Fox')))
+    await user.click(screen.getByRole('button', { name: 'Remove Cleo' }))
+    expect(bodies(t)).toEqual([['/api/kitty', { remove: 'cleo' }]])
+  })
+
+  test('a full table takes no more, and only the host has the buttons', () => {
+    const t = setup()
+    const full = [...seated(2), ...['Yoda', 'Cleo', 'Skye', 'Leia'].map(kitty)]
+    act(() => t.room.push(room(full, 'Fox')))
+    expect(addButton()).toBeDisabled()
+    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(4)
+    act(() => t.room.push(room(full.slice(0, 4), 'Owl', { version: 2 })))
+    expect(screen.queryByRole('button', { name: /kitty|^Remove / })).not.toBeInTheDocument()
+    expect(screen.getAllByText('kitty')).toHaveLength(2)
+  })
+
+  test.each([
+    [409, 'table-full', 'Every seat is taken, so there’s no room for a kitty.'],
+    [409, 'no-kitty-left', 'Every kitty’s name is already in the room.'],
+    [403, 'not-host', 'Only the host can add or remove a kitty.'],
+    [503, 'busy', 'The table is busy. Try again in a moment.'],
+  ])('a %i %s is shown in plain words', async (status, code, text) => {
+    const t = setup({ kitty: async () => json({ error: code }, status) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room(seated(2), 'Fox')))
+    await user.click(addButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    expect(addButton()).toBeEnabled()
+  })
+})
+
 describe('while a game runs', () => {
   const ids = ['fox', 'owl', 'cat']
 
@@ -252,5 +306,16 @@ describe('while a game runs', () => {
     expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'You won the game.' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled()
+  })
+
+  test('a finished game only kitties are left from gives way to the lobby', () => {
+    const t = setup()
+    const game = fakeGame(ids, null, {
+      phase: { kind: 'over', winners: ['fox'], tie: false },
+      finishOrder: [['owl'], ['cat']],
+    })
+    const kitties = seated(3).map((p) => ({ ...p, kitty: true as const }))
+    act(() => t.room.push(room([...kitties, person('Elk')], 'Elk', { hostId: 'elk', game })))
+    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
   })
 })

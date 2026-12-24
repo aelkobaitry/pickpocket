@@ -99,6 +99,10 @@ The six switched-off cards are in the table with `enabled` unticked: `recycle`, 
 
 [`config/deck.json`](config/deck.json) holds the deck the table was seeded with, the switched-off cards at 0 copies, and the server falls back to it if the table can't be read or is empty. A test keeps it and the seed the same. The card list above and the in-game How to play show this standard deck, since browsers never read the table; a test keeps the list above in step with `src/game/cards.ts` and `config/deck.json`.
 
+## Playing with kitties
+
+Short of people? As the host, press **Add kitty** in the lobby. Each press seats one bot (Yoda, Patchie, Skye, Tumble, Cleo or Leia), up to the table's 6 players, and the × on a kitty sends it away. Kitties play random cards, about 10 seconds into their turn. If you leave and only kitties are left playing, their game ends.
+
 ## For developers
 
 ### Run it locally

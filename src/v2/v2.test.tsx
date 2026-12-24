@@ -75,6 +75,30 @@ test('the lobby seats everyone round the table, with the free seats marked', () 
   expect(screen.getByText('Waiting for Fox to start.')).toBeInTheDocument()
 })
 
+test('the lobby seats kitties round the table for the host to add and remove', async () => {
+  const user = userEvent.setup()
+  const t = setup()
+  const view = room(null)
+  const yoda: PersonView = {
+    id: 'yoda',
+    nickname: 'Yoda',
+    status: 'seated',
+    isHost: false,
+    away: false,
+    kitty: true,
+  }
+  act(() => t.room.push({ ...view, room: { ...view.room, people: [...people, yoda] } }))
+  await user.click(screen.getByRole('button', { name: 'Remove Yoda' }))
+  await screen.findByRole('button', { name: 'Add kitty' })
+  act(() => t.room.push({ ...view, version: 4 }))
+  await user.click(screen.getByRole('button', { name: 'Add kitty' }))
+  const kitty = t.fetchImpl.mock.calls.filter(([url]) => String(url) === '/api/kitty')
+  expect(kitty.map(([, init]) => JSON.parse(String(init!.body)))).toEqual([
+    { remove: 'yoda' },
+    { add: true },
+  ])
+})
+
 test('the lobby spreads any number of others evenly', () => {
   for (const n of [0, 1, 2, 3, 4, 5]) {
     const places = lobbyPlaces(n)

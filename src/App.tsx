@@ -27,7 +27,9 @@ function Screen() {
 
 // The server clears a finished game in the save that removes its last player; this covers an older server.
 function anyPlayerStayed(view: RoomView, game: NonNullable<RoomView['game']>): boolean {
-  const here = new Set(view.room.people.filter((p) => p.status !== 'left').map((p) => p.id))
+  const here = new Set(
+    view.room.people.filter((p) => p.status !== 'left' && !p.kitty).map((p) => p.id),
+  )
   return game.seats.some((seat) => here.has(seat.id))
 }
 

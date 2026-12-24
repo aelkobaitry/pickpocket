@@ -39,6 +39,7 @@ export interface Rig {
   choiceMs?: number
   faceUpChoiceMs?: number
   ownChoiceMs?: number
+  kittyMs?: number
 }
 
 // Only scripts/e2e-server.ts answers this; it hands seats the cards a test needs.
