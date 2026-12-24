@@ -101,6 +101,8 @@ export interface PlayerView {
   finishOrder: string[][]
   phase: PhaseView
   log: LogEntry[]
+  // How many older entries log no longer holds; left out when it holds them all.
+  logStart?: number
   config: {
     turnMs: number
     windowMs: number
@@ -125,6 +127,7 @@ export function viewFor(state: GameState, seatId: string | null): PlayerView {
     finishOrder: state.finishOrder.map((group) => group.slice()),
     phase: phaseView(state, me),
     log: state.log.map((entry) => logView(entry, me?.id ?? null)),
+    ...(state.logStart ? { logStart: state.logStart } : {}),
     config: { turnMs, windowMs, choiceMs, faceUpChoiceMs, ownChoiceMs, botDelayMs },
   }
 }

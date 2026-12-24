@@ -1,5 +1,6 @@
 import type postgres from 'postgres'
 import type { Sql, TransactionSql } from 'postgres'
+import { trimLog } from '../src/game/index.js'
 import type { GameState } from '../src/game/index.js'
 import { broadcastVersion } from './broadcast.js'
 import { ApiError } from './errors.js'
@@ -82,6 +83,7 @@ async function lockedAttempt<T>(
   const value = change(draft, now)
   settle(draft)
   if (!hasChanges(draft)) return { version: room.version, draft, now, value, saved: false }
+  if (draft.room.game) draft.room.game = trimLog(draft.room.game)
 
   const saved = await tx`
     update rooms set

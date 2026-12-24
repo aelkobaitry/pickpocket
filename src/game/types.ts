@@ -173,6 +173,9 @@ export interface GameState {
   phase: Phase
   rng: RngState
   log: LogEntry[]
+  // Entries dropped from the start of log (trimLog). A game started before T-62 has none, and
+  // keeps its whole log, since tabs opened with it tell its moments apart by the log's length.
+  logStart?: number
   finishOrder: string[][]
 }
 

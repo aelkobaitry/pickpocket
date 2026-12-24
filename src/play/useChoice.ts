@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { logEnd } from '../game/index.js'
 import type { PlayerView, Rarity } from '../game/index.js'
 import type { ClientAction } from '../live/index.js'
 import { useRoom } from '../room/context.ts'
@@ -28,7 +29,7 @@ export interface ChoiceControls {
 // A pick adds nothing to the log, so the deadline tells one choice from the next as well.
 export function keyOf(game: PlayerView): string {
   const deadline = game.phase.kind === 'choice' ? game.phase.deadline : ''
-  return `${game.log.length}:${deadline}`
+  return `${logEnd(game)}:${deadline}`
 }
 
 export function useChoice(game: PlayerView): ChoiceControls {

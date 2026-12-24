@@ -294,7 +294,7 @@ export function logLines(game: PlayerView, names: Names, max = LOG_LINES): LogLi
   const lines: LogLine[] = []
   for (let i = game.log.length - 1; i >= 0 && lines.length < max; i--) {
     const text = logText(game, names, game.log[i], i)
-    if (text !== null) lines.push({ key: String(i), text })
+    if (text !== null) lines.push({ key: String((game.logStart ?? 0) + i), text })
   }
   return lines
 }

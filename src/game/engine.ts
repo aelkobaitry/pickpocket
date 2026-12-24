@@ -76,6 +76,7 @@ export function newGame(
     phase: { kind: 'play', deadline: now },
     rng,
     log: [],
+    logStart: 0,
     finishOrder: [],
   }
   startTurn(state, first, now)

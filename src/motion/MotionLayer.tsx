@@ -206,7 +206,7 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
     const prev = last.current
     last.current = game
     // Another game, or another seat's view: whatever was still flying belongs to the old table.
-    if (prev && (prev.you !== game.you || !continues(prev.log, game.log))) queue.current?.flush()
+    if (prev && (prev.you !== game.you || !continues(prev, game))) queue.current?.flush()
     // A hidden tab would only replay stale moves on return; the table already shows the truth.
     else if (prev && prev !== game && document.hidden) queue.current?.flush()
     else if (prev && prev !== game) {

@@ -265,6 +265,10 @@ A turn always plays one card. No Retreat's second play is optional (the owner's 
 
 Scavenge and Raise Dead bring cards back from the discard pile, so a game no longer has a fixed length once the pile is empty; it ends when hands run dry at a turn end.
 
+## Log
+
+The engine only ever adds to `log`. Before a save the server cuts a long one with `trimLog` (`log.ts`): past `LOG_MAX` (40) entries it keeps the newest `LOG_KEEP` (20) and back to the start of that turn, and counts the dropped ones in `logStart`. The table shows the last six lines, a line's wording looks back no further than its own turn, and the motion layer reads only what came since a browser's last view, so the table looks the same. `logEnd` (dropped plus kept) is what tells one moment of a game from the next; the length of `log` no longer does. A browser that missed entries that are gone shows the table as it is, without animating. A game started before the cut existed has no `logStart` and keeps its whole log.
+
 ## Views (T-10)
 
 `viewFor(state, seatId | null)` in `view.ts` is the only thing that leaves the server. `null` is a watcher: someone in the room who is not seated. It is pure and reads the state as given, so the server calls `advance(state, now)` first. A seat id that is not at the table throws, since passing one is a server bug; send `null` for anyone not seated.
@@ -279,7 +283,8 @@ interface PlayerView {
   turn: { seat: string; bonusPlays: number } // seat id, not index
   finishOrder: string[][]
   phase: PhaseView
-  log: LogEntry[]
+  log: LogEntry[] // the newest entries once the log is cut (see Log)
+  logStart?: number // how many older entries were cut
   config: { turnMs; windowMs; choiceMs; faceUpChoiceMs; ownChoiceMs; botDelayMs } // full lengths for drawing countdowns
 }
 
