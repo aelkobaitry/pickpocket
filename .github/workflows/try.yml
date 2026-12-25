@@ -1,0 +1,34 @@
+name: Try the release step
+on:
+  push:
+    branches: [try-release-step]
+permissions:
+  contents: write
+  actions: read
+  checks: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PRODUCTION_BRANCH: try-production
+      TAG: release-0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Name guard
+        run: "! bash scripts/release.sh check"
+      - name: Move a stand-in for production over a commit that changes a workflow
+        run: |
+          git tag release-2 d90c24ffb36e35a7d9861f041e7831ba6f4edc5e
+          TAG=release-2 bash scripts/release.sh check
+          TAG=release-2 bash scripts/release.sh move
+      - name: Read the live site and the activity list
+        run: |
+          curl -sS -o /dev/null -w '%{http_code}\n' https://pickpocket-seven.vercel.app/
+          curl -sS -o /dev/null -w '%{http_code}\n' https://pickpocket-seven.vercel.app/api/view
+          gh api "repos/$GITHUB_REPOSITORY/activity?ref=refs/heads/try-production&per_page=3" --jq '.[]|[.timestamp,.activity_type,.after]|@tsv'
+          sleep 45
+          gh api "repos/$GITHUB_REPOSITORY/commits/d90c24ffb36e35a7d9861f041e7831ba6f4edc5e/check-runs?check_name=Supabase%20Preview&filter=all" --jq '.check_runs[]|[.status,.conclusion,.started_at,.details_url]|@tsv'
