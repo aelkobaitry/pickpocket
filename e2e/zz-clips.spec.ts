@@ -28,17 +28,11 @@ test('shots', async ({ page, isMobile }) => {
           await save(`${at}-${mode}`)
       })
     }
-    if (size.width === 360 || size.width === 1024) continue
+    if (size.width !== 390 && size.width !== 1280) continue
     let n = 0
     await frameByFrame(page, `/?preview=force-field${ui}`, FORCE_FIELD_LOOP_MS, async () => {
       if ((await page.locator('.motion-field').count()) > 0)
         await save(`${at}-seq-${String(++n).padStart(2, '0')}`)
     })
   }
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  let n = 0
-  await frameByFrame(page, `/?preview=force-field${ui}`, 5000, async () => {
-    if ((await page.locator('.motion-field').count()) > 0)
-      await save(`still-${isMobile ? 'phone' : 'computer'}-${String(++n).padStart(2, '0')}`)
-  })
 })
