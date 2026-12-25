@@ -81,7 +81,7 @@ export interface NextGameSummary {
   seated: string
   // Where you stand for the next game, when it isn't plainly the seat you just played in.
   note: string | null
-  // For everyone but the host: who starts it.
+  // For everyone but the host: who takes the table back to the lobby.
   wait: string | null
 }
 
@@ -105,7 +105,7 @@ export function nextGameSummary(lobby: LobbySummary, you: You, game: PlayerView)
   let wait: string | null = null
   if (!lobby.isHost) {
     wait = lobby.host
-      ? `Waiting for ${lobby.host.nickname} to start the next game.`
+      ? `Waiting for ${lobby.host.nickname} to go back to the lobby.`
       : 'Waiting for someone to take a seat.'
   }
   return { seated, note, wait }

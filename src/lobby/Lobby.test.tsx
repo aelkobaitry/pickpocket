@@ -344,7 +344,7 @@ describe('while a game runs', () => {
     expect(await screen.findByRole('textbox', { name: 'Your nickname' })).toBeInTheDocument()
   })
 
-  test('a finished game stays on the table, with Play again for the host', () => {
+  test('a finished game stays on the table, with Back to lobby for the host', () => {
     const t = setup()
     const game = fakeGame(ids, 'fox', {
       phase: { kind: 'over', winners: ['fox'], tie: false },
@@ -353,7 +353,7 @@ describe('while a game runs', () => {
     act(() => t.room.push(room(seated(3), 'Fox', { game })))
     expect(screen.queryByRole('heading', { name: /^Lobby:/ })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'You won the game.' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Back to lobby' })).toBeEnabled()
   })
 
   test('a finished game only kitties are left from gives way to the lobby', () => {

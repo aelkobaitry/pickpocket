@@ -201,6 +201,6 @@ test('a game against three kitties runs to its end', async ({ page, request }, t
       new RegExp(`${name} played [^.]*when time ran out`),
     )
   }
-  await expect(page.getByRole('button', { name: 'Play again' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Back to lobby' })).toBeEnabled()
   await screenshot(page, testInfo, 'kitty-over')
 })

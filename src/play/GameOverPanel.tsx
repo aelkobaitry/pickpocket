@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { PlayerView } from '../game/index.js'
 import type { RoomView } from '../live/index.js'
 import type { LobbySummary } from '../lobby/lobbyText.ts'
-import type { StartControls } from '../lobby/useStart.ts'
+import type { RoomPress } from '../lobby/useRoomPress.ts'
 import { nextGameSummary, resultSummary } from './overText.ts'
 
 type You = NonNullable<RoomView['you']>
@@ -12,18 +12,19 @@ interface GameOverPanelProps {
   names: Readonly<Record<string, string>>
   lobby: LobbySummary
   you: You
-  start: StartControls
+  // Takes everyone back to the lobby, where the next game starts. The host's alone.
+  back: RoomPress
 }
 
-export function GameOverPanel({ game, names, lobby, you, start }: GameOverPanelProps) {
+export function GameOverPanel({ game, names, lobby, you, back }: GameOverPanelProps) {
   const heading = useRef<HTMLHeadingElement>(null)
-  const again = useRef<HTMLButtonElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
 
   // The card or prompt that had focus may be gone; focus elsewhere, like the leave controls, stays.
   useEffect(() => {
     const active = document.activeElement
     if (active && active !== document.body && !active.closest('.table-surface')) return
-    if (again.current && !again.current.disabled) again.current.focus()
+    if (button.current && !button.current.disabled) button.current.focus()
     else heading.current?.focus()
   }, [])
 
@@ -46,25 +47,23 @@ export function GameOverPanel({ game, names, lobby, you, start }: GameOverPanelP
       <div className="over-next">
         <p className="over-seated">{next.seated}</p>
         {next.note && <p className="over-note">{next.note}</p>}
-        {lobby.blocker && <p id="over-blocker">{lobby.blocker}</p>}
         {lobby.isHost ? (
           <button
-            ref={again}
+            ref={button}
             type="button"
             className="button button-small button-primary"
-            disabled={!lobby.canStart || start.pending}
-            aria-describedby={lobby.blocker ? 'over-blocker' : undefined}
-            onClick={() => void start.start()}
+            disabled={back.pending}
+            onClick={() => void back.press()}
           >
-            {start.pending ? 'Starting…' : 'Play again'}
+            {back.pending ? 'Going back…' : 'Back to lobby'}
           </button>
         ) : (
           <p className="over-wait">{next.wait}</p>
         )}
       </div>
-      {start.error && (
+      {back.error && (
         <p className="play-error" role="alert">
-          {start.error}
+          {back.error}
         </p>
       )}
     </section>

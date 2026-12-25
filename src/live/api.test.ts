@@ -68,23 +68,25 @@ test('join stores the new token, then reports the version', async () => {
   expect(onVersion).toHaveBeenCalledWith(9)
 })
 
-test('start and action send their bodies with the token and report the version', async () => {
+test('start, lobby and action send their bodies with the token and report the version', async () => {
   const fetchImpl = fakeFetch(200, { version: 3 })
   const onVersion = vi.fn()
   const api = createApi({ token: () => 'abc', onVersion, fetchImpl })
   await api.start()
+  await api.backToLobby()
   await api.action({ type: 'play', cardId: 'c4', target: 'p2' })
   await api.action({ type: 'choose', cardIds: ['c1', 'c2'] })
   const calls = fetchImpl.mock.calls.map(([url, init]) => [url, init?.body])
   expect(calls).toEqual([
     ['/api/start', '{}'],
+    ['/api/lobby', '{}'],
     ['/api/action', '{"action":{"type":"play","cardId":"c4","target":"p2"}}'],
     ['/api/action', '{"action":{"type":"choose","cardIds":["c1","c2"]}}'],
   ])
   for (const [, init] of fetchImpl.mock.calls) {
     expect(init?.headers).toMatchObject({ authorization: 'Bearer abc' })
   }
-  expect(onVersion).toHaveBeenCalledTimes(3)
+  expect(onVersion).toHaveBeenCalledTimes(4)
 })
 
 test('leave forgets the token', async () => {

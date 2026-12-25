@@ -140,13 +140,13 @@ describe('the next game', () => {
   const ended = (you: string | null) => over(you, ['cat'], [['owl'], ['elk'], ['fox']])
   const four = ['fox', 'owl', 'cat', 'elk'].map((id) => person(id))
 
-  test('the host is told nothing to wait for; a player is told who starts it', () => {
+  test('the host is told nothing to wait for; a player is told who is', () => {
     expect(next(four, 'fox', ended('fox'))).toEqual({
       seated: 'Seated for the next game: you, OWL, CAT and ELK.',
       note: null,
       wait: null,
     })
-    expect(next(four, 'cat', ended('cat')).wait).toBe('Waiting for FOX to start the next game.')
+    expect(next(four, 'cat', ended('cat')).wait).toBe('Waiting for FOX to go back to the lobby.')
   })
 
   test('someone who joined after the end has a seat in the next game', () => {

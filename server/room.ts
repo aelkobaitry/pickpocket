@@ -241,6 +241,13 @@ export function startGame(
   d.room.gameNumber += 1
 }
 
+// Puts a finished game away, so every browser shows the lobby. A second press finds none and changes
+// nothing.
+export function backToLobby(d: Draft): void {
+  requireHostBetweenGames(d)
+  if (d.room.game) clearGame(d)
+}
+
 // Not thrown, so the cycle still commits what advance and presence changed.
 export function takeAction(d: Draft, action: PlayerAction, now: number): ApiError | null {
   const game = d.room.game
@@ -257,7 +264,11 @@ export function roomView(d: Draft, version: number, now: number): RoomView {
   const host = hostId(d.people)
   const seatIds = game ? game.seats.map((s) => s.id) : []
   const players = seatIds.flatMap((id) => d.people.filter((p) => p.id === id))
-  const others = d.people.filter((p) => !seatIds.includes(p.id))
+  // Whoever has a seat comes first, in the order they got it: the lobby seats people by it.
+  const order = (p: Person) => p.seatOrder ?? Infinity
+  const others = d.people
+    .filter((p) => !seatIds.includes(p.id))
+    .sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)))
   const me = d.people.find((p) => p.id === d.meId)
   return {
     version,

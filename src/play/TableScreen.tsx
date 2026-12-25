@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PlayerView } from '../game/index.js'
 import type { RoomView } from '../live/index.js'
-import { describeLobby } from '../lobby/lobbyText.ts'
+import { backErrorText, describeLobby } from '../lobby/lobbyText.ts'
 import { useLeave } from '../lobby/useLeave.ts'
-import { useStart } from '../lobby/useStart.ts'
+import { useRoomPress } from '../lobby/useRoomPress.ts'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
 import { useRoom } from '../room/context.ts'
 import { Table, seatingFor, turnText } from '../table/index.ts'
@@ -32,8 +32,8 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const alibi = useAlibi(game)
   const choice = useChoice(game)
   const arranged = useArrange(game)
-  const start = useStart(view.version)
-  const { serverNow } = useRoom()
+  const { api, serverNow } = useRoom()
+  const back = useRoomPress(view.version, api.backToLobby, backErrorText)
   const over = game.phase.kind === 'over'
   const onCard = play.onPlay ?? (alibi.ready ? alibi.onCard : undefined)
   // Whose turn it is shows once: large by the piles, or in the header while a panel takes that place.
@@ -83,7 +83,7 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
               names={names}
               lobby={describeLobby(view, you)}
               you={you}
-              start={start}
+              back={back}
             />
           }
           now={serverNow}

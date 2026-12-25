@@ -149,7 +149,7 @@ function MotionPreview({ script, players }: { script: MotionScript; players?: nu
   )
 }
 
-// Play again does nothing here.
+// Back to lobby does nothing here.
 function OverPreview({ variant }: { variant: PreviewOver }) {
   const { game, names, hostId, people, you } = previewOver(variant)
   const view = {
@@ -176,7 +176,7 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
             names={names}
             lobby={describeLobby(view, you)}
             you={you}
-            start={{ pending: false, error: null, start: async () => {}, clearError() {} }}
+            back={{ pending: false, error: null, press: async () => {}, clearError() {} }}
           />
         </div>
       }
@@ -401,7 +401,7 @@ const LINKS = [
   ['discard-pile-empty', 'Empty discard pile'],
   ['over', 'Game over'],
   ['over-tie', 'Tie'],
-  ['over-host', 'Play again'],
+  ['over-host', 'Over, host'],
   ['over-watch', 'Over, watching'],
   ['your-turn', 'Your turn'],
   ['motion', 'Motion'],

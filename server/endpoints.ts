@@ -8,6 +8,7 @@ import { normalizeNickname } from './nickname.js'
 import {
   addKitty,
   addPerson,
+  backToLobby,
   removeKitty,
   removePerson,
   roomView,
@@ -39,6 +40,11 @@ export async function start(sql: Sql, input: ApiInput): Promise<ApiResult> {
   const seed = newSeed()
   const deck = await readDeck(sql)
   const result = await runLocked(sql, required(input), (d, now) => startGame(d, now, seed, deck))
+  return ok({ version: result.version })
+}
+
+export async function lobby(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const result = await runLocked(sql, required(input), backToLobby)
   return ok({ version: result.version })
 }
 

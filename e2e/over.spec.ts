@@ -119,16 +119,27 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
     await expect(late.getByText('You have a seat in the next game.')).toBeVisible(SOON)
     await expect(late.locator('.over-seated')).toContainText('and you.')
     for (const player of [...players.slice(1), late]) {
-      await expect(player.getByText(`Waiting for ${names[0]} to start the next game.`)).toBeVisible(
-        SOON,
-      )
+      await expect(
+        player.getByText(`Waiting for ${names[0]} to go back to the lobby.`),
+      ).toBeVisible(SOON)
     }
     await screenshot(page, testInfo, 'table-over')
     await screenshot(late, testInfo, 'table-over-late')
 
-    const again = page.getByRole('button', { name: 'Play again' })
-    await expect(again).toBeEnabled(SOON)
-    await again.click()
+    const back = page.getByRole('button', { name: 'Back to lobby' })
+    await expect(back).toBeEnabled(SOON)
+    await back.click()
+
+    // Everyone is in the lobby, the newcomer too, each in the seat they will play from.
+    for (const player of [...players, late]) {
+      await expect(player.getByRole('heading', { name: /^Lobby:/ })).toBeVisible(LATER)
+      const seated = player.getByRole('list', { name: 'Seated' }).getByRole('listitem')
+      await expect(seated).toHaveCount(4)
+    }
+    await screenshot(page, testInfo, 'table-over-lobby')
+    const startNext = page.getByRole('button', { name: 'Start the game' })
+    await expect(startNext).toBeEnabled(SOON)
+    await startNext.click()
 
     for (const player of [...players, late]) {
       await expect(player.locator('.table-game')).toHaveText(`Game ${first + 1}`, LATER)
