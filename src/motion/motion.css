@@ -350,6 +350,8 @@
 
   .motion-field {
     animation-name: field-still;
+    /* index.css stops every animation; this fade is all that shows the force field. */
+    animation-duration: var(--dur-field) !important;
   }
 
   .motion-field::before {

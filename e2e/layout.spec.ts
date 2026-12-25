@@ -5,6 +5,7 @@ import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
 import type { Size } from './layout.ts'
 import {
   DESKTOP_SIZES,
+  FORCE_FIELD_LOOP_MS,
   MOTION_LOOP_MS,
   PHONE_SIZES,
   audit,
@@ -221,6 +222,25 @@ test.describe('on a phone', () => {
     await page.goto('/?preview=your-turn')
     await expect(page.locator('.turn-aura')).toHaveAttribute('data-on', 'true')
     await expect(page.locator('.turn-aura')).toHaveCSS('animation-name', 'none')
+  })
+
+  test('with reduced motion the force field still shows, fading in place', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize(PHONE_SIZES[0])
+    const seen: { opacity: number; width: number }[] = []
+    await frameByFrame(page, '/?preview=force-field', FORCE_FIELD_LOOP_MS, async () => {
+      expect(await page.locator('.motion-card').count()).toBe(0)
+      seen.push(
+        ...(await page.locator('.motion-field[data-field-seat="p1"]').evaluateAll((fields) =>
+          fields.map((field) => ({
+            opacity: Number(getComputedStyle(field).opacity),
+            width: field.getBoundingClientRect().width,
+          })),
+        )),
+      )
+    })
+    expect(Math.max(...seen.map((field) => field.opacity))).toBe(1)
+    expect(new Set(seen.map((field) => field.width)).size).toBe(1)
   })
 
   test('a tapped card shows enlarged on screen', async ({ page }, testInfo) => {

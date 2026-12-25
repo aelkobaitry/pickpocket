@@ -256,6 +256,7 @@ const FRAME_MS = 200
 const loopMs = (script: 'cards' | 'force-field') =>
   previewMotion(script).beats.reduce((sum, beat) => sum + beat.ms, 0)
 export const MOTION_LOOP_MS = loopMs('cards')
+export const FORCE_FIELD_LOOP_MS = loopMs('force-field')
 
 // Plays a page's timers and animations by hand, FRAME_MS at a time, and calls look after each. The
 // same moments come up in every run, however slow the machine is.
@@ -790,7 +791,7 @@ export async function forceFields(
   const problems: string[] = []
   const frames: Record<string, number> = {}
   await page.setViewportSize(size)
-  await frameByFrame(page, url, loopMs('force-field'), async () => {
+  await frameByFrame(page, url, FORCE_FIELD_LOOP_MS, async () => {
     const now = await page.evaluate(fieldPage)
     problems.push(...now.problems.map((problem) => `${size.name}: ${problem}`))
     problems.push(...(await motionClear(page, size)))

@@ -344,7 +344,7 @@ const cardWidth = (w: number) => ({ '--w': `${w}px` }) as CSSProperties
 
 function buildScene(
   root: HTMLElement,
-  step: Exclude<MotionStep, { kind: 'banner' }>,
+  step: Exclude<MotionStep, { kind: 'banner' | 'field' }>,
   speed: number,
   you: string | null,
   departed: Map<string, Place>,
