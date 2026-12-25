@@ -1,32 +1,48 @@
 # Releases
 
-| Branch       | What it feeds                                                                                                            | How it changes                                                   |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| `main`       | The test site, a Vercel preview at the branch's own address, behind a Vercel sign-in, and the test database's migrations | A pull request per piece of work, merged when checks pass        |
-| `production` | The live game, https://pickpocket-seven.vercel.app, and the live database's migrations                                   | A release from `main` or an urgent fix, each on the owner's word |
+| Branch       | What it feeds                                                                                                            | How it changes                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| `main`       | The test site, a Vercel preview at the branch's own address, behind a Vercel sign-in, and the test database's migrations | A pull request per piece of work, merged when checks pass |
+| `production` | The live game, https://pickpocket-seven.vercel.app, and the live database's migrations                                   | Only by the owner publishing a release on GitHub          |
 
 There are two Supabase projects, `pickpocket` (live) and `pickpocket-test`. Vercel gives the live one's variables to Production only and the test one's to Preview only, so nothing on the test site, or on a pull request's preview, touches the live game. All previews share the test database and its one room. Each project applies the migrations of its own branch. A preview of a pull request with a new migration runs without it until the pull request merges to `main`.
 
 ## Release names
 
-The version live when `production` took over from `main`, on 25 December 2026, is release 1 (`8398d0b`, tag `release-1`). The next is 1.1, then 1.2 and so on, past 1.9 to 1.10. The owner alone decides when a change is major enough for 2, and the count starts again from there (2, 2.1). An urgent fix takes the next number too.
+The version live when `production` took over from `main`, on 25 December 2026, is release 1 (`8398d0b`, tag `release-1`). The next is release 2, by the owner's decision, then 2.1, 2.2 and so on, past 2.9 to 2.10. The owner alone decides when a change is major enough for the next whole number. An urgent fix takes the next number too.
 
-Each later release is a git tag on its merge commit, `release-1.1`, and a GitHub release titled "Release 1.1" with a few plain lines on what changed for players. Both are public: no personal details. These numbers have nothing to do with the v1, v2 and v3 build phases in the task list, or with the `?ui=v2` look, so write "release 1.1", never "v1.1". The game itself shows no number.
+A release is a git tag, `release-2.1`, and a GitHub release titled "Release 2.1" with a few plain lines on what changed for players. The tag, `production` and the live game are the same commit. Both are public: no personal details. These numbers have nothing to do with the v1, v2 and v3 build phases in the task list, so write "release 2.1", never "v2.1". The game shows no number; its page carries the commit it was built from in a `commit` meta tag, which the release workflow reads back.
 
 ## Making a release
 
-1. Open a pull request from `main` to `production` titled "Release <next number>". Its description holds the release notes, what changed for players, and lists any new file in `supabase/migrations/`. CI runs on it.
-2. Ask the owner for the word on that description. Note the pull request's head commit: whatever merges to `main` later joins the same pull request.
-3. When all three CI jobs have passed and the head is still that commit, merge with **Create a merge commit** (in the API, `merge_method: merge` and the head as `sha`). If the head has moved, ask again. After a squash or rebase git can't tell that `main`'s commits are already released, and later releases show them again or conflict.
-4. Check that Vercel's production deployment is built from the merge commit on `production`, that the live project's "Supabase Preview" check on that commit succeeded (both projects report under that name; `details_url` holds the project, and `skipped` is not a pass), and that https://pickpocket-seven.vercel.app loads and `/api/view` answers.
-5. Tag the merge commit and publish the GitHub release with the notes the owner saw.
+Publishing the release is the whole step, and only the owner does it. An agent gets it ready: checks the change on the test site, sees all three CI jobs pass on `main`'s newest commit, names any new file in `supabase/migrations/`, and writes the notes for the owner to paste.
 
-Vercel and Supabase start on the merge at the same time and neither waits for the other, so for a moment the new code can run without its migration, or the old code with it. Try the migration on the test site first. Write it so the code on either side of it still works: add in one release, remove in a later one. A new card's `deck_cards` row goes in with `enabled` false and is ticked once the release is live, since an enabled card that the running code doesn't know stops every game from starting. The next release then gives the card its count in `config/deck.json` and the README, which How to play and the fallback deck read, with a matching enabled seed row (`on conflict do nothing`).
+1. On GitHub, **Releases**, then **Draft a new release**.
+2. **Choose a tag**: type the next name, such as `release-2`, and **Create new tag**. **Target**: `main`, which means its newest commit at the moment of publishing.
+3. Title "Release 2", the notes, then **Publish release**. A draft does nothing, and neither does one marked as a pre-release.
+
+[The Release workflow](../.github/workflows/release.yml) does the rest, in [`scripts/release.sh`](../scripts/release.sh):
+
+1. It refuses a tag not named as above, a commit on neither `main` nor a `hotfix/` branch, and one that doesn't contain what is live now.
+2. It waits for the commit's CI, up to 75 minutes, and refuses it unless every job passed.
+3. It moves `production` forward to that commit, never by force. Vercel and Supabase deploy from there.
+4. It waits until the live site serves that commit and `/api/view` answers, then until the live Supabase project reports success.
+5. It marks the release as the latest one.
+
+**If any of that fails, the release is marked as a pre-release**, so the one GitHub calls "Latest" is always the last that went live. The failed run, under **Actions**, says why in its summary and says whether the live game changed: up to step 3 it hasn't. Once the cause is gone, **Re-run all jobs** on that run tries the same commit again; unticking **This is a pre-release** does too. If the code itself has to change, that makes a new commit: delete the release and its tag, and publish it again.
+
+The rules on `production` (the "production checks" ruleset) allow only a step forward to a commit whose three CI jobs passed. They don't ask for a pull request, since the workflow's own token can't skip a rule and no other key is needed this way. Nobody pushes to `production` by hand. A release needs the workflow in its own commit, so a release of anything older than this workflow does nothing.
+
+Vercel and Supabase start on the move at the same time and neither waits for the other, so for a moment the new code can run without its migration, or the old code with it. Try the migration on the test site first. Write it so the code on either side of it still works: add in one release, remove in a later one. A new card's `deck_cards` row goes in with `enabled` false and is ticked once the release is live, since an enabled card that the running code doesn't know stops every game from starting. The next release then gives the card its count in `config/deck.json` and the README, which How to play and the fallback deck read, with a matching enabled seed row (`on conflict do nothing`).
 
 ## Undoing a release
 
-This takes seconds, so it comes before finding the cause. On the owner's word, untick any card that came with the release, then roll the live game back in Vercel (**Instant Rollback**; the Hobby plan reaches only the deployment just before). Then fix or revert the change on `main` and release that. Don't revert the merge commit on `production`: git then counts its commits as released, and the next release leaves them out. After a rollback Vercel puts no new deployment live by itself, so the next release has to be promoted by hand, which switches that back on; its migrations still apply on the merge. A rollback doesn't undo a migration, and the older code clears a game saved under newer rules by itself.
+This takes seconds, so it comes before finding the cause. On the owner's word, untick any card that came with the release, then roll the live game back in Vercel (**Instant Rollback**; the Hobby plan reaches only the deployment just before). Then fix or revert the change on `main` and release that. After a rollback Vercel puts no new deployment live by itself, so the next release's run ends with "doesn't show it": promote its deployment by hand in Vercel, which switches that back on, then re-run the workflow. Its migrations apply when `production` moves, before that. A rollback doesn't undo a migration, and the older code clears a game saved under newer rules by itself.
 
 ## An urgent fix
 
-Fix it on `main` first and release as usual. If `main` holds work that can't go live yet, branch from `production` and open the pull request against `production`. It needs the owner's word like any release. Straight after, open a pull request from `production` to `main` and merge it with a merge commit, not a copy of the fix, which would conflict in a later release. Then tag it and publish its notes as above.
+Fix it on `main` first and release as usual. If `main` holds work that can't go live yet:
+
+1. Branch from `production` as `hotfix/<what>`, commit the fix and push. CI runs on the branch.
+2. The owner publishes a release with that branch as the **Target**.
+3. Straight after, open a pull request from the hotfix branch to `main` and merge it with a merge commit, not a squash or a copy of the fix. Until then the workflow refuses releases from `main`, which would take the fix out of the live game.

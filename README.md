@@ -138,13 +138,13 @@ npm run test:e2e
 
 `test:e2e` serves the built app and the API locally on a fresh database and saves screenshots to `e2e-results/screenshots/`, so run `npm run build` first, and `npm run build:previews` for the preview screens (`dist-previews/`, never deployed). The specs share one room; each empties it through `POST /__e2e/reset`, which only the local test server (`scripts/e2e-server.ts`) answers; that server alone also answers `POST /__e2e/rig`, which hands a seat a card of a given effect, deals hands down, empties the draw pile and sets how long a cancel window and a kitty's wait last. Nothing in these tests is left to chance: the deals, who starts and the kitties' names are the same in every run (`TEST_SEED=2 npm run test:e2e` tries others), and the game's clock stands still until a spec lets a window or pick run out, or the kitties move, through `POST /__e2e/pass`. `e2e/game.spec.ts` uses it to play a whole three-player game to its result.
 
-CI runs the same checks on every pull request, and on every merge to `main` and `production`.
+CI runs the same checks on every pull request, and on every push to `main` or a `hotfix/` branch.
 
 Each night at 05:47 UTC, [Nightly deals](.github/workflows/nightly-deals.yml) runs the end-to-end tests on four random deals, to find bugs that only a rare deal shows. It never holds up a merge. A failed job is named after its seed, and its summary lists the tests that failed; to deal the same cards again, run the workflow by hand with that seed, or `TEST_SEED=<seed> npm run test:e2e`. The server prints a fingerprint of the game on the table each time a test clears it, so two runs of one seed can be compared. Most tests hand out the cards they need, so the random deals matter most in the full games against kitties.
 
 ### Releases
 
-Work merges to `main`, and the live game is built from `production`, which changes only through a release (a pull request from `main` to `production`) or an urgent fix. [`docs/releases.md`](docs/releases.md) has the steps. `main` has a test site and a test database of its own.
+Work merges to `main`, and the live game is built from `production`, which changes only when a [release](https://github.com/aelkobaitry/pickpocket/releases) is published: that puts its version live by itself once its tests have passed. [`docs/releases.md`](docs/releases.md) has the steps. `main` has a test site and a test database of its own.
 
 ### How it's built
 
