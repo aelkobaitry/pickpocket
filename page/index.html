@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pickpocket force field</title>
+<meta name="claude:search" content="Moving mockups of a card game's force field: a blue energy barrier in front of a player's hand, brightest facing the table and curving back round the cards. Four versions side by side (glass, mirrors, burst, honeycomb), then each on a whole phone and computer table. Dark stone page.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;700&family=Almendra:wght@700&display=swap">
+<style>
+:root{color-scheme:dark;--stone:#2b2c2e;--joint:#17181a;--ink:#f4f3fa;--soft:#c3c3cf;--ice:#8fd3ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--stone);color:var(--ink);font:18px/1.45 'Alegreya Sans',system-ui,sans-serif;overflow-x:clip}
+main{max-width:1180px;margin:auto;padding:24px 16px 56px}
+h1,h2,h3{font-family:Almendra,Georgia,serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,7vw,50px)}
+h2{font-size:clamp(27px,5vw,36px);margin:52px 0 6px}
+h3{font-size:27px}
+p{margin:8px 0 0;color:var(--soft);max-width:60ch}
+.four{display:grid;gap:30px 24px;margin-top:26px}
+.four p{margin:2px 0 10px}
+video{display:block;width:100%;height:auto;border-radius:10px;background:var(--joint)}
+.pick{color:var(--ice);font-weight:700}
+.names{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 20px}
+button{font:700 18px/1 'Alegreya Sans',system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid #85868f;background:var(--joint);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ice);border-color:var(--ice);color:#0b1620}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.whole{display:grid;gap:26px;align-items:start}
+figure{margin:0}
+figcaption{margin:0 0 8px;font-weight:700}
+.phone video{max-width:390px}
+@media(min-width:760px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:900px){.whole{grid-template-columns:minmax(0,340px) minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<h1>Four force fields for Giant Shield</h1>
+<p>All four are your idea: a blue shield, strongest at the front, then a half circle back round the hand. I took the front as the side facing the deck, so it turns with each player.</p>
+<div class="four">
+<article><h3>Glass</h3><p>One smooth curved pane with light sliding along it. <span class="pick">My pick: the closest to what you described, and the cards stay easy to read.</span></p><video id="close-glass" width="780" height="840" muted loop playsinline autoplay aria-label="Glass: a side player, the top player and your hand"></video></article>
+<article><h3>Mirrors</h3><p>The front is a row of mirrors that flash one after another.</p><video id="close-mirror" width="780" height="840" muted loop playsinline autoplay aria-label="Mirrors: a side player, the top player and your hand"></video></article>
+<article><h3>Burst</h3><p>A solid front that throws light outward, like a small explosion.</p><video id="close-flare" width="780" height="840" muted loop playsinline autoplay aria-label="Burst: a side player, the top player and your hand"></video></article>
+<article><h3>Honeycomb</h3><p>Six-sided cells switch on from the front and thin out over the cards.</p><video id="close-hexes" width="780" height="840" muted loop playsinline autoplay aria-label="Honeycomb: a side player, the top player and your hand"></video></article>
+</div>
+<h2>On the whole table</h2>
+<p>Magpie, then Fox, then you. On a phone your cards nearly fill the screen, so the shield there is a wide arch, not a half circle.</p>
+<div class="names" role="group" aria-label="Force field">
+<button type="button" id="pick-glass" data-look="glass" aria-pressed="true">Glass</button>
+<button type="button" id="pick-mirror" data-look="mirror" aria-pressed="false">Mirrors</button>
+<button type="button" id="pick-flare" data-look="flare" aria-pressed="false">Burst</button>
+<button type="button" id="pick-hexes" data-look="hexes" aria-pressed="false">Honeycomb</button>
+</div>
+<div class="whole">
+<figure class="phone"><figcaption>Phone</figcaption><video id="phone" width="780" height="1688" muted loop playsinline autoplay controls></video></figure>
+<figure><figcaption>Computer</figcaption><video id="computer" width="1280" height="800" muted loop playsinline autoplay controls></video></figure>
+</div>
+</main>
+<script>
+{
+  const buttons = [...document.querySelectorAll('[data-look]')]
+  const loaded = {}
+  // Whole files as blobs, since iPhones ask for video in ranges that a page's own files may not serve.
+  const load = (name) =>
+    (loaded[name] ??= fetch(`${name}.mp4`)
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.blob() })
+      .then((b) => URL.createObjectURL(new Blob([b], { type: 'video/mp4' })))
+      .catch(() => `${name}.mp4`))
+  const start = (video, src) => {
+    video.muted = true
+    video.src = src
+    video.play().catch(() => { video.controls = true })
+  }
+  for (const look of ['glass', 'mirror', 'flare', 'hexes']) {
+    load(`close-${look}`).then((src) => start(document.getElementById(`close-${look}`), src))
+  }
+  let now = ''
+  const show = (look) => {
+    now = look
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.look === look))
+    for (const id of ['phone', 'computer']) {
+      load(`${id}-${look}`).then((src) => { if (now === look) start(document.getElementById(id), src) })
+    }
+  }
+  for (const b of buttons) b.addEventListener('click', () => show(b.dataset.look))
+  show('glass')
+}
+</script>
+</body>
+</html>
