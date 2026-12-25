@@ -55,7 +55,7 @@ export function GameOverPanel({ game, names, lobby, you, back }: GameOverPanelPr
             disabled={back.pending}
             onClick={() => void back.press()}
           >
-            {start.pending ? 'Starting…' : 'Play button'}
+            {back.pending ? 'Going back…' : 'Back to lobby'}
           </button>
         ) : (
           <p className="over-wait">{next.wait}</p>
