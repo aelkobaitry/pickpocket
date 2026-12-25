@@ -54,7 +54,8 @@ export function PlayStatus({
   const waiting = (
     <p className="play-waiting" data-your-turn={yourTurn || undefined}>
       {sending ? 'Playing…' : said}
-      {!sending && game.phase.kind === 'play' && yourTurn && (
+      {/* By a second play you know how, and the button needs the room. */}
+      {!sending && game.phase.kind === 'play' && yourTurn && !play.endTurn && (
         <>
           {' '}
           <span className="play-hint play-hint-touch">
