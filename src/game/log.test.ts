@@ -49,8 +49,8 @@ describe('trimLog', () => {
   it.each(GAMES)('shows the same lines: $players players, deal $seed', (game) => {
     for (const { full, short } of playOut(game.players, game.seed)) {
       for (const viewer of ['p0', null]) {
-        const shown = logLines(viewFor(short, viewer), NAMES)
-        expect(shown).toEqual(logLines(viewFor(full, viewer), NAMES))
+        const shown = logLines(viewFor(short, viewer), NAMES, 6)
+        expect(shown).toEqual(logLines(viewFor(full, viewer), NAMES, 6))
       }
     }
   })

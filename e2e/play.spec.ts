@@ -102,8 +102,20 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
       await expect(player.getByRole('log')).toContainText(`${who} played `, SOON)
     }
 
-    // Anyone can look through the discard pile, newest first, and close it again.
     const looker = others[0]
+    // Each new line stays 5 seconds, then fades; its animation is stepped, not waited for.
+    const line = looker.locator('.chat-lines > li[data-fresh]').first()
+    const seen = await line.evaluate((el) => {
+      const [fade] = el.getAnimations()
+      fade.pause()
+      return [100, 1_000, 5_000, 5_600].map((ms) => {
+        fade.currentTime = ms
+        return Number(getComputedStyle(el).opacity)
+      })
+    })
+    expect(seen).toEqual([expect.closeTo(0.6, 1), 1, 1, 0])
+
+    // Anyone can look through the discard pile, newest first, and close it again.
     const pile = looker.getByRole('button', { name: /^Discard pile, [1-9]\d* cards?, / })
     await pile.click()
     const dialog = looker.getByRole('dialog', { name: /^Discard pile/ })

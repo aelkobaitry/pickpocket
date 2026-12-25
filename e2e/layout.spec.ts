@@ -19,7 +19,7 @@ import {
   forceFields,
   frameByFrame,
   frontCards,
-  logClear,
+  chatClear,
   motionClear,
   phoneLayout,
   readyCards,
@@ -121,21 +121,52 @@ function marksOf(mode: string) {
 // The window previews hold a Decoy Trap, and the Counterattack one a Counterattack too.
 const READY: Partial<Record<string, number>> = { window: 1, counter: 2 }
 
-// Turn entries print no line, so a log of only those shows nothing.
-function logShown(mode: string): boolean {
-  return !!previewView(mode)?.log.some((entry) => entry.type !== 'turn')
+// The open chat stays on the screen, shows its newest line, and leaves the table where it was.
+async function openChat(page: Page, size: Size, testInfo: TestInfo): Promise<string[]> {
+  await page.goto('/previews/window')
+  const box = page.getByRole('button', { name: 'Chat is coming soon' })
+  await expect(box).toBeVisible()
+  await settled(page)
+  const boxes = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.pile, .seat, .play-status, .hand, .your-seat, .chat-box')]
+        .map((el) => el.getBoundingClientRect())
+        .map(({ x, y, width, height }) => [x, y, width, height].map(Math.round).join()),
+    )
+  const before = await boxes()
+  // Closed, it lets every press but the box's through.
+  const free = await page.evaluate(() => {
+    const at = document.querySelector('.chat-scroll')!.getBoundingClientRect()
+    const under = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)
+    return !under?.closest('.chat')
+  })
+  const problems = free ? [] : ['the closed chat takes a press meant for the table']
+  await box.click(CLICK)
+  await expect(box).toHaveAttribute('aria-expanded', 'true')
+  await settled(page)
+  if ((await boxes()).join() !== before.join()) problems.push('the open chat moves the table')
+  const { x, y, width, height } = (await page.locator('.chat-scroll').boundingBox())!
+  if (x < 0 || y < 0 || x + width > size.width || y + height > size.height) {
+    problems.push('the open chat runs off the screen')
+  }
+  await expect(page.locator('.chat-lines > li').last()).toBeInViewport()
+  await expect(page.locator('.chat-lines > li').last()).toHaveCSS('opacity', '1')
+  await screenshot(page, testInfo, `chat-open-${size.width}x${size.height}`)
+  await page.locator('.table-header').click(CLICK)
+  await expect(box).toHaveAttribute('aria-expanded', 'false')
+  return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
 // Everything a table state is held to at one size.
 async function checkTable(page: Page, mode: string, size: Size, touch: boolean): Promise<string[]> {
   const checks = tableChecks(seatsIn(mode), touch, inFrontOf(mode, size))
-  const apart = [...checks.apart, '.play-status', '.event-log']
+  const apart = [...checks.apart, '.play-status']
   const problems = await audit(page, size, { ...checks, apart })
+  problems.push(...(await chatClear(page, size)))
   if (phoneLayout(size)) {
-    problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
+    problems.push(...(await tableShape(page, size)))
   } else {
     problems.push(...(await circle(page, size)))
-    problems.push(...(await logClear(page, size)))
     problems.push(...(await statusUnderPiles(page, size)))
   }
   problems.push(...(await frontCards(page, size)))
@@ -295,6 +326,17 @@ test.describe('on a phone', () => {
     })
     expect(Math.max(...seen)).toBe(1)
     expect(Math.min(...seen)).toBeLessThan(1)
+  })
+
+  test('the chat opens over the table, moving nothing, and a tap elsewhere closes it', async ({
+    page,
+  }, testInfo) => {
+    const problems: string[] = []
+    for (const size of PHONE_SIZES) {
+      await page.setViewportSize(size)
+      problems.push(...(await openChat(page, size, testInfo)))
+    }
+    expect(problems).toEqual([])
   })
 
   test('a tapped card shows enlarged on screen', async ({ page }, testInfo) => {
@@ -624,7 +666,7 @@ test.describe('on a desktop', () => {
         await expect(page.locator('.hand-detail')).toHaveAttribute('data-card-kind', kind)
         await expect(page.locator('.hand-detail > .card')).toBeVisible()
         await settled(page)
-        problems.push(...(await logClear(page, size)))
+        problems.push(...(await chatClear(page, size)))
         problems.push(...(await cardArt(page, size)))
         problems.push(...(await facesFit(page, size)))
         if (size.width === 1280) {
@@ -635,9 +677,7 @@ test.describe('on a desktop', () => {
     expect(problems).toEqual([])
   })
 
-  test('a question and the open log stay in view while the pointer raises cards', async ({
-    page,
-  }) => {
+  test('a question stays in view while the pointer raises cards', async ({ page }) => {
     test.setTimeout(180_000)
     const problems: string[] = []
     const box = async (selector: string) => (await page.locator(selector).boundingBox())!
@@ -682,11 +722,6 @@ test.describe('on a desktop', () => {
         if (raised < 2)
           problems.push(`${size.name}: the pointer raised ${raised} cards of the ${mode}`)
       }
-      await page.goto('/previews/6')
-      await page.getByRole('button', { name: 'More' }).click()
-      const checks = tableChecks(seatsIn('6'), false, inFrontOf('6', size))
-      const apart = [...checks.apart, '.play-status', '.event-log']
-      problems.push(...(await audit(page, size, { ...checks, apart })))
     }
     expect(problems).toEqual([])
   })
@@ -774,6 +809,17 @@ test.describe('on a desktop', () => {
     expect(problems).toEqual([])
   })
 
+  test('the chat opens over the table, moving nothing, and a press elsewhere closes it', async ({
+    page,
+  }, testInfo) => {
+    const problems: string[] = []
+    for (const size of COMPUTER_SIZES) {
+      await page.setViewportSize(size)
+      problems.push(...(await openChat(page, size, testInfo)))
+    }
+    expect(problems).toEqual([])
+  })
+
   test('a card dragged across the hand stays on screen and lands where the gap was', async ({
     page,
   }, testInfo) => {
@@ -792,7 +838,7 @@ test.describe('on a desktop', () => {
       problems.push(
         ...(await audit(page, size, tableChecks(seatsIn('6'), false, inFrontOf('6', size)))),
       )
-      problems.push(...(await logClear(page, size)))
+      problems.push(...(await chatClear(page, size)))
       if (size.width === 1280) {
         await screenshot(page, testInfo, `layout-dragging-${size.width}x${size.height}`)
       }

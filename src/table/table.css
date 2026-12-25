@@ -1464,6 +1464,44 @@ button.card:focus-visible {
   }
 }
 
+/* Your name, or the watcher's place, shares the foot of the screen with the chat's box. */
+.table-frame {
+  --chat-w: clamp(8.75rem, 19vw, 17rem);
+}
+
+.your-seat {
+  align-items: center;
+  min-height: 44px;
+  max-width: calc(100% - 2 * var(--chat-w));
+}
+
+.watch-place {
+  padding-bottom: 48px;
+}
+
+@media (max-width: 599px) and (min-height: 501px), (max-width: 599px) and (orientation: portrait) {
+  .your-seat {
+    align-self: flex-start;
+    justify-content: flex-start;
+    max-width: calc(100% - var(--chat-w) - 4px);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .your-seat {
+    min-height: 0;
+    max-width: none;
+  }
+
+  .watch-place {
+    padding-bottom: 4px;
+  }
+
+  .table-status {
+    padding-bottom: 48px;
+  }
+}
+
 /* On a phone the hand reaches into the table's padding, so overlapped cards keep a 44px strip. */
 @media (max-width: 599px) {
   .table-hand {

@@ -7,7 +7,7 @@ import { useStart } from '../lobby/useStart.ts'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
 import { useRoom } from '../room/context.ts'
 import { Table, seatingFor, turnText } from '../table/index.ts'
-import { EventLog } from './EventLog.tsx'
+import { ChatFeed } from './ChatFeed.tsx'
 import { GameOverPanel } from './GameOverPanel.tsx'
 import { PlayStatus } from './PlayStatus.tsx'
 import { logLines } from './playText.ts'
@@ -71,28 +71,26 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
       }
       note={playing || over ? undefined : <p className="watch-note">{watchText(you)}</p>}
       status={
-        <>
-          <PlayStatus
-            game={game}
-            names={names}
-            play={play}
-            alibi={playing ? alibi : undefined}
-            choice={playing ? choice : undefined}
-            over={
-              <GameOverPanel
-                game={game}
-                names={names}
-                lobby={describeLobby(view, you)}
-                you={you}
-                start={start}
-              />
-            }
-            now={serverNow}
-            title={turnText(game, seating)}
-          />
-          <EventLog lines={logLines(game, names)} />
-        </>
+        <PlayStatus
+          game={game}
+          names={names}
+          play={play}
+          alibi={playing ? alibi : undefined}
+          choice={playing ? choice : undefined}
+          over={
+            <GameOverPanel
+              game={game}
+              names={names}
+              lobby={describeLobby(view, you)}
+              you={you}
+              start={start}
+            />
+          }
+          now={serverNow}
+          title={turnText(game, seating)}
+        />
       }
+      chat={<ChatFeed newest={logLines(game, names)} />}
     />
   )
 }

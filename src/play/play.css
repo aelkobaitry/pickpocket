@@ -191,86 +191,124 @@
   gap: 6px;
 }
 
-/* The log sits on a dark strip at the right, so its newest line reads over a busy table. */
-.event-log {
+/* The chat lies over everything at the screen's bottom right and takes no room, so it moves nothing
+   and nothing moves it. Only its box takes a press while it is closed. */
+.chat {
+  --chat-edge: 8px;
+  position: fixed;
+  right: max(var(--chat-edge), env(safe-area-inset-right));
+  bottom: max(var(--chat-edge), env(safe-area-inset-bottom));
+  z-index: 10;
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  width: fit-content;
-  max-width: 100%;
-  margin: 2px 0 0 auto;
-  padding: 2px 3px 2px 10px;
-  gap: 8px;
-  border-radius: 16px;
-  box-shadow: inset 0 0 0 1px rgb(247 240 222 / 0.16);
-  text-align: right;
-  font-size: 0.8rem;
-  color: var(--on-felt-soft);
-  background: rgb(12 9 5 / 0.58);
+  flex-direction: column;
+  gap: 6px;
+  width: var(--chat-w);
+  font-size: 0.95rem;
+  line-height: 1.25;
+  pointer-events: none;
 }
 
-.event-log[data-open] {
+/* The newest line sits at the foot, and the rest scroll up from it. */
+.chat-scroll {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: 9.5rem;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 1.5rem);
+}
+
+.chat-lines {
+  display: flex;
+  flex-direction: column;
   align-items: flex-start;
-}
-
-.event-log:not(:has(.event-more)) {
-  padding-right: 10px;
-}
-
-.event-lines {
-  min-width: 0;
+  gap: 3px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.event-lines > li {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.chat-lines > li {
+  padding: 3px 9px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  opacity: 0;
 }
 
-.event-lines > li:first-child {
-  color: var(--on-felt);
+/* In, five seconds to read it, and out. */
+.chat-lines > li[data-fresh] {
+  animation: chat-line 5.6s linear both;
 }
 
-.event-log:not([data-open]) .event-lines > li + li {
-  display: none;
+@keyframes chat-line {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  3% {
+    opacity: 1;
+    transform: none;
+  }
+
+  92.5% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
 }
 
-.event-log[data-open] .event-lines > li {
-  white-space: normal;
+@media (prefers-reduced-motion: reduce) {
+  .chat-lines > li[data-fresh] {
+    animation-name: chat-line-still;
+    animation-duration: 5.6s !important;
+  }
 }
 
-.event-more {
-  flex: none;
-  min-height: 28px;
-  padding: 0 0.6em;
-  border: 1px solid rgb(247 240 222 / 0.35);
-  border-radius: 999px;
-  font-size: 0.75rem;
-  background: transparent;
-  cursor: pointer;
+@keyframes chat-line-still {
+  0%,
+  92.5% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+.chat-box {
+  min-height: 38px;
+  padding: 4px 12px;
+  border: 1px solid;
+  border-radius: 12px;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+  pointer-events: auto;
 }
 
 @media (pointer: coarse) {
-  /* The button alone sets the strip's height, so the row is no taller on a phone. */
-  .event-log {
-    padding-block: 0;
+  .chat-box {
+    min-height: 44px;
   }
+}
 
-  .event-more {
-    position: relative;
-    min-width: 44px;
-    min-height: 36px;
-  }
+.chat[data-open] {
+  pointer-events: auto;
+}
 
-  /* A 44px touch target that doesn't make the log row taller. */
-  .event-more::after {
-    content: '';
-    position: absolute;
-    inset: -6px 0;
-  }
+.chat[data-open] .chat-scroll {
+  max-height: min(24rem, 55dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  mask-image: none;
+}
+
+.chat[data-open] .chat-lines > li {
+  padding-inline: 4px;
+  opacity: 1;
+  animation: none;
 }
 
 .window-panel {
@@ -637,8 +675,7 @@ button.card[aria-disabled='true'] {
     min-height: 0;
   }
 
-  .play-status > *,
-  .table-status > .event-log {
+  .play-status > * {
     flex: none;
   }
 
@@ -675,8 +712,7 @@ button.card[aria-disabled='true'] {
     min-height: 0;
   }
 
-  .play-status > *,
-  .table-status > .event-log {
+  .play-status > * {
     flex: none;
   }
 

@@ -356,6 +356,7 @@ const TABLE_PARTS = [
   '.hand:not([data-scroll]) > .card',
   '.hand-detail > .card',
   '.seat-front-card',
+  '.chat-box',
   '.turn-coin[data-on]',
   '.shield-badge',
   '.button',
@@ -387,7 +388,7 @@ export function discardViewerChecks(seats: number, touch = true, inFront = 0) {
 }
 
 // Runs in the page, so it can't use anything from this module.
-function shapePage({ ring, log: wantLog }: { ring: boolean; log: boolean }): string[] {
+function shapePage({ ring }: { ring: boolean }): string[] {
   const problems: string[] = []
   const shown = (el: Element) => {
     const box = el.getBoundingClientRect()
@@ -479,24 +480,6 @@ function shapePage({ ring, log: wantLog }: { ring: boolean; log: boolean }): str
     }
   }
 
-  const log = document.querySelector('.event-log')
-  if (wantLog && !(log && shown(log))) problems.push('the log has lines but shows none')
-  if (log && shown(log) && surface) {
-    const l = log.getBoundingClientRect()
-    const felt = surface.getBoundingClientRect()
-    const end = [...log.children].filter(shown).at(-1)?.getBoundingClientRect().right ?? 0
-    if (felt.right - end > 40)
-      problems.push(`the log ends ${Math.round(felt.right - end)}px from the right`)
-    const status = document.querySelector('.table-status')
-    // Beside the piles on a phone on its side.
-    const column =
-      status &&
-      center &&
-      status.getBoundingClientRect().left >= center.getBoundingClientRect().right
-    if (column && felt.bottom - l.bottom > 40) {
-      problems.push(`the log sits ${Math.round(felt.bottom - l.bottom)}px above the table's foot`)
-    }
-  }
   return problems
 }
 
@@ -504,9 +487,9 @@ function shapePage({ ring, log: wantLog }: { ring: boolean; log: boolean }): str
 const ringAt = (size: Size) => !(size.width > size.height && size.height <= 500)
 
 // Where things sit, which the box checks above can't see: a fan per seat facing the piles, seats
-// evenly around the piles, the log at the bottom right.
-export async function tableShape(page: Page, size: Size, { log = false } = {}): Promise<string[]> {
-  const problems = await page.evaluate(shapePage, { ring: ringAt(size), log })
+// evenly around the piles.
+export async function tableShape(page: Page, size: Size): Promise<string[]> {
+  const problems = await page.evaluate(shapePage, { ring: ringAt(size) })
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
@@ -533,7 +516,7 @@ function frontPage({ ring }: { ring: boolean }): string[] {
     '.your-seat',
     '.table-status',
     '.window-panel',
-    '.event-log',
+    '.chat-box',
     '.seat-front-card',
   ]
   const others = parts.flatMap((selector) =>
@@ -1071,7 +1054,7 @@ export async function seatMarks(
 }
 
 // Runs in the page, like auditPage.
-function logPage(): string[] {
+function chatPage(): string[] {
   const problems: string[] = []
   const shown = (el: Element) => {
     const box = el.getBoundingClientRect()
@@ -1080,10 +1063,20 @@ function logPage(): string[] {
   const round = (n: number) => Math.round(n)
   const place = (box: DOMRect) =>
     `at ${round(box.left)},${round(box.top)} ${round(box.width)}x${round(box.height)}`
-  const log = document.querySelector('.event-log')
-  if (!log || !shown(log)) return []
-  const l = log.getBoundingClientRect()
-  for (const selector of ['.hand > .card', '.hand-detail > .card', '.hand-empty', '.your-seat']) {
+  const chat = document.querySelector('.chat-box')
+  if (!chat || !shown(chat)) return ['no chat box']
+  const l = chat.getBoundingClientRect()
+  const parts = [
+    '.hand > .card',
+    '.hand-detail > .card',
+    '.hand-empty',
+    '.your-seat',
+    '.play-status > *',
+    '.button',
+    '.seat',
+    '.pile',
+  ]
+  for (const selector of parts) {
     for (const el of [...document.querySelectorAll(selector)].filter(shown)) {
       let q = el.getBoundingClientRect()
       // A hand too big for its row scrolls, and the row hides the cards scrolled past its ends.
@@ -1095,20 +1088,19 @@ function logPage(): string[] {
       }
       const x = Math.min(l.right, q.right) - Math.max(l.left, q.left)
       const y = Math.min(l.bottom, q.bottom) - Math.max(l.top, q.top)
-      if (x > 1 && y > 1) problems.push(`the log ${place(l)} overlaps ${selector} ${place(q)}`)
+      if (x > 1 && y > 1) problems.push(`the chat box ${place(l)} overlaps ${selector} ${place(q)}`)
     }
   }
-  const felt = document.querySelector('.table-surface')!.getBoundingClientRect()
-  if (felt.bottom - l.bottom > 40 || felt.right - l.right > 40) {
-    problems.push(`the log ${place(l)} is not at the table's bottom right`)
+  if (window.innerHeight - l.bottom > 16 || window.innerWidth - l.right > 16) {
+    problems.push(`the chat box ${place(l)} is not at the screen's bottom right`)
   }
   return problems
 }
 
-// On a computer the log sits beside your hand, bottom right, and never covers a card of it,
-// enlarged, raised or dragged.
-export async function logClear(page: Page, size: Size): Promise<string[]> {
-  const problems = await page.evaluate(logPage)
+// The chat's box sits at the screen's bottom right and covers nothing: no card of your hand,
+// enlarged, raised or dragged, no name and no button.
+export async function chatClear(page: Page, size: Size): Promise<string[]> {
+  const problems = await page.evaluate(chatPage)
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
