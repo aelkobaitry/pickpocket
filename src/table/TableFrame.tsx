@@ -11,8 +11,6 @@ interface TableFrameProps {
   center: ReactNode
   status?: ReactNode
   hand: ReactNode
-  // For your cards in front, which `center` holds and the middle makes room for.
-  centerStyle?: CSSProperties
   // While a panel over the table is open, nothing under it can be pressed or focused.
   inert?: boolean
   // Drawn on the table, under everything on it.
@@ -27,7 +25,6 @@ export function TableFrame({
   center,
   status,
   hand,
-  centerStyle,
   inert = false,
   aura,
 }: TableFrameProps) {
@@ -68,9 +65,7 @@ export function TableFrame({
           {aura}
           {/* Clockwise from your left; a short landscape screen lines all seats up in one row. */}
           <div className="seats-ring">{SIDES.map(side)}</div>
-          <div className="table-center" style={centerStyle}>
-            {center}
-          </div>
+          <div className="table-center">{center}</div>
           {status && <div className="table-status">{status}</div>}
           <div className="table-hand">{hand}</div>
         </div>

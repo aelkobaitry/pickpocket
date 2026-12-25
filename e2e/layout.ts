@@ -541,8 +541,9 @@ function frontPage({ ring }: { ring: boolean }): string[] {
   )
   for (const card of [...document.querySelectorAll('.seat-front-card')].filter(shown)) {
     const box = card.getBoundingClientRect()
-    // Yours lies beside the piles.
-    const seat = card.closest('.seat') ?? card.closest('.table-center')
+    // Yours lies beside your hand, in room of its own.
+    const mine = card.closest('.your-place')
+    const seat = card.closest('.seat') ?? mine
     const who = seat?.querySelector('.seat-name')?.textContent ?? 'your'
     if (!seat) {
       problems.push(`a card in front ${place(box)} has no seat`)
@@ -550,10 +551,11 @@ function frontPage({ ring }: { ring: boolean }): string[] {
     }
     const s = seat.getBoundingClientRect()
     if (
-      box.left < s.left - 1 ||
-      box.top < s.top - 1 ||
-      box.right > s.right + 1 ||
-      box.bottom > s.bottom + 1
+      !mine &&
+      (box.left < s.left - 1 ||
+        box.top < s.top - 1 ||
+        box.right > s.right + 1 ||
+        box.bottom > s.bottom + 1)
     ) {
       problems.push(`${who} card in front ${place(box)} spills out of its seat ${place(s)}`)
     }
@@ -570,7 +572,7 @@ function frontPage({ ring }: { ring: boolean }): string[] {
     }
     const inHand = document.querySelector<HTMLElement>('.hand > .card')?.offsetWidth ?? 0
     const width = (card as HTMLElement).offsetWidth
-    if (seat.matches('.table-center') && width < inHand - 1) {
+    if (mine && width < inHand - 1) {
       problems.push(`your card in front is ${width}px wide, not ${inHand}px`)
     }
     const fan = seat.querySelector('.fan')
@@ -710,6 +712,15 @@ function facePage(): string[] {
     if (!name || getComputedStyle(name).display === 'none') {
       problems.push(`${label}: no name`)
       continue
+    }
+    const rarity = card.querySelector<HTMLElement>('.card-rarity')
+    const at = card.getBoundingClientRect()
+    const tier = rarity?.getBoundingClientRect()
+    if (card.dataset.rarity && (!tier || tier.width < at.width * 0.2)) {
+      problems.push(`${label}: doesn't show its rarity`)
+    }
+    if (rarity && rarity.offsetWidth > card.clientWidth) {
+      problems.push(`${label}: its rarity runs off the card`)
     }
     const nameFoot = name.offsetTop + name.offsetHeight
     if (name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1) {
@@ -1009,7 +1020,7 @@ function marksPage({ phone, turn, shielded, glow, yourGlow }: MarksArgs): string
   const fronts = [...document.querySelectorAll('.seat-front-card')]
   if (phone && fronts.some(shown)) problems.push('a phone shows a card in front of a seat')
   for (const card of phone ? [] : fronts.filter(shown)) {
-    const want = card.closest('.table-center') ? yourGlow : glow
+    const want = card.closest('.your-place') ? yourGlow : glow
     if (!getComputedStyle(card).boxShadow.includes(want)) {
       problems.push(`a card in front ${place(card.getBoundingClientRect())} doesn't glow`)
     }
@@ -1111,10 +1122,8 @@ function statusPage(): string[] {
   )
   const gap = status.top - Math.max(draw.bottom, discard.bottom)
   if (gap < 0 || gap > 16) problems.push(`the status starts ${round(gap)}px under the piles`)
-  // Your own card in front can move the piles over on a narrow table.
-  const moved = document.querySelector('.table-center > .seat-front')
   const off = (status.left + status.right) / 2 - (draw.left + discard.right) / 2
-  if (!moved && Math.abs(off) > 2) problems.push(`the status is ${round(off)}px off the piles`)
+  if (Math.abs(off) > 2) problems.push(`the status is ${round(off)}px off the piles`)
   return problems
 }
 
@@ -1130,14 +1139,17 @@ function flightPage(): { flying: number; problems: string[] } {
   const problems: string[] = []
   const faces = [...document.querySelectorAll<HTMLElement>('.motion-face')]
   const read = (card: HTMLElement) => {
-    const width = card.clientWidth
+    const { width, borderLeftWidth, borderRightWidth } = getComputedStyle(card)
+    const inside = [width, borderLeftWidth, borderRightWidth].map(Number.parseFloat)
+    const across = inside[0] - inside[1] - inside[2]
     return ['.card-name', '.card-text', '.card-rarity'].map((selector) => {
       const el = card.querySelector<HTMLElement>(selector)!
       const style = getComputedStyle(el)
-      if (style.display === 'none') return `${selector} hidden`
-      const share = (Number.parseFloat(style.fontSize) / width).toFixed(3)
-      const lines = Math.round(el.scrollHeight / Number.parseFloat(style.lineHeight))
-      return `${selector} ${share} of the width in ${lines} lines`
+      const words = document.createRange()
+      words.selectNodeContents(el)
+      // One box per line of words, however the card is turned or scaled.
+      const lines = words.getClientRects().length
+      return { selector, share: Number.parseFloat(style.fontSize) / across, lines }
     })
   }
   for (const face of faces) {
@@ -1150,7 +1162,11 @@ function flightPage(): { flying: number; problems: string[] } {
     const [now, rest] = [read(face), read(still)]
     still.remove()
     for (const [i, line] of now.entries()) {
-      if (line !== rest[i]) problems.push(`${face.dataset.kind} flies with ${line}, not ${rest[i]}`)
+      const { share, lines } = rest[i]
+      if (line.lines !== lines || Math.abs(line.share / share - 1) > 0.02) {
+        const said = [line, rest[i]].map((s) => `${s.share.toFixed(3)} in ${s.lines} lines`)
+        problems.push(`${face.dataset.kind}'s ${line.selector} flies at ${said.join(', not ')}`)
+      }
     }
   }
   return { flying: faces.length, problems }

@@ -26,7 +26,7 @@ export function placeOf(
     case 'front': {
       const front =
         spot.seat === you
-          ? scope.querySelector('.table-center > .seat-front')
+          ? scope.querySelector('.your-cards > .seat-front')
           : scope.querySelector(`${seatSelector(spot.seat)} .seat-front`)
       const last = front?.lastElementChild ?? null
       return cardPlace(last) ?? placeOf(scope, { at: 'seat', seat: spot.seat }, you)

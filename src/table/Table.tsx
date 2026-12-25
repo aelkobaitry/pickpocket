@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { Card as CardData, PlayerView } from '../game/index.js'
 import { MotionLayer, NOTHING_HELD, TurnAura, useCoinSlide } from '../motion/index.ts'
 import type { Held } from '../motion/index.ts'
@@ -87,6 +87,7 @@ export function Table({
         ready={ready}
         onArrange={onArrange}
         arriving={held.hand}
+        frontArriving={held.front}
       />
     ) : (
       <div className="watch-place">
@@ -96,7 +97,6 @@ export function Table({
         {note}
       </div>
     )
-  const mine = (seating.you && hand && seating.you.inFront) || []
   // Cards still flying to the pile land on it before they show there.
   const pile = game.discard.filter((card) => !held.discard.includes(card.id))
   return (
@@ -125,10 +125,8 @@ export function Table({
               open={viewing}
               openRef={pileButton}
             />
-            <InFront cards={mine} arriving={held.front} mine />
           </>
         }
-        centerStyle={frontCount(mine)}
         status={status}
         hand={bottom}
       />
@@ -145,6 +143,7 @@ function YourPlace({
   ready,
   onArrange,
   arriving,
+  frontArriving,
 }: {
   seat: SeatInfo
   hand: readonly CardData[]
@@ -152,23 +151,31 @@ function YourPlace({
   ready?: readonly string[]
   onArrange?: (order: string[]) => void
   arriving: readonly string[]
+  frontArriving: readonly string[]
 }) {
   const tags = seatTags(seat)
   const hidden = ['You', 'Your turn', shieldTag()]
   const shown = tags.filter((tag) => !hidden.includes(tag))
+  // table.css lays your cards in front beside the hand, clear of it even when it fans out.
+  const room = { ...frontCount(seat.inFront ?? []), '--hand-n': hand.length } as CSSProperties
   return (
-    <div className="your-place">
-      {hand.length > 0 ? (
-        <PlayerHand
-          cards={hand}
-          onPlay={onPlay}
-          ready={ready}
-          onArrange={onArrange}
-          arriving={arriving}
-        />
-      ) : (
-        <p className="hand-empty">{seat.out ? 'You’re out of cards.' : 'No cards in your hand.'}</p>
-      )}
+    <div className="your-place" style={room}>
+      <div className="your-cards">
+        <InFront cards={seat.inFront} arriving={frontArriving} mine />
+        {hand.length > 0 ? (
+          <PlayerHand
+            cards={hand}
+            onPlay={onPlay}
+            ready={ready}
+            onArrange={onArrange}
+            arriving={arriving}
+          />
+        ) : (
+          <p className="hand-empty">
+            {seat.out ? 'You’re out of cards.' : 'No cards in your hand.'}
+          </p>
+        )}
+      </div>
       <p
         className="your-seat"
         role="group"

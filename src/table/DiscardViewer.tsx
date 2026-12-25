@@ -61,7 +61,8 @@ export function DiscardViewer({ cards, onClose }: DiscardViewerProps) {
   // A mouse has the card it points at on show already, so its click does nothing.
   function onCardClick(id: string, event: ReactMouseEvent) {
     if (event.detail !== 0 && mouse.current) return
-    setFocus((f) => ({ ...f, picked: f.picked === id ? null : id }))
+    // The card a mouse last pointed at would otherwise stay on show over the one picked.
+    setFocus((f) => ({ ...f, hovered: null, picked: f.picked === id ? null : id }))
   }
 
   function onPanelClick(event: ReactMouseEvent) {

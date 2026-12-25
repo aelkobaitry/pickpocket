@@ -25,10 +25,15 @@ test('the card resting under a point is the top one there', () => {
 })
 
 test('a point off every card finds none', () => {
-  expect(cardAt(row(), 99, 540)).toBeNull()
-  expect(cardAt(row(), 120, 499)).toBeNull()
-  expect(cardAt(row(), 120, 585)).toBeNull()
+  expect(cardAt(row(), 98, 540)).toBeNull()
+  expect(cardAt(row(), 120, 498)).toBeNull()
+  expect(cardAt(row(), 120, 586)).toBeNull()
   expect(cardAt([], 120, 540)).toBeNull()
+})
+
+test('a card’s edge still counts when its box was rounded to whole pixels', () => {
+  expect(cardAt(row(), 99.4, 540)).toBe('a')
+  expect(cardAt(row(), 120, 584.6)).toBe('a')
 })
 
 test('a card is found where CSS shifts it', () => {

@@ -124,9 +124,12 @@
   font-size: max(9px, 17cqi);
 }
 
-.card[data-size='small'] .card-glyph,
-.card[data-size='small'] .card-rarity {
+.card[data-size='small'] .card-glyph {
   display: none;
+}
+
+.card[data-size='small'] .card-rarity {
+  font-size: 8cqi;
 }
 
 .card[data-size='large'] .card-name {
@@ -364,7 +367,7 @@
 /* cqi sizes make a name wrap the same at every size. An enlarged card keeps the slides' type even
    when short of room. */
 .card-face[data-art]:not([data-size='large']) .card-name {
-  margin-top: 3cqi;
+  margin-top: 5.2cqi;
   font-size: 11.5cqi;
   line-height: 1.06;
 }
@@ -373,8 +376,23 @@
   font-size: 10.8cqi;
 }
 
+/* On the art's edge like an enlarged card's, but set bigger, since the smallest are 30px wide. */
 .card-face[data-art]:not([data-size='large']) .card-rarity {
-  display: none;
+  padding: 0.4cqi 3cqi;
+  font-size: 9cqi;
+  letter-spacing: 0.06em;
+}
+
+.card-face[data-art='card']:not([data-size='large']) .card-rarity {
+  translate: -50% -62%;
+}
+
+.card-face[data-art='full']:not([data-size='large']) .card-rarity {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  translate: -50% -65%;
 }
 
 .card-face[data-art]:not([data-size='large']) .card-text,
@@ -403,7 +421,7 @@
   position: absolute;
   inset: 50% 0 0;
   margin: 0;
-  padding: 2cqi 5cqi 3cqi;
+  padding: 5.5cqi 5cqi 3cqi;
   background: none;
 }
 
@@ -1166,7 +1184,8 @@ button.card:focus-visible {
   gap: 4px;
 }
 
-.your-place > .player-hand {
+.your-cards {
+  position: relative;
   align-self: stretch;
 }
 
@@ -1580,45 +1599,28 @@ button.card:focus-visible {
   }
 }
 
-/* Your own lies left of the piles, as big as the cards in your hand. The piles stay in the middle,
-   and move over only as far as a narrow table makes them. Table.tsx sets --front-n. */
-@media (min-width: 600px) and (min-height: 501px), (min-width: 600px) and (orientation: portrait) {
-  .table-center:has(> .seat-front) {
-    isolation: isolate;
-  }
-
-  .table-center:has(> .seat-front) > * {
-    --spread: calc(1.1 + 0.45 * (var(--front-n, 1) - 1));
-    /* The two piles; 8px is their stacks' offset layers. */
-    --piles: calc(2 * var(--card-w) + var(--pile-gap) + 8px);
-    --front-w: min(
-      var(--pile-w),
-      calc((100cqi - var(--piles) - var(--pile-gap)) / var(--spread)),
-      calc((100cqb - 4px) / (var(--card-ratio) + 0.2))
-    );
-    --front-span: calc(var(--front-w) * var(--spread));
-    translate: max(0px, calc(var(--front-span) + var(--pile-gap) - (100cqi - var(--piles)) / 2));
-  }
-
-  .table-center > .seat-front {
-    position: relative;
-    z-index: -1;
-    order: -1;
-    /* Takes no room of its own, so the piles stay centred. */
-    margin-inline-start: calc(-1 * (var(--front-span) + var(--pile-gap)));
-  }
+/* Your own lies left of your hand, as big as the cards in it, past where the end card reaches when
+   the hand fans out. Table.tsx sets --front-n and --hand-n. */
+.your-cards > .seat-front {
+  --front-w: var(--card-w);
+  --front-tilt: -4deg;
+  --fanned: calc(max(3, var(--hand-n)) * (var(--card-w) + 10px) / 2 + var(--card-w) * 0.35);
+  position: absolute;
+  right: calc(50% + min(50%, var(--fanned)) + 14px);
+  bottom: 0;
+  z-index: 0;
 }
 
-/* A computer shows it, with a soft gold glow. */
-.seat-front > .card.card-face {
-  box-shadow:
-    0 0 0 1px rgb(242 199 92 / 0.55),
-    0 0 10px 2px rgb(242 199 92 / 0.45),
-    0 1px 2px rgb(0 0 0 / 0.35);
+/* The hand gives way to it, on both sides so it stays in the middle. look.css has room to spare
+   beside the hand on a computer. */
+@media (min-width: 600px) and (min-height: 501px), (min-width: 600px) and (orientation: portrait) {
+  .your-place:has(.seat-front) {
+    padding-inline: calc(var(--card-w) * (1.1 + 0.45 * (var(--front-n) - 1)) + 14px);
+  }
 }
 
 /* Yours glows in the force field's blue, over a slow aura of the same light. */
-.table-center > .seat-front > .card.card-face {
+.your-cards > .seat-front > .card.card-face {
   box-shadow:
     0 0 0 1.5px rgb(var(--field-light) / 0.9),
     0 0 14px 3px rgb(var(--field) / 0.75),
@@ -1626,11 +1628,12 @@ button.card:focus-visible {
     0 1px 2px rgb(0 0 0 / 0.35);
 }
 
-.table-center > .seat-front::before {
+.your-cards > .seat-front::before {
   content: '';
   position: absolute;
   inset: -32% -45%;
   border-radius: 50%;
+  z-index: -1;
   background: radial-gradient(
     closest-side,
     rgb(var(--field) / 0.6),
@@ -1642,7 +1645,7 @@ button.card:focus-visible {
   animation: shield-aura 2.6s ease-in-out infinite alternate;
 }
 
-.table-center > .seat-front:has(> .card-arriving)::before {
+.your-cards > .seat-front:has(> .card-arriving)::before {
   opacity: 0;
   animation: none;
 }

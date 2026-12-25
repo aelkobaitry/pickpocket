@@ -94,7 +94,7 @@ export function InFront({
 }: {
   cards?: readonly CardData[]
   arriving?: readonly string[]
-  // Yours, by the piles, as big as the cards in your hand.
+  // Yours, beside your hand, as big as the cards in your hand.
   mine?: boolean
 }) {
   if (cards.length === 0) return null

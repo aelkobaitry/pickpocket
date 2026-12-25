@@ -78,11 +78,12 @@ export const HAND = {
 // Kept free at each side of a hand that fills the screen, for the wall.
 const EDGE = 4
 const AHEAD = { least: 10, most: 38 }
-// What can stand over your hand, and the room left under each. The log is a strip with room of its
+// What can stand over your hand or beside it, and the room left under each. The log is a strip with room of its
 // own under its words.
 const OVER_HAND = [
   { is: '.table-status, .play-status > *, .pile', gap: 7 },
   { is: '.event-log', gap: 0 },
+  { is: '.your-cards > .seat-front > .card', gap: 0 },
 ]
 
 // The field over a player now, or null when their cards aren't on screen.
@@ -122,7 +123,7 @@ function yourCards(place: Element): Rect[] {
     })
 }
 
-// How far your field may reach: to the screen's edge or the dock beside your hand, and up to
+// How far your field may reach: to the screen's edge or whatever is beside your hand, and up to
 // whatever stands over it.
 function roomRound(scope: ParentNode, cards: Rect[]): { beside: number; ahead: number } {
   const { left, right, top, bottom } = extent(cards.flatMap(cornersOf))
@@ -132,6 +133,7 @@ function roomRound(scope: ParentNode, cards: Rect[]): { beside: number; ahead: n
     for (const b of boxesOf(scope, is)) {
       if (b.bottom > (top + bottom) / 2) {
         if (b.left >= right) side = Math.min(side, b.left - right)
+        if (b.right <= left) side = Math.min(side, left - b.right)
       } else if (b.right > left && b.left < right) above = Math.max(above, b.bottom + gap)
     }
   }

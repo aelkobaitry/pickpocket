@@ -121,6 +121,11 @@ test('the keyboard still picks a card to enlarge', async () => {
   const user = userEvent.setup()
   renderTable(game())
   await user.click(pileButton())
+  // A card the mouse passed over earlier gives way to the one picked.
+  fireEvent.pointerOver(pileCards().getByRole('button', { name: cardLabel('giant-shield') }), {
+    pointerType: 'mouse',
+  })
+  expect(detail()).toHaveAttribute('data-card-kind', 'giant-shield')
   const card = pileCards().getByRole('button', { name: cardLabel('burn') })
   act(() => card.focus())
   await user.keyboard('{Enter}')

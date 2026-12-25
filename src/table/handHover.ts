@@ -16,17 +16,19 @@ export interface RestingCard {
 // The card resting under a point, the top one where they overlap. It never depends on which card is
 // raised, so a card that rises away from the pointer can't drop again and flicker.
 export function cardAt(cards: readonly RestingCard[], x: number, y: number): string | null {
-  return cards.findLast((card) => holds(card, x, y))?.id ?? null
+  const on = cards.findLast((card) => holds(card, x, y, 0))
+  // offsetLeft and its kin are whole pixels, so a card's very edge can read as just outside it.
+  return (on ?? cards.findLast((card) => holds(card, x, y, 1)))?.id ?? null
 }
 
-function holds(card: RestingCard, x: number, y: number): boolean {
+function holds(card: RestingCard, x: number, y: number, slack: number): boolean {
   if (card.w <= 0 || card.h <= 0) return false
   const back = (-card.turn * Math.PI) / 180
   const dx = x - card.x - card.shiftX - card.originX
   const dy = y - card.y - card.shiftY - card.originY
   const atX = dx * Math.cos(back) - dy * Math.sin(back) + card.originX
   const atY = dx * Math.sin(back) + dy * Math.cos(back) + card.originY
-  return atX >= 0 && atX <= card.w && atY >= 0 && atY <= card.h
+  return atX >= -slack && atX <= card.w + slack && atY >= -slack && atY <= card.h + slack
 }
 
 // offsetLeft and offsetTop leave transforms out, so a raised card still reads as where it rests.

@@ -702,7 +702,7 @@ test.describe('on a desktop', () => {
       let first: string | undefined
       for (const mode of ['6', 'your-turn', 'window', 'counter', 'pair', 'give']) {
         await page.goto(`/previews/${mode}`)
-        await expect(page.locator('.play-status')).toBeVisible()
+        await expect(page.locator('.play-status').first()).toBeVisible()
         await settled(page)
         const hand = (await page.locator('.player-hand .hand').boundingBox())!
         const middle = hand.x + hand.width / 2
@@ -713,7 +713,8 @@ test.describe('on a desktop', () => {
           const at = (await large.boundingBox())!
           const place = [at.x, at.y, at.width, at.height].map(Math.round).join()
           first ??= place
-          if (place !== first)
+          // Your hand is smaller, and so lower, while you pick from another.
+          if (mode !== 'give' && place !== first)
             problems.push(`${size.name}: ${mode} has it at ${place}, not ${first}`)
           if (Math.abs(at.x + at.width / 2 - middle) > 1) {
             problems.push(`${size.name}: ${mode} has it off the middle of the hand`)

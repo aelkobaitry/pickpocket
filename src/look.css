@@ -324,8 +324,8 @@
     font-size: 1.25rem;
   }
 
-  /* The lobby is the table before the cards are dealt: everyone sits where the game will seat them,
-     and the free seats wait. */
+  /* The lobby is the table before the cards are dealt: six places round the pile, the free ones
+     waiting. */
   .lobby-round {
     --lobby-seat: 84px;
     align-content: stretch;
@@ -534,7 +534,7 @@
   }
 
   .card-face[data-art]:not([data-size='large']) .card-name {
-    margin-top: 2.4cqi;
+    margin-top: 5.2cqi;
     font-size: 13.4cqi;
     line-height: 1;
   }
@@ -579,7 +579,7 @@
   }
 
   .pile-caption {
-    font-size: 0.85rem;
+    font-size: 1rem;
     font-weight: 400;
     letter-spacing: 0;
     text-transform: none;
@@ -616,8 +616,13 @@
   }
 
   .table-turn {
+    font-size: 1.15rem;
     font-weight: 400;
     color: var(--on-felt-soft);
+  }
+
+  .table-leave .button {
+    font-size: 1rem;
   }
 
   .turn-timer {
@@ -641,7 +646,7 @@
   }
 
   .seat-name {
-    font-size: 0.95rem;
+    font-size: 1.1rem;
     font-weight: 700;
   }
 
@@ -736,8 +741,13 @@
     }
   }
 
+  .stack-count {
+    font-size: 0.92rem;
+  }
+
   .seat-tags,
   .shield-badge {
+    font-size: 0.82rem;
     color: var(--on-felt);
     background: rgb(12 10 24 / 0.7);
     box-shadow: none;
@@ -748,7 +758,7 @@
   }
 
   .your-seat {
-    font-size: 0.95rem;
+    font-size: 1.1rem;
   }
 
   /* The status: one large line for what is happening, the rest small under it. */
@@ -976,14 +986,14 @@
       /* How far out the lowest side seats reach, as a share of the circle's width. */
       --low: 1;
       --tall: min(100cqh, 860px);
-      --foot: calc(var(--card-w) * 1.7 + 34px);
+      --foot: calc(var(--card-w) * 1.7 + 37px);
       --mid-y: calc((62px + var(--tall) - var(--foot) / 2) / 2 - 24px);
       --ring-y: calc(var(--mid-y) - 62px);
       --ring-x: min(calc(var(--ring-y) * var(--out)), calc(50cqw - 92px));
       --clear: calc(2 * (var(--low) * var(--ring-x) - 82px));
       --status-w: var(--clear);
       --ask-w: var(--status-w);
-      --log-w: clamp(9rem, 19cqw, 17rem);
+      --log-w: clamp(12rem, 19cqw, 17rem);
       --seat-w: 136px;
       height: var(--tall);
       margin-block: calc((100cqh - var(--tall)) / 2);
@@ -1031,9 +1041,9 @@
       pointer-events: none;
     }
 
-    /* Your card in front keeps clear of the seats beside the piles. */
-    .table-center:has(> .seat-front) {
-      padding-inline: max(0px, calc((100% - var(--clear)) / 2));
+    /* Your card in front lies in the room beside the hand, as the log does on the other side. */
+    .your-place:has(.seat-front) {
+      padding-inline: 0;
     }
 
     .table-center > * {
@@ -1190,7 +1200,7 @@
 
     /* While you pick from other cards, or the game is over, your own hand steps back. */
     .table-surface:has(.choice-panel[data-mine], .over-panel) {
-      --foot: calc(58px * 1.7 + 34px);
+      --foot: calc(58px * 1.7 + 37px);
     }
 
     .table-surface:has(.choice-panel[data-mine], .over-panel) .table-hand {
