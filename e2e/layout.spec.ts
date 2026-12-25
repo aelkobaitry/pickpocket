@@ -5,6 +5,8 @@ import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
 import type { Size } from './layout.ts'
 import {
   DESKTOP_SIZES,
+  FORCE_FIELD_LOOP_MS,
+  FORCE_FIELD_TABLES,
   MOTION_LOOP_MS,
   PHONE_SIZES,
   audit,
@@ -12,6 +14,7 @@ import {
   discardViewerChecks,
   dockClear,
   facesFit,
+  forceFields,
   frameByFrame,
   frontCards,
   motionClear,
@@ -140,6 +143,22 @@ async function watchMotion(page: Page, sizes: Size[], touch: boolean, testInfo: 
   return [...new Set(problems)]
 }
 
+async function watchForceFields(page: Page, sizes: Size[], testInfo: TestInfo) {
+  const problems: string[] = []
+  for (const size of sizes) {
+    const shot = (seat: string) =>
+      screenshot(page, testInfo, `layout-force-field-${seat}-${size.width}x${size.height}`)
+    problems.push(...(await forceFields(page, '/?preview=force-field', size, {}, shot)))
+    for (const table of FORCE_FIELD_TABLES) {
+      const crowd = () =>
+        screenshot(page, testInfo, `layout-${table.mode}-${size.width}x${size.height}`)
+      const found = await forceFields(page, `/?preview=${table.mode}`, size, table, crowd)
+      problems.push(...found.map((problem) => `${table.mode}, ${problem}`))
+    }
+  }
+  return problems
+}
+
 test.describe('on a phone', () => {
   // Touch targets only grow under a coarse pointer, which the phone project emulates.
   test.skip(({ isMobile }) => !isMobile, 'Phone layout checks run in the phone project.')
@@ -196,6 +215,11 @@ test.describe('on a phone', () => {
     expect(await watchMotion(page, PHONE_SIZES, false, testInfo)).toEqual([])
   })
 
+  test('a Giant Shield puts a force field round its player', async ({ page }, testInfo) => {
+    test.setTimeout(180_000)
+    expect(await watchForceFields(page, PHONE_SIZES, testInfo)).toEqual([])
+  })
+
   test('with reduced motion no card flies, and the turn glow holds still', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize(PHONE_SIZES[0])
@@ -205,6 +229,25 @@ test.describe('on a phone', () => {
     await page.goto('/?preview=your-turn')
     await expect(page.locator('.turn-aura')).toHaveAttribute('data-on', 'true')
     await expect(page.locator('.turn-aura')).toHaveCSS('animation-name', 'none')
+  })
+
+  test('with reduced motion the force field still shows, fading in place', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize(PHONE_SIZES[0])
+    const seen: number[] = []
+    await frameByFrame(page, '/?preview=force-field', FORCE_FIELD_LOOP_MS, async () => {
+      expect(await page.locator('.motion-card').count()).toBe(0)
+      const field = page.locator('.motion-field[data-field-seat="p1"]')
+      if ((await field.count()) === 0) return
+      seen.push(await field.evaluate((el) => Number(getComputedStyle(el).opacity)))
+      for (const part of ['.field-glow', '.field-mirror', '.field-rim']) {
+        await expect(field.locator(part).first()).toHaveCSS('animation-name', 'none')
+      }
+      await expect(field.locator('.field-sweep').first()).toHaveCSS('display', 'none')
+      await expect(field.locator('.field-strike')).toHaveCSS('display', 'none')
+    })
+    expect(Math.max(...seen)).toBe(1)
+    expect(Math.min(...seen)).toBeLessThan(1)
   })
 
   test('a tapped card shows enlarged on screen', async ({ page }, testInfo) => {
@@ -545,6 +588,11 @@ test.describe('on a desktop', () => {
   }, testInfo) => {
     test.setTimeout(120_000)
     expect(await watchMotion(page, DESKTOP_SIZES.slice(1, 3), false, testInfo)).toEqual([])
+  })
+
+  test('a Giant Shield puts a force field round its player', async ({ page }, testInfo) => {
+    test.setTimeout(180_000)
+    expect(await watchForceFields(page, DESKTOP_SIZES.slice(1, 3), testInfo)).toEqual([])
   })
 
   test('a hovered card shows enlarged, its art and rules fitting', async ({ page }, testInfo) => {

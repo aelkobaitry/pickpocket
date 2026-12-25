@@ -9,7 +9,7 @@ export interface Place {
   rot: number
 }
 
-const seatSelector = (seat: string) => `.seat[data-seat-id="${CSS.escape(seat)}"]`
+export const seatSelector = (seat: string) => `.seat[data-seat-id="${CSS.escape(seat)}"]`
 
 // Where a spot is on the table now. Null when it isn't on screen, so its flight is skipped.
 export function placeOf(
@@ -60,6 +60,27 @@ export function centerPlace(scope: ParentNode): Place | null {
   const ratio = Number.parseFloat(root.getPropertyValue('--card-ratio')) || 1.4
   const w = Math.min(large, window.innerWidth * 0.44, (window.innerHeight * 0.4) / ratio)
   return { x: box.left + box.width / 2, y: box.top + box.height / 2, w, h: w * ratio, rot: 0 }
+}
+
+// Every match that shows, where it is on screen.
+export function boxesOf(scope: ParentNode, selector: string): DOMRect[] {
+  return [...scope.querySelectorAll(selector)]
+    .map((el) => el.getBoundingClientRect())
+    .filter((box) => box.width > 0 && box.height > 0)
+}
+
+// The cards that show, each turned as it is on screen.
+export function cardRects(scope: ParentNode, selector: string): Place[] {
+  return [...scope.querySelectorAll(selector)].flatMap(
+    (card) => cardPlace(card, card, turnOver(card)) ?? [],
+  )
+}
+
+// How far something is turned on screen, its own turn and those of everything it is in.
+export function turnOver(el: Element | null): number {
+  let sum = 0
+  for (let at = el; at; at = at.parentElement) sum += turnOf(at)
+  return sum
 }
 
 // `sized` gives the card's size, `at` (if other) its middle.

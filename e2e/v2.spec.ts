@@ -10,6 +10,8 @@ import {
   cardArt,
   circle,
   facesFit,
+  FORCE_FIELD_TABLES,
+  forceFields,
   frameByFrame,
   frontCards,
   motionClear,
@@ -189,6 +191,27 @@ test('v2 cards fly over the table without covering anything', async ({ page, isM
     })
   }
   expect([...new Set(problems)]).toEqual([])
+})
+
+test('v2 a Giant Shield puts a force field round its player', async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.setTimeout(180_000)
+  const problems: string[] = []
+  for (const size of isMobile ? PHONE_SIZES : DESKTOP_SIZES.slice(1, 3)) {
+    const shot = (seat: string) =>
+      screenshot(page, testInfo, `v2-force-field-${seat}-${size.width}x${size.height}`)
+    problems.push(...(await forceFields(page, '/?preview=force-field&ui=v2', size, {}, shot)))
+    for (const table of FORCE_FIELD_TABLES) {
+      const crowd = () =>
+        screenshot(page, testInfo, `v2-${table.mode}-${size.width}x${size.height}`)
+      const url = `/?preview=${table.mode}&ui=v2`
+      const found = await forceFields(page, url, size, table, crowd)
+      problems.push(...found.map((problem) => `${table.mode}, ${problem}`))
+    }
+  }
+  expect(problems).toEqual([])
 })
 
 test('v2 faces fit at every size', async ({ page, isMobile }, testInfo) => {

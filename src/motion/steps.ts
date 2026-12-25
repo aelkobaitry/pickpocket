@@ -23,6 +23,8 @@ export type MotionStep =
   // A card played: it lifts from the player, shows large in the middle, then lands.
   | { kind: 'play'; flight: Flight; with?: Flight }
   | { kind: 'banner'; text: string }
+  // A Giant Shield has just gone up over each of these players.
+  | { kind: 'field'; seats: string[] }
 
 const DECK: Spot = { at: 'deck' }
 const DISCARD: Spot = { at: 'discard' }
@@ -31,6 +33,15 @@ const seatSpot = (seat: string): Spot => ({ at: 'seat', seat })
 // The steps that show how the table got from one view to the next, from the log entries added in
 // between. Only what the newer view lets this viewer see is used.
 export function motionSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
+  return cardSteps(prev, next).flatMap((step) => {
+    const seats = flightsOf(step).flatMap(({ to }) =>
+      to.at === 'front' && next.seats.some((s) => s.id === to.seat && s.shielded) ? [to.seat] : [],
+    )
+    return seats.length > 0 ? [step, { kind: 'field', seats: [...new Set(seats)] }] : [step]
+  })
+}
+
+function cardSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
   if (prev.you !== next.you || !continues(prev, next)) return []
   const start = logEnd(prev) - (next.logStart ?? 0)
   const added = next.log.slice(start)
@@ -187,7 +198,7 @@ function raisedShields(prev: PlayerView, next: PlayerView): Flight[] {
 }
 
 export function flightsOf(step: MotionStep): Flight[] {
-  if (step.kind === 'banner') return []
+  if (step.kind === 'banner' || step.kind === 'field') return []
   if (step.kind === 'move') return step.flights
   return step.with ? [step.flight, step.with] : [step.flight]
 }

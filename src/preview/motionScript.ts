@@ -139,3 +139,116 @@ export function motionScript(
   )
   return { beats, names }
 }
+
+// Magpie puts up a Giant Shield, then you do. Each waits on the pile while its window is open, then
+// goes up over its player.
+export function forceFieldScript(
+  { game: base, names }: PreviewGame,
+  now: number,
+): { beats: MotionBeat[]; names: Record<string, string> } {
+  const [you, magpie] = base.seats.map((s) => s.id)
+  let at = 100
+  let game: PlayerView = {
+    ...base,
+    seats: base.seats.map((s) => ({ ...s, shielded: false, inFront: [] })),
+    turn: { seat: magpie, bonusPlays: 0 },
+    phase: { kind: 'play', deadline: now + 30_000 },
+  }
+  const beats: MotionBeat[] = [{ game, ms: 900 }]
+  const beat = (change: Partial<PlayerView>, entries: LogEntry[], ms: number) => {
+    const stamped = entries.map((entry) => ({ ...entry, at: at++ }))
+    game = { ...game, ...change, log: [...game.log, ...stamped] }
+    beats.push({ game, ms })
+  }
+  const yours = base.hand!.find((c) => c.kind === 'giant-shield')!
+  for (const [seat, shield] of [
+    [magpie, card('f1', yours.kind)],
+    [you, yours],
+  ] as const) {
+    if (seat === you) {
+      beat(
+        { turn: { seat, bonusPlays: 0 }, phase: { kind: 'play', deadline: now + 42_000 } },
+        [{ at: 0, type: 'turn', seat, drew: false }],
+        1_000,
+      )
+    }
+    const under = game.discard
+    beat(
+      {
+        hand: game.hand!.filter((c) => c.id !== shield.id),
+        seats: game.seats.map((s) => (s.id === seat ? { ...s, cardCount: s.cardCount - 1 } : s)),
+        discard: [shield, ...under],
+        phase: {
+          kind: 'window',
+          played: { seat, card: shield },
+          alibis: [],
+          deadline: now + 7_000,
+        },
+      },
+      [{ at: 0, type: 'play', seat, card: shield }],
+      2_200,
+    )
+    beat(
+      {
+        seats: game.seats.map((s) =>
+          s.id === seat ? { ...s, shielded: true, inFront: [shield] } : s,
+        ),
+        discard: under,
+        phase: { kind: 'play', deadline: now + 30_000 },
+      },
+      [],
+      2_600,
+    )
+  }
+  return { beats, names }
+}
+
+// Every player still in has a Giant Shield on the pile, and all of them go up at once.
+export function forceFieldsScript(
+  { game: base, names }: PreviewGame,
+  now: number,
+): { beats: MotionBeat[]; names: Record<string, string> } {
+  const kept = base.hand!.find((c) => c.kind === 'giant-shield')!
+  const shields = base.seats
+    .filter((s) => !s.out)
+    .map((s, i) => ({ seat: s.id, card: i === 0 ? kept : card(`f${i}`, kept.kind) }))
+  const last = shields[shields.length - 1]
+  const waiting: PlayerView = {
+    ...base,
+    hand: base.hand!.filter((c) => c.id !== kept.id),
+    seats: base.seats.map((s, i) => ({
+      ...s,
+      cardCount: s.cardCount - (i === 0 ? 1 : 0),
+      shielded: false,
+      inFront: [],
+    })),
+    discard: [...shields.map((s) => s.card).reverse(), ...base.discard],
+    turn: { seat: last.seat, bonusPlays: 0 },
+    phase: { kind: 'window', played: last, alibis: [], deadline: now + 7_000 },
+    log: [
+      ...base.log,
+      ...shields.map((s, i): LogEntry => ({
+        at: 100 + i,
+        type: 'play',
+        seat: s.seat,
+        card: s.card,
+      })),
+    ],
+  }
+  const up: PlayerView = {
+    ...waiting,
+    seats: waiting.seats.map((s) => {
+      const shield = shields.find((one) => one.seat === s.id)
+      return shield ? { ...s, shielded: true, inFront: [shield.card] } : s
+    }),
+    discard: base.discard,
+    phase: { kind: 'play', deadline: now + 30_000 },
+  }
+  return {
+    beats: [
+      { game: waiting, ms: 800 },
+      { game: up, ms: 3_000 },
+    ],
+    names,
+  }
+}

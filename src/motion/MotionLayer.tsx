@@ -3,6 +3,9 @@ import type { CSSProperties, RefObject } from 'react'
 import type { Card as CardData, PlayerView } from '../game/index.js'
 import { Card } from '../table/Card.tsx'
 import { MotionQueue } from './queue.ts'
+import { ForceField } from './ForceField.tsx'
+import { fieldOver } from './field.ts'
+import type { Field } from './field.ts'
 import { centerPlace, handPlaces, placeOf } from './places.ts'
 import type { Place } from './places.ts'
 import {
@@ -20,6 +23,8 @@ import {
   BANNER_LEAD_MS,
   BANNER_MS,
   BURST_MS,
+  FIELD_LEAD_MS,
+  FIELD_MS,
   LAND_MS,
   LIFT_MS,
   MOVE_MS,
@@ -61,6 +66,12 @@ interface Banner {
   y: number
 }
 
+interface Shown {
+  key: string
+  seat: string
+  field: Field
+}
+
 const canAnimate = () =>
   typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function'
 
@@ -69,6 +80,7 @@ const canAnimate = () =>
 export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
   const [scene, setScene] = useState<Scene | null>(null)
   const [banner, setBanner] = useState<Banner | null>(null)
+  const [fields, setFields] = useState<Shown[]>([])
   const nodes = useRef(new Map<string, HTMLElement>())
   const shown = useRef<(() => void) | null>(null)
   const running = useRef(new Set<Animation>())
@@ -100,6 +112,7 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
     }
     const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
     let bannerTimer: ReturnType<typeof setTimeout> | undefined
+    const fieldTimers = new Set<ReturnType<typeof setTimeout>>()
     const fly = (sprite: Sprite): Promise<void> => {
       const el = nodes.current.get(sprite.key)
       if (!el) {
@@ -147,6 +160,21 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
           await wait(prefersReducedMotion() ? BANNER_MS : BANNER_LEAD_MS / speed)
           return
         }
+        if (step.kind === 'field') {
+          const up = step.seats.flatMap((seat): Shown[] => {
+            const field = root && fieldOver(root, seat, youRef.current)
+            return field ? [{ key: String(++counter), seat, field }] : []
+          })
+          if (up.length === 0) return
+          setFields((now) => [...now, ...up])
+          const timer = setTimeout(() => {
+            fieldTimers.delete(timer)
+            setFields((now) => now.filter((shown) => !up.includes(shown)))
+          }, FIELD_MS)
+          fieldTimers.add(timer)
+          await wait(FIELD_LEAD_MS / speed)
+          return
+        }
         const flights = flightsOf(step)
         if (!root || !canAnimate() || prefersReducedMotion() || document.hidden) {
           flights.forEach(land)
@@ -177,10 +205,13 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
         running.current.clear()
         departed.current.clear()
         clearTimeout(bannerTimer)
+        fieldTimers.forEach(clearTimeout)
+        fieldTimers.clear()
         shown.current?.()
         shown.current = null
         setScene(null)
         setBanner(null)
+        setFields([])
         setHeld(NOTHING_HELD)
       },
       idle() {
@@ -191,7 +222,6 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
     queue.current = made
     return () => {
       made.flush()
-      clearTimeout(bannerTimer)
       queue.current = null
     }
   }, [scope])
@@ -212,7 +242,7 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
     else if (prev && prev !== game) {
       const steps = motionSteps(prev, game)
       const playable = prefersReducedMotion()
-        ? steps.filter((step) => step.kind === 'banner')
+        ? steps.filter((step) => step.kind === 'banner' || step.kind === 'field')
         : steps
       if (playable.length > 0) {
         for (const flight of playable.flatMap(flightsOf)) {
@@ -267,6 +297,9 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
           style={{ left: burst.x, top: burst.y, animationDuration: `${scene?.burstMs ?? 0}ms` }}
         />
       ))}
+      {fields.map(({ key, seat, field }) => (
+        <ForceField key={key} seat={seat} field={field} />
+      ))}
       {scene?.sprites.map((sprite) => (
         <div
           key={sprite.key}
@@ -314,7 +347,7 @@ const cardWidth = (w: number) => ({ '--w': `${w}px` }) as CSSProperties
 
 function buildScene(
   root: HTMLElement,
-  step: Exclude<MotionStep, { kind: 'banner' }>,
+  step: Exclude<MotionStep, { kind: 'banner' | 'field' }>,
   speed: number,
   you: string | null,
   departed: Map<string, Place>,

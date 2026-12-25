@@ -3,7 +3,7 @@ import { useRef } from 'react'
 import type { LogEntry, PlayerView } from '../game/index.js'
 import { MotionLayer } from './MotionLayer'
 import { NOTHING_HELD } from './steps'
-import { BANNER_LEAD_MS, BURST_MS } from './tokens'
+import { BANNER_LEAD_MS, BURST_MS, FIELD_MS, STEP_GAP_MS } from './tokens'
 import { Table } from '../table/Table'
 import { seatingFor } from '../table/seating'
 import { fakeGame } from '../test/fakeRoom'
@@ -299,6 +299,81 @@ test('a Giant Shield rises from the pile to in front of its player, shown there 
   expect(front()).toHaveClass('card-arriving')
   await landAll()
   expect(front()).not.toHaveClass('card-arriving')
+})
+
+// The Giant Shield a player put on the pile goes up over them.
+function shieldUp(seat: string) {
+  const shield = { id: 's1', kind: 'giant-shield' }
+  const before = fakeGame(IDS, 'c', {
+    discard: [shield],
+    log: [{ at: 1, type: 'play', seat, card: shield }],
+  })
+  const { rerender } = render(table(before))
+  rerender(
+    table({
+      ...before,
+      discard: [],
+      seats: before.seats.map((s) =>
+        s.id === seat ? { ...s, shielded: true, inFront: [shield] } : s,
+      ),
+    }),
+  )
+}
+
+test.each([
+  ['another player', 'b'],
+  ['you', 'c'],
+])('a force field shows over %s once their shield lands, then goes', async (_who, seat) => {
+  shieldUp(seat)
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(1)
+  expect(document.querySelector('.motion-field')).toBeNull()
+
+  await act(async () => {
+    finishing.splice(0).forEach((done) => done())
+    await vi.advanceTimersByTimeAsync(STEP_GAP_MS)
+  })
+  const fields = document.querySelectorAll('.motion-layer .motion-field')
+  expect([...fields].map((field) => field.getAttribute('data-field-seat'))).toEqual([seat])
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(FIELD_MS)
+  })
+  expect(document.querySelector('.motion-field')).toBeNull()
+})
+
+test('hiding the tab takes a force field down', async () => {
+  shieldUp('b')
+  await landAll()
+  expect(document.querySelectorAll('.motion-field')).toHaveLength(1)
+  try {
+    hidden(true)
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(document.querySelector('.motion-field')).toBeNull()
+  } finally {
+    hidden(false)
+  }
+})
+
+test('with reduced motion the force field shows though the shield does not fly', async () => {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }) as unknown as MediaQueryList,
+  )
+  shieldUp('b')
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
+  expect(document.querySelectorAll('.motion-field')).toHaveLength(1)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(FIELD_MS)
+  })
+  expect(document.querySelector('.motion-field')).toBeNull()
 })
 
 test('an explosion burst plays out after the burned cards land', async () => {
