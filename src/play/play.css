@@ -294,6 +294,32 @@
   }
 }
 
+/* On a phone the box leaves room for your name, and the lines run wider than it, to stay short. */
+@media (max-width: 599px) {
+  .chat {
+    align-items: flex-end;
+  }
+
+  .chat-scroll {
+    width: min(20rem, 100vw - 2 * var(--chat-edge));
+  }
+
+  .chat-lines {
+    align-items: flex-end;
+  }
+
+  .chat-box {
+    width: 100%;
+    padding-inline: 8px;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  .chat[data-open] .chat-lines {
+    align-items: flex-start;
+  }
+}
+
 .chat[data-open] {
   pointer-events: auto;
 }

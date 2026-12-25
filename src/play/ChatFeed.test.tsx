@@ -105,14 +105,46 @@ test('Enter opens it only while nothing has the focus', async () => {
   act(() => card.blur())
   await user.keyboard('{Enter}')
   expect(isOpen()).toBe(true)
+  expect(box()).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(isOpen()).toBe(false)
 })
 
-test('Enter leaves it closed under a panel that covers the table', () => {
-  render(
-    <div inert>
+test('opens and closes at the newest line, wherever you had scrolled to', async () => {
+  const user = userEvent.setup()
+  render(<ChatFeed newest={lines(1, 30)} />)
+  const list = document.querySelector('.chat-scroll')!
+  await user.click(box())
+  list.scrollTop = -200
+  await user.click(box())
+  expect(list.scrollTop).toBe(0)
+})
+
+test('Escape hands the focus from the closing list to the box', async () => {
+  const user = userEvent.setup()
+  render(<ChatFeed newest={lines(1, 2)} />)
+  await user.click(box())
+  const list = document.querySelector<HTMLElement>('.chat-scroll')!
+  act(() => list.focus())
+  await user.keyboard('{Escape}')
+  expect(isOpen()).toBe(false)
+  expect(box()).toHaveFocus()
+})
+
+test('leaves Enter and Escape to a panel that covers the table', () => {
+  const page = (covered: boolean) => (
+    <div inert={covered}>
       <ChatFeed newest={lines(1, 2)} />
-    </div>,
+    </div>
   )
+  const shown = () => document.querySelector('.chat[data-open]')
+  const { rerender } = render(page(true))
   fireEvent.keyDown(document.body, { key: 'Enter' })
-  expect(document.querySelector('.chat[data-open]')).toBeNull()
+  expect(shown()).toBeNull()
+  rerender(page(false))
+  fireEvent.keyDown(document.body, { key: 'Enter' })
+  expect(shown()).not.toBeNull()
+  rerender(page(true))
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect(shown()).not.toBeNull()
 })
