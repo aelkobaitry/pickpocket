@@ -252,7 +252,7 @@ export async function settled(page: Page): Promise<void> {
   })
 }
 
-const FRAME_MS = 200
+const FRAME_MS = 40
 const loopMs = (script: 'cards' | 'force-field') =>
   previewMotion(script).beats.reduce((sum, beat) => sum + beat.ms, 0)
 export const MOTION_LOOP_MS = loopMs('cards')

@@ -1,0 +1,42 @@
+name: Force field clips
+on:
+  push:
+    branches: [debug-force-field-clips]
+permissions:
+  contents: read
+jobs:
+  clips:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y ffmpeg
+      - run: npm run build
+      - run: npx playwright test e2e/zz-clips.spec.ts
+      - name: Print clips
+        run: |
+          for d in clips/*/; do
+            n=$(basename "$d")
+            ffmpeg -loglevel error -framerate 25 -i "$d/%04d.jpg" -c:v libx264 -crf 24 -preset slow -pix_fmt yuv420p -movflags +faststart "$n.mp4"
+            ls -l "$n.mp4"
+            echo "BEGIN $n"
+            base64 -w 4000 "$n.mp4"
+            echo "END $n"
+          done
