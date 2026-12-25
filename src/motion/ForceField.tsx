@@ -1,15 +1,9 @@
 import { useId } from 'react'
 import type { CSSProperties } from 'react'
+import { FADE, SPILL } from './field.ts'
 import type { Field } from './field.ts'
 
 const STOPS = {
-  fade: [
-    [0, 1],
-    [0.3, 0.86],
-    [0.62, 0.42],
-    [0.86, 0.12],
-    [1, 0],
-  ],
   inside: [
     [0, 0.42],
     [0.4, 0.13],
@@ -23,21 +17,19 @@ const STOPS = {
   ],
 } as const
 
-// A wall of mirrors that goes up round a player's cards, strongest on the side facing the piles.
-// The glow, the mirrors and the flash are pictures of their own, so each only moves or fades as a
-// whole or in small pieces.
+// The glow, the mirrors and the flash are pictures of their own, so the blurs and the mask are only
+// drawn once: the glow moves as a whole, and nothing that moves on its own sits in them.
 export function ForceField({ field, seat }: { field: Field; seat: string }) {
   const id = useId()
   const { box, front, foot } = field
   const ref = (name: string) => `url(#${id}${name})`
   const line = { gradientUnits: 'userSpaceOnUse' as const, x1: front[0], y1: front[1] }
-  const margin = 60
   const whole = {
     maskUnits: 'userSpaceOnUse' as const,
-    x: -margin,
-    y: -margin,
-    width: box.w + 2 * margin,
-    height: box.h + 2 * margin,
+    x: -SPILL,
+    y: -SPILL,
+    width: box.w + 2 * SPILL,
+    height: box.h + 2 * SPILL,
   }
   const blur = (name: string, by: number) => (
     <filter
@@ -50,38 +42,6 @@ export function ForceField({ field, seat }: { field: Field; seat: string }) {
     >
       <feGaussianBlur stdDeviation={by} />
     </filter>
-  )
-  // Bright at the front, gone at the feet, and behind every name and badge.
-  const mask = (name: string, soft: boolean) => (
-    <>
-      <linearGradient id={`${id}${name}fade`} {...line} x2={foot[0]} y2={foot[1]}>
-        {STOPS.fade.map(([at, opacity]) => (
-          <stop key={at} offset={at} stopColor="#fff" stopOpacity={opacity} />
-        ))}
-      </linearGradient>
-      <mask id={`${id}${name}`} {...whole}>
-        <rect
-          x={whole.x}
-          y={whole.y}
-          width={whole.width}
-          height={whole.height}
-          fill={ref(`${name}fade`)}
-        />
-        <g filter={soft ? ref('word') : undefined}>
-          {field.words.map((word, i) => (
-            <rect
-              key={i}
-              x={word.x}
-              y={word.y}
-              width={word.w}
-              height={word.h}
-              rx={Math.min(12, word.h / 2)}
-              fill="#000"
-            />
-          ))}
-        </g>
-      </mask>
-    </>
   )
   const at = (style: Record<string, string | number>) => style as CSSProperties
   return (
@@ -101,7 +61,33 @@ export function ForceField({ field, seat }: { field: Field; seat: string }) {
           {blur('soft', field.soft)}
           {blur('near', 2)}
           {blur('word', 1.6)}
-          {mask('strong', true)}
+          <linearGradient id={`${id}fade`} {...line} x2={foot[0]} y2={foot[1]}>
+            {FADE.map(([offset, opacity]) => (
+              <stop key={offset} offset={offset} stopColor="#fff" stopOpacity={opacity} />
+            ))}
+          </linearGradient>
+          <mask id={`${id}strong`} {...whole}>
+            <rect
+              x={whole.x}
+              y={whole.y}
+              width={whole.width}
+              height={whole.height}
+              fill={ref('fade')}
+            />
+            <g filter={ref('word')}>
+              {field.words.map((word, i) => (
+                <rect
+                  key={i}
+                  x={word.x}
+                  y={word.y}
+                  width={word.w}
+                  height={word.h}
+                  rx={Math.min(12, word.h / 2)}
+                  fill="#000"
+                />
+              ))}
+            </g>
+          </mask>
           {(['inside', 'wall'] as const).map((name) => (
             <linearGradient key={name} id={`${id}${name}`} {...line} x2={foot[0]} y2={foot[1]}>
               {STOPS[name].map(([offset, opacity], i) => (
@@ -123,13 +109,17 @@ export function ForceField({ field, seat }: { field: Field; seat: string }) {
         </g>
       </svg>
       <svg className="field-mirrors" focusable="false">
-        <defs>{mask('mirrors', false)}</defs>
-        <g mask={ref('mirrors')}>
+        <defs>
+          <clipPath id={`${id}clear`}>
+            <path d={field.clear} clipRule="evenodd" />
+          </clipPath>
+        </defs>
+        <g clipPath={ref('clear')}>
           {field.mirrors.map((mirror, i) => (
             <g
               key={i}
               transform={`translate(${mirror.x} ${mirror.y})`}
-              opacity={mirror.opacity}
+              opacity={mirror.fade}
               style={at({ '--back': mirror.back, '--across': mirror.across })}
             >
               <g className="field-mirror">
@@ -140,8 +130,10 @@ export function ForceField({ field, seat }: { field: Field; seat: string }) {
               <path d={mirror.shape} className="field-sweep" />
             </g>
           ))}
-          {field.rim.map(({ d, back }, i) => (
-            <path key={i} d={d} className="field-rim" style={at({ '--back': back })} />
+          {field.rim.map(({ d, back, fade }, i) => (
+            <g key={i} opacity={fade}>
+              <path d={d} className="field-rim" style={at({ '--back': back })} />
+            </g>
           ))}
         </g>
       </svg>

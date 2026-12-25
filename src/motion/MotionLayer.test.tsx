@@ -342,6 +342,21 @@ test.each([
   expect(document.querySelector('.motion-field')).toBeNull()
 })
 
+test('hiding the tab takes a force field down', async () => {
+  shieldUp('b')
+  await landAll()
+  expect(document.querySelectorAll('.motion-field')).toHaveLength(1)
+  try {
+    hidden(true)
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(document.querySelector('.motion-field')).toBeNull()
+  } finally {
+    hidden(false)
+  }
+})
+
 test('with reduced motion the force field shows though the shield does not fly', async () => {
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query: string) =>

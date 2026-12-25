@@ -87,6 +87,11 @@ only what the newer view lets that viewer see. They play one at a time, in log o
 | A Giant Shield drops                             | It moves from in front of its seat to the discard pile                                                                                                                                                                                              |
 | Corpse Explosion, each round                     | A banner "Explosion N", then a burst on each player hit and that round's cards flying to the pile together                                                                                                                                          |
 
+Several cards in one step stagger by `STAGGER_MS`. A card on its way doesn't show at its
+destination until it lands: your hand and the cards in front of a seat keep its place empty, a fan
+and the discard pile count it on landing. An explosion's burst plays out in full after its cards
+land.
+
 ### The force field
 
 A wall of blue mirrors standing in a half circle round the player's cards, its front to the piles
@@ -100,12 +105,8 @@ one side to the other, and it all fades.
 - Your own field stays on the screen, off the dock and under whatever stands over your hand. Beside a
   hand as wide as a phone it squares up at the sides to clear the cards, and keeps a bend at the front.
 - Names, badges, the turn coin and counts stay in front of it.
-- Its glow and mirrors only fade and scale; the blurs and masks under them hold still.
-
-Several cards in one step stagger by `STAGGER_MS`. A card on its way doesn't show at its
-destination until it lands: your hand and the cards in front of a seat keep its place empty, a fan
-and the discard pile count it on landing. An explosion's burst plays out in full after its cards
-land.
+- Its glow and mirrors only fade and scale. The blurs and the mask are in the glow, which moves as one
+  picture, so they are drawn once; each mirror carries its own share of the fade instead.
 
 ## Rules the layer keeps
 

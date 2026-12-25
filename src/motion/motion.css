@@ -229,7 +229,7 @@
 .field-rim {
   fill: #f4fcff;
   stroke: #f4fcff;
-  stroke-width: 0.8;
+  stroke-width: 0.4;
   stroke-linejoin: round;
   animation: field-show var(--dur-quick) linear calc(60ms + var(--back) * 420ms) both;
 }
