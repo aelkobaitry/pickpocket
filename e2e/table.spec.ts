@@ -132,7 +132,7 @@ test('every player sees the table and their own hand, and a latecomer watches', 
 
 test('a big hand fits a narrow phone', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 640 })
-  await page.goto('/?preview=hand')
+  await page.goto('/previews/hand')
   const cards = page.getByRole('group', { name: 'Your hand' }).locator('button.card')
   await expect(cards).toHaveCount(20)
   await settled(page)
@@ -148,7 +148,7 @@ test('a hand too big for a narrow phone scrolls sideways in its own row', async 
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 640 })
-  await page.goto('/?preview=huge')
+  await page.goto('/previews/huge')
   const hand = page.getByRole('group', { name: 'Your hand' })
   const cards = hand.locator('button.card')
   await expect(cards).toHaveCount(45)

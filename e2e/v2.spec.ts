@@ -110,7 +110,7 @@ for (const mode of PREVIEWS) {
     const problems: string[] = []
     for (const size of isMobile ? PHONE_SIZES : COMPUTERS) {
       await page.setViewportSize(size)
-      await page.goto(`/?preview=${mode}&ui=v2`)
+      await page.goto(`/previews/${mode}?ui=v2`)
       await expect(page.locator('.table-frame')).toBeVisible()
       problems.push(...(await checkTable(page, mode, size, !!isMobile)))
       // Nothing lies over a player you can pick.
@@ -131,7 +131,7 @@ test('v2 keeps a question and the log in view on a computer', async ({ page, isM
   for (const size of COMPUTERS) {
     await page.setViewportSize(size)
     for (const mode of ['window', 'counter', 'pair', 'target']) {
-      await page.goto(`/?preview=${mode}&ui=v2`)
+      await page.goto(`/previews/${mode}?ui=v2`)
       const panel = mode === 'pair' || mode === 'target' ? '.play-prompt' : '.window-panel'
       await expect(page.locator(panel)).toBeVisible()
       await settled(page)
@@ -171,7 +171,7 @@ test('v2 keeps a question and the log in view on a computer', async ({ page, isM
       if (raised < 2)
         problems.push(`${size.name}: the pointer raised ${raised} cards of the ${mode}`)
     }
-    await page.goto('/?preview=6&ui=v2')
+    await page.goto('/previews/6?ui=v2')
     await page.getByRole('button', { name: 'More' }).click()
     const checks = tableChecks(5, false, 0)
     const apart = [...checks.apart, '.play-status', '.event-log']
@@ -185,7 +185,7 @@ test('v2 cards fly over the table without covering anything', async ({ page, isM
   const problems: string[] = []
   for (const size of isMobile ? PHONE_SIZES.slice(1) : DESKTOP_SIZES.slice(2, 3)) {
     await page.setViewportSize(size)
-    await frameByFrame(page, '/?preview=motion&ui=v2', MOTION_LOOP_MS, async () => {
+    await frameByFrame(page, '/previews/motion?ui=v2', MOTION_LOOP_MS, async () => {
       problems.push(...(await audit(page, size, tableChecks(3, false, 0), { moving: true })))
       problems.push(...(await motionClear(page, size)))
     })
@@ -202,11 +202,11 @@ test('v2 a Giant Shield puts a force field round its player', async ({
   for (const size of isMobile ? PHONE_SIZES : DESKTOP_SIZES.slice(1, 3)) {
     const shot = (seat: string) =>
       screenshot(page, testInfo, `v2-force-field-${seat}-${size.width}x${size.height}`)
-    problems.push(...(await forceFields(page, '/?preview=force-field&ui=v2', size, {}, shot)))
+    problems.push(...(await forceFields(page, '/previews/force-field?ui=v2', size, {}, shot)))
     for (const table of FORCE_FIELD_TABLES) {
       const crowd = () =>
         screenshot(page, testInfo, `v2-${table.mode}-${size.width}x${size.height}`)
-      const url = `/?preview=${table.mode}&ui=v2`
+      const url = `/previews/${table.mode}?ui=v2`
       const found = await forceFields(page, url, size, table, crowd)
       problems.push(...found.map((problem) => `${table.mode}, ${problem}`))
     }
@@ -218,7 +218,7 @@ test('v2 faces fit at every size', async ({ page, isMobile }, testInfo) => {
   const problems: string[] = []
   for (const size of isMobile ? PHONE_SIZES : DESKTOP_SIZES.slice(2, 3)) {
     await page.setViewportSize(size)
-    await page.goto('/?preview=cards&ui=v2')
+    await page.goto('/previews/cards?ui=v2')
     await expect(page.locator('.preview-cards')).toBeVisible()
     problems.push(...(await cardArt(page, size)))
     problems.push(...(await facesFit(page, size)))
@@ -239,7 +239,7 @@ test('v2 join screen and lobby fit', async ({ page, isMobile, request }, testInf
     problems.push(...(await audit(page, size, { ...checks, required: parts, inView: parts })))
     await screenshot(page, testInfo, `v2-join-${size.width}x${size.height}`)
 
-    await page.goto('/?preview=lobby&ui=v2')
+    await page.goto('/previews/lobby?ui=v2')
     await expect(page.getByRole('heading', { name: '4 of 6 are here' })).toBeVisible()
     const lobby = ['h1', '.button', '.lobby-seats li', '.lobby-fan']
     problems.push(
@@ -259,7 +259,7 @@ test('without the flag nothing of v2 loads', async ({ page, request }) => {
   await resetRoom(request)
   const files: string[] = []
   page.on('request', (r) => files.push(new URL(r.url()).pathname))
-  for (const path of ['/', '/?ui=v1', '/?preview=6']) {
+  for (const path of ['/', '/?ui=v1', '/previews/6']) {
     await page.goto(path)
     await expect(page.locator('main, .table-frame').first()).toBeVisible()
     await expect(page.locator('html')).not.toHaveAttribute('data-ui', /.*/)

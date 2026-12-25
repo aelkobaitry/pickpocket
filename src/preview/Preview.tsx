@@ -437,7 +437,7 @@ function PreviewHeader() {
     <nav className="preview-nav" aria-label="Previews">
       <strong>Pickpocket preview</strong>
       {LINKS.map(([mode, label]) => (
-        <a key={mode} href={`?preview=${mode}${v2 ? '&ui=v2' : ''}`}>
+        <a key={mode} href={`/previews/${mode}${v2 ? '?ui=v2' : ''}`}>
           {label}
         </a>
       ))}

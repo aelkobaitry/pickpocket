@@ -70,6 +70,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build
         run: npm run build
+      - name: Build the preview screens, which only the tests see
+        run: npm run build:previews
       - name: End-to-end tests
         shell: bash
         # Stops itself before the job's limit, which would drop the report of a deal that hangs.
