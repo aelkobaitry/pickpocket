@@ -114,7 +114,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` serves the front end alone. Add `?preview=<mode>` to the address to see a screen with made-up data and no server, for example `?preview=6`, `?preview=cards` or `?preview=how-to-play`; [CLAUDE.md](CLAUDE.md) lists every mode.
+`npm run dev` serves the front end alone. `npm run dev:previews` serves the preview screens instead: made-up data and no server, one page each, for example `/previews/6`, `/previews/cards` or `/previews/how-to-play`; [CLAUDE.md](CLAUDE.md) lists every one. They are for tests and development only, and the live build leaves them out.
 
 ### Checks
 
@@ -124,6 +124,7 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+npm run build:previews
 ```
 
 With an empty Postgres at `DATABASE_URL`:
@@ -135,7 +136,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-`test:e2e` serves the built app and the API locally on a fresh database and saves screenshots to `e2e-results/screenshots/`, so run `npm run build` first. The specs share one room; each empties it through `POST /__e2e/reset`, which only the local test server (`scripts/e2e-server.ts`) answers; that server alone also answers `POST /__e2e/rig`, which hands a seat a card of a given effect, deals hands down, empties the draw pile and sets how long a cancel window and a kitty's wait last. Nothing in these tests is left to chance: the deals, who starts and the kitties' names are the same in every run (`TEST_SEED=2 npm run test:e2e` tries others), and the game's clock stands still until a spec lets a window or pick run out, or the kitties move, through `POST /__e2e/pass`. `e2e/game.spec.ts` uses it to play a whole three-player game to its result.
+`test:e2e` serves the built app and the API locally on a fresh database and saves screenshots to `e2e-results/screenshots/`, so run `npm run build` first, and `npm run build:previews` for the preview screens (`dist-previews/`, never deployed). The specs share one room; each empties it through `POST /__e2e/reset`, which only the local test server (`scripts/e2e-server.ts`) answers; that server alone also answers `POST /__e2e/rig`, which hands a seat a card of a given effect, deals hands down, empties the draw pile and sets how long a cancel window and a kitty's wait last. Nothing in these tests is left to chance: the deals, who starts and the kitties' names are the same in every run (`TEST_SEED=2 npm run test:e2e` tries others), and the game's clock stands still until a spec lets a window or pick run out, or the kitties move, through `POST /__e2e/pass`. `e2e/game.spec.ts` uses it to play a whole three-player game to its result.
 
 CI runs the same checks on every pull request.
 

@@ -88,6 +88,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build
         run: npm run build
+      - name: Build the preview screens, which only the tests see
+        run: npm run build:previews
       - name: End-to-end tests
         run: npm run test:e2e
       - name: Upload screenshots and report
