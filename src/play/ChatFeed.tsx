@@ -8,7 +8,7 @@ const orderOf = (line: LogLine | undefined) => (line ? Number(line.key) : -1)
 // every line. `newest` comes newest first, as the server's view holds only the last few turns, so
 // the lines seen so far are kept here.
 export function ChatFeed({ newest }: { newest: readonly LogLine[] }) {
-  const root = useRef<HTMLElement>(null)
+  const root = useRef<HTMLDivElement>(null)
   const [lines, setLines] = useState(() => newest.toReversed())
   // Lines up to this one never pop up: they were here first, or were read while the chat was open.
   const [read, setRead] = useState(() => orderOf(newest[0]))
@@ -47,7 +47,7 @@ export function ChatFeed({ newest }: { newest: readonly LogLine[] }) {
   })
 
   return (
-    <section ref={root} className="chat" aria-label="Chat" data-open={open || undefined}>
+    <div ref={root} className="chat" data-open={open || undefined}>
       <div className="chat-scroll" tabIndex={open ? 0 : undefined}>
         <ol className="chat-lines" role="log" aria-label="What happened">
           {lines.map((line) => (
@@ -66,6 +66,6 @@ export function ChatFeed({ newest }: { newest: readonly LogLine[] }) {
       >
         Chat is coming soon
       </button>
-    </section>
+    </div>
   )
 }

@@ -212,7 +212,7 @@
 .chat-scroll {
   display: flex;
   flex-direction: column-reverse;
-  max-height: 9.5rem;
+  height: 9.5rem;
   overflow: hidden;
   mask-image: linear-gradient(transparent, #000 1.5rem);
 }
@@ -299,6 +299,7 @@
 }
 
 .chat[data-open] .chat-scroll {
+  height: auto;
   max-height: min(24rem, 55dvh);
   overflow-y: auto;
   overscroll-behavior: contain;

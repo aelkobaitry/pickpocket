@@ -571,9 +571,9 @@ describe('the cancel window', () => {
     )
     expect(alibiButton()).toHaveAccessibleName(`Play ${C} to cancel Cat’s ${C}`)
     const lines = within(screen.getByRole('log')).getAllByRole('listitem')
-    expect(lines.map((li) => li.textContent).slice(0, 2)).toEqual([
-      `Cat played ${C} to cancel your ${C}.`,
+    expect(lines.map((li) => li.textContent).slice(-2)).toEqual([
       `You played ${C} to cancel Fox’s Burgle.`,
+      `Cat played ${C} to cancel your ${C}.`,
     ])
   })
 
