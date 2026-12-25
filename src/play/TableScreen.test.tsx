@@ -701,7 +701,7 @@ describe('the cancel window', () => {
   test('only a holder is told, in an always-present live region, that they can answer', () => {
     const t = setup()
     act(() => t.room.push(room('Owl', fakeGame(['fox', 'owl', 'cat'], 'owl'))))
-    const live = () => document.querySelector('.play-status [aria-live="polite"]')
+    const live = () => document.querySelector('.play-status > [aria-live="polite"]')
     const region = live()
     expect(region).toBeEmptyDOMElement()
 
@@ -1013,7 +1013,7 @@ describe('choices', () => {
 
   test('focus moves to the panel for the picker only, and the live region says so', () => {
     const t = setup()
-    const live = () => document.querySelector('.play-status [aria-live="polite"]')
+    const live = () => document.querySelector('.play-status > [aria-live="polite"]')
     act(() => t.room.push(room('Fox', fakeGame(['fox', 'owl', 'cat'], 'fox'))))
     const region = live()
     expect(region).toBeEmptyDOMElement()
