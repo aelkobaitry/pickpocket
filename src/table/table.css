@@ -1143,7 +1143,8 @@ button.card:focus-visible {
   position: relative;
 }
 
-/* The enlarged card floats over the middle of the table, above your hand. */
+/* The enlarged card always floats over the middle of the table, above your hand, whatever it covers:
+   a press goes through it, and it goes when the pointer leaves the hand. */
 .hand-detail {
   position: absolute;
   bottom: calc(100% - var(--card-w) * 0.2);
@@ -1596,10 +1597,7 @@ button.card:focus-visible {
       calc((100cqb - 4px) / (var(--card-ratio) + 0.2))
     );
     --front-span: calc(var(--front-w) * var(--spread));
-    translate: max(
-      0px,
-      calc(var(--front-span) + var(--pile-gap) - (100cqi - var(--piles)) / 2)
-    );
+    translate: max(0px, calc(var(--front-span) + var(--pile-gap) - (100cqi - var(--piles)) / 2));
   }
 
   .table-center > .seat-front {

@@ -1141,7 +1141,7 @@
       min-height: 0;
     }
 
-    /* A question that waits on you stays in view: the enlarged card moves to its left. */
+    /* A question with an answer to press keeps to a column, its lines short. */
     .table-surface:has(.window-panel, .play-prompt:not([data-kind='pick'])) {
       --ask-w: min(var(--status-w), 25rem);
     }
@@ -1151,13 +1151,6 @@
       .hand
       > button.card:is(.card-raised, :focus-visible):not(:disabled, .card-dragging) {
       transform: translateY(-8%) scale(1.06);
-    }
-
-    .table-surface:has(.window-panel, .play-prompt, .choice-panel) .hand-detail {
-      --detail-w: min(var(--card-w-large), calc(34dvh / var(--card-ratio)));
-      right: calc(50% + min(var(--ask-w) / 2 + 8px, 50cqw - 8px - var(--detail-w)));
-      left: auto;
-      translate: none;
     }
 
     .play-status > .choice-panel,

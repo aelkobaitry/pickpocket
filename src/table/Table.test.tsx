@@ -79,9 +79,14 @@ test('a Giant Shield lies face up in front of the seat it protects, yours includ
   const owl = screen.getByRole('group', { name: 'Owl, 7 cards' })
   expect(owl.closest('.seat-slot')).toHaveAttribute('data-toward', 'left')
   expect(screen.getByRole('group', { name: 'Cat, 7 cards, You, Giant Shield' })).toBeInTheDocument()
-  // Yours lies between the piles and your hand.
+  // Yours lies by the piles, as big as the cards in your hand; anyone else's is small.
+  expect(theirs).toHaveAttribute('data-size', 'small')
   const yours = document.querySelector('.table-center > .seat-front > .seat-front-card')
   expect(yours).toHaveAttribute('title', 'Giant Shield')
+  expect(yours).toHaveAttribute('data-size', 'normal')
+  for (const card of document.querySelectorAll('.hand > .card')) {
+    expect(card).toHaveAttribute('data-size', 'normal')
+  }
   expect(yours!.closest('[aria-hidden="true"]')).not.toBeNull()
   expect(
     document.querySelector<HTMLElement>('.table-center')!.style.getPropertyValue('--front-n'),

@@ -149,7 +149,7 @@ A kitty is a bot the host sat down: `newGame`'s last argument lists their seat i
 
 When a kitty has something to do, the phase also carries `kittyAt`, the time it does it: `openedAt + min(length / 2, kittyMs)`, with `kittyMs` 10 seconds. By the owner's rule that is 10 seconds on the 1 and 2 minute timers and half of the shorter ones (7.5 s of a face-down or rarity pick, 3.5 s of a window). `advance` treats `kittyAt` as due before the deadline, removes it, then moves the kitties:
 
-- `play`: a random card at a random legal target. An optional play is used, not passed.
+- `play`: a random card at a random legal target. A Dual Wield goes with a random partner from the hand; with none, a random other card is played, and the Dual Wield alone only when nothing else is held. An optional play is used, not passed.
 - `choice`: every kitty with an open pick picks at random. The effect goes on if nobody else has a pick open; otherwise the phase stays open to its deadline for them.
 - `window`: `kittyAt` is there whenever the card, as the stack stands, hits a kitty (`hitSeatsAmong`), which everyone can see, so it never shows what a kitty holds. Going clockwise from the first seat, each kitty that is hit and holds a Decoy Trap or a Counterattack uses one half the time, picked at random if it holds several. The first to do so answers, which restarts the window, with a new `kittyAt` if the stack then hits a kitty.
 

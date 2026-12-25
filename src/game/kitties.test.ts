@@ -182,7 +182,13 @@ describe('a kitty’s turn', () => {
   })
 
   test('plays a second card after a No Retreat', () => {
-    const start = table([[FILLER, FILLER], [RETREAT, SHIELD, SHIELD]], { turn: 1 })
+    const start = table(
+      [
+        [FILLER, FILLER],
+        [RETREAT, SHIELD, SHIELD],
+      ],
+      { turn: 1 },
+    )
     const opened = playFirst(start, 'p1')
     const more = advance(opened, T0 + windowMs)
     expect(more.turn.seat).toBe(1)

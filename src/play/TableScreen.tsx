@@ -10,7 +10,6 @@ import { Table, seatingFor, turnText } from '../table/index.ts'
 import { EventLog } from './EventLog.tsx'
 import { GameOverPanel } from './GameOverPanel.tsx'
 import { PlayStatus } from './PlayStatus.tsx'
-import { TurnTimer } from './TurnTimer.tsx'
 import { logLines } from './playText.ts'
 import { namesOf, watchText } from './tableText.ts'
 import { useAlibi } from './useAlibi.ts'
@@ -66,9 +65,6 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
             </p>
             {spectators > 0 && <p className="table-spectators">Spectators: {spectators}</p>}
           </div>
-          {!said && (
-            <TurnTimer phase={game.phase} yourTurn={seating.turn?.you ?? false} now={serverNow} />
-          )}
           <TableConnection />
           <LeaveControl confirm={playing && !over} />
         </>

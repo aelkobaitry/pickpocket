@@ -20,10 +20,7 @@ export function TurnTimer({ phase, yourTurn, now }: TurnTimerProps) {
 
   const clock = turnClock(phase, now())
   if (clock.state === 'none') return null
-  const label =
-    clock.state === 'paused'
-      ? 'Turn timer paused'
-      : `Turn timer, ${clock.seconds} second${clock.seconds === 1 ? '' : 's'} left`
+  const label = `Turn timer, ${clock.seconds} second${clock.seconds === 1 ? '' : 's'} left`
   return (
     <span
       className="turn-timer"

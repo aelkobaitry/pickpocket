@@ -28,6 +28,8 @@
   font-size: 0.9rem;
   color: var(--on-felt-soft);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Two short lines are no taller than the Leave button beside them, so the table stays put. */
@@ -114,11 +116,6 @@
   text-align: center;
   color: var(--on-felt);
   background: rgb(0 0 0 / 0.25);
-}
-
-.turn-timer[data-state='paused'] {
-  font-weight: 400;
-  color: var(--on-felt-soft);
 }
 
 .turn-timer[data-urgent] {

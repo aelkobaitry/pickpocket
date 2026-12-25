@@ -158,7 +158,7 @@ describe('turn timer', () => {
     expect(clockText(turnClock(play(5_000), 0))).toBe('0:05')
   })
 
-  test('pauses during windows and choices, and stops when the game is over', () => {
+  test('shows nothing during windows and choices, which count down themselves, or once over', () => {
     const played = { seat: 'fox', card: { id: 'c1', kind: 'burgle' } }
     const window = { kind: 'window' as const, played, alibis: [], deadline: 7_000 }
     const choice = {
@@ -168,11 +168,11 @@ describe('turn timer', () => {
       choices: [],
       deadline: 15_000,
     }
-    expect(turnClock(window, 0)).toEqual({ state: 'paused', seconds: 0, urgent: false })
-    expect(clockText(turnClock(choice, 0))).toBe('Paused')
-    const over = turnClock({ kind: 'over', winners: ['fox'], tie: false }, 0)
-    expect(over.state).toBe('none')
-    expect(clockText(over)).toBe('')
+    const over = { kind: 'over' as const, winners: ['fox'], tie: false }
+    for (const phase of [window, choice, over]) {
+      expect(turnClock(phase, 0)).toEqual({ state: 'none', seconds: 0, urgent: false })
+      expect(clockText(turnClock(phase, 0))).toBe('')
+    }
   })
 
   test('speaks only at 30 and 10 seconds, and only on your turn', () => {
