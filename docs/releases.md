@@ -1,27 +1,27 @@
 # Releases
 
-**The switch is not made yet: Vercel and Supabase still follow `main`, so a merge to `main` still goes live.** The rest of this page holds once both follow `production`. Whoever confirms that removes this paragraph and the matching lines in `CLAUDE.md` and `README.md`.
+**The switch is not made yet: Vercel and Supabase still follow `main`, so a merge to `main` still goes live.** The rest of this page holds once both follow `production`. Until then `production` feeds nothing and is kept level with `main` by a plain fast-forward push; do that once more just before the switch, so nothing older goes live. Whoever confirms the switch removes this paragraph and the matching lines in `CLAUDE.md` and `README.md`.
 
-| Branch       | What it feeds                                                                          | How it changes                                             |
-| ------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `main`       | The test site, a Vercel preview at the branch's own address, behind a Vercel sign-in   | A pull request per piece of work, merged when checks pass  |
-| `production` | The live game, https://pickpocket-seven.vercel.app, and the live database's migrations | A release: a pull request from `main`, on the owner's word |
+| Branch       | What it feeds                                                                          | How it changes                                                   |
+| ------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `main`       | The test site, a Vercel preview at the branch's own address, behind a Vercel sign-in   | A pull request per piece of work, merged when checks pass        |
+| `production` | The live game, https://pickpocket-seven.vercel.app, and the live database's migrations | A release from `main` or an urgent fix, each on the owner's word |
 
-Until the test site has a database of its own, it uses the live one, and the game has a single room: anyone playing on the test site sits at the same table as real players. Open it to look, not to play.
+The test site has no database of its own yet: it uses the live one, without the migrations still waiting on `main`, and the game has a single room. Anyone playing there sits at the same table as real players, and if `main` changes the rules version (`rules` in a saved game), only opening the page clears the game being played live.
 
 ## Making a release
 
-1. Get the owner's word for this release.
-2. Open a pull request from `main` to `production` that lists what players will notice and any new file in `supabase/migrations/`. CI runs on it.
-3. Merge it with **Create a merge commit**. A squash or rebase gives `production` commits that `main` doesn't have, and later releases then show old changes again or conflict.
+1. Open a pull request from `main` to `production` that lists what players will notice and any new file in `supabase/migrations/`. CI runs on it.
+2. Ask the owner for the word on that list. Note the pull request's head commit: whatever merges to `main` later joins the same pull request.
+3. When all three CI jobs have passed and the head is still that commit, merge with **Create a merge commit** (in the API, `merge_method: merge` and the head as `sha`). If the head has moved, ask again. After a squash or rebase git can't tell that `main`'s commits are already released, and later releases show them again or conflict.
 4. Check that Vercel's production deployment is built from the merge commit on `production`, that the "Supabase Preview" check on that commit succeeded, and that https://pickpocket-seven.vercel.app loads and `/api/view` answers.
 
-Vercel and Supabase start on the merge at the same time and neither waits for the other, so the new code can run for a moment before its migration, and the old code after it. Write a migration so the code on either side of it still works: add in one release, remove in a later one.
+Vercel and Supabase start on the merge at the same time and neither waits for the other, so for a moment the new code can run without its migration, or the old code with it. Write a migration so the code on either side of it still works: add in one release, remove in a later one. A new card's `deck_cards` row goes in with `enabled` false and is ticked once the release is live, since an enabled card that the running code doesn't know stops every game from starting.
 
 ## Undoing a release
 
-Roll the live game back in Vercel (**Instant Rollback**; the Hobby plan reaches only the deployment just before). Then fix or revert the change on `main` and release that. Don't revert the merge commit on `production`: git then counts its commits as released, and the next release leaves them out. After a rollback Vercel puts no new deployment live by itself, so the next release has to be promoted by hand, which switches that back on. A rollback doesn't undo a migration; [server.md](design/server.md) says what a game saved under newer rules needs.
+On the owner's word, untick any card that came with the release, then roll the live game back in Vercel (**Instant Rollback**; the Hobby plan reaches only the deployment just before). Then fix or revert the change on `main` and release that. Don't revert the merge commit on `production`: git then counts its commits as released, and the next release leaves them out. After a rollback Vercel puts no new deployment live by itself, so the next release has to be promoted by hand, which switches that back on; its migrations still apply on the merge. A rollback doesn't undo a migration; [server.md](design/server.md) says what a game saved under newer rules needs.
 
 ## An urgent fix
 
-Fix it on `main` first and release as usual. If `main` holds work that can't go live yet, branch from `production`, open the pull request against `production`, and merge the same fix to `main` straight after.
+Fix it on `main` first and release as usual. If `main` holds work that can't go live yet, branch from `production` and open the pull request against `production`. It needs the owner's word like any release. Straight after, open a pull request from `production` to `main` and merge it with a merge commit, not a copy of the fix, which would conflict in a later release.

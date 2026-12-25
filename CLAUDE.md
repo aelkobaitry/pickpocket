@@ -35,8 +35,8 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 
 ## Releases
 
-- Work merges to `main` once its checks pass. The live game is built from `production`, and only a release changes it: a pull request from `main` to `production`, merged with a merge commit, never squashed. `docs/releases.md` has the steps.
-- A release waits for the owner's word, each time. "Merge when done" covers `main` only. Never push to `production` directly.
+- Work merges to `main` once its checks pass. The live game is built from `production`, and only a release (a pull request from `main` to `production`) or an urgent fix changes it, merged with a merge commit, never squashed. Follow `docs/releases.md`.
+- Anything into `production` waits for the owner's word, each time. "Merge when done" covers `main` only. Never push to `production` directly.
 - **Until `docs/releases.md` says the switch is made, a merge to `main` still goes live**, database changes included.
 
 ## Checks
