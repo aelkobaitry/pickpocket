@@ -73,7 +73,7 @@ test('start, lobby and action send their bodies with the token and report the ve
   const onVersion = vi.fn()
   const api = createApi({ token: () => 'abc', onVersion, fetchImpl })
   await api.start()
-  await api.lobby()
+  await api.backToLobby()
   await api.action({ type: 'play', cardId: 'c4', target: 'p2' })
   await api.action({ type: 'choose', cardIds: ['c1', 'c2'] })
   const calls = fetchImpl.mock.calls.map(([url, init]) => [url, init?.body])
