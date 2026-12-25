@@ -553,7 +553,7 @@ describe('the cancel window', () => {
     )
     // The player who played the card holds one too (Fox's c7).
     expect(alibiButton()).toHaveAccessibleName(`Play ${C} to cancel Owl’s ${C}`)
-    expect(within(screen.getByRole('log')).getAllByRole('listitem')[0]).toHaveTextContent(
+    expect(within(screen.getByRole('log')).getAllByRole('listitem').at(-1)!).toHaveTextContent(
       `Owl played ${C} to cancel your Burgle.`,
     )
   })
@@ -572,9 +572,9 @@ describe('the cancel window', () => {
     )
     expect(alibiButton()).toHaveAccessibleName(`Play ${C} to cancel Cat’s ${C}`)
     const lines = within(screen.getByRole('log')).getAllByRole('listitem')
-    expect(lines.map((li) => li.textContent).slice(0, 2)).toEqual([
-      `Cat played ${C} to cancel your ${C}.`,
+    expect(lines.map((li) => li.textContent).slice(-2)).toEqual([
       `You played ${C} to cancel Fox’s Burgle.`,
+      `Cat played ${C} to cancel your ${C}.`,
     ])
   })
 
@@ -1020,7 +1020,7 @@ describe('choices', () => {
     expect(screen.queryByRole('region')).not.toBeInTheDocument()
     await act(async () => answer(json({ error: 'wrong-phase' }, 409)))
     expect(screen.getByRole('alert')).toHaveTextContent('Too late')
-    expect(within(screen.getByRole('log')).getAllByRole('listitem')[0]).toHaveTextContent(
+    expect(within(screen.getByRole('log')).getAllByRole('listitem').at(-1)!).toHaveTextContent(
       'You took a card from Owl.',
     )
   })
@@ -1229,9 +1229,8 @@ describe('turn timer', () => {
   })
 })
 
-test('the event log shows the newest line and opens for more', async () => {
+test('the chat tells what happened, newest last, for the turns the server still sends', () => {
   const t = setup()
-  const user = userEvent.setup()
   const log = [
     {
       at: 0,
@@ -1256,13 +1255,9 @@ test('the event log shows the newest line and opens for more', async () => {
   )
   const lines = within(screen.getByRole('log')).getAllByRole('listitem')
   expect(lines.map((li) => li.textContent)).toEqual([
-    'Fox took 2 cards from you.',
     'Fox played Burgle at you.',
+    'Fox took 2 cards from you.',
   ])
-  const more = screen.getByRole('button', { name: 'More' })
-  expect(more).toHaveAttribute('aria-expanded', 'false')
-  await user.click(more)
-  expect(screen.getByRole('button', { name: 'Less' })).toHaveAttribute('aria-expanded', 'true')
 })
 
 describe('game over', () => {

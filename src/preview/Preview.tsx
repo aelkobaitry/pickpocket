@@ -4,7 +4,7 @@ import { CARD_DEFS } from '../game/index.js'
 import type { PlayerView } from '../game/index.js'
 import './preview.css'
 import { ChoicePanel } from '../play/ChoicePanel.tsx'
-import { EventLog } from '../play/EventLog.tsx'
+import { ChatFeed } from '../play/ChatFeed.tsx'
 import { GameOverPanel } from '../play/GameOverPanel.tsx'
 import { WindowPanel } from '../play/WindowPanel.tsx'
 import { PlayStatus } from '../play/PlayStatus.tsx'
@@ -82,45 +82,43 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
       header={<PreviewHeader />}
       note={props.watching ? <p className="watch-note">Someone watching sees no hand.</p> : null}
       status={
-        <>
-          <div className="play-status">
-            {game.phase.kind === 'window' ? (
-              <WindowPanel
-                game={game}
-                names={names}
-                now={() => PREVIEW_NOW}
-                alibi={{
-                  held: cancelCards(game).length,
-                  counters: counterCards(game).length,
-                  sending: false,
-                  ready: true,
-                  answers,
-                  error: null,
-                  play() {},
-                  counter() {},
-                  onCard() {},
-                }}
-              />
-            ) : game.phase.kind === 'choice' ? (
-              <PreviewChoicePanel game={game} names={names} />
-            ) : asked ? (
-              <PlayStatus game={game} names={names} play={asked} now={() => PREVIEW_NOW} />
-            ) : (
-              <PreviewTurn game={game} names={names} seating={seating}>
-                {game.phase.kind === 'play' && game.phase.optional && (
-                  <>
-                    {' '}
-                    <button type="button" className="button button-small play-end-turn">
-                      End turn
-                    </button>
-                  </>
-                )}
-              </PreviewTurn>
-            )}
-          </div>
-          <EventLog lines={logLines(game, names)} />
-        </>
+        <div className="play-status">
+          {game.phase.kind === 'window' ? (
+            <WindowPanel
+              game={game}
+              names={names}
+              now={() => PREVIEW_NOW}
+              alibi={{
+                held: cancelCards(game).length,
+                counters: counterCards(game).length,
+                sending: false,
+                ready: true,
+                answers,
+                error: null,
+                play() {},
+                counter() {},
+                onCard() {},
+              }}
+            />
+          ) : game.phase.kind === 'choice' ? (
+            <PreviewChoicePanel game={game} names={names} />
+          ) : asked ? (
+            <PlayStatus game={game} names={names} play={asked} now={() => PREVIEW_NOW} />
+          ) : (
+            <PreviewTurn game={game} names={names} seating={seating}>
+              {game.phase.kind === 'play' && game.phase.optional && (
+                <>
+                  {' '}
+                  <button type="button" className="button button-small play-end-turn">
+                    End turn
+                  </button>
+                </>
+              )}
+            </PreviewTurn>
+          )}
+        </div>
       }
+      chat={<ChatFeed newest={logLines(game, names)} />}
     />
   )
 }
@@ -128,11 +126,12 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
 // A short scripted game that loops, so every card movement can be watched on the real table.
 function MotionPreview({ script, players }: { script: MotionScript; players?: number }) {
   const [{ beats, names }] = useState(() => previewMotion(script, players))
-  const [beat, setBeat] = useState(0)
+  const [step, setStep] = useState(0)
+  const beat = step % beats.length
   useEffect(() => {
-    const id = setTimeout(() => setBeat((b) => (b + 1) % beats.length), beats[beat].ms)
+    const id = setTimeout(() => setStep((s) => s + 1), beats[beat].ms)
     return () => clearTimeout(id)
-  }, [beat, beats])
+  }, [step, beat, beats])
   const game = beats[beat].game
   const seating = seatingFor(game, { names })
   return (
@@ -141,13 +140,11 @@ function MotionPreview({ script, players }: { script: MotionScript; players?: nu
       seating={seating}
       header={<PreviewHeader />}
       status={
-        <>
-          <div className="play-status">
-            <PreviewTurn game={game} names={names} seating={seating} />
-          </div>
-          <EventLog lines={logLines(game, names)} />
-        </>
+        <div className="play-status">
+          <PreviewTurn game={game} names={names} seating={seating} />
+        </div>
       }
+      chat={<ChatFeed key={step - beat} newest={logLines(game, names)} />}
     />
   )
 }
@@ -173,19 +170,17 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
       seating={seatingFor(game, { names })}
       header={<PreviewHeader />}
       status={
-        <>
-          <div className="play-status">
-            <GameOverPanel
-              game={game}
-              names={names}
-              lobby={describeLobby(view, you)}
-              you={you}
-              start={{ pending: false, error: null, start: async () => {}, clearError() {} }}
-            />
-          </div>
-          <EventLog lines={logLines(game, names)} />
-        </>
+        <div className="play-status">
+          <GameOverPanel
+            game={game}
+            names={names}
+            lobby={describeLobby(view, you)}
+            you={you}
+            start={{ pending: false, error: null, start: async () => {}, clearError() {} }}
+          />
+        </div>
       }
+      chat={<ChatFeed newest={logLines(game, names)} />}
     />
   )
 }

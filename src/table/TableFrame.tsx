@@ -10,6 +10,7 @@ interface TableFrameProps {
   opponents: ReactNode[]
   center: ReactNode
   status?: ReactNode
+  chat?: ReactNode
   hand: ReactNode
   // While a panel over the table is open, nothing under it can be pressed or focused.
   inert?: boolean
@@ -24,6 +25,7 @@ export function TableFrame({
   opponents,
   center,
   status,
+  chat,
   hand,
   inert = false,
   aura,
@@ -70,6 +72,7 @@ export function TableFrame({
           <div className="table-hand">{hand}</div>
         </div>
       </div>
+      {chat}
     </div>
   )
 }

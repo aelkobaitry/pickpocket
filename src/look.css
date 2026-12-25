@@ -908,6 +908,14 @@
     }
   }
 
+  /* On its side a phone has little height, and the chat's box takes some of it. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .choice-panel {
+      gap: 2px;
+      padding-block: 0;
+    }
+  }
+
   .choice-tray {
     position: relative;
     display: flex;
@@ -943,15 +951,32 @@
     border-top-color: rgb(255 255 255 / 0.16);
   }
 
-  .event-log {
-    color: var(--on-felt-soft);
-    background: rgb(12 10 24 / 0.55);
-    box-shadow: none;
+  .chat-lines > li {
+    color: var(--on-felt);
+    background: rgb(12 10 24 / 0.78);
   }
 
-  .event-more {
-    color: var(--on-felt);
-    border-color: rgb(205 162 255 / 0.6);
+  .chat-box {
+    color: var(--on-felt-soft);
+    border-color: rgb(205 162 255 / 0.35);
+    background: rgb(12 10 24 / 0.78);
+  }
+
+  .chat-box:hover,
+  .chat[data-open] .chat-box {
+    border-color: rgb(205 162 255 / 0.7);
+  }
+
+  .chat[data-open] .chat-scroll {
+    padding: 8px;
+    border: 1px solid rgb(205 162 255 / 0.35);
+    border-radius: 12px;
+    background: rgb(16 14 30 / 0.95);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.55);
+  }
+
+  .chat[data-open] .chat-lines > li {
+    background: none;
   }
 
   /* The pointer still rests on the card just pressed, and its large copy would hide the question. */
@@ -993,7 +1018,8 @@
       --clear: calc(2 * (var(--low) * var(--ring-x) - 82px));
       --status-w: var(--clear);
       --ask-w: var(--status-w);
-      --log-w: clamp(12rem, 19cqw, 17rem);
+      /* The chat's corner, and as much on the left so the hand stays in the middle. */
+      --corner-w: clamp(12rem, 19cqw, 17rem);
       --seat-w: 136px;
       height: var(--tall);
       margin-block: calc((100cqh - var(--tall)) / 2);
@@ -1041,7 +1067,7 @@
       pointer-events: none;
     }
 
-    /* Your card in front lies in the room beside the hand, as the log does on the other side. */
+    /* Your card in front lies in the room beside the hand, as the chat does on the other side. */
     .your-place:has(.seat-front) {
       padding-inline: 0;
     }
@@ -1182,25 +1208,27 @@
       flex: 0 1 auto;
     }
 
-    .event-log {
-      grid-area: hand;
-      align-self: end;
-      justify-self: end;
-      z-index: 1;
-      max-width: var(--log-w);
-      max-height: calc(100% - 28px);
-      margin: 0;
-      overflow-y: auto;
+    .table-frame {
+      --chat-w: clamp(12rem, 19vw, 17rem);
     }
 
-    .event-lines > li {
-      white-space: normal;
+    .chat {
+      --chat-edge: 14px;
+    }
+
+    .your-seat {
+      min-height: 0;
+      max-width: none;
+    }
+
+    .watch-place {
+      padding-bottom: 4px;
     }
 
     .table-hand {
       order: 0;
       justify-self: center;
-      width: min(100% - 2 * var(--log-w) - 24px, var(--clear));
+      width: min(100% - 2 * var(--corner-w) - 24px, var(--clear));
     }
 
     /* While you pick from other cards, or the game is over, your own hand steps back. */

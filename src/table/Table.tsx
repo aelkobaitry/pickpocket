@@ -20,6 +20,8 @@ interface TableProps {
   // Shown under the bottom seat for someone who isn't playing.
   note?: ReactNode
   status?: ReactNode
+  // Lies over the whole table.
+  chat?: ReactNode
   onPlay?: (cardId: string) => void
   // Hand cards that can answer the open window now.
   ready?: readonly string[]
@@ -44,6 +46,7 @@ export function Table({
   header,
   note,
   status,
+  chat,
   onPlay,
   ready,
   hand = game.hand,
@@ -128,6 +131,7 @@ export function Table({
           </>
         }
         status={status}
+        chat={chat}
         hand={bottom}
       />
       {viewing && <DiscardViewer cards={game.discard} onClose={() => setViewing(false)} />}

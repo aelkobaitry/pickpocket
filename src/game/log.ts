@@ -1,6 +1,6 @@
 import type { GameState, LogEntry } from './types.js'
 
-// The table shows the last few lines, and a browser animates only what came since its last view.
+// A browser animates only what came since its last view, and keeps the lines it has shown itself.
 // Anything older would sit in the room's row unread, and travel with every read of it.
 export const LOG_KEEP = 20
 export const LOG_MAX = 40

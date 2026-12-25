@@ -78,11 +78,9 @@ export const HAND = {
 // Kept free at each side of a hand that fills the screen, for the wall.
 const EDGE = 4
 const AHEAD = { least: 10, most: 38 }
-// What can stand over your hand or beside it, and the room left under each. The log is a strip with room of its
-// own under its words.
+// What can stand over your hand or beside it, and the room left under each.
 const OVER_HAND = [
   { is: '.table-status, .play-status > *, .pile', gap: 7 },
-  { is: '.event-log', gap: 0 },
   { is: '.your-cards > .seat-front > .card', gap: 0 },
 ]
 

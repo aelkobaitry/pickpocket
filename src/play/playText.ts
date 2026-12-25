@@ -286,9 +286,8 @@ export function logText(
   }
 }
 
-export const LOG_LINES = 6
-
-export function logLines(game: PlayerView, names: Names, max = LOG_LINES): LogLine[] {
+// Newest first.
+export function logLines(game: PlayerView, names: Names, max = Infinity): LogLine[] {
   const lines: LogLine[] = []
   for (let i = game.log.length - 1; i >= 0 && lines.length < max; i--) {
     const text = logText(game, names, game.log[i], i)
