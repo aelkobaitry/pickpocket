@@ -59,78 +59,8 @@
   }
 }
 
-/* Your turn and its time, over your hand. It straddles the hand's top edge, in the gap above it and
-   the room the hand keeps for raised cards, so it moves nothing as it comes and goes. */
 .your-place {
   position: relative;
-}
-
-.turn-pill {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  translate: -50% calc(var(--gap) * -1);
-  display: flex;
-  align-items: center;
-  gap: 0.5em;
-  width: max-content;
-  max-width: 100%;
-  margin: 0;
-  padding: 1px 3px 1px 12px;
-  line-height: 1.15;
-  border-radius: 999px;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--ink);
-  background: var(--aura);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.4);
-  white-space: nowrap;
-  animation: pill-pop var(--dur-reveal) var(--spring) both;
-}
-
-.turn-pill-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.turn-pill .turn-timer {
-  padding-block: 0;
-  color: var(--on-felt);
-  background: rgb(42 32 24 / 0.85);
-}
-
-.turn-pill .turn-timer[data-urgent] {
-  color: var(--card);
-  background: var(--red);
-  box-shadow: none;
-}
-
-@keyframes pill-pop {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.6);
-  }
-}
-
-/* A phone on its side has no height to spare, so the pill shares the line under your hand. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .your-place:has(> .turn-pill) {
-    flex-flow: row wrap;
-    justify-content: center;
-    column-gap: 8px;
-  }
-
-  .turn-pill {
-    position: static;
-    translate: none;
-  }
-
-  .your-place:has(> .turn-pill) > .player-hand,
-  .your-place:has(> .turn-pill) > .hand-empty {
-    order: -1;
-    flex: 1 0 100%;
-  }
 }
 
 /* Your hand and the cards in front keep a place for a card still flying in. */
@@ -389,8 +319,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .turn-aura[data-on],
-  .turn-pill {
+  .turn-aura[data-on] {
     animation: none;
   }
 

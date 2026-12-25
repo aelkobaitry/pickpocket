@@ -157,26 +157,11 @@
   box-shadow: 0 0 0 2px var(--gold);
 }
 
-.play-prompt-heading {
-  margin: 0;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
 .play-prompt-buttons {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
-}
-
-.play-target-count {
-  margin-left: 0.5em;
-  padding: 0 0.4em;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  color: var(--ink);
-  background: var(--gold);
 }
 
 /* The log sits on a dark strip at the right, so its newest line reads over a busy table. */
@@ -655,8 +640,8 @@ button.card[aria-disabled='true'] {
   }
 }
 
-/* Docked beside your hand on a wide screen, the panels give up height to the table, as on a phone
-   on its side: a long pick list or the game-over panel scrolls inside itself. */
+/* On a wide screen the panels give up height to the table, as on a phone on its side: a long pick
+   list or the game-over panel scrolls inside itself. */
 @media (orientation: landscape) and (min-width: 768px) and (min-height: 600px) {
   .table-status > .play-status {
     flex: 0 1 auto;

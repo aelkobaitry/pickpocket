@@ -35,8 +35,7 @@ async function playAt(player: Page, card: Locator, target: string, touch: boolea
   } else {
     await card.click()
   }
-  const picker = player.getByRole('group', { name: /: pick a player\.$/ })
-  await picker.locator('button[data-target-id]', { hasText: target }).click()
+  await player.getByRole('button', { name: `${target}, ` }).click()
 }
 
 async function nameOf(card: Locator): Promise<string> {

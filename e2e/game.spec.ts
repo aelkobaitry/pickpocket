@@ -52,7 +52,7 @@ async function play(
   target?: string | null,
 ): Promise<void> {
   const yourTurn = player.locator('.play-waiting[data-your-turn]')
-  await expect(yourTurn).toHaveText(/^Your turn: play a card\./, LATER)
+  await expect(player.locator('.status-title')).toHaveText('Your turn', LATER)
   await press(held(player, effect), touch)
   if (target !== undefined) {
     const prompt = player.getByRole('group', {
@@ -64,7 +64,7 @@ async function play(
     const button =
       target === null
         ? prompt.getByRole('button', { name: 'Play anyway' })
-        : prompt.locator('button[data-target-id]', { hasText: target })
+        : player.getByRole('button', { name: `${target}, ` })
     await button.click(CLICK)
   }
   await expect(yourTurn).toHaveCount(0, SOON)

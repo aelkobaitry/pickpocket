@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import App from '../App'
 import type { PersonView, RoomView, Status } from '../live/index.js'
 import { fakeDeps, fakeGame, fakeView } from '../test/fakeRoom'
+import { lobbyPlaces } from './lobbyPlaces'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -64,11 +65,29 @@ describe('lobby', () => {
         ),
       ),
     )
-    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Lobby:/ })).toBeInTheDocument()
     expect(screen.getByText('You’re seated as Cat.')).toBeInTheDocument()
     const rows = within(screen.getByRole('list', { name: 'Seated' })).getAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual(['Foxhost', 'Owlaway', 'Catyou'])
     expect(screen.getByText('3 of 6 seats taken · 1 waiting · 1 watching')).toBeInTheDocument()
+  })
+
+  test('seats everyone round the table, with the free seats marked', () => {
+    const t = setup()
+    act(() => t.room.push(room(seated(3), 'Owl')))
+    expect(screen.getByRole('heading', { name: 'Lobby: 3 of 6 are here' })).toBeInTheDocument()
+    const rows = within(screen.getByRole('list', { name: 'Seated' })).getAllByRole('listitem')
+    // Cat plays after Owl, so sits on Owl's left.
+    expect(rows.map((row) => row.style.getPropertyValue('--place'))).toEqual([
+      'right-up',
+      'you',
+      'left-up',
+    ])
+    expect(document.querySelectorAll('.lobby-empty')).toHaveLength(3)
+  })
+
+  test('spreads any number of others evenly', () => {
+    for (const n of [0, 1, 2, 3, 4, 5]) expect(new Set(lobbyPlaces(n)).size).toBe(n)
   })
 
   test('the host alone sees Start disabled and why', () => {
@@ -139,7 +158,7 @@ describe('lobby', () => {
     const game = fakeGame(['fox', 'owl', 'cat'], 'fox')
     act(() => t.room.push(room(seated(3), 'Fox', { version: 5, game })))
     expect(screen.getByRole('group', { name: 'Your hand' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /^Lobby:/ })).not.toBeInTheDocument()
   })
 
   test.each([
@@ -266,7 +285,7 @@ describe('while a game runs', () => {
     const t = setup()
     act(() => t.room.push(room(seated(3), 'Owl', { game: fakeGame(ids, 'owl') })))
     expect(screen.getByRole('group', { name: 'Your hand' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /^Lobby:/ })).not.toBeInTheDocument()
   })
 
   test('someone waiting sees the table and is in for the next one', () => {
@@ -307,7 +326,7 @@ describe('while a game runs', () => {
       finishOrder: [['owl'], ['cat']],
     })
     act(() => t.room.push(room(seated(3), 'Fox', { game })))
-    expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /^Lobby:/ })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'You won the game.' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled()
   })
@@ -320,6 +339,6 @@ describe('while a game runs', () => {
     })
     const kitties = seated(3).map((p) => ({ ...p, kitty: true as const }))
     act(() => t.room.push(room([...kitties, person('Elk')], 'Elk', { hostId: 'elk', game })))
-    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Lobby:/ })).toBeInTheDocument()
   })
 })

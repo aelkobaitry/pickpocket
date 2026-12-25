@@ -97,9 +97,7 @@ export function fieldOver(scope: ParentNode, seat: string, you: string | null): 
   const laid = mine ? [] : cardRects(box, '.seat-front > .card')
   const words = boxesOf(
     mine ? scope : box,
-    mine
-      ? '.your-seat, .turn-pill'
-      : '.seat-name, .turn-coin[data-on], .seat-marks > *, .stack-count',
+    mine ? '.your-seat' : '.seat-name, .turn-coin[data-on], .seat-marks > *, .stack-count',
   )
   const scale = mine ? 1 : Math.min(1.1, Math.max(0.6, cards[0].w / SEAT_CARD))
   const size = mine

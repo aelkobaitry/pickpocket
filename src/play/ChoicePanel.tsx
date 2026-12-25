@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { BlindPickView, Card as CardData, PlayerView, Rarity } from '../game/index.js'
 import { Card, RARITY_NAMES } from '../table/index.ts'
 import { CountdownBar } from './CountdownBar.tsx'
+import { ReadableCards } from './ReadableCards.tsx'
 import { choiceClock, choiceLength, choiceSummary, clockText, secondsLeftText } from './playText.ts'
 import { keyOf } from './useChoice.ts'
 import type { ChoiceControls } from './useChoice.ts'
-import { ReadableCards } from '../v2/ReadableCards.tsx'
-import { useV2 } from '../v2/version.ts'
 
 interface ChoicePanelProps {
   game: PlayerView
@@ -122,7 +121,6 @@ function MyPick({
   // A one-card pick swaps on a press, so only a bigger pick can be full.
   const full = count > 1 && choice.picked.length >= count
   const size = cards.length >= SMALL_FROM ? 'small' : 'normal'
-  const v2 = useV2()
   let state = `${choice.picked.length} of ${count} picked`
   if (choice.sent) state = 'Sent. Waiting for the cards to move…'
   const tray = (
@@ -145,13 +143,9 @@ function MyPick({
   return (
     <>
       <p className="choice-played">{played} At 0:00 a random pick is made for you.</p>
-      {v2 ? (
-        <ReadableCards cards={cards} picked={choice.sent ? [] : choice.picked}>
-          {tray}
-        </ReadableCards>
-      ) : (
-        tray
-      )}
+      <ReadableCards cards={cards} picked={choice.sent ? [] : choice.picked}>
+        {tray}
+      </ReadableCards>
       <div className="choice-actions">
         <span className="choice-count">{state}</span>
         <button

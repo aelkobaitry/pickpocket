@@ -113,7 +113,7 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
     const picker = mover.getByRole('group', { name: / with .*: pick a player\.$/ })
     await expect(picker).toBeVisible()
     if (!touch) await picker.hover(CLICK)
-    await picker.locator('button[data-target-id]', { hasText: targetName }).click(CLICK)
+    await mover.getByRole('button', { name: `${targetName}, ` }).click(CLICK)
 
     for (const player of players) {
       await expect(player.locator('.window-panel')).toHaveAttribute('data-state', 'stands', SOON)

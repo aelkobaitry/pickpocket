@@ -143,6 +143,7 @@ test('someone waiting sees the table from the first seat, with no hand', () => {
 
 describe('playing a card', () => {
   const card = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) })
+  const targets = () => [...document.querySelectorAll<HTMLElement>('.seat-target')]
   const sent = (t: ReturnType<typeof setup>) =>
     t.fetchImpl.mock.calls
       .filter(([url]) => String(url) === '/api/action')
@@ -154,7 +155,7 @@ describe('playing a card', () => {
     const t = setup({ action: async () => json({ version: 4 }) })
     const user = userEvent.setup()
     act(() => t.room.push(myTurn()))
-    expect(screen.getByText('Your turn: play a card.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Your turn' })).toBeInTheDocument()
     await user.click(card('Giant Shield'))
     expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'c5' } }])
   })
@@ -165,15 +166,17 @@ describe('playing a card', () => {
     act(() => t.room.push(myTurn()))
     await user.click(card('Burgle'))
     const picker = screen.getByRole('group', { name: 'Burgle: pick a player.' })
-    const targets = within(picker).getAllByRole('button')
-    expect(targets.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
+    expect(within(picker).getByRole('heading', { name: 'Burgle who?' })).toBeInTheDocument()
+    // The players themselves are the buttons.
+    expect(targets().map((b) => b.getAttribute('aria-label'))).toEqual([
       'Owl, 7 cards',
       'Cat, 7 cards',
-      'Cancel',
     ])
-    expect(targets[0]).toHaveFocus()
+    expect(targets()[0]).toHaveFocus()
+    expect(targets()[0]).toHaveAccessibleDescription('Burgle who?')
     await user.click(within(picker).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('group', { name: 'Burgle: pick a player.' })).not.toBeInTheDocument()
+    expect(targets()).toEqual([])
     expect(card('Burgle')).toHaveFocus()
     expect(sent(t)).toEqual([])
 
@@ -195,15 +198,16 @@ describe('playing a card', () => {
     const first = screen.getByRole('group', {
       name: 'Full Combo: pick a player to take a card from.',
     })
-    await user.click(within(first).getByRole('button', { name: 'Owl, 7 cards' }))
+    expect(within(first).getByRole('heading', { name: 'Take from who?' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Owl, 7 cards' }))
     expect(sent(t)).toEqual([])
     const second = screen.getByRole('group', {
       name: 'Full Combo at Owl: pick a player to discard a card from, the same one or another.',
     })
-    const targets = within(second).getAllByRole('button')
-    expect(targets.map((b) => b.textContent)).toEqual(['Owl7', 'Cat7', 'Cancel'])
-    expect(targets[0]).toHaveFocus()
-    await user.click(within(second).getByRole('button', { name: 'Cat, 7 cards' }))
+    expect(within(second).getByRole('heading', { name: 'Discard from who?' })).toBeInTheDocument()
+    expect(targets().map((b) => b.dataset.targetId)).toEqual(['owl', 'cat'])
+    expect(targets()[0]).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Cat, 7 cards' }))
     expect(sent(t)).toEqual([
       { action: { type: 'play', cardId: 'c1', target: 'owl', secondTarget: 'cat' } },
     ])
@@ -229,6 +233,8 @@ describe('playing a card', () => {
     expect(screen.getByRole('group', { name: 'Burn: pick a player.' })).toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('group', { name: 'Burn: pick a player.' })).not.toBeInTheDocument()
+    expect(targets()).toEqual([])
+    expect(card('Burn')).toHaveFocus()
   })
 
   test('shielded and out players are not offered', async () => {
@@ -247,12 +253,10 @@ describe('playing a card', () => {
       ),
     )
     await user.click(card('Burn'))
-    const picker = screen.getByRole('group', { name: 'Burn: pick a player.' })
-    expect(
-      within(picker)
-        .getAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual(['Cat7', 'Cancel'])
+    expect(targets().map((b) => b.dataset.targetId)).toEqual(['cat'])
+    const aim = (id: string) =>
+      document.querySelector(`.seat[data-seat-id="${id}"]`)!.getAttribute('data-aim')
+    expect(['owl', 'cat', 'elk'].map(aim)).toEqual(['no', 'yes', 'no'])
   })
 
   test('with nobody to target, it says so and the card can still be played', async () => {
@@ -374,9 +378,7 @@ describe('playing a card', () => {
     const log = [{ at: 0, type: 'turn' as const, seat: 'fox', drew: false }]
     act(() => t.room.push(myTurn({ turn: { seat: 'fox', bonusPlays: 1 }, log })))
     expect(screen.getByText('Your turn · up to 2 plays')).toBeInTheDocument()
-    expect(
-      screen.getByText('Your turn: play a card. You may play 1 more after it.'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('You may play 1 more after it.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'End turn' })).not.toBeInTheDocument()
     await user.click(card('Giant Shield'))
     expect(sent(t)).toHaveLength(1)
@@ -1147,19 +1149,19 @@ describe('turn timer', () => {
     expect(timer.parentElement).toHaveTextContent('10 seconds left to play')
   })
 
-  test('sits over your hand with your turn while you have a card to play, glowing the table', () => {
+  test('sits under whose turn it is, said once, and your own turn glows the table', () => {
     const t = setup()
     act(() => t.room.push(at({ phase: { kind: 'play', deadline: 1234 + 42_000 } })))
-    const pill = document.querySelector('.turn-pill')!
-    expect(pill).toHaveTextContent(/^Your turn0:42/)
-    expect(document.querySelector('.your-place')).toContainElement(pill as HTMLElement)
+    const status = document.querySelector<HTMLElement>('.play-status')!
+    expect(within(status).getByRole('heading', { name: 'Your turn' })).toBeInTheDocument()
+    expect(within(status).getByRole('timer')).toHaveTextContent('0:42')
     // Not said twice: the header keeps only the game number.
     expect(document.querySelector('.table-turn')).toHaveTextContent(/^Game 2\s*$/)
     expect(screen.getAllByRole('timer')).toHaveLength(1)
     expect(document.querySelector('.turn-aura')).toHaveAttribute('data-on')
   })
 
-  test('goes back to the header for someone else’s turn, with no glow', () => {
+  test('sits in the same place on someone else’s turn, with no glow', () => {
     const t = setup()
     act(() =>
       t.room.push(
@@ -1171,9 +1173,11 @@ describe('turn timer', () => {
         ),
       ),
     )
-    expect(document.querySelector('.turn-pill')).toBeNull()
-    expect(document.querySelector('.table-turn')).toHaveTextContent('Fox’s turn')
-    expect(screen.getByRole('timer')).toHaveTextContent('0:42')
+    const status = document.querySelector<HTMLElement>('.play-status')!
+    expect(within(status).getByRole('heading', { name: 'Fox’s turn' })).toBeInTheDocument()
+    expect(screen.getAllByText('Fox’s turn')).toHaveLength(1)
+    expect(within(status).getByRole('timer')).toHaveTextContent('0:42')
+    expect(screen.getAllByRole('timer')).toHaveLength(1)
     expect(document.querySelector('.turn-aura')).not.toHaveAttribute('data-on')
   })
 
@@ -1184,8 +1188,9 @@ describe('turn timer', () => {
       t.room.push(at({ phase: { kind: 'window', played, alibis: [], deadline: 1234 + 5_000 } })),
     )
     expect(screen.getByRole('timer', { name: 'Turn timer paused' })).toHaveTextContent('Paused')
-    // Still your turn, so the glow stays; the pill waits for your next play.
-    expect(document.querySelector('.turn-pill')).toBeNull()
+    // Still your turn, so the glow stays, and the header says so while the window has its place.
+    expect(document.querySelector('.table-turn')).toHaveTextContent('Your turn')
+    expect(document.querySelector('.status-title')).toBeNull()
     expect(document.querySelector('.turn-aura')).toHaveAttribute('data-on')
   })
 })
@@ -1420,8 +1425,8 @@ describe('the new legendaries at the table', () => {
     })
     expect(within(pairing).getByRole('button', { name: 'Cancel' })).toHaveFocus()
     await user.click(card('Burgle'))
-    const picker = screen.getByRole('group', { name: `Burgle with ${DW}: pick a player.` })
-    await user.click(within(picker).getByRole('button', { name: 'Cat, 7 cards' }))
+    expect(screen.getByRole('group', { name: `Burgle with ${DW}: pick a player.` })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Cat, 7 cards' }))
     expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'h1', target: 'cat', with: 'h0' } }])
   })
 

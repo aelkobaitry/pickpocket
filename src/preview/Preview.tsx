@@ -9,7 +9,7 @@ import { GameOverPanel } from '../play/GameOverPanel.tsx'
 import { WindowPanel } from '../play/WindowPanel.tsx'
 import { PlayStatus } from '../play/PlayStatus.tsx'
 import type { PlayControls } from '../play/usePlay.ts'
-import { TurnPill } from '../play/TurnPill.tsx'
+import { TurnStatus } from '../play/TurnStatus.tsx'
 import {
   answerCardIds,
   cancelCards,
@@ -29,9 +29,6 @@ import { Card, CardStack, Pile, Table, seatingFor, turnText } from '../table/ind
 import type { Seating } from '../table/index.ts'
 import type { CardSize } from '../table/index.ts'
 import { reconcileOrder } from '../table/handOrder.ts'
-import { LobbyV2 } from '../v2/LobbyV2.tsx'
-import { TurnStatus } from '../v2/TurnStatus.tsx'
-import { useV2 } from '../v2/version.ts'
 import {
   PREVIEW_FIRST_TARGET,
   PREVIEW_NOW,
@@ -66,7 +63,6 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
         ).map((id) => game.hand!.find((card) => card.id === id)!)
       : game.hand
   const seating = seatingFor(game, { names })
-  const v2 = useV2()
   const asked =
     props.pair || props.combo || props.target
       ? askedPlay(game, props.combo ? PREVIEW_FIRST_TARGET : undefined)
@@ -76,9 +72,8 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
     <Table
       game={game}
       seating={seating}
-      turn={v2 ? undefined : yourPill(game, seating)}
       targets={
-        v2 && prompt?.kind === 'pick' ? { ids: prompt.targets, busy: false, pick() {} } : undefined
+        prompt?.kind === 'pick' ? { ids: prompt.targets, busy: false, pick() {} } : undefined
       }
       ready={answers}
       hand={hand}
@@ -130,12 +125,6 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
   )
 }
 
-// The same pill the game shows while you have a card to play.
-function yourPill(game: PlayerView, seating: Seating) {
-  if (!seating.turn?.you || game.phase.kind !== 'play') return undefined
-  return <TurnPill text={turnText(game, seating)} phase={game.phase} now={() => PREVIEW_NOW} />
-}
-
 // A short scripted game that loops, so every card movement can be watched on the real table.
 function MotionPreview({ script, players }: { script: MotionScript; players?: number }) {
   const [{ beats, names }] = useState(() => previewMotion(script, players))
@@ -146,12 +135,10 @@ function MotionPreview({ script, players }: { script: MotionScript; players?: nu
   }, [beat, beats])
   const game = beats[beat].game
   const seating = seatingFor(game, { names })
-  const v2 = useV2()
   return (
     <Table
       game={game}
       seating={seating}
-      turn={v2 ? undefined : yourPill(game, seating)}
       header={<PreviewHeader />}
       status={
         <>
@@ -227,7 +214,6 @@ function PreviewTurn({
   seating: Seating
   children?: ReactNode
 }) {
-  const v2 = useV2()
   const yourTurn = game.turn.seat === game.you
   const waiting = (
     <p className="play-waiting" data-your-turn={yourTurn || undefined}>
@@ -235,7 +221,7 @@ function PreviewTurn({
       {children}
     </p>
   )
-  if (!v2 || game.phase.kind !== 'play') return waiting
+  if (game.phase.kind !== 'play') return waiting
   return (
     <TurnStatus
       title={turnText(game, seating)}
@@ -350,11 +336,10 @@ function LobbyPreview() {
   const [room] = useState(() =>
     previewRoom(['Wren', 'Magpie', 'Patchie', 'Tumble'], 'Wren', ['Patchie', 'Tumble']),
   )
-  const Screen = useV2() ? LobbyV2 : Lobby
   return (
     <RoomContext.Provider value={room}>
       <PreviewHeader />
-      <Screen view={room.view!} you={room.view!.you!} />
+      <Lobby view={room.view!} you={room.view!.you!} />
     </RoomContext.Provider>
   )
 }
@@ -432,12 +417,11 @@ const LINKS = [
 ]
 
 function PreviewHeader() {
-  const v2 = useV2()
   return (
     <nav className="preview-nav" aria-label="Previews">
       <strong>Pickpocket preview</strong>
       {LINKS.map(([mode, label]) => (
-        <a key={mode} href={`/previews/${mode}${v2 ? '?ui=v2' : ''}`}>
+        <a key={mode} href={`/previews/${mode}`}>
           {label}
         </a>
       ))}

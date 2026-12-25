@@ -23,6 +23,15 @@ export const DESKTOP_SIZES: Size[] = [
   { name: 'desktop 1920x1080', width: 1920, height: 1080 },
 ]
 
+// A laptop's short windows as well as the usual sizes.
+export const COMPUTER_SIZES: Size[] = [
+  ...DESKTOP_SIZES,
+  { name: 'laptop 1024x600', width: 1024, height: 600 },
+  { name: 'laptop 1280x620', width: 1280, height: 620 },
+  { name: 'laptop 1366x650', width: 1366, height: 650 },
+  { name: 'laptop 1536x730', width: 1536, height: 730 },
+]
+
 export interface AuditArgs {
   width: number
   height: number
@@ -253,6 +262,9 @@ export async function settled(page: Page): Promise<void> {
   })
 }
 
+// The violet light that marks cards, as computed styles write it.
+const GLOW = '158, 92, 255'
+
 const FRAME_MS = 200
 const loopMs = (script: MotionScript) =>
   previewMotion(script).beats.reduce((sum, beat) => sum + beat.ms, 0)
@@ -339,7 +351,6 @@ const TABLE_PARTS = [
   '.play-status > :not(.visually-hidden)',
   '.table-hand > *',
   '.your-seat',
-  '.turn-pill',
   '.hand:not([data-scroll]) > .card',
   '.hand-detail > .card',
   '.seat-front-card',
@@ -354,8 +365,7 @@ export function tableChecks(seats: number, touch = true, inFront = 0) {
     required: ['.table-header', '.pile', '.table-hand > *'],
     counts: { '.seat': seats, '.seat-front-card': inFront },
     inView: TABLE_PARTS,
-    // The pill over your hand sits outside the hand's box, so it is held apart on its own.
-    apart: ['.table-header', '.seat', '.pile', '.table-status', '.table-hand', '.turn-pill'],
+    apart: ['.table-header', '.seat', '.pile', '.table-status', '.table-hand'],
     pageScrolls: false,
     touch,
   }
@@ -476,13 +486,11 @@ function shapePage({ ring, log: wantLog }: { ring: boolean; log: boolean }): str
     if (felt.right - end > 40)
       problems.push(`the log ends ${Math.round(felt.right - end)}px from the right`)
     const status = document.querySelector('.table-status')
-    const foot = document.querySelector('.table-foot')
-    // Beside the piles on a phone on its side, beside your hand on a computer.
+    // Beside the piles on a phone on its side.
     const column =
-      (foot && getComputedStyle(foot).display === 'flex') ||
-      (status &&
-        center &&
-        status.getBoundingClientRect().left >= center.getBoundingClientRect().right)
+      status &&
+      center &&
+      status.getBoundingClientRect().left >= center.getBoundingClientRect().right
     if (column && felt.bottom - l.bottom > 40) {
       problems.push(`the log sits ${Math.round(felt.bottom - l.bottom)}px above the table's foot`)
     }
@@ -633,15 +641,15 @@ function readyPage({
   return problems
 }
 
-// The hand cards that can answer an open window rise a little out of the fan with a still amber
-// glow, clear of the window's buttons. With reduced motion they rise the same, without sliding.
+// The hand cards that can answer an open window rise a little out of the fan with a still
+// violet glow, clear of the window's buttons. With reduced motion they rise the same, without sliding.
 export async function readyCards(
   page: Page,
   size: Size,
   want: number,
-  { still = false, glow = '255, 150, 40' } = {},
+  { still = false } = {},
 ): Promise<string[]> {
-  const problems = await page.evaluate(readyPage, { want, still, glow })
+  const problems = await page.evaluate(readyPage, { want, still, glow: GLOW })
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
@@ -929,7 +937,7 @@ export async function rulesFit(page: Page, size: Size) {
 }
 
 // Runs in the page, like auditPage.
-function marksPage({ phone, turn, shielded, glow = '242, 199, 92' }: MarksArgs): string[] {
+function marksPage({ phone, turn, shielded, glow }: MarksArgs): string[] {
   const problems: string[] = []
   const shown = (el: Element) => {
     const box = el.getBoundingClientRect()
@@ -954,7 +962,6 @@ function marksPage({ phone, turn, shielded, glow = '242, 199, 92' }: MarksArgs):
     '.card',
     '.seat-front-card',
     '.pile',
-    '.turn-pill',
     '.table-header',
     '.table-status',
   ].flatMap((selector) =>
@@ -1020,8 +1027,7 @@ export interface MarksArgs {
   // Somebody's turn is on, so one coin shows.
   turn: boolean
   shielded: number
-  // The colour a card in front glows in, as computed styles write it.
-  glow?: string
+  glow: string
 }
 
 // A phone's layouts: under 600px across, or on its side.
@@ -1033,19 +1039,19 @@ export const phoneLayout = (size: Size) =>
 export async function seatMarks(
   page: Page,
   size: Size,
-  marks: Omit<MarksArgs, 'phone'>,
+  marks: Omit<MarksArgs, 'phone' | 'glow'>,
 ): Promise<string[]> {
-  const problems = await page.evaluate(marksPage, { ...marks, phone: phoneLayout(size) })
+  const problems = await page.evaluate(marksPage, {
+    ...marks,
+    phone: phoneLayout(size),
+    glow: GLOW,
+  })
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
 // Runs in the page, like auditPage.
-function dockPage(): string[] {
+function logPage(): string[] {
   const problems: string[] = []
-  const foot = document.querySelector('.table-foot')
-  const status = document.querySelector('.table-status')
-  if (!foot || getComputedStyle(foot).display !== 'flex') return ['the status is not docked']
-  if (!status) return []
   const shown = (el: Element) => {
     const box = el.getBoundingClientRect()
     return el.checkVisibility() && box.width > 1 && box.height > 1
@@ -1053,9 +1059,10 @@ function dockPage(): string[] {
   const round = (n: number) => Math.round(n)
   const place = (box: DOMRect) =>
     `at ${round(box.left)},${round(box.top)} ${round(box.width)}x${round(box.height)}`
-  const d = status.getBoundingClientRect()
-  const hand = ['.hand > .card', '.hand-detail > .card', '.hand-empty', '.your-seat', '.turn-pill']
-  for (const selector of hand) {
+  const log = document.querySelector('.event-log')
+  if (!log || !shown(log)) return []
+  const l = log.getBoundingClientRect()
+  for (const selector of ['.hand > .card', '.hand-detail > .card', '.hand-empty', '.your-seat']) {
     for (const el of [...document.querySelectorAll(selector)].filter(shown)) {
       let q = el.getBoundingClientRect()
       // A hand too big for its row scrolls, and the row hides the cards scrolled past its ends.
@@ -1065,24 +1072,22 @@ function dockPage(): string[] {
         const left = Math.max(q.left, r.left)
         q = new DOMRect(left, q.top, Math.max(0, Math.min(q.right, r.right) - left), q.height)
       }
-      const x = Math.min(d.right, q.right) - Math.max(d.left, q.left)
-      const y = Math.min(d.bottom, q.bottom) - Math.max(d.top, q.top)
-      if (x > 1 && y > 1) problems.push(`the dock ${place(d)} overlaps ${selector} ${place(q)}`)
+      const x = Math.min(l.right, q.right) - Math.max(l.left, q.left)
+      const y = Math.min(l.bottom, q.bottom) - Math.max(l.top, q.top)
+      if (x > 1 && y > 1) problems.push(`the log ${place(l)} overlaps ${selector} ${place(q)}`)
     }
   }
-  const row = document.querySelector('.table-hand')?.getBoundingClientRect()
-  if (row && d.left < row.right) problems.push(`the dock ${place(d)} is not right of your hand`)
-  const felt = document.querySelector('.table-surface')?.getBoundingClientRect()
-  if (felt && felt.bottom - d.bottom > 40) {
-    problems.push(`the dock sits ${round(felt.bottom - d.bottom)}px above the table's foot`)
+  const felt = document.querySelector('.table-surface')!.getBoundingClientRect()
+  if (felt.bottom - l.bottom > 40 || felt.right - l.right > 40) {
+    problems.push(`the log ${place(l)} is not at the table's bottom right`)
   }
   return problems
 }
 
-// On a computer the status and the log sit together beside your hand, bottom right, and never cover
-// a card of it, enlarged, raised or dragged.
-export async function dockClear(page: Page, size: Size): Promise<string[]> {
-  const problems = await page.evaluate(dockPage)
+// On a computer the log sits beside your hand, bottom right, and never covers a card of it,
+// enlarged, raised or dragged.
+export async function logClear(page: Page, size: Size): Promise<string[]> {
+  const problems = await page.evaluate(logPage)
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
@@ -1124,7 +1129,7 @@ function circlePage({ inset }: { inset: number }): string[] {
   return problems
 }
 
-// v2 on a computer: the hands sit on one circle round the piles, a step apart, each turned to the
+// On a computer the hands sit on one circle round the piles, a step apart, each turned to the
 // middle and in from the screen's edges.
 export async function circle(page: Page, size: Size): Promise<string[]> {
   const inset = size.width >= 1280 ? 100 : 10

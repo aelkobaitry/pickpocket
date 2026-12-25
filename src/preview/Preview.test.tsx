@@ -149,11 +149,12 @@ test('the two-player preview asks for Full Combo’s second player', () => {
   const prompt = screen.getByRole('group', {
     name: /^Full Combo at Fox: pick a player to discard a card from/,
   })
-  expect(
-    within(prompt)
-      .getAllByRole('button')
-      .map((b) => b.textContent),
-  ).toEqual(['Magpie7', 'Fox5', 'Cancel'])
+  expect(within(prompt).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+  const targets = [...document.querySelectorAll('.seat-target')]
+  expect(targets.map((b) => b.getAttribute('aria-label')).sort()).toEqual([
+    'Fox, 5 cards',
+    'Magpie, 7 cards',
+  ])
 })
 
 test('the discard preview asks for a card of your own to discard', () => {
