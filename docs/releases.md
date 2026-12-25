@@ -11,7 +11,7 @@ There are two Supabase projects, `pickpocket` (live) and `pickpocket-test`. Verc
 
 The version live when `production` took over from `main`, on 25 December 2026, is release 1 (`8398d0b`, tag `release-1`). The next is release 2, by the owner's decision, then 2.1, 2.2 and so on, past 2.9 to 2.10. The owner alone decides when a change is major enough for the next whole number. An urgent fix takes the next number too.
 
-A release is a git tag, `release-2.1`, and a GitHub release titled "Release 2.1" with a few plain lines on what changed for players. The tag, `production` and the live game are the same commit. Both are public: no personal details. These numbers have nothing to do with the v1, v2 and v3 build phases in the task list, so write "release 2.1", never "v2.1". The game shows no number; its page carries the commit it was built from in a `commit` meta tag, which the release workflow reads back.
+A release is a git tag, `release-2.1`, and a GitHub release titled "Release 2.1" with a few plain lines on what changed for players. The tag, `production` and the live game are the same commit. The tag, the title and the notes are public: no personal details. These numbers have nothing to do with the v1, v2 and v3 build phases in the task list, so write "release 2.1", never "v2.1". The game shows no number; its page carries the commit it was built from in a `commit` meta tag, which the release workflow reads back.
 
 ## Making a release
 
@@ -29,7 +29,13 @@ Publishing the release is the whole step, and only the owner does it. An agent g
 4. It waits until the live site serves that commit and `/api/view` answers, then until the live Supabase project reports success.
 5. It marks the release as the latest one.
 
-**If any of that fails, the release is marked as a pre-release**, so the one GitHub calls "Latest" is always the last that went live in full. The failed run, under **Actions**, says why in its summary and says whether the live game changed: up to step 3 it hasn't. Once the cause is gone, **Re-run all jobs** on that run tries the same commit again; unticking **This is a pre-release** does too. If the code itself has to change, that makes a new commit: delete the release and its tag, and publish it again.
+**If any of that fails, the release is marked as a pre-release**, so the one GitHub calls "Latest" is always the last that went live in full. The failed run, under **Actions**, says why in its summary and says whether the live game changed: up to step 3 it hasn't. What to do next depends on that:
+
+- **`production` hadn't moved:** once the cause is gone, **Re-run all jobs** on that run tries the same commit again. If the code has to change, publish a new release from the fixed commit, with the next number.
+- **`production` had moved, but Vercel's build failed:** a re-run alone deploys nothing. Redeploy it in Vercel, then re-run to check.
+- **A migration failed:** fix it on `main` and publish the next release.
+
+Never re-run the run of an older release: it is refused, but that release is then marked as a pre-release. Publish one release at a time: with a third one while two are under way, GitHub drops the one that waits without marking it.
 
 The rules on `production` (the "production checks" ruleset) allow only a step forward to a commit whose three CI jobs passed. They don't ask for a pull request, since the workflow's own token can't skip a rule and no other key is needed this way. Nobody pushes to `production` by hand. A release needs the workflow in its own commit, so a release of anything older than this workflow does nothing.
 
@@ -37,12 +43,12 @@ Vercel and Supabase start on the move at the same time and neither waits for the
 
 ## Undoing a release
 
-This takes seconds, so it comes before finding the cause. On the owner's word, untick any card that came with the release, then roll the live game back in Vercel (**Instant Rollback**; the Hobby plan reaches only the deployment just before). Then fix or revert the change on `main` and release that. After a rollback Vercel puts no new deployment live by itself, so the next release's run ends with "doesn't show it": promote its deployment by hand in Vercel, which switches that back on, then re-run the workflow. Its migrations apply when `production` moves, before that. A rollback doesn't undo a migration, and the older code clears a game saved under newer rules by itself.
+This takes seconds, so it comes before finding the cause. On the owner's word, untick any card that came with the release, then roll the live game back in Vercel (**Instant Rollback**; the Hobby plan reaches only the deployment just before). Then fix or revert the change on `main` and release that. After a rollback Vercel puts no new deployment live by itself, so the next release's run ends with "doesn't show it": promote its deployment by hand in Vercel, which switches that back on, then re-run it. Its migrations apply when `production` moves, before that. A rollback doesn't undo a migration, and the older code clears a game saved under newer rules by itself.
 
 ## An urgent fix
 
-Fix it on `main` first and release as usual. If `main` holds work that can't go live yet:
+Fix it on `main` first and release as usual. If `main` holds work that can't go live yet (from release 2 on, since release 1's commit has no Release workflow):
 
 1. Branch from `production` as `hotfix/<what>`, commit the fix and push. CI runs on the branch.
 2. The owner publishes a release with that branch as the **Target**.
-3. Straight after, open a pull request from the hotfix branch to `main` and merge it with a merge commit, not a squash or a copy of the fix. Until then the workflow refuses releases from `main`, which would take the fix out of the live game.
+3. Once it is live, open a pull request from the hotfix branch to `main` and merge it with a merge commit, not a squash or a copy of the fix. Until then the workflow refuses releases from `main`, which would take the fix out of the live game.

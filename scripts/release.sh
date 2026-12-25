@@ -22,9 +22,9 @@ stop() {
 commit() { git rev-parse --verify --quiet "refs/tags/$TAG^{commit}"; }
 live_commit() { git rev-parse --verify --quiet "refs/remotes/origin/$production"; }
 
-# Fails when the time is up. $1 is the number of tries, $2 the seconds between them.
+# TRIES is for the tests, which have no reason to try as often.
 wait_for() {
-  local tries=$1 pause=$2
+  local tries=${TRIES:-$1} pause=$2
   shift 2
   while ! "$@"; do
     tries=$((tries - 1))
@@ -33,7 +33,6 @@ wait_for() {
   done
 }
 
-# "missing" until CI has started on the commit, "running" until it ends, then how it ended.
 read_tests() {
   tests=$(gh api "$api/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&per_page=1" \
     --jq '.workflow_runs[0] | if . == null then "missing" elif .status == "completed" then .conclusion else "running" end')
@@ -107,8 +106,12 @@ live() {
   say "The live database is up to date."
 }
 
-mark_live() {
+mark_latest() {
   gh api --silent -X PATCH "$api/releases/${RELEASE_ID:?}" -F prerelease=false -f make_latest=true
+}
+
+mark_live() {
+  wait_for 5 10 mark_latest
   say "**$TAG is live.**"
 }
 

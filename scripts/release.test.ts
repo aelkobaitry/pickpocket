@@ -45,6 +45,12 @@ const check = (conclusion: string | null, started_at: string) => ({
   started_at,
 })
 
+const page = (sha: string) => `<meta name="commit" content="${sha}">`
+function serve(sha: string) {
+  answer('page.html', page(sha))
+  answer('view.json', '{}')
+}
+
 function executable(name: string, body: string) {
   writeFileSync(join(root, 'bin', name), `#!/usr/bin/env bash\n${body}\n`)
   chmodSync(join(root, 'bin', name), 0o755)
@@ -65,6 +71,7 @@ function release(step: string, tag = 'release-2') {
       GITHUB_STEP_SUMMARY: join(root, 'summary'),
       SITE_URL: 'https://game.example',
       RELEASE_ID: '7',
+      TRIES: '2',
     },
   })
   return { ok: run.status === 0, output: run.stdout + run.stderr }
@@ -85,7 +92,8 @@ beforeEach(() => {
   executable(
     'gh',
     `case "$*" in
-  *workflows/ci.yml*) file=ci.json ;;
+  *"workflows/ci.yml/runs?head_sha=$(git rev-parse "refs/tags/$TAG^{commit}")&event=push"*) file=ci.json ;;
+  *workflows*) echo "asked for the wrong runs: $*" >&2; exit 1 ;;
   *activity*) file=activity.json ;;
   *check-runs*) file=checks.json ;;
   *) echo "$*" >> "$STUB/calls"; exit 0 ;;
@@ -94,7 +102,10 @@ query=.
 while [ $# -gt 0 ]; do [ "$1" = --jq ] && query=$2; shift; done
 jq -r "$query" "$STUB/$file"`,
   )
-  executable('curl', 'cat "$STUB/page.html"')
+  executable(
+    'curl',
+    'case "$*" in */api/view) cat "$STUB/view.json" ;; *) cat "$STUB/page.html" ;; esac',
+  )
   executable('sleep', 'true')
 
   execFileSync('git', ['init', '--quiet', '--bare', join(root, 'github.git')])
@@ -188,7 +199,7 @@ test('production stays where it is when it cannot step forward', () => {
 })
 
 test('a release is live once the site serves its commit and the live database is done', () => {
-  answer('page.html', `<meta name="commit" content="${second}">`)
+  serve(second)
   answer('activity.json', [{ after: second, timestamp: MOVED }])
   answer('checks.json', {
     check_runs: [check(null, AFTER), check('skipped', AFTER), check('success', AFTER)],
@@ -196,11 +207,21 @@ test('a release is live once the site serves its commit and the live database is
   expect(release('live')).toMatchObject({ ok: true })
 })
 
-test('a site that still serves the old version is not live', () => {
-  answer('page.html', `<meta name="commit" content="${first}">`)
+test.each([
+  ['still serves the old version', () => serve(first)],
+  ["serves the page but can't answer", () => answer('page.html', page(second))],
+])('a site that %s is not live', (_, arrange) => {
+  arrange()
   const { ok, output } = release('live')
   expect(ok).toBe(false)
   expect(output).toContain("doesn't show it")
+})
+
+test('a database check is only believed once production is known to have moved', () => {
+  serve(second)
+  answer('activity.json', [{ after: first, timestamp: BEFORE }])
+  answer('checks.json', { check_runs: [check('success', AFTER)] })
+  expect(release('live')).toMatchObject({ ok: false })
 })
 
 test.each([
@@ -208,7 +229,7 @@ test.each([
   ['the live project skipped it', [['skipped', AFTER]], 'missing'],
   ['a migration failed', [['failure', AFTER]], 'failure'],
 ] as const)('a release says so when %s', (_, runs, said) => {
-  answer('page.html', `<meta name="commit" content="${second}">`)
+  serve(second)
   answer('activity.json', [{ after: second, timestamp: MOVED }])
   answer('checks.json', { check_runs: runs.map(([conclusion, at]) => check(conclusion, at)) })
   const { ok, output } = release('live')
