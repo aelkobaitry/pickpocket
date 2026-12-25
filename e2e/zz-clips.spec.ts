@@ -18,6 +18,32 @@ test('shots', async ({ page, isMobile }) => {
   const save = async (name: string) => {
     writeFileSync(`clips/${look}-${name}.jpg`, await page.screenshot({ type: 'jpeg', quality: 82 }))
   }
+  const cdp = await page.context().newCDPSession(page)
+  if (isMobile) {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const mode of ['motion', 'force-field-6']) {
+      await page.goto(`/?preview=${mode}${ui}`)
+      const gaps = await page.evaluate(
+        () =>
+          new Promise<number[]>((done) => {
+            const out: number[] = []
+            let last = performance.now()
+            const step = (now: number) => {
+              out.push(now - last)
+              last = now
+              if (out.reduce((a, b) => a + b, 0) > 7600) done(out)
+              else requestAnimationFrame(step)
+            }
+            requestAnimationFrame(step)
+          }),
+      )
+      gaps.sort((a, b) => a - b)
+      const q = (p: number) => gaps[Math.floor((gaps.length - 1) * p)].toFixed(1)
+      console.log('GAPS', look, mode, gaps.length, q(0.5), q(0.9), q(0.99), q(1))
+    }
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+  }
   for (const size of isMobile ? PHONE_SIZES : DESKTOP_SIZES) {
     await page.setViewportSize(size)
     const at = `${size.width}x${size.height}`
