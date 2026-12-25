@@ -34,6 +34,7 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 - Code comments: never explain what the code does. Only context the code can't show, one or two lines at most.
 - No personal names, emails, account ids or keys anywhere in the repo. The repo is public.
 - No new flag, address parameter, hidden mode or test switch in the game without the owner's yes, asked before it is built. What only tests need stays out of the live build.
+- A pull request normally holds one feature or one fix, so it can be reviewed and taken back by itself. Small related changes may go together when splitting them would add nothing. Use judgement and ordinary good practice.
 - The fonts' licences, `src/assets/fonts/OFL*.txt`, must stay beside them. Their copyright lines are the licences' own text, not personal names in code.
 
 ## Releases
