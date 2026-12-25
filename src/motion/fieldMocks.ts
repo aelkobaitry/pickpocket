@@ -53,8 +53,8 @@ interface Fan {
 }
 
 // The cards in the fan's own frame: its middle at 0,0 and the piles straight up.
-function fanOf(cards: Rect[]): Fan {
-  const corners = cards.map((c) => {
+function fanOf(cards: Rect[], beside: Rect[]): Fan {
+  const corners = [...cards, ...beside].map((c) => {
     const a = rad(c.rot)
     return [
       [-1, -1],
@@ -83,7 +83,7 @@ function measure(scope: ParentNode, seat: string, you: string | null) {
   ]
   if (!box || cards.length === 0) return null
   const face = mine ? 0 : turnOf(box.querySelector('.fan-cards'))
-  const placed = cards.map((el) => {
+  const placeOf = (el: HTMLElement) => {
     const b = el.getBoundingClientRect()
     return {
       x: b.left + b.width / 2,
@@ -92,15 +92,22 @@ function measure(scope: ParentNode, seat: string, you: string | null) {
       h: el.offsetHeight,
       rot: turnOf(el) - face,
     }
-  })
+  }
+  const placed = cards.map(placeOf)
+  // On a computer the Giant Shield lies beside the fan, so the barrier takes it in.
+  const laid = mine
+    ? []
+    : [...box.querySelectorAll<HTMLElement>('.seat-front-card')]
+        .filter((el) => el.offsetWidth > 0)
+        .map(placeOf)
   const cx = (Math.min(...placed.map((c) => c.x)) + Math.max(...placed.map((c) => c.x))) / 2
   const cy = (Math.min(...placed.map((c) => c.y)) + Math.max(...placed.map((c) => c.y))) / 2
   const a = rad(-face)
-  const local = placed.map((c) => {
+  const local = (c: Rect) => {
     const x = c.x - cx
     const y = c.y - cy
     return { ...c, x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) }
-  })
+  }
   const words = mine
     ? scope.querySelectorAll('.your-seat')
     : box.querySelectorAll('.seat-name, .turn-coin[data-on], .seat-marks > *, .stack-count')
@@ -112,7 +119,7 @@ function measure(scope: ParentNode, seat: string, you: string | null) {
     face,
     cx,
     cy,
-    fan: fanOf(local),
+    fan: fanOf(placed.map(local), laid.map(local)),
     room,
     words: [...words].map((w) => w.getBoundingClientRect()),
   }
@@ -135,6 +142,7 @@ export function drawField(
     <filter id="${id}b" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="${at.mine ? 7 : 4.5}"/></filter>
     <filter id="${id}w" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="1.6"/></filter>
     <filter id="${id}s" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2"/></filter>
+    <linearGradient id="${id}ray"><stop offset="0" stop-color="#f2fbff" stop-opacity=".95"/><stop offset=".3" stop-color="#7fcbff" stop-opacity=".6"/><stop offset="1" stop-color="#2f86ff" stop-opacity="0"/></linearGradient>
     <filter id="${id}g" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="${at.mine ? 11 : 7}"/></filter>`
   // Names, badges and counts stay in front of the field.
   const mask = add(defs, 'mask', { id: `${id}m`, maskUnits: 'userSpaceOnUse', x: -50, y: -50 })
@@ -193,8 +201,8 @@ function domeOf(defs: SVGElement, id: string, fan: Fan, mine: boolean, room: num
   const beside = mine ? Math.max(3, Math.min(tall * 0.62, room - 3)) : 19
   const a = half + beside
   const tight = beside < 24 && mine
-  const b = tall + (mine ? (tight ? 25 : 40) : 20)
-  const crown = tight ? 17 : 0
+  const b = tall + (mine ? (tight ? 22 : 27) : 20)
+  const crown = tight ? 15 : 0
   let n = 2
   const height = (x: number) =>
     (b - crown * (x / a) ** 2) * (1 - Math.min(1, Math.abs(x / a)) ** n) ** (1 / n)
@@ -257,7 +265,7 @@ function domeOf(defs: SVGElement, id: string, fan: Fan, mine: boolean, room: num
     Array.from({ length: steps + 1 }, (_, i) => point(from + ((to - from) * i) / steps, out, lean))
   for (const side of [-1, 1]) {
     const p = add(reveal, 'path', {
-      d: pathOf(line(0, false, 0, side), false),
+      d: pathOf(line(0, false, -0.2 * side, side), false),
       fill: 'none',
       stroke: '#fff',
       'stroke-width': mine ? 150 : 90,
@@ -526,21 +534,22 @@ function flare(art: Art) {
     const angle = Math.atan2(tip[1] - base[1], tip[0] - base[0])
     const strength = dome.front(base[1]) ** 1.6
     const long =
-      (mine ? 40 : 27) * (0.3 + (i % 3 === 0 ? 0.9 : 0.35) * (0.7 + rnd() * 0.5)) * strength
-    const w = (mine ? 3.4 : 2.2) * (0.6 + rnd() * 0.7)
+      (mine ? 34 : 26) * (0.45 + (i % 3 === 0 ? 0.6 : 0.2) * (0.7 + rnd() * 0.5)) * strength
+    const w = (mine ? 3 : 1.8) * (0.6 + rnd() * 0.8)
     const g = add(beams, 'g', {
       transform: `translate(${f(base[0])} ${f(base[1])}) rotate(${f((angle * 180) / Math.PI)})`,
     })
     const beam = add(g, 'g')
-    add(beam, 'path', {
-      d: `M0 ${f(-w * 1.8)}L${f(long)} 0L0 ${f(w * 1.8)}Z`,
-      fill: '#3f97ff',
-      opacity: 0.75,
-    })
-    add(beam, 'path', {
-      d: `M0 ${f(-w * 0.7)}L${f(long * 0.8)} 0L0 ${f(w * 0.7)}Z`,
-      fill: '#eefaff',
-    })
+    for (const [k, wide, filter] of [
+      [1, 2.1, `url(#${id}s)`],
+      [0.72, 0.8, ''],
+    ] as const) {
+      add(beam, 'path', {
+        d: `M-2 ${f(-w * wide)}L${f(long * k)} ${f(-w * wide * 1.9)}L${f(long * k)} ${f(w * wide * 1.9)}L-2 ${f(w * wide)}Z`,
+        fill: `url(#${id}ray)`,
+        ...(filter ? { filter } : {}),
+      })
+    }
     const wait = 110 + Math.abs(t) * 230 + rnd() * 60
     move(
       beam,
