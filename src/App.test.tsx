@@ -57,7 +57,8 @@ describe('join screen', () => {
     expect(seated).toHaveTextContent('FoxhostOwlaway')
     expect(seated).not.toHaveTextContent('Cat')
     expect(screen.getByText('2 of 6 seats taken · 1 watching')).toBeInTheDocument()
-    expect(screen.getByText('No game is on right now.')).toBeInTheDocument()
+    // Only a game that is on is news, and the button alone offers the seat.
+    expect(screen.queryByText('A game is on.')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Take a seat' })).toBeEnabled()
   })
 
@@ -140,7 +141,7 @@ describe('join screen', () => {
         }),
       ),
     )
-    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Lobby:/ })).toBeInTheDocument()
     expect(screen.getByText('You’re seated as Fox.')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Leave' }))
@@ -187,7 +188,7 @@ describe('reconnecting', () => {
         }),
       ),
     )
-    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Lobby:/ })).toBeInTheDocument()
     expect(screen.getByText('You’re seated as Fox.')).toBeInTheDocument()
   })
 
@@ -239,7 +240,7 @@ describe('a finished game', () => {
     const people = [person('Fox', { status: 'left' }), person('Owl'), person('Elk')]
     act(() => t.room.push(withPeople(people, { you: elk, game: over() })))
     expect(screen.getByRole('heading', { name: 'Fox won the game.' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /^Lobby:/ })).not.toBeInTheDocument()
   })
 
   test('shows the lobby once all its players have gone', () => {
@@ -247,7 +248,7 @@ describe('a finished game', () => {
     render(<App connect={t.connect} />)
     const people = [person('Owl', { status: 'left' }), person('Elk'), person('Yak')]
     act(() => t.room.push(withPeople(people, { you: elk, game: over() })))
-    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Lobby:/ })).toBeInTheDocument()
     expect(screen.queryByText(/won the game/)).not.toBeInTheDocument()
   })
 
@@ -257,7 +258,7 @@ describe('a finished game', () => {
     const game = fakeGame(['fox', 'owl', 'cat'], null)
     const people = [person('Elk', { status: 'waiting' })]
     act(() => t.room.push(withPeople(people, { you: { ...elk, status: 'waiting' }, game })))
-    expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /^Lobby:/ })).not.toBeInTheDocument()
     expect(screen.getByText('Game 0')).toBeInTheDocument()
   })
 })

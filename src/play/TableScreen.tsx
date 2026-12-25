@@ -10,7 +10,6 @@ import { Table, seatingFor, turnText } from '../table/index.ts'
 import { EventLog } from './EventLog.tsx'
 import { GameOverPanel } from './GameOverPanel.tsx'
 import { PlayStatus } from './PlayStatus.tsx'
-import { TurnPill } from './TurnPill.tsx'
 import { TurnTimer } from './TurnTimer.tsx'
 import { logLines } from './playText.ts'
 import { namesOf, watchText } from './tableText.ts'
@@ -18,7 +17,6 @@ import { useAlibi } from './useAlibi.ts'
 import { useArrange } from './useArrange.ts'
 import { useChoice } from './useChoice.ts'
 import { usePlay } from './usePlay.ts'
-import { useV2 } from '../v2/version.ts'
 
 type You = NonNullable<RoomView['you']>
 
@@ -34,13 +32,10 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const arranged = useArrange(game)
   const start = useStart(view.version)
   const { serverNow } = useRoom()
-  const v2 = useV2()
   const over = game.phase.kind === 'over'
   const onCard = play.onPlay ?? (alibi.ready ? alibi.onCard : undefined)
-  // While you have a card to play, your turn and its time sit over your hand instead.
-  const pill = !v2 && playing && !!seating.turn?.you && game.phase.kind === 'play'
-  // v2 says whose turn it is once, large, by the piles.
-  const said = pill || (v2 && game.phase.kind === 'play')
+  // Whose turn it is shows once: large by the piles, or in the header while a panel takes that place.
+  const said = game.phase.kind === 'play'
   const { prompt } = play
   return (
     <Table
@@ -50,13 +45,8 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
       ready={playing ? alibi.answers : undefined}
       hand={arranged.hand}
       onArrange={playing && !over ? arranged.arrange : undefined}
-      turn={
-        pill ? (
-          <TurnPill text={turnText(game, seating)} phase={game.phase} now={serverNow} />
-        ) : undefined
-      }
       targets={
-        v2 && prompt?.kind === 'pick'
+        prompt?.kind === 'pick'
           ? {
               ids: prompt.targets,
               busy: play.sending,

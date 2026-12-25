@@ -4,6 +4,7 @@ import { previewView } from '../src/preview/previewGame.ts'
 import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
 import type { Size } from './layout.ts'
 import {
+  COMPUTER_SIZES,
   DESKTOP_SIZES,
   FORCE_FIELD_LOOP_MS,
   FORCE_FIELD_TABLES,
@@ -11,12 +12,13 @@ import {
   PHONE_SIZES,
   audit,
   cardArt,
+  circle,
   discardViewerChecks,
-  dockClear,
   facesFit,
   forceFields,
   frameByFrame,
   frontCards,
+  logClear,
   motionClear,
   phoneLayout,
   readyCards,
@@ -42,6 +44,8 @@ let unexpected: string[] = []
 
 // Other browsers' changes arrive on the heartbeat (every 5 s) or the poll, since tests run without Realtime.
 const SOON = { timeout: 15_000 }
+// A click otherwise waits for the whole test's timeout, and then the report can't say which one.
+const CLICK = { timeout: 15_000 }
 
 test.beforeEach(({ page }) => {
   unexpected = []
@@ -64,6 +68,7 @@ const PREVIEWS = [
   'window',
   'counter',
   'pair',
+  'target',
   'combo',
   'marks',
   'choice',
@@ -114,12 +119,32 @@ function marksOf(mode: string) {
 // The window previews hold a Decoy Trap, and the Counterattack one a Counterattack too.
 const READY: Partial<Record<string, number>> = { window: 1, counter: 2 }
 
-// Desktop screenshots of the states this layout check was written for.
-const SHOWN_ON_DESKTOP = new Set(['window', 'counter', 'shield', 'shield-3', 'your-turn'])
-
 // Turn entries print no line, so a log of only those shows nothing.
 function logShown(mode: string): boolean {
   return !!previewView(mode)?.log.some((entry) => entry.type !== 'turn')
+}
+
+// Everything a table state is held to at one size.
+async function checkTable(page: Page, mode: string, size: Size, touch: boolean): Promise<string[]> {
+  const checks = tableChecks(seatsIn(mode), touch, inFrontOf(mode, size))
+  const apart = [...checks.apart, '.play-status', '.event-log']
+  const problems = await audit(page, size, { ...checks, apart })
+  if (phoneLayout(size)) {
+    problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
+  } else {
+    problems.push(...(await circle(page, size)))
+    problems.push(...(await logClear(page, size)))
+  }
+  problems.push(...(await frontCards(page, size)))
+  problems.push(...(await seatMarks(page, size, marksOf(mode))))
+  problems.push(...(await readyCards(page, size, READY[mode] ?? 0)))
+  problems.push(...(await cardArt(page, size)))
+  problems.push(...(await facesFit(page, size)))
+  // Nothing lies over a player you can pick.
+  for (const seat of await page.locator('.seat-target').all()) {
+    await seat.click({ ...CLICK, trial: true })
+  }
+  return problems
 }
 
 // The motion preview loops a short game; through one whole loop, flying cards never scroll the
@@ -159,6 +184,31 @@ async function watchForceFields(page: Page, sizes: Size[], testInfo: TestInfo) {
   return problems
 }
 
+function lobbyChecks(touch: boolean) {
+  const parts = ['h1', '.button', '.lobby-seats li', '.lobby-fan']
+  return { required: parts, inView: parts, apart: parts.slice(0, 3), pageScrolls: true, touch }
+}
+
+test('the join screen and the lobby fit', async ({ page, isMobile, request }, testInfo) => {
+  await resetRoom(request)
+  const problems: string[] = []
+  for (const size of isMobile ? PHONE_SIZES : COMPUTER_SIZES) {
+    await page.setViewportSize(size)
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: 'Take a seat' })).toBeVisible()
+    const parts = ['h1', '.button', 'input']
+    const checks = { required: parts, inView: parts, apart: parts, pageScrolls: true }
+    problems.push(...(await audit(page, size, { ...checks, touch: !!isMobile })))
+    await screenshot(page, testInfo, `layout-join-${size.width}x${size.height}`)
+
+    await page.goto('/previews/lobby')
+    await expect(page.getByRole('heading', { name: '4 of 6 are here' })).toBeVisible()
+    problems.push(...(await audit(page, size, lobbyChecks(!!isMobile))))
+    await screenshot(page, testInfo, `layout-lobby-${size.width}x${size.height}`)
+  }
+  expect(problems).toEqual([])
+})
+
 test.describe('on a phone', () => {
   // Touch targets only grow under a coarse pointer, which the phone project emulates.
   test.skip(({ isMobile }) => !isMobile, 'Phone layout checks run in the phone project.')
@@ -170,15 +220,7 @@ test.describe('on a phone', () => {
         await page.setViewportSize(size)
         await page.goto(`/previews/${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
-        problems.push(
-          ...(await audit(page, size, tableChecks(seatsIn(mode), true, inFrontOf(mode, size)))),
-        )
-        problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
-        problems.push(...(await frontCards(page, size)))
-        problems.push(...(await seatMarks(page, size, marksOf(mode))))
-        problems.push(...(await readyCards(page, size, READY[mode] ?? 0)))
-        problems.push(...(await cardArt(page, size)))
-        problems.push(...(await facesFit(page, size)))
+        problems.push(...(await checkTable(page, mode, size, true)))
         await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
       }
       expect(problems).toEqual([])
@@ -452,28 +494,6 @@ test.describe('on a phone', () => {
     expect(problems).toEqual([])
   })
 
-  const SCREEN_PARTS = ['h1', '.panel', '.button', 'input']
-
-  test('the join screen fits a phone', async ({ page, request }, testInfo) => {
-    await resetRoom(request)
-    const problems: string[] = []
-    for (const size of PHONE_SIZES) {
-      await page.setViewportSize(size)
-      await page.goto('/')
-      await expect(page.getByRole('textbox', { name: 'Your nickname' })).toBeVisible()
-      const checks = {
-        required: SCREEN_PARTS,
-        inView: SCREEN_PARTS,
-        apart: ['.panel'],
-        pageScrolls: true,
-        touch: true,
-      }
-      problems.push(...(await audit(page, size, checks)))
-      await screenshot(page, testInfo, `layout-join-${size.width}x${size.height}`)
-    }
-    expect(problems).toEqual([])
-  })
-
   async function join(page: Page, nickname: string): Promise<void> {
     await page.goto('/')
     const box = page.getByRole('textbox', { name: 'Your nickname' })
@@ -491,15 +511,8 @@ test.describe('on a phone', () => {
         await page.setViewportSize(size)
         await page.reload()
         await expect(page.getByRole('heading', { name: 'Lobby' })).toBeVisible(SOON)
-        const checks = {
-          required: [...SCREEN_PARTS.filter((part) => part !== 'input'), '.lobby-seats'],
-          inView: SCREEN_PARTS,
-          apart: ['.panel'],
-          pageScrolls: true,
-          touch: true,
-        }
-        problems.push(...(await audit(page, size, checks)))
-        await screenshot(page, testInfo, `layout-lobby-${size.width}x${size.height}`)
+        problems.push(...(await audit(page, size, lobbyChecks(true))))
+        await screenshot(page, testInfo, `layout-lobby-alone-${size.width}x${size.height}`)
       }
       expect(problems).toEqual([])
     } finally {
@@ -561,23 +574,12 @@ test.describe('on a desktop', () => {
   for (const mode of PREVIEWS) {
     test(`preview ${mode} fits a desktop`, async ({ page }, testInfo) => {
       const problems: string[] = []
-      for (const size of DESKTOP_SIZES) {
+      for (const size of COMPUTER_SIZES) {
         await page.setViewportSize(size)
         await page.goto(`/previews/${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
-        problems.push(
-          ...(await audit(page, size, tableChecks(seatsIn(mode), false, inFrontOf(mode, size)))),
-        )
-        problems.push(...(await tableShape(page, size, { log: logShown(mode) })))
-        problems.push(...(await frontCards(page, size)))
-        problems.push(...(await seatMarks(page, size, marksOf(mode))))
-        problems.push(...(await dockClear(page, size)))
-        problems.push(...(await readyCards(page, size, READY[mode] ?? 0)))
-        problems.push(...(await facesFit(page, size)))
-        if (SHOWN_ON_DESKTOP.has(mode)) {
-          problems.push(...(await cardArt(page, size)))
-          await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
-        }
+        problems.push(...(await checkTable(page, mode, size, false)))
+        await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
       }
       expect(problems).toEqual([])
     })
@@ -610,13 +612,72 @@ test.describe('on a desktop', () => {
         await expect(page.locator('.hand-detail')).toHaveAttribute('data-card-kind', kind)
         await expect(page.locator('.hand-detail > .card')).toBeVisible()
         await settled(page)
-        problems.push(...(await dockClear(page, size)))
+        problems.push(...(await logClear(page, size)))
         problems.push(...(await cardArt(page, size)))
         problems.push(...(await facesFit(page, size)))
         if (size.width === 1280) {
           await screenshot(page, testInfo, `layout-enlarged-${nth}-${size.width}x${size.height}`)
         }
       }
+    }
+    expect(problems).toEqual([])
+  })
+
+  test('a question and the open log stay in view while the pointer raises cards', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000)
+    const problems: string[] = []
+    const box = async (selector: string) => (await page.locator(selector).boundingBox())!
+    for (const size of COMPUTER_SIZES) {
+      await page.setViewportSize(size)
+      for (const mode of ['window', 'counter', 'pair', 'target']) {
+        await page.goto(`/previews/${mode}`)
+        const panel = mode === 'pair' || mode === 'target' ? '.play-prompt' : '.window-panel'
+        await expect(page.locator(panel)).toBeVisible()
+        await settled(page)
+        const ask = await box(panel)
+        const hand = await box('.player-hand .hand')
+        let raised = 0
+        // Across the hand by position, since the cards slide apart under the pointer.
+        for (const share of [0.3, 0.4, 0.5, 0.6, 0.7]) {
+          await page.mouse.move(hand.x + hand.width * share, hand.y + hand.height * 0.6)
+          const covered = await page.evaluate(async (from) => {
+            const hand = document.querySelector('.player-hand .hand')!
+            const hovered = () => hand.querySelector('button.card:hover')
+            // Until the same card has stayed under the pointer, at rest, for three frames.
+            let card = hovered()
+            for (let calm = 0; calm < 3;) {
+              await new Promise(requestAnimationFrame)
+              const still = hand.getAnimations({ subtree: true }).length === 0
+              calm = still && hovered() === card ? calm + 1 : 0
+              card = hovered()
+            }
+            if (!card) return null
+            const lifted = card.getBoundingClientRect()
+            return [...document.querySelectorAll(`${from} button`)]
+              .map((button) => ({ name: button.textContent, box: button.getBoundingClientRect() }))
+              .filter(({ box: b }) => lifted.left < b.right && lifted.right > b.left)
+              .filter(({ box: b }) => lifted.top < b.bottom)
+              .map(({ name }) => name)
+          }, panel)
+          if (covered === null) continue
+          raised++
+          for (const name of covered) problems.push(`${size.name}: a raised card covers ${name}`)
+          if (mode === 'target') continue
+          const large = await box('.hand-detail > .card')
+          if (large.x + large.width > ask.x)
+            problems.push(`${size.name}: a card covers the ${mode}`)
+          if (large.x < 0 || large.y < 0) problems.push(`${size.name}: the ${mode} card is cut off`)
+        }
+        if (raised < 2)
+          problems.push(`${size.name}: the pointer raised ${raised} cards of the ${mode}`)
+      }
+      await page.goto('/previews/6')
+      await page.getByRole('button', { name: 'More' }).click()
+      const checks = tableChecks(seatsIn('6'), false, inFrontOf('6', size))
+      const apart = [...checks.apart, '.play-status', '.event-log']
+      problems.push(...(await audit(page, size, { ...checks, apart })))
     }
     expect(problems).toEqual([])
   })
@@ -639,7 +700,7 @@ test.describe('on a desktop', () => {
       problems.push(
         ...(await audit(page, size, tableChecks(seatsIn('6'), false, inFrontOf('6', size)))),
       )
-      problems.push(...(await dockClear(page, size)))
+      problems.push(...(await logClear(page, size)))
       if (size.width === 1280) {
         await screenshot(page, testInfo, `layout-dragging-${size.width}x${size.height}`)
       }

@@ -64,9 +64,10 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
     await rigGame(request, { give: [{ nickname: names[turn], effect: 'take-random' }] })
     const mover = players[turn]
     const others = players.filter((_, i) => i !== turn)
-    await expect(mover.getByText('Your turn: play a card.')).toBeVisible()
+    await expect(mover.locator('.status-title')).toHaveText('Your turn')
     await expect(mover.getByRole('timer')).toHaveText(/^[0-2]:\d\d$/)
     for (const other of others) {
+      await expect(other.locator('.status-title')).toHaveText(`${names[turn]}’s turn`, SOON)
       await expect(other.getByText(`Waiting for ${names[turn]} to play a card…`)).toBeVisible(SOON)
     }
     await screenshot(mover, testInfo, 'table-your-turn')
@@ -84,7 +85,7 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
 
     const picker = mover.getByRole('group', { name: /: pick a player\.$/ })
     await expect(picker).toBeVisible()
-    const choices = picker.locator('button[data-target-id]')
+    const choices = mover.locator('.seat-target')
     await expect(choices).toHaveCount(2)
     // Once the pointer leaves the hand, no enlarged card covers the picker.
     if (!testInfo.project.use.hasTouch) await picker.hover()
@@ -127,7 +128,7 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
     await runOut(request, 'window')
     await runOut(request, 'choice')
     await expect(mover.locator('.your-seat')).not.toHaveAttribute('data-turn', /.*/, SOON)
-    await expect(mover.locator('.table-turn')).toContainText(/’s turn$/)
+    await expect(mover.locator('.status-title')).toHaveText(/’s turn$/)
     for (const other of others) {
       const seat = other.locator('.seat-slot .seat').filter({ hasText: names[turn] })
       await expect(seat).not.toHaveAttribute('data-turn', /.*/, SOON)

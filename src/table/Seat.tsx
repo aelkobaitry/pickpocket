@@ -1,5 +1,5 @@
 import type { Card as CardData } from '../game/index.js'
-import { TARGET_ASK_ID } from '../v2/targetText.ts'
+import { TARGET_ASK_ID } from '../play/targetText.ts'
 import { Card } from './Card.tsx'
 import { CardFan } from './CardFan.tsx'
 import { cardLook, plural } from './cardLook.ts'

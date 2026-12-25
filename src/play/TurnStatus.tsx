@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { PhaseView } from '../game/index.js'
-import { TurnTimer } from '../play/TurnTimer.tsx'
+import { TurnTimer } from './TurnTimer.tsx'
 
 const LONG_TITLE = 18
 

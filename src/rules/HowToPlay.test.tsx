@@ -234,7 +234,7 @@ describe('in the app', () => {
         }),
       ),
     )
-    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Lobby:/ })).toBeInTheDocument()
     await user.click(openButton())
     expect(dialog()).toBeInTheDocument()
     await user.click(within(dialog()!).getByRole('button', { name: 'Close' }))

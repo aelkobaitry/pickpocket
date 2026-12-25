@@ -49,7 +49,9 @@ test('the host can start once two are seated and every browser leaves the lobby'
     const host = page
     const start = host.getByRole('button', { name: 'Start the game' })
     await join(host, hostName)
-    await expect(host.getByRole('list', { name: 'Seated' })).toHaveText(`${hostName}hostyou`)
+    await expect(host.getByRole('list', { name: 'Seated' }).getByRole('listitem')).toHaveText([
+      `${hostName}hostyou`,
+    ])
     await expect(start).toBeDisabled()
     await expect(host.getByText('Needs 2 players to start, 1 seated.')).toBeVisible()
 

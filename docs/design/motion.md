@@ -9,36 +9,30 @@ patterns, not new numbers.
 
 Same names in CSS (`src/index.css`) and in code (`src/motion/tokens.ts`).
 
-| Token                                        | Value                                                                    | Used for                                    |
-| -------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------- |
-| `--dur-quick` / `QUICK_MS`                   | 160 ms                                                                   | small state changes                         |
-| `--dur-move` / `MOVE_MS`                     | 520 ms                                                                   | a card moving from one place to another     |
-| `--dur-reveal` / `REVEAL_MS`                 | 380 ms                                                                   | something appearing (the pill), fades       |
-| `--stagger` / `STAGGER_MS`                   | 70 ms                                                                    | between cards that move in one step         |
-| `--ease-out` / `EASE_OUT`                    | `cubic-bezier(0.2, 0.8, 0.2, 1)`                                         | every move                                  |
-| `--spring`                                   | `linear(0, 0.22 9%, 0.69 22%, 1.06 38%, 1.1 46%, 1.03 62%, 0.99 78%, 1)` | the pill's pop                              |
-| `ARC_PX`                                     | 30 px                                                                    | how high a moving card arcs                 |
-| `LIFT_MS` / `SHOW_MS` / `LAND_MS`            | 520 / 700 / 380 ms                                                       | a played card: up, held in the middle, down |
-| `--dur-banner` / `BANNER_MS`                 | 900 ms (next step after `BANNER_LEAD_MS`, 450 ms)                        | Corpse Explosion's round banner             |
-| `--dur-burst` / `BURST_MS`                   | 700 ms                                                                   | the burst on a seat an explosion hits       |
-| `--dur-field` / `FIELD_MS`                   | 1900 ms (next step after `FIELD_LEAD_MS`, 600 ms)                        | the force field of a Giant Shield           |
-| `STEP_GAP_MS`                                | 120 ms                                                                   | the pause between steps                     |
-| `--aura`                                     | `#f2c75c`                                                                | the turn glow and the pill                  |
-| `--field-deep` / `--field` / `--field-light` | `31 107 255` / `79 160 255` / `223 245 255`                              | the force field, the same in both looks     |
+| Token                                        | Value                                             | Used for                                    |
+| -------------------------------------------- | ------------------------------------------------- | ------------------------------------------- |
+| `--dur-quick` / `QUICK_MS`                   | 160 ms                                            | small state changes                         |
+| `--dur-move` / `MOVE_MS`                     | 520 ms                                            | a card moving from one place to another     |
+| `--dur-reveal` / `REVEAL_MS`                 | 380 ms                                            | something appearing, fades                  |
+| `--stagger` / `STAGGER_MS`                   | 70 ms                                             | between cards that move in one step         |
+| `--ease-out` / `EASE_OUT`                    | `cubic-bezier(0.2, 0.8, 0.2, 1)`                  | every move                                  |
+| `ARC_PX`                                     | 30 px                                             | how high a moving card arcs                 |
+| `LIFT_MS` / `SHOW_MS` / `LAND_MS`            | 520 / 700 / 380 ms                                | a played card: up, held in the middle, down |
+| `--dur-banner` / `BANNER_MS`                 | 900 ms (next step after `BANNER_LEAD_MS`, 450 ms) | Corpse Explosion's round banner             |
+| `--dur-burst` / `BURST_MS`                   | 700 ms                                            | the burst on a seat an explosion hits       |
+| `--dur-field` / `FIELD_MS`                   | 1900 ms (next step after `FIELD_LEAD_MS`, 600 ms) | the force field of a Giant Shield           |
+| `STEP_GAP_MS`                                | 120 ms                                            | the pause between steps                     |
+| `--field-deep` / `--field` / `--field-light` | `31 107 255` / `79 160 255` / `223 245 255`       | the force field                             |
 
 Only transform and opacity animate.
 
 ## Your turn
 
-- A gold glow round the table's edge (`TurnAura`): it pulses once strongly as your turn starts
+- Violet light gathers at your hand (`TurnAura`): it pulses once strongly as your turn starts
   (1.4 s), then breathes between 0.7 and 0.4 opacity every 2.6 s for the whole turn, through
   windows, picks and optional plays. It fades out (`--dur-reveal`) when your turn ends. Each new
   turn, an extra one too, pulses again. It sits on the table under everything else, takes no
   press, and someone watching never sees it.
-- While you have a card to play, a gold "Your turn" pill with your timer pops in over your hand
-  (`TurnPill`), and the header's turn line and timer step aside so neither shows twice. It straddles
-  the hand's top edge without taking room, so nothing on the table moves as it comes and goes. On a
-  phone on its side it shares the line under your hand.
 
 ## Whose turn
 
@@ -100,9 +94,9 @@ it). It is thickest and brightest at the front and thins out to nothing at its f
 at the front, the mirrors switch on from there backwards, a second sweep of light crosses them from
 one side to the other, and it all fades.
 
-- It is measured from the cards on screen when it goes up, so it fits any hand, any table size and
-  either look. On a computer it takes in the Giant Shield lying in front of the seat.
-- Your own field stays on the screen, off the dock and under whatever stands over your hand. Beside a
+- It is measured from the cards on screen when it goes up, so it fits any hand and any table size.
+  On a computer it takes in the Giant Shield lying in front of the seat.
+- Your own field stays on the screen, under whatever stands over your hand. Beside a
   hand as wide as a phone it squares up at the sides to clear the cards, and keeps a bend at the front.
 - Names, badges, the turn coin and counts stay in front of it.
 - Its glow and mirrors only fade and scale. The blurs and the mask are in the glow, which moves as one

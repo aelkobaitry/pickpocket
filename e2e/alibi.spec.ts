@@ -88,8 +88,7 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
     } else {
       await burgle.click()
     }
-    const picker = mover.getByRole('group', { name: /: pick a player\.$/ })
-    await picker.locator('button[data-target-id]', { hasText: targetName }).click()
+    await mover.getByRole('button', { name: `${targetName}, ` }).click()
 
     for (const player of players) {
       const panel = player.locator('.window-panel')

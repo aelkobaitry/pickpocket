@@ -28,9 +28,7 @@ interface TableProps {
   onArrange?: (order: string[]) => void
   // Opens with the discard pile's cards on show, for the previews.
   showDiscard?: boolean
-  // Over your hand while it is your turn to play: whose turn and the time left.
-  turn?: ReactNode
-  // While a card waits for its player, the seats that can be picked are buttons (v2).
+  // While a card waits for its player, the seats that can be picked are buttons.
   targets?: Targets
 }
 
@@ -51,7 +49,6 @@ export function Table({
   hand = game.hand,
   onArrange,
   showDiscard = false,
-  turn,
   targets,
 }: TableProps) {
   const [viewing, setViewing] = useState(showDiscard)
@@ -90,7 +87,6 @@ export function Table({
         ready={ready}
         onArrange={onArrange}
         arriving={held.hand}
-        turn={turn}
       />
     ) : (
       <div className="watch-place">
@@ -149,7 +145,6 @@ function YourPlace({
   ready,
   onArrange,
   arriving,
-  turn,
 }: {
   seat: SeatInfo
   hand: readonly CardData[]
@@ -157,14 +152,12 @@ function YourPlace({
   ready?: readonly string[]
   onArrange?: (order: string[]) => void
   arriving: readonly string[]
-  turn?: ReactNode
 }) {
   const tags = seatTags(seat)
   const hidden = ['You', 'Your turn', shieldTag()]
   const shown = tags.filter((tag) => !hidden.includes(tag))
   return (
     <div className="your-place">
-      {turn}
       {hand.length > 0 ? (
         <PlayerHand
           cards={hand}

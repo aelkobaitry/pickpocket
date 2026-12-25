@@ -68,11 +68,18 @@ test('the live build holds nothing of the previews', () => {
 })
 
 test('a preview address on the live build opens the game', async ({ page }) => {
-  for (const path of ['/?preview=6', '/?preview=force-field&ui=v2']) {
+  for (const path of ['/?preview=6', '/?preview=force-field']) {
     await page.goto(path)
     await expect(page.getByRole('textbox', { name: 'Your nickname' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Previews' })).toHaveCount(0)
   }
+})
+
+// People were sent links with ?ui=v2 while today's look was being tried out.
+test('an old ?ui=v2 link opens the same game as any other', async ({ page }) => {
+  await page.goto('/?ui=v2')
+  await expect(page.getByRole('button', { name: 'Take a seat' })).toBeVisible()
+  await expect(page.locator('.join-fan')).toHaveCount(1)
 })
 
 for (const name of ['3', '6', 'cards', 'combo', 'discard', 'your-turn', 'how-to-play']) {
