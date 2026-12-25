@@ -90,9 +90,12 @@ export function Seat({
 export function InFront({
   cards = [],
   arriving = [],
+  mine = false,
 }: {
   cards?: readonly CardData[]
   arriving?: readonly string[]
+  // Yours, by the piles, as big as the cards in your hand.
+  mine?: boolean
 }) {
   if (cards.length === 0) return null
   return (
@@ -102,7 +105,7 @@ export function InFront({
           key={card.id}
           kind={card.kind}
           art={card.art}
-          size="small"
+          size={mine ? 'normal' : 'small'}
           className={
             arriving.includes(card.id) ? 'seat-front-card card-arriving' : 'seat-front-card'
           }

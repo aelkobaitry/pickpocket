@@ -141,6 +141,29 @@ test('someone waiting sees the table from the first seat, with no hand', () => {
   expect(screen.getByRole('button', { name: 'Leave' })).toBeInTheDocument()
 })
 
+test('the table says how many are watching, and nothing when nobody is', () => {
+  const t = setup()
+  const players = NAMES.slice(0, 3).map((n) => person(n))
+  const game = fakeGame(['fox', 'owl', 'cat'], 'owl')
+  act(() => t.room.push(room('Owl', game, players)))
+  expect(screen.queryByText(/^Spectators/)).not.toBeInTheDocument()
+  act(() => t.room.push(room('Owl', game, [...players, person('Elk', 'waiting')])))
+  expect(screen.getByText('Spectators: 1')).toBeInTheDocument()
+  act(() =>
+    t.room.push(
+      room('Owl', game, [
+        ...players.slice(0, 2),
+        person('Cat', 'left'),
+        person('Elk', 'waiting'),
+        person('Yak', 'watching'),
+      ]),
+    ),
+  )
+  expect(screen.getByText('Spectators: 2')).toBeInTheDocument()
+  act(() => t.room.push(room('Owl', game, players)))
+  expect(screen.queryByText(/^Spectators/)).not.toBeInTheDocument()
+})
+
 describe('playing a card', () => {
   const card = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) })
   const targets = () => [...document.querySelectorAll<HTMLElement>('.seat-target')]

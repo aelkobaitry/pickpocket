@@ -15,6 +15,8 @@ const kindOf = (type: Effect['type']) => CARD_DEFS.find((d) => d.effect.type ===
 const FILLER = kindOf('double')
 const CANCEL = kindOf('cancel')
 const COUNTER = kindOf('reflect')
+const SHIELD = kindOf('shield')
+const RETREAT = kindOf('no-retreat')
 const STEAL = CARD_DEFS.find((d) => d.effect.type === 'take-random')!.kind
 
 let nextCard = 0
@@ -125,6 +127,69 @@ describe('a kitty’s turn', () => {
       kittyAt: T0 + windowMs + 10_000,
     })
     expect(advance(more, T0 + windowMs + 10_000).phase.kind).toBe('window')
+  })
+
+  describe('with a Dual Wield', () => {
+    const DOUBLE = kindOf('double')
+    // What p1 plays from this hand, by kind, over every seed.
+    function plays(hand: string[]) {
+      return SEEDS.map((seed) => {
+        const start = table([[FILLER], hand, [FILLER]], { seed, turn: 1 })
+        const ready = { ...start, phase: { ...timed(start), kittyAt: T0 } as Phase }
+        const after = advance(ready, T0)
+        const { played } = after.phase as Extract<Phase, { kind: 'window' }>
+        return { card: played.card.kind, with: played.with?.kind, after }
+      })
+    }
+
+    test('plays it with a card it can double, never alone', () => {
+      const seen = new Set<string>()
+      for (const play of plays([DOUBLE, STEAL, SHIELD, CANCEL, COUNTER])) {
+        expect(play.card).not.toBe(DOUBLE)
+        if (play.with === undefined) continue
+        expect(play.with).toBe(DOUBLE)
+        seen.add(play.card)
+        expect(play.after.seats[1].hand).toHaveLength(3)
+        expect(play.after.log.at(-1)).toMatchObject({ type: 'play', seat: 'p1' })
+        expect(play.after.log.at(-1)).not.toHaveProperty('auto')
+      }
+      expect([...seen].sort()).toEqual([STEAL, SHIELD].sort())
+    })
+
+    test('plays another card when it holds nothing to double', () => {
+      const cards = plays([DOUBLE, CANCEL, COUNTER]).map((play) => [play.card, play.with])
+      expect([...new Set(cards.map(([card]) => card))].sort()).toEqual([CANCEL, COUNTER].sort())
+      expect(cards.every(([, wield]) => wield === undefined)).toBe(true)
+    })
+
+    test('plays it alone only when it holds nothing else', () => {
+      for (const play of plays([DOUBLE, DOUBLE])) {
+        expect(play.card).toBe(DOUBLE)
+        expect(play.with).toBeUndefined()
+      }
+    })
+
+    test('a person’s turn that runs out still plays one card, whichever it is', () => {
+      const seen = new Set<string>()
+      for (const seed of SEEDS) {
+        const start = table([[DOUBLE, STEAL], [FILLER]], { seed })
+        const { played } = advance(start, T0 + turnMs).phase as Extract<Phase, { kind: 'window' }>
+        expect(played.with).toBeUndefined()
+        seen.add(played.card.kind)
+      }
+      expect([...seen].sort()).toEqual([DOUBLE, STEAL].sort())
+    })
+  })
+
+  test('plays a second card after a No Retreat', () => {
+    const start = table([[FILLER, FILLER], [RETREAT, SHIELD, SHIELD]], { turn: 1 })
+    const opened = playFirst(start, 'p1')
+    const more = advance(opened, T0 + windowMs)
+    expect(more.turn.seat).toBe(1)
+    expect(more.phase).toMatchObject({ kind: 'play', kittyAt: T0 + windowMs + 10_000 })
+    const second = advance(more, T0 + windowMs + 10_000)
+    expect(second.phase).toMatchObject({ kind: 'window', played: { seat: 'p1' } })
+    expect(second.seats[1].hand).toHaveLength(1)
   })
 
   test('a person’s turn has no kitty time', () => {

@@ -125,7 +125,7 @@ export function Table({
               open={viewing}
               openRef={pileButton}
             />
-            <InFront cards={mine} arriving={held.front} />
+            <InFront cards={mine} arriving={held.front} mine />
           </>
         }
         centerStyle={frontCount(mine)}

@@ -118,6 +118,17 @@ test('a picture is marked once it loads, or fails, so it fades in over its place
   expect(fails).not.toHaveAttribute('data-loaded')
 })
 
+test('a picture already seen shows at once on the next card, without its placeholder', () => {
+  const { unmount } = render(<Card kind="scavenge" label="first" />)
+  const first = screen.getByRole('img', { name: 'first' }).querySelector('img')!
+  expect(first).not.toHaveAttribute('data-loaded')
+  fireEvent.load(first)
+  unmount()
+  render(<Card kind="scavenge" label="next" size="large" />)
+  const next = screen.getByRole('img', { name: 'next' }).querySelector('img')!
+  expect(next).toHaveAttribute('data-loaded')
+})
+
 test('a full-art copy shows the full-art picture', () => {
   render(<Card kind="giant-shield" art="full" />)
   const card = screen.getByRole('img', { name: cardLabel('giant-shield') })

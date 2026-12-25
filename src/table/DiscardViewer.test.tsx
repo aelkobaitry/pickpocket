@@ -88,8 +88,44 @@ test('a mouse shows a card larger with its text on hover', async () => {
     pointerType: 'mouse',
   })
   expect(detail()).toHaveAttribute('data-card-kind', 'burgle')
+  // The last one stays, so nothing comes and goes as the pointer crosses the pile's edge.
   await user.unhover(pileCards().getByRole('button', { name: cardLabel('burgle') }))
-  expect(detail()).toBeNull()
+  expect(detail()).toHaveAttribute('data-card-kind', 'burgle')
+})
+
+test('a mouse click on a card does nothing more than pointing at it', async () => {
+  const user = userEvent.setup()
+  renderTable(game())
+  await user.click(pileButton())
+  const card = pileCards().getByRole('button', { name: cardLabel('scavenge') })
+  await user.click(card)
+  expect(detail()).toHaveAttribute('data-card-kind', 'scavenge')
+  expect(detail()).not.toHaveAttribute('data-picked')
+  expect(card).toHaveAttribute('aria-pressed', 'false')
+  await user.hover(pileCards().getByRole('button', { name: cardLabel('burgle') }))
+  expect(detail()).toHaveAttribute('data-card-kind', 'burgle')
+})
+
+test('the enlarged card’s place is there before any card is in it', async () => {
+  const user = userEvent.setup()
+  renderTable(game())
+  await user.click(pileButton())
+  const place = document.querySelector('.discard-detail')!
+  expect(place.querySelector('.card')).toHaveAttribute('data-size', 'large')
+  await user.hover(pileCards().getByRole('button', { name: cardLabel('burn') }))
+  expect(document.querySelector('.discard-detail')).toBe(place)
+  expect(place.querySelector('.card')).toHaveAttribute('data-size', 'large')
+})
+
+test('the keyboard still picks a card to enlarge', async () => {
+  const user = userEvent.setup()
+  renderTable(game())
+  await user.click(pileButton())
+  const card = pileCards().getByRole('button', { name: cardLabel('burn') })
+  act(() => card.focus())
+  await user.keyboard('{Enter}')
+  expect(detail()).toHaveAttribute('data-card-kind', 'burn')
+  expect(card).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('a tap enlarges a card, and a tap on it again or anywhere else shrinks it', () => {

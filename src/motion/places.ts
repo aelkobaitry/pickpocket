@@ -105,12 +105,20 @@ function turnOf(el: Element): number {
   return turn && turn !== 'none' ? Number.parseFloat(turn) || 0 : 0
 }
 
-// Your hand's cards where they are now, so a card you play can lift from where it was.
+// A raised card's scale; its turn is the separate `rotate`.
+function growOf(card: Element): number {
+  const grow = /^matrix\(([^,]+)/.exec(getComputedStyle(card).transform)?.[1]
+  return Number.parseFloat(grow ?? '') || 1
+}
+
+// Your hand's cards where they are now, as large as they show, so a card you play lifts from there.
 export function handPlaces(scope: ParentNode): Map<string, Place> {
   const places = new Map<string, Place>()
   for (const card of scope.querySelectorAll<HTMLElement>('.player-hand [data-card-id]')) {
     const place = cardPlace(card)
-    if (place) places.set(card.dataset.cardId!, place)
+    if (!place) continue
+    const grow = growOf(card)
+    places.set(card.dataset.cardId!, { ...place, w: place.w * grow, h: place.h * grow })
   }
   return places
 }
