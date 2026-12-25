@@ -62,6 +62,48 @@ export function centerPlace(scope: ParentNode): Place | null {
   return { x: box.left + box.width / 2, y: box.top + box.height / 2, w, h: w * ratio, rot: 0 }
 }
 
+export interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+// The box a force field fills over a player: a little more than their seat, or your hand's cards,
+// and never past the screen's edge.
+export function fieldPlace(scope: ParentNode, seat: string, you: string | null): Box | null {
+  const box = seat === you ? yourCards(scope) : boxOf(scope.querySelector(seatSelector(seat)))
+  if (!box) return null
+  const x = (box.left + box.right) / 2
+  const y = (box.top + box.bottom) / 2
+  return {
+    x,
+    y,
+    w: Math.min((box.right - box.left) * 1.3, 2 * Math.min(x, window.innerWidth - x)),
+    h: Math.min((box.bottom - box.top) * 1.35, 2 * Math.min(y, window.innerHeight - y)),
+  }
+}
+
+// A long hand scrolls inside its box, so only what shows of it counts.
+function yourCards(scope: ParentNode) {
+  const hand = boxOf(scope.querySelector('.player-hand'))
+  const cards = [...scope.querySelectorAll('.player-hand .hand > .card')].flatMap(
+    (card) => boxOf(card) ?? [],
+  )
+  if (!hand || cards.length === 0) return boxOf(scope.querySelector('.your-place'))
+  return {
+    left: Math.max(hand.left, Math.min(...cards.map((c) => c.left))),
+    right: Math.min(hand.right, Math.max(...cards.map((c) => c.right))),
+    top: Math.min(...cards.map((c) => c.top)),
+    bottom: Math.max(...cards.map((c) => c.bottom)),
+  }
+}
+
+function boxOf(el: Element | null) {
+  const box = el?.getBoundingClientRect()
+  return box && (box.width > 0 || box.height > 0) ? box : null
+}
+
 // `sized` gives the card's size, `at` (if other) its middle.
 function cardPlace(sized: Element | null, at: Element | null = sized, rot?: number): Place | null {
   if (!sized || !at) return null

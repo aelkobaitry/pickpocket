@@ -253,7 +253,9 @@ export async function settled(page: Page): Promise<void> {
 }
 
 const FRAME_MS = 200
-export const MOTION_LOOP_MS = previewMotion().beats.reduce((sum, beat) => sum + beat.ms, 0)
+const loopMs = (script: 'cards' | 'force-field') =>
+  previewMotion(script).beats.reduce((sum, beat) => sum + beat.ms, 0)
+export const MOTION_LOOP_MS = loopMs('cards')
 
 // Plays a page's timers and animations by hand, FRAME_MS at a time, and calls look after each. The
 // same moments come up in every run, however slow the machine is.
@@ -747,6 +749,60 @@ function clearPage(): string[] {
 export async function motionClear(page: Page, size: Size): Promise<string[]> {
   const problems = await page.evaluate(clearPage)
   return problems.map((problem) => `${size.name}: ${problem}`)
+}
+
+// Runs in the page. Each force field sits on the screen, over the player it is for.
+function fieldPage(): { seats: string[]; problems: string[] } {
+  const seats: string[] = []
+  const problems: string[] = []
+  for (const field of document.querySelectorAll<HTMLElement>('.motion-field')) {
+    const seat = field.dataset.fieldSeat!
+    seats.push(seat)
+    const player =
+      document.querySelector(`.seat[data-seat-id="${seat}"]`) ??
+      document.querySelector('.player-hand')!
+    const over = player.getBoundingClientRect()
+    const box = field.getBoundingClientRect()
+    const x = (box.left + box.right) / 2
+    const y = (box.top + box.bottom) / 2
+    if (x < over.left || x > over.right || y < over.top || y > over.bottom) {
+      problems.push(`the force field for ${seat} is off its player`)
+    }
+    if (
+      box.left < -1 ||
+      box.top < -1 ||
+      box.right > window.innerWidth + 1 ||
+      box.bottom > window.innerHeight + 1
+    ) {
+      problems.push(`the force field for ${seat} is cut off by the screen`)
+    }
+  }
+  return { seats, problems }
+}
+
+// Steps through the force field preview, where Magpie and then you put up a Giant Shield.
+export async function forceFields(
+  page: Page,
+  url: string,
+  size: Size,
+  shot: (seat: string) => Promise<void>,
+): Promise<string[]> {
+  const problems: string[] = []
+  const frames: Record<string, number> = {}
+  await page.setViewportSize(size)
+  await frameByFrame(page, url, loopMs('force-field'), async () => {
+    const now = await page.evaluate(fieldPage)
+    problems.push(...now.problems.map((problem) => `${size.name}: ${problem}`))
+    problems.push(...(await motionClear(page, size)))
+    for (const seat of now.seats) {
+      frames[seat] = (frames[seat] ?? 0) + 1
+      // It has grown to its full size by then.
+      if (frames[seat] === 3) await shot(seat)
+    }
+  })
+  const seen = Object.keys(frames)
+  if (seen.join() !== 'p1,p0') problems.push(`${size.name}: force fields over [${seen.join()}]`)
+  return [...new Set(problems)]
 }
 
 // How to play, open over the join screen as a rule book: the book, its pages and its controls sit

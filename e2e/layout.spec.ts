@@ -12,6 +12,7 @@ import {
   discardViewerChecks,
   dockClear,
   facesFit,
+  forceFields,
   frameByFrame,
   frontCards,
   motionClear,
@@ -140,6 +141,16 @@ async function watchMotion(page: Page, sizes: Size[], touch: boolean, testInfo: 
   return [...new Set(problems)]
 }
 
+async function watchForceFields(page: Page, sizes: Size[], testInfo: TestInfo) {
+  const problems: string[] = []
+  for (const size of sizes) {
+    const shot = (seat: string) =>
+      screenshot(page, testInfo, `layout-force-field-${seat}-${size.width}x${size.height}`)
+    problems.push(...(await forceFields(page, '/?preview=force-field', size, shot)))
+  }
+  return problems
+}
+
 test.describe('on a phone', () => {
   // Touch targets only grow under a coarse pointer, which the phone project emulates.
   test.skip(({ isMobile }) => !isMobile, 'Phone layout checks run in the phone project.')
@@ -194,6 +205,11 @@ test.describe('on a phone', () => {
     test.setTimeout(120_000)
     // Cards in flight are hidden in the hand on purpose; the still previews check touch targets.
     expect(await watchMotion(page, PHONE_SIZES, false, testInfo)).toEqual([])
+  })
+
+  test('a Giant Shield puts a force field over its player', async ({ page }, testInfo) => {
+    test.setTimeout(120_000)
+    expect(await watchForceFields(page, PHONE_SIZES, testInfo)).toEqual([])
   })
 
   test('with reduced motion no card flies, and the turn glow holds still', async ({ page }) => {
@@ -545,6 +561,11 @@ test.describe('on a desktop', () => {
   }, testInfo) => {
     test.setTimeout(120_000)
     expect(await watchMotion(page, DESKTOP_SIZES.slice(1, 3), false, testInfo)).toEqual([])
+  })
+
+  test('a Giant Shield puts a force field over its player', async ({ page }, testInfo) => {
+    test.setTimeout(120_000)
+    expect(await watchForceFields(page, DESKTOP_SIZES.slice(1, 3), testInfo)).toEqual([])
   })
 
   test('a hovered card shows enlarged, its art and rules fitting', async ({ page }, testInfo) => {

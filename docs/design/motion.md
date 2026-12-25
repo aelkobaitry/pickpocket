@@ -21,8 +21,10 @@ Same names in CSS (`src/index.css`) and in code (`src/motion/tokens.ts`).
 | `LIFT_MS` / `SHOW_MS` / `LAND_MS` | 520 / 700 / 380 ms                                                       | a played card: up, held in the middle, down |
 | `--dur-banner` / `BANNER_MS`      | 900 ms (next step after `BANNER_LEAD_MS`, 450 ms)                        | Corpse Explosion's round banner             |
 | `--dur-burst` / `BURST_MS`        | 700 ms                                                                   | the burst on a seat an explosion hits       |
+| `--dur-field` / `FIELD_MS`        | 1400 ms (next step after `FIELD_LEAD_MS`, 600 ms)                        | the force field of a Giant Shield           |
 | `STEP_GAP_MS`                     | 120 ms                                                                   | the pause between steps                     |
 | `--aura`                          | `#f2c75c`                                                                | the turn glow and the pill                  |
+| `--field`                         | `127 212 255`                                                            | the force field, the same in both looks     |
 
 Only transform and opacity animate.
 
@@ -73,16 +75,17 @@ Steps come from the change between two views plus their new log entries (`motion
 only what the newer view lets that viewer see. They play one at a time, in log order, with
 `STEP_GAP_MS` between them.
 
-| What happened                                    | What moves                                                                                                                                                                                                                                          |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A turn starts with a draw                        | A back slides from the deck to the player's fan; into your hand it turns face up as it lands on its place                                                                                                                                           |
-| A card is played (and Decoy Trap, Counterattack) | It lifts from the hand (a back from another player's fan, turning face up), shows large in the middle for `SHOW_MS`, then lands on the discard pile, or in front of its player for a Giant Shield. A Dual Wield goes straight to the pile beside it |
-| Cards taken or given                             | Backs slide from one hand to the other, turning face up only for the player who takes them                                                                                                                                                          |
-| Cards burned or discarded                        | They fly from the hand to the discard pile, turning face up                                                                                                                                                                                         |
-| Cards drawn from the pile                        | They fly from the discard pile to the hand, face up only into yours                                                                                                                                                                                 |
-| A Giant Shield goes up after its window          | It moves face up from the discard pile, where its play left it while the window was open, to in front of its player                                                                                                                                 |
-| A Giant Shield drops                             | It moves from in front of its seat to the discard pile                                                                                                                                                                                              |
-| Corpse Explosion, each round                     | A banner "Explosion N", then a burst on each player hit and that round's cards flying to the pile together                                                                                                                                          |
+| What happened                                    | What moves                                                                                                                                                                                                                                                   |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A turn starts with a draw                        | A back slides from the deck to the player's fan; into your hand it turns face up as it lands on its place                                                                                                                                                    |
+| A card is played (and Decoy Trap, Counterattack) | It lifts from the hand (a back from another player's fan, turning face up), shows large in the middle for `SHOW_MS`, then lands on the discard pile, or in front of its player for a Giant Shield. A Dual Wield goes straight to the pile beside it          |
+| Cards taken or given                             | Backs slide from one hand to the other, turning face up only for the player who takes them                                                                                                                                                                   |
+| Cards burned or discarded                        | They fly from the hand to the discard pile, turning face up                                                                                                                                                                                                  |
+| Cards drawn from the pile                        | They fly from the discard pile to the hand, face up only into yours                                                                                                                                                                                          |
+| A Giant Shield goes up after its window          | It moves face up from the discard pile, where its play left it while the window was open, to in front of its player                                                                                                                                          |
+| ... then, or when its play puts it there at once | An ice-blue force field pops up over that player: a see-through bubble with a mesh, a ring running out to its edge, then it fades. It covers the seat, or your hand's cards, and never passes the screen's edge. A Giant Shield that is cancelled shows none |
+| A Giant Shield drops                             | It moves from in front of its seat to the discard pile                                                                                                                                                                                                       |
+| Corpse Explosion, each round                     | A banner "Explosion N", then a burst on each player hit and that round's cards flying to the pile together                                                                                                                                                   |
 
 Several cards in one step stagger by `STAGGER_MS`. A card on its way doesn't show at its
 destination until it lands: your hand and the cards in front of a seat keep its place empty, a fan
@@ -98,4 +101,4 @@ land.
   come while it is hidden queue nothing.
 - A step that fails drops everything too, so no card stays held back.
 - Reduced motion: nothing travels and nothing pulses; cards just appear in place, the glow holds
-  still and the banner fades in and out without moving.
+  still, and the banner and the force field fade in and out without moving.

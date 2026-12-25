@@ -137,8 +137,8 @@ function yourPill(game: PlayerView, seating: Seating) {
 }
 
 // A short scripted game that loops, so every card movement can be watched on the real table.
-function MotionPreview() {
-  const [{ beats, names }] = useState(previewMotion)
+function MotionPreview({ script }: { script: 'cards' | 'force-field' }) {
+  const [{ beats, names }] = useState(() => previewMotion(script))
   const [beat, setBeat] = useState(0)
   useEffect(() => {
     const id = setTimeout(() => setBeat((b) => (b + 1) % beats.length), beats[beat].ms)
@@ -425,6 +425,7 @@ const LINKS = [
   ['over-watch', 'Over, watching'],
   ['your-turn', 'Your turn'],
   ['motion', 'Motion'],
+  ['force-field', 'Force field'],
   ['cards', 'Cards'],
   ['how-to-play', 'How to play'],
   ['lobby', 'Lobby'],
@@ -447,7 +448,7 @@ function PreviewHeader() {
 export default function Preview({ mode }: { mode: string }) {
   const setup = previewSetup(mode)
   if (setup.kind === 'cards') return <CardsPreview />
-  if (setup.kind === 'motion') return <MotionPreview />
+  if (setup.kind === 'motion') return <MotionPreview script={setup.script} />
   if (setup.kind === 'how-to-play') return <HowToPlayPreview />
   if (setup.kind === 'lobby') return <LobbyPreview />
   if (setup.kind === 'over') return <OverPreview variant={setup.variant} />

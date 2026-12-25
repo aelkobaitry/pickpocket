@@ -127,6 +127,7 @@ describe('motionSteps', () => {
           turn: true,
         },
       },
+      { kind: 'field', seats: ['c'] },
     ])
     const dropped = after(laid, [{ at: 3, type: 'turn', seat: 'c', drew: true }], {
       seats: [seat('a', 2), seat('b', 3), seat('c', 3)],
@@ -142,6 +143,34 @@ describe('motionSteps', () => {
         flights: [{ from: { at: 'deck' }, to: { at: 'seat', seat: 'c' }, card: null }],
       },
     ])
+  })
+
+  it('puts a force field over a player only once their Giant Shield goes up', () => {
+    const shield = card('s1', 'giant-shield')
+    const prev = view('a', HAND)
+    const waiting = after(prev, [{ at: 2, type: 'play', seat: 'c', card: shield }], {
+      seats: [seat('a', 2), seat('b', 3), seat('c', 2)],
+      discard: [shield, ...prev.discard],
+    })
+    expect(motionSteps(prev, waiting).map((step) => step.kind)).toEqual(['play'])
+
+    const up = after(waiting, [{ at: 3, type: 'turn', seat: 'a', drew: false }], {
+      seats: [seat('a', 2), seat('b', 3), seat('c', 2, { shielded: true, inFront: [shield] })],
+      discard: prev.discard,
+    })
+    expect(motionSteps(waiting, up)).toEqual([
+      {
+        kind: 'move',
+        flights: [{ from: { at: 'discard' }, to: { at: 'front', seat: 'c' }, card: shield }],
+      },
+      { kind: 'field', seats: ['c'] },
+    ])
+
+    const stopped = after(waiting, [
+      { at: 3, type: 'alibi', seat: 'b', card: card('d1', 'decoy-trap') },
+      { at: 4, type: 'cancelled', seat: 'c', card: shield },
+    ])
+    expect(motionSteps(waiting, stopped).map((step) => step.kind)).toEqual(['play'])
   })
 
   it('shows stolen cards only to whoever took them', () => {
