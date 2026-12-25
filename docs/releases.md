@@ -9,9 +9,9 @@ There are two Supabase projects, `pickpocket` (live) and `pickpocket-test`. Verc
 
 ## Release names
 
-The version live when `production` took over from `main`, on 25 December 2026, is release 1 (`8398d0b`, tag `release-1`). The next is 2, by the owner's decision: the redesigned look and the fixes from the first web playtest. After it come 2.1, 2.2 and so on, past 2.9 to 2.10, until the owner decides a change is major enough for the next whole number. An urgent fix takes the next number too.
+The version live when `production` took over from `main`, on 25 December 2026, is release 1 (`8398d0b`, tag `release-1`). The next is 1.1, then 1.2 and so on, past 1.9 to 1.10. The owner alone decides when a change is major enough for 2, and the count starts again from there (2, 2.1). An urgent fix takes the next number too.
 
-Each release is a git tag on its merge commit, `release-2`, and a GitHub release titled "Release 2" with a few plain lines on what changed for players. The owner publishes it on GitHub, which makes the tag; the access agents work with can create neither. Both are public: no personal details. These numbers have nothing to do with the v1, v2 and v3 build phases in the task list, so write "release 2", never "v2". The game itself shows no number.
+Each later release is a git tag on its merge commit, `release-1.1`, and a GitHub release titled "Release 1.1" with a few plain lines on what changed for players. Both are public: no personal details. These numbers have nothing to do with the v1, v2 and v3 build phases in the task list, or with the `?ui=v2` look, so write "release 1.1", never "v1.1". The game itself shows no number.
 
 ## Making a release
 
@@ -19,7 +19,7 @@ Each release is a git tag on its merge commit, `release-2`, and a GitHub release
 2. Ask the owner for the word on that description. Note the pull request's head commit: whatever merges to `main` later joins the same pull request.
 3. When all three CI jobs have passed and the head is still that commit, merge with **Create a merge commit** (in the API, `merge_method: merge` and the head as `sha`). If the head has moved, ask again. After a squash or rebase git can't tell that `main`'s commits are already released, and later releases show them again or conflict.
 4. Check that Vercel's production deployment is built from the merge commit on `production`, that the live project's "Supabase Preview" check on that commit succeeded (both projects report under that name; `details_url` holds the project, and `skipped` is not a pass), and that https://pickpocket-seven.vercel.app loads and `/api/view` answers.
-5. Hand the owner the release to publish on GitHub: tag `release-<number>`, target `production`, title "Release <number>" and the notes they saw. Then check that the tag points at the merge commit.
+5. Tag the merge commit and publish the GitHub release with the notes the owner saw.
 
 Vercel and Supabase start on the merge at the same time and neither waits for the other, so for a moment the new code can run without its migration, or the old code with it. Try the migration on the test site first. Write it so the code on either side of it still works: add in one release, remove in a later one. A new card's `deck_cards` row goes in with `enabled` false and is ticked once the release is live, since an enabled card that the running code doesn't know stops every game from starting. The next release then gives the card its count in `config/deck.json` and the README, which How to play and the fallback deck read, with a matching enabled seed row (`on conflict do nothing`).
 
@@ -29,4 +29,4 @@ This takes seconds, so it comes before finding the cause. On the owner's word, u
 
 ## An urgent fix
 
-Fix it on `main` first and release as usual. If `main` holds work that can't go live yet, branch from `production` and open the pull request against `production`. It needs the owner's word like any release. Straight after, open a pull request from `production` to `main` and merge it with a merge commit, not a copy of the fix, which would conflict in a later release. The owner then publishes it as above.
+Fix it on `main` first and release as usual. If `main` holds work that can't go live yet, branch from `production` and open the pull request against `production`. It needs the owner's word like any release. Straight after, open a pull request from `production` to `main` and merge it with a merge commit, not a copy of the fix, which would conflict in a later release. Then tag it and publish its notes as above.
