@@ -56,14 +56,18 @@ export const HAND = {
   ahead: 0,
   soft: 11,
 }
-const AHEAD = { least: 10, most: 38, gap: 7 }
+const AHEAD = { least: 10, most: 38 }
+// What can stand over your hand, and the room left under each. The log is a strip with room of its
+// own under its words.
+const OVER_HAND = [
+  { is: '.table-status, .play-status > *, .pile', gap: 7 },
+  { is: '.event-log', gap: 0 },
+]
 
 // The field over a player now, or null when their cards aren't on screen.
 export function fieldOver(scope: ParentNode, seat: string, you: string | null): Field | null {
   const mine = seat === you
-  const box = mine
-    ? scope.querySelector('.your-place')
-    : scope.querySelector(`${seatSelector(seat)}`)
+  const box = mine ? scope.querySelector('.your-place') : scope.querySelector(seatSelector(seat))
   if (!box) return null
   const cards = mine ? yourCards(box) : cardRects(box, '.fan-cards > .card')
   if (cards.length === 0) return null
@@ -79,7 +83,7 @@ export function fieldOver(scope: ParentNode, seat: string, you: string | null): 
   const scale = mine ? 1 : Math.min(1.1, Math.max(0.6, cards[0].w / SEAT_CARD))
   const size = mine
     ? { ...HAND, ...roomRound(scope, cards) }
-    : { ...SEAT, beside: SEAT.beside * scale, ahead: SEAT.ahead * scale }
+    : { ...SEAT, beside: roomBeside(cards, words, SEAT.beside * scale), ahead: SEAT.ahead * scale }
   return drawField([...cards, ...laid], face, size, scale, words)
 }
 
@@ -103,21 +107,38 @@ function yourCards(place: Element): Rect[] {
 // How far your field may reach: to the screen's edge or the dock beside your hand, and up to
 // whatever stands over it.
 function roomRound(scope: ParentNode, cards: Rect[]): { beside: number; ahead: number } {
-  const points = cards.flatMap(cornersOf)
-  const left = Math.min(...points.map((p) => p[0]))
-  const right = Math.max(...points.map((p) => p[0]))
-  const top = Math.min(...points.map((p) => p[1]))
-  const bottom = Math.max(...points.map((p) => p[1]))
+  const { left, right, top, bottom } = extent(cards.flatMap(cornersOf))
   let side = Math.min(left, window.innerWidth - right)
   let above = 0
-  for (const b of boxesOf(scope, '.table-status, .play-status > *, .event-log, .pile')) {
-    if (b.bottom > (top + bottom) / 2) {
-      if (b.left >= right) side = Math.min(side, b.left - right)
-    } else if (b.right > left && b.left < right) above = Math.max(above, b.bottom)
+  for (const { is, gap } of OVER_HAND) {
+    for (const b of boxesOf(scope, is)) {
+      if (b.bottom > (top + bottom) / 2) {
+        if (b.left >= right) side = Math.min(side, b.left - right)
+      } else if (b.right > left && b.left < right) above = Math.max(above, b.bottom + gap)
+    }
   }
   return {
     beside: Math.max(3, Math.min((bottom - top) * 0.62, side - 3)),
-    ahead: Math.max(AHEAD.least, Math.min(AHEAD.most, top - above - AHEAD.gap)),
+    ahead: Math.max(AHEAD.least, Math.min(AHEAD.most, top - above)),
+  }
+}
+
+// Room beside a seat's cards. On a phone on its side the name stands right next to them, and the
+// field stops short of it.
+function roomBeside(cards: Rect[], words: DOMRect[], most: number): number {
+  const { right, top, bottom } = extent(cards.flatMap(cornersOf))
+  const next = words.filter((b) => b.left >= right && b.top < bottom && b.bottom > top)
+  return Math.max(5, Math.min(most, ...next.map((b) => b.left - right - 1)))
+}
+
+function extent(points: readonly Pt[]) {
+  const xs = points.map((p) => p[0])
+  const ys = points.map((p) => p[1])
+  return {
+    left: Math.min(...xs),
+    right: Math.max(...xs),
+    top: Math.min(...ys),
+    bottom: Math.max(...ys),
   }
 }
 
@@ -145,15 +166,8 @@ export function drawField(
     const [x, y] = turn(face, p)
     return [x + cx, y + cy]
   }
-  const outline = curve(dome, 0).map(onScreen)
-  const xs = outline.map((p) => p[0])
-  const ys = outline.map((p) => p[1])
-  const box = {
-    x: Math.min(...xs),
-    y: Math.min(...ys),
-    w: Math.max(...xs) - Math.min(...xs),
-    h: Math.max(...ys) - Math.min(...ys),
-  }
+  const { left, right, top, bottom } = extent(curve(dome, 0).map(onScreen))
+  const box = { x: left, y: top, w: right - left, h: bottom - top }
   const place = (p: Pt): Pt => {
     const [x, y] = onScreen(p)
     return [x - box.x, y - box.y]
