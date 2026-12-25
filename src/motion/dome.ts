@@ -1,6 +1,4 @@
-// The shape of a Giant Shield's force field: a half circle that stands round a player's cards with
-// its front to the piles. Everything here is in the hand's own frame, where the piles are straight
-// up, and in CSS px.
+// The shape of a force field, in the hand's own frame: the piles are straight up. In CSS px.
 export type Pt = [number, number]
 
 export interface Rect {
@@ -12,9 +10,8 @@ export interface Rect {
 }
 
 export interface Dome {
-  // Half its width, and how far its front stands from its feet.
+  // Half its width.
   half: number
-  deep: number
   mid: number
   foot: number
   // Its length along the curve, foot to foot.
@@ -22,8 +19,6 @@ export interface Dome {
   // A point on it, from -1 at one foot over 0 at the front to 1 at the other foot. `inward` moves it
   // towards the cards, fully at the front and not at all at the feet, so the wall thins out there.
   at(t: number, inward?: number): Pt
-  // How far towards the front a height is: 1 at the front, 0 at the feet.
-  front(y: number): number
 }
 
 // Room between the cards and the wall.
@@ -71,7 +66,7 @@ export function domeOf(cards: readonly Rect[], room: { beside: number; ahead: nu
     fit()
   }
 
-  // Even steps along the curve, from the front to a foot.
+  // Its flat front and steep sides need steps of even length, or the mirrors come out uneven.
   const fine: { p: Pt; run: number }[] = [{ p: [0, height(0)], run: 0 }]
   const FINE = 2000
   for (let i = 1; i <= FINE; i++) {
@@ -98,7 +93,6 @@ export function domeOf(cards: readonly Rect[], room: { beside: number; ahead: nu
   }
   return {
     half,
-    deep,
     mid,
     foot,
     length: 2 * run,
@@ -111,6 +105,5 @@ export function domeOf(cards: readonly Rect[], room: { beside: number; ahead: nu
       const push = inward * Math.max(0, y / deep) ** 0.9
       return [mid + x + ((y1 - y0) / step) * push, foot - y + ((x1 - x0) / step) * push]
     },
-    front: (y) => Math.max(0, Math.min(1, (foot - y) / deep)),
   }
 }

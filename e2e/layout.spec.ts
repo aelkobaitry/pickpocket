@@ -234,20 +234,20 @@ test.describe('on a phone', () => {
   test('with reduced motion the force field still shows, fading in place', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize(PHONE_SIZES[0])
-    const seen: { opacity: number; width: number }[] = []
+    const seen: number[] = []
     await frameByFrame(page, '/?preview=force-field', FORCE_FIELD_LOOP_MS, async () => {
       expect(await page.locator('.motion-card').count()).toBe(0)
-      seen.push(
-        ...(await page.locator('.motion-field[data-field-seat="p1"]').evaluateAll((fields) =>
-          fields.map((field) => ({
-            opacity: Number(getComputedStyle(field).opacity),
-            width: field.getBoundingClientRect().width,
-          })),
-        )),
-      )
+      const field = page.locator('.motion-field[data-field-seat="p1"]')
+      if ((await field.count()) === 0) return
+      seen.push(await field.evaluate((el) => Number(getComputedStyle(el).opacity)))
+      for (const part of ['.field-glow', '.field-mirror', '.field-rim']) {
+        await expect(field.locator(part).first()).toHaveCSS('animation-name', 'none')
+      }
+      await expect(field.locator('.field-sweep').first()).toHaveCSS('display', 'none')
+      await expect(field.locator('.field-strike')).toHaveCSS('display', 'none')
     })
-    expect(Math.max(...seen.map((field) => field.opacity))).toBe(1)
-    expect(new Set(seen.map((field) => field.width)).size).toBe(1)
+    expect(Math.max(...seen)).toBe(1)
+    expect(Math.min(...seen)).toBeLessThan(1)
   })
 
   test('a tapped card shows enlarged on screen', async ({ page }, testInfo) => {

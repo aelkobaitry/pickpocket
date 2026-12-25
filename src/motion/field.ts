@@ -9,16 +9,34 @@ export interface Mirror {
   // Its outline, and the half of it that catches the light.
   shape: string
   shine: string
-  opacity: number
+  fade: number
   tone: number
   // From 0 to 1: how far from the front it is, and its place from one foot to the other.
   back: number
   across: number
 }
 
+interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+// How bright it is from the front (0) to between the feet (1).
+export const FADE = [
+  [0, 1],
+  [0.3, 0.86],
+  [0.62, 0.42],
+  [0.86, 0.12],
+  [1, 0],
+] as const
+// How far past its box the light may reach.
+export const SPILL = 60
+
 // A force field as MotionLayer draws it: `box` is on screen, the rest is inside that box.
 export interface Field {
-  box: { x: number; y: number; w: number; h: number }
+  box: Box
   // From the front to between the feet; the light fades along it.
   front: Pt
   foot: Pt
@@ -30,10 +48,11 @@ export interface Field {
   edge: string
   strike: string
   // The bright edge in short pieces, so it can wrap back from the front.
-  rim: { d: string; back: number }[]
+  rim: { d: string; back: number; fade: number }[]
   mirrors: Mirror[]
-  // Names, badges and counts it stays behind.
-  words: { x: number; y: number; w: number; h: number }[]
+  // Names, badges and counts it stays behind, and everything but them as one path.
+  words: Box[]
+  clear: string
 }
 
 // Card backs on a computer; everything drawn on the wall scales with the cards.
@@ -56,6 +75,8 @@ export const HAND = {
   ahead: 0,
   soft: 11,
 }
+// Kept free at each side of a hand that fills the screen, for the wall.
+const EDGE = 4
 const AHEAD = { least: 10, most: 38 }
 // What can stand over your hand, and the room left under each. The log is a strip with room of its
 // own under its words.
@@ -90,18 +111,17 @@ export function fieldOver(scope: ParentNode, seat: string, you: string | null): 
 // A long hand scrolls inside its box, so only the part of it on show counts.
 function yourCards(place: Element): Rect[] {
   const cards = cardRects(place, '.player-hand .hand > .card')
-  if (cards.length === 0) {
-    return boxesOf(place, '.hand-empty').map((b) => ({
-      x: b.left + b.width / 2,
-      y: b.top + b.height / 2,
-      w: b.width,
-      h: b.height,
-      rot: 0,
-    }))
-  }
+  if (cards.length === 0) return cards
   const hand = place.querySelector('.player-hand')!.getBoundingClientRect()
-  const shown = cards.filter((c) => c.x > hand.left && c.x < hand.right)
-  return shown.length > 0 ? shown : cards
+  const from = hand.left + EDGE
+  const to = hand.right - EDGE
+  return cards
+    .filter((c) => c.x + c.w / 2 > from && c.x - c.w / 2 < to)
+    .map((c) => {
+      const left = Math.max(from, c.x - c.w / 2)
+      const right = Math.min(to, c.x + c.w / 2)
+      return { ...c, x: (left + right) / 2, w: right - left }
+    })
 }
 
 // How far your field may reach: to the screen's edge or the dock beside your hand, and up to
@@ -178,11 +198,31 @@ export function drawField(
   const k = scale
   const rim = size.rim * k
 
+  const front = place(dome.at(0))
+  const foot = place([dome.mid, dome.foot])
+  const bright = ([x, y]: Pt) => {
+    const along = [foot[0] - front[0], foot[1] - front[1]]
+    const at = ((x - front[0]) * along[0] + (y - front[1]) * along[1]) / Math.hypot(...along) ** 2
+    const next = FADE.findIndex(([stop]) => stop >= at)
+    if (next <= 0) return next === 0 ? 1 : 0
+    const [[a, from], [b, to]] = [FADE[next - 1], FADE[next]]
+    return round(from + ((to - from) * (at - a)) / (b - a))
+  }
+  const behind = apart(
+    words.map((b) => ({
+      x: b.left - box.x - 2,
+      y: b.top - box.y,
+      w: b.width + 4,
+      h: b.height,
+    })),
+  )
+  const all = { x: -SPILL, y: -SPILL, w: box.w + 2 * SPILL, h: box.h + 2 * SPILL }
+
   const pieces = Math.max(12, Math.round(dome.length / 9))
   return {
     box,
-    front: place(dome.at(0)),
-    foot: place([dome.mid, dome.foot]),
+    front,
+    foot,
     soft: size.soft * k,
     inside: path(curve(dome, 0)),
     glow: band(-4 * k, size.wall * k * 0.7),
@@ -195,16 +235,46 @@ export function drawField(
       return {
         d: band(-rim * 0.5, rim * 0.5 + 0.4, from, to, 4),
         back: Math.abs((from + to) / 2),
+        fade: bright(place(dome.at((from + to) / 2))),
       }
     }),
-    mirrors: mirrorsOf(dome, size, k, place),
-    words: words.map((b) => ({
-      x: b.left - box.x - 2,
-      y: b.top - box.y,
-      w: b.width + 4,
-      h: b.height,
-    })),
+    mirrors: mirrorsOf(dome, size, k, place, bright),
+    words: behind,
+    clear: [all, ...behind].map(boxPath).join(''),
   }
+}
+
+// Boxes that overlap become one, since a path would fill where two holes cross.
+function apart(boxes: Box[]): Box[] {
+  const out: Box[] = []
+  for (let box of boxes) {
+    for (let i = 0; i < out.length;) {
+      const other = out[i]
+      if (
+        box.x < other.x + other.w &&
+        other.x < box.x + box.w &&
+        box.y < other.y + other.h &&
+        other.y < box.y + box.h
+      ) {
+        const x = Math.min(box.x, other.x)
+        const y = Math.min(box.y, other.y)
+        const w = Math.max(box.x + box.w, other.x + other.w) - x
+        const h = Math.max(box.y + box.h, other.y + other.h) - y
+        box = { x, y, w, h }
+        out.splice(i, 1)
+        i = 0
+      } else i++
+    }
+    out.push(box)
+  }
+  return out
+}
+
+function boxPath({ x, y, w, h }: Box): string {
+  const r = Math.min(12, h / 2, w / 2)
+  const [a, b] = [round(w - 2 * r), round(h - 2 * r)]
+  const c = round(r)
+  return `M${round(x + r)} ${round(y)}h${a}a${c} ${c} 0 0 1 ${c} ${c}v${b}a${c} ${c} 0 0 1 -${c} ${c}h-${a}a${c} ${c} 0 0 1 -${c} -${c}v-${b}a${c} ${c} 0 0 1 ${c} -${c}z`
 }
 
 function mirrorsOf(
@@ -212,6 +282,7 @@ function mirrorsOf(
   { rows, mirror }: typeof SEAT,
   k: number,
   place: (p: Pt) => Pt,
+  bright: (p: Pt) => number,
 ): Mirror[] {
   const mirrors: Mirror[] = []
   const count = Math.round(dome.length / (mirror * k)) | 1
@@ -238,7 +309,7 @@ function mirrorsOf(
         y: round(y),
         shape: pathOf([a, b, c, d]),
         shine: pathOf(i % 2 === 0 ? [a, b, d] : [a, b, c]),
-        opacity: row === 0 ? 1 : 0.5,
+        fade: bright([x, y]) * (row === 0 ? 1 : 0.5),
         // Neighbours tilt differently, so they catch different amounts of light.
         tone: 0.42 + 0.3 * (((i * 7 + row * 3) % 10) / 10),
         back: Math.abs(middle),

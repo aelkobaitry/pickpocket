@@ -58,11 +58,13 @@ test.each(FACES)('the front of a seat turned %i degrees is on the side its cards
 
 test('the mirrors shrink back from the front, evenly on both sides', () => {
   const { mirrors, front } = drawField(fan(7, 0), 0, SEAT, 1)
-  const nearest = mirrors.reduce((a, b) => (b.back < a.back ? b : a))
-  expect(Math.abs(nearest.x - front[0])).toBeLessThan(1)
-  expect(mirrors.filter((m) => m.across < 0.5 && m.opacity === 1)).toHaveLength(
-    mirrors.filter((m) => m.across > 0.5 && m.opacity === 1).length,
-  )
+  const outer = mirrors.slice(0, Math.ceil(mirrors.length / 2))
+  const middle = (outer.length - 1) / 2
+  expect(Math.abs(outer[middle].x - front[0])).toBeLessThan(1)
+  for (let i = 1; i <= middle; i++) {
+    expect(outer[middle - i].fade).toBeCloseTo(outer[middle + i].fade, 1)
+    expect(outer[middle + i].fade).toBeLessThan(outer[middle + i - 1].fade)
+  }
   expect(mirrors.every((m) => m.back >= 0 && m.back <= 1)).toBe(true)
 })
 
@@ -92,6 +94,7 @@ function place(html: string) {
 }
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
 
@@ -110,16 +113,23 @@ test('your field stays on the screen and off what stands over your hand', () => 
   expect(box.x + box.w).toBeLessThanOrEqual(360)
   expect(box.y).toBeGreaterThan(580)
   expect(box.y).toBeLessThan(610)
-  vi.unstubAllGlobals()
 })
 
 test('cards scrolled out of your hand are left out of your field', () => {
   vi.stubGlobal('innerWidth', 360)
-  place(hand([-300, -200, 14, 100, 180, 272, 380, 500].map(card).join('')))
+  place(hand([-300, -200, -40, 46, 132, 218, 304, 390, 500].map(card).join('')))
   const { box } = fieldOver(document, 'you', 'you')!
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.w).toBeLessThanOrEqual(360)
-  vi.unstubAllGlobals()
+})
+
+test('a name over two marks that overlap leaves one hole, not a filled crossing', () => {
+  const words = [DOMRect.fromRect({ x: 480, y: 340, width: 40, height: 16 })]
+  words.push(DOMRect.fromRect({ x: 515, y: 338, width: 20, height: 20 }))
+  words.push(DOMRect.fromRect({ x: 400, y: 460, width: 20, height: 20 }))
+  const field = drawField(fan(5, 0), 0, SEAT, 1, words)
+  expect(field.words).toHaveLength(2)
+  expect(field.clear.match(/z/g)).toHaveLength(3)
 })
 
 test('a seat with no cards on show gets no field', () => {
