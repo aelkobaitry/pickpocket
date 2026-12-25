@@ -33,6 +33,12 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 - No personal names, emails, account ids or keys anywhere in the repo. The repo is public.
 - The fonts' licences, `src/assets/fonts/OFL*.txt`, must stay beside them. Their copyright lines are the licences' own text, not personal names in code.
 
+## Releases
+
+- Work merges to `main` once its checks pass. The live game is built from `production`, and only a release changes it: a pull request from `main` to `production`, merged with a merge commit, never squashed. `docs/releases.md` has the steps.
+- A release waits for the owner's word, each time. "Merge when done" covers `main` only. Never push to `production` directly.
+- **Until `docs/releases.md` says the switch is made, a merge to `main` still goes live**, database changes included.
+
 ## Checks
 
 - Before every PR: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, plus `npm run test:db`, `npm run test:server` and `npm run test:e2e` (after the build) when a Postgres is at hand (`DATABASE_URL`). CI runs them all; the end-to-end job uploads screenshots of `/`, `?preview=3`, `?preview=6`, `?preview=cards`, `?preview=combo`, `?preview=discard`, `?preview=your-turn` and `?preview=how-to-play` at phone and desktop size.
