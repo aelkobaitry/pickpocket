@@ -2,6 +2,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { previewMotion } from '../src/preview/previewGame.ts'
+import type { MotionScript } from '../src/preview/previewGame.ts'
 
 export interface Size {
   name: string
@@ -253,7 +254,7 @@ export async function settled(page: Page): Promise<void> {
 }
 
 const FRAME_MS = 200
-const loopMs = (script: 'cards' | 'force-field') =>
+const loopMs = (script: MotionScript) =>
   previewMotion(script).beats.reduce((sum, beat) => sum + beat.ms, 0)
 export const MOTION_LOOP_MS = loopMs('cards')
 export const FORCE_FIELD_LOOP_MS = loopMs('force-field')
@@ -752,22 +753,32 @@ export async function motionClear(page: Page, size: Size): Promise<string[]> {
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
-// Runs in the page. Each force field sits on the screen, over the player it is for.
+// Runs in the page. Each force field stands round its player's cards, its front towards the piles,
+// and stays on the screen.
 function fieldPage(): { seats: string[]; problems: string[] } {
   const seats: string[] = []
   const problems: string[] = []
+  const piles = document.querySelector('.table-center .piles, .table-center')!
+  const middle = piles.getBoundingClientRect()
   for (const field of document.querySelectorAll<HTMLElement>('.motion-field')) {
     const seat = field.dataset.fieldSeat!
     seats.push(seat)
-    const player =
-      document.querySelector(`.seat[data-seat-id="${seat}"]`) ??
-      document.querySelector('.your-place')!
-    const over = player.getBoundingClientRect()
     const box = field.getBoundingClientRect()
-    const x = (box.left + box.right) / 2
-    const y = (box.top + box.bottom) / 2
-    if (x < over.left || x > over.right || y < over.top || y > over.bottom) {
-      problems.push(`the force field for ${seat} is off its player`)
+    const theirs = document.querySelector(`.seat[data-seat-id="${seat}"]`)
+    const cards = theirs
+      ? theirs.querySelectorAll('.fan-cards > .card')
+      : document.querySelectorAll('.player-hand .hand > .card')
+    if (cards.length === 0) problems.push(`no cards under the force field for ${seat}`)
+    for (const card of cards) {
+      const { left, right, top, bottom } = card.getBoundingClientRect()
+      if (
+        left < box.left - 1 ||
+        right > box.right + 1 ||
+        top < box.top - 1 ||
+        bottom > box.bottom + 1
+      ) {
+        problems.push(`a card of ${seat} sticks out of its force field`)
+      }
     }
     if (
       box.left < -1 ||
@@ -775,36 +786,55 @@ function fieldPage(): { seats: string[]; problems: string[] } {
       box.right > window.innerWidth + 1 ||
       box.bottom > window.innerHeight + 1
     ) {
-      problems.push(`the force field for ${seat} is cut off by the screen`)
+      const at = [box.left, box.top, box.right, box.bottom].map(Math.round).join()
+      problems.push(`the force field for ${seat} is cut off by the screen (${at})`)
+    }
+    const [x, y] = getComputedStyle(field).getPropertyValue('--front').split(' ')
+    const far = (px: number, py: number) =>
+      Math.hypot(px - (middle.left + middle.right) / 2, py - (middle.top + middle.bottom) / 2)
+    const front = far(box.left + Number.parseFloat(x), box.top + Number.parseFloat(y))
+    if (front > far((box.left + box.right) / 2, (box.top + box.bottom) / 2)) {
+      problems.push(`the force field for ${seat} faces away from the piles`)
     }
   }
   return { seats, problems }
 }
 
-// Steps through the force field preview, where Magpie and then you put up a Giant Shield.
+// Steps through a force field preview and checks each field over the players it should show on, in
+// order. `shot` is called with each player once their field is fully up.
 export async function forceFields(
   page: Page,
   url: string,
   size: Size,
+  {
+    seats = ['p1', 'p0'],
+    loopMs: total = FORCE_FIELD_LOOP_MS,
+  }: { seats?: string[]; loopMs?: number },
   shot: (seat: string) => Promise<void>,
 ): Promise<string[]> {
   const problems: string[] = []
   const frames: Record<string, number> = {}
   await page.setViewportSize(size)
-  await frameByFrame(page, url, FORCE_FIELD_LOOP_MS, async () => {
+  await frameByFrame(page, url, total, async () => {
     const now = await page.evaluate(fieldPage)
     problems.push(...now.problems.map((problem) => `${size.name}: ${problem}`))
     problems.push(...(await motionClear(page, size)))
-    for (const seat of now.seats) {
-      frames[seat] = (frames[seat] ?? 0) + 1
-      // It has grown to its full size by then.
-      if (frames[seat] === 3) await shot(seat)
-    }
+    for (const seat of now.seats) frames[seat] = (frames[seat] ?? 0) + 1
+    const up = now.seats.find((seat) => frames[seat] === 6)
+    if (up) await shot(up)
   })
   const seen = Object.keys(frames)
-  if (seen.join() !== 'p1,p0') problems.push(`${size.name}: force fields over [${seen.join()}]`)
+  if (seen.join() !== seats.join())
+    problems.push(`${size.name}: force fields over [${seen.join()}]`)
   return [...new Set(problems)]
 }
+
+// Tables of every size, everyone still in with a force field up at once.
+export const FORCE_FIELD_TABLES = [2, 3, 4, 5, 6].map((players) => ({
+  mode: `force-field-${players}`,
+  seats: ['p0', 'p1', 'p2', 'p3', 'p4'].slice(0, players),
+  loopMs: loopMs('force-fields'),
+}))
 
 // How to play, open over the join screen as a rule book: the book, its pages and its controls sit
 // on screen and clear of one another, and only the controls take a touch.

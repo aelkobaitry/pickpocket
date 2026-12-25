@@ -1,7 +1,7 @@
 import deckFile from '../../config/deck.json' with { type: 'json' }
 import { CARD_DEFS, RARITIES } from '../game/index.js'
 import type { Card, LogEntry, PlayedView, PlayerView } from '../game/index.js'
-import { forceFieldScript, motionScript } from './motionScript.ts'
+import { forceFieldScript, forceFieldsScript, motionScript } from './motionScript.ts'
 
 export const PREVIEW_NAMES = ['Wren', 'Magpie', 'Fox', 'Raven', 'Otter', 'Badger', 'Heron', 'Lynx']
 const COUNTS = [7, 5, 8, 3, 0]
@@ -530,9 +530,16 @@ export function previewOver(variant: PreviewOver): PreviewOverGame {
   return { game, names, hostId: setup.host, people: watching ? [...people, you] : people, you }
 }
 
+const MOTION_SCRIPTS = {
+  cards: motionScript,
+  'force-field': forceFieldScript,
+  'force-fields': forceFieldsScript,
+}
+export type MotionScript = keyof typeof MOTION_SCRIPTS
+
 export type PreviewSetup =
   | { kind: 'cards' }
-  | { kind: 'motion'; script: 'cards' | 'force-field' }
+  | { kind: 'motion'; script: MotionScript; players?: number }
   | { kind: 'how-to-play' }
   | { kind: 'lobby' }
   | { kind: 'table'; players: number; options: PreviewOptions }
@@ -567,6 +574,8 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'cards') return { kind: 'cards' }
   if (mode === 'motion') return { kind: 'motion', script: 'cards' }
   if (mode === 'force-field') return { kind: 'motion', script: 'force-field' }
+  const fields = /^force-field-([2-6])$/.exec(mode)
+  if (fields) return { kind: 'motion', script: 'force-fields', players: Number(fields[1]) }
   if (mode === 'how-to-play') return { kind: 'how-to-play' }
   if (mode === 'your-turn') return table(4, { yours: true })
   if (mode === 'hand') return table(4, { handSize: 20, nextCount: 16 })
@@ -594,14 +603,13 @@ export function previewSetup(mode: string): PreviewSetup {
   return table(Math.min(6, Math.max(2, Number.parseInt(mode, 10) || 6)))
 }
 
-export function previewMotion(script: 'cards' | 'force-field' = 'cards') {
-  const write = script === 'cards' ? motionScript : forceFieldScript
-  return write(previewGame(4), PREVIEW_NOW)
+export function previewMotion(script: MotionScript = 'cards', players = 4) {
+  return MOTION_SCRIPTS[script](previewGame(players), PREVIEW_NOW)
 }
 
 export function previewView(mode: string): PlayerView | null {
   const setup = previewSetup(mode)
-  if (setup.kind === 'motion') return previewMotion(setup.script).beats[0].game
+  if (setup.kind === 'motion') return previewMotion(setup.script, setup.players).beats[0].game
   if (setup.kind === 'over') return previewOver(setup.variant).game
   if (setup.kind === 'table') return previewGame(setup.players, setup.options).game
   return null

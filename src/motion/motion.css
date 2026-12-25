@@ -173,48 +173,79 @@
   animation: burst var(--dur-burst) var(--ease-out) both;
 }
 
-/* A bubble with a mesh in it over a player whose Giant Shield goes up, and a ring running out to its
-   edge. It stays see-through, so the cards and the name under it still read. */
+/* A Giant Shield's force field (ForceField.tsx): the glow grows from the front, the mirrors switch on
+   from the front backwards, and a second sweep of light crosses them. */
 .motion-field {
   position: absolute;
-  translate: -50% -50%;
-  border-radius: 50%;
-  overflow: hidden;
-  background: radial-gradient(
-    closest-side,
-    rgb(var(--field) / 0.06) 45%,
-    rgb(var(--field) / 0.24) 78%,
-    rgb(var(--field) / 0.6) 100%
-  );
-  box-shadow:
-    inset 0 0 0 2px rgb(var(--field) / 0.95),
-    inset 0 0 16px 3px rgb(var(--field) / 0.6),
-    0 0 18px 3px rgb(var(--field) / 0.5);
-  animation: field var(--dur-field) var(--ease-out) both;
+  animation: field-out var(--dur-field) linear both;
 }
 
-.motion-field::before,
-.motion-field::after {
-  content: '';
+.motion-field > svg {
   position: absolute;
   inset: 0;
-  border-radius: 50%;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
-.motion-field::before {
-  --line: rgb(var(--field) / 0.75) 0 1px, transparent 1px 13px;
-  background:
-    repeating-linear-gradient(0deg, var(--line)), repeating-linear-gradient(60deg, var(--line)),
-    repeating-linear-gradient(-60deg, var(--line));
-  mask-image: radial-gradient(closest-side, rgb(0 0 0 / 0.15) 30%, #000 100%);
-  animation: field-mesh var(--dur-field) ease-out both;
+.field-glow {
+  transform-origin: var(--front);
+  animation: field-grow var(--dur-move) var(--ease-out) both;
 }
 
-.motion-field::after {
-  box-shadow:
-    inset 0 0 0 3px rgb(255 255 255 / 0.85),
-    inset 0 0 14px 4px rgb(var(--field) / 0.9);
-  animation: field-ring var(--dur-field) ease-out both;
+.field-strike {
+  fill: #fff;
+  transform-origin: var(--front);
+  animation: field-strike var(--dur-move) var(--ease-out) both;
+}
+
+.field-light {
+  stop-color: rgb(var(--field-light));
+}
+
+.field-blue {
+  stop-color: rgb(var(--field));
+}
+
+.field-deep {
+  fill: rgb(var(--field-deep));
+}
+
+.field-edge {
+  fill: rgb(var(--field));
+}
+
+.field-pane {
+  fill: rgb(var(--field) / 0.48);
+  stroke: rgb(var(--field-light));
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+}
+
+.field-shine {
+  fill: rgb(var(--field-light));
+}
+
+.field-rim {
+  fill: #f4fcff;
+  stroke: #f4fcff;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+  animation: field-show var(--dur-quick) linear calc(60ms + var(--back) * 420ms) both;
+}
+
+.field-mirror {
+  animation: field-mirror var(--dur-reveal) var(--ease-out) calc(60ms + var(--back) * 420ms) both;
+}
+
+.field-glint,
+.field-sweep {
+  fill: #fff;
+  animation: field-flash var(--dur-reveal) var(--ease-out) calc(90ms + var(--back) * 420ms) both;
+}
+
+.field-sweep {
+  animation-delay: calc(800ms + var(--across) * 420ms);
 }
 
 .motion-banner {
@@ -242,54 +273,73 @@
   }
 }
 
-@keyframes field {
+@keyframes field-out {
+  0%,
+  84% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes field-grow {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes field-strike {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  35% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes field-show {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes field-mirror {
   0% {
     opacity: 0;
     transform: scale(0.4);
   }
-  20% {
+  60% {
     opacity: 1;
-    transform: scale(1);
-  }
-  32% {
-    transform: scale(0.95);
-  }
-  72% {
-    opacity: 0.9;
-    transform: scale(0.97);
+    transform: scale(1.05);
   }
   100% {
-    opacity: 0;
-    transform: scale(1);
+    opacity: 1;
+    transform: none;
   }
 }
 
-@keyframes field-mesh {
-  0% {
-    opacity: 0;
-  }
-  28% {
-    opacity: 1;
-  }
-  60%,
-  100% {
-    opacity: 0.35;
-  }
-}
-
-@keyframes field-ring {
+@keyframes field-flash {
   0%,
-  12% {
-    opacity: 0;
-    transform: scale(0.15);
-  }
-  22% {
-    opacity: 0.9;
-  }
-  60%,
   100% {
     opacity: 0;
-    transform: scale(1);
+  }
+  30% {
+    opacity: 0.95;
   }
 }
 
@@ -298,8 +348,8 @@
   100% {
     opacity: 0;
   }
-  25%,
-  70% {
+  20%,
+  80% {
     opacity: 1;
   }
 }
@@ -348,18 +398,20 @@
     animation-name: banner-still;
   }
 
+  /* The whole field fades in and out in place, its mirrors already up. */
   .motion-field {
     animation-name: field-still;
     /* index.css stops every animation; this fade is all that shows the force field. */
     animation-duration: var(--dur-field) !important;
   }
 
-  .motion-field::before {
-    opacity: 0.6;
+  .motion-field * {
     animation: none;
   }
 
-  .motion-field::after {
+  .field-strike,
+  .field-glint,
+  .field-sweep {
     display: none;
   }
 }

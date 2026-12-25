@@ -17,7 +17,7 @@ export const BANNER_MS = 900
 export const BANNER_LEAD_MS = 450
 export const BURST_MS = 700
 // The force field over a player whose Giant Shield goes up.
-export const FIELD_MS = 1400
+export const FIELD_MS = 1900
 export const FIELD_LEAD_MS = 600
 
 // The pause between steps, so each one reads.
