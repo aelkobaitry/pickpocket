@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { BrowserContext, Page, TestInfo } from '@playwright/test'
+import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import { previewView } from '../src/preview/previewGame.ts'
 import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
 import type { Size } from './layout.ts'
@@ -124,6 +124,21 @@ const READY: Partial<Record<string, number>> = { window: 1, counter: 2 }
 // Turn entries print no line, so a log of only those shows nothing.
 function logShown(mode: string): boolean {
   return !!previewView(mode)?.log.some((entry) => entry.type !== 'turn')
+}
+
+// The lowest point where a card in a fan shows, so the one a pointer finds under its neighbours.
+async function footOf(card: Locator): Promise<{ x: number; y: number }> {
+  const foot = await card.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    for (let y = box.bottom - 2; y > box.top; y--) {
+      for (let x = box.left + 2; x < box.right; x += 2) {
+        if (document.elementFromPoint(x, y)?.closest('.card') === el) return { x, y }
+      }
+    }
+    return null
+  })
+  if (!foot) throw new Error('the card shows nowhere')
+  return foot
 }
 
 // Everything a table state is held to at one size.
@@ -704,17 +719,20 @@ test.describe('on a desktop', () => {
         await page.goto(`/previews/${mode}`)
         await expect(page.locator('.play-status').first()).toBeVisible()
         await settled(page)
-        // The row is wider than the few small cards you hold while you give one away.
-        const hand = await page.locator('.player-hand .hand').evaluate((row) => {
-          const at = row.getBoundingClientRect()
-          const cards = [...row.querySelectorAll('.card')].map((el) => el.getBoundingClientRect())
-          const left = Math.min(...cards.map((card) => card.left))
-          const width = Math.max(...cards.map((card) => card.right)) - left
-          return { left, width, middle: at.left + at.width / 2, y: at.top + at.height * 0.6 }
+        const cards = page.locator('.player-hand .hand > .card')
+        const last = (await cards.count()) - 1
+        const middle = await cards.first().evaluate((card) => {
+          const row = card.parentElement!.getBoundingClientRect()
+          return row.left + row.width / 2
         })
-        for (const share of [0.35, 0.5, 0.65]) {
-          await page.mouse.move(hand.left + hand.width * share, hand.y)
-          await expect(large).toBeVisible()
+        // Pointed at once first, as a small hand fans out with gaps between its cards.
+        const start = await footOf(cards.nth(last))
+        await page.mouse.move(start.x, start.y)
+        await settled(page)
+        for (const i of [0, Math.floor(last / 2), last]) {
+          const on = await footOf(cards.nth(i))
+          await page.mouse.move(on.x, on.y)
+          await expect(large, `${size.name}: ${mode}, card ${i}`).toBeVisible()
           await settled(page)
           const at = (await large.boundingBox())!
           const place = [at.x, at.y, at.width, at.height].map(Math.round).join()
@@ -722,7 +740,7 @@ test.describe('on a desktop', () => {
           // Your hand is smaller, and so lower, while you pick from another.
           if (mode !== 'give' && place !== first)
             problems.push(`${size.name}: ${mode} has it at ${place}, not ${first}`)
-          if (Math.abs(at.x + at.width / 2 - hand.middle) > 1) {
+          if (Math.abs(at.x + at.width / 2 - middle) > 1) {
             problems.push(`${size.name}: ${mode} has it off the middle of the hand`)
           }
         }
@@ -750,16 +768,7 @@ test.describe('on a desktop', () => {
         // From another card, so this one is at rest while the hand is fanned out.
         await cards.nth((i + 3) % count).hover()
         await settled(page)
-        const foot = await cards.nth(i).evaluate((card) => {
-          const box = card.getBoundingClientRect()
-          for (let y = box.bottom - 2; y > box.top; y--) {
-            for (let x = box.left + 2; x < box.right; x += 2) {
-              if (document.elementFromPoint(x, y)?.closest('.card') === card) return { x, y }
-            }
-          }
-          return null
-        })
-        if (!foot) throw new Error(`card ${i} shows nowhere`)
+        const foot = await footOf(cards.nth(i))
         for (const x of [foot.x, foot.x + 1, foot.x]) {
           await page.mouse.move(x, foot.y)
           const seen = await page.evaluate(async () => {
