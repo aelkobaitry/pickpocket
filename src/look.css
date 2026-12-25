@@ -84,7 +84,6 @@
   --glow: 158 92 255;
   --card-face: #1c1a2e;
   --chip: #34324b;
-  --quiet: rgb(255 255 255 / 0.1);
   --card: #f4f3fa;
   --card-shade: #dcdaf0;
   --card-edge: #cfcbe6;
@@ -145,17 +144,28 @@
     );
   }
 
-  /* One violet button per screen for the thing to do next; every other button stays quiet. */
+  /* One violet button per screen for the thing to do next. Every other is dark glass with a lit
+     edge, quieter but still plainly a button. */
   .button {
-    color: var(--on-felt-soft);
-    background: none;
+    color: var(--on-felt);
+    background: rgb(12 10 24 / 0.72);
     border: 0;
     border-radius: 12px;
+    box-shadow:
+      inset 0 0 0 1.5px rgb(205 162 255 / 0.6),
+      0 2px 6px rgb(0 0 0 / 0.4);
   }
 
   .button:hover:not(:disabled, [aria-disabled='true']) {
-    color: var(--on-felt);
-    background: var(--quiet);
+    color: #fff;
+    background: rgb(88 46 150 / 0.85);
+    box-shadow:
+      inset 0 0 0 1.5px var(--gold),
+      0 2px 6px rgb(0 0 0 / 0.4);
+  }
+
+  .button:active:not(:disabled, [aria-disabled='true']) {
+    translate: 0 1px;
   }
 
   .button-primary {
@@ -164,11 +174,13 @@
     line-height: 1.15;
     color: #fff;
     background: var(--violet);
+    box-shadow: none;
   }
 
   .button-primary:hover:not(:disabled) {
     color: #fff;
     background: var(--violet-deep);
+    box-shadow: none;
   }
 
   .button-primary:disabled {
@@ -312,8 +324,8 @@
     font-size: 1.25rem;
   }
 
-  /* The lobby is the table before the cards are dealt: everyone sits where the game will seat them,
-     and the free seats wait. */
+  /* The lobby is the table before the cards are dealt: six places round the pile, the free ones
+     waiting. */
   .lobby-round {
     --lobby-seat: 84px;
     align-content: stretch;
@@ -411,8 +423,6 @@
 
   .lobby-actions .lobby-add {
     width: min(100%, 15rem);
-    color: var(--on-felt);
-    background: var(--quiet);
   }
 
   /* Over the middle of the kitty's cards, so the seat takes no more room. */
@@ -523,31 +533,29 @@
     background: linear-gradient(rgb(12 10 24 / 0), rgb(12 10 24 / 0.88) 6cqi);
   }
 
-  @container (width < 120px) {
-    .card-face[data-art]:not([data-size='large']) .card-name {
-      margin-top: 2.4cqi;
-      font-size: 13.4cqi;
-      line-height: 1;
-    }
+  .card-face[data-art]:not([data-size='large']) .card-name {
+    margin-top: 5.2cqi;
+    font-size: 13.4cqi;
+    line-height: 1;
+  }
 
-    .card-face[data-art]:not([data-size='large']) .card-name[data-fit='long'] {
-      font-size: 12cqi;
-    }
+  .card-face[data-art]:not([data-size='large']) .card-name[data-fit='long'] {
+    font-size: 12cqi;
+  }
 
-    .card-face[data-art]:not([data-size='large']) .card-text,
-    .card-face[data-art]:not([data-size='large']) .card-text[data-fit] {
-      font-size: 10cqi;
-      line-height: 1.08;
-    }
+  .card-face[data-art]:not([data-size='large']) .card-text,
+  .card-face[data-art]:not([data-size='large']) .card-text[data-fit] {
+    font-size: 10cqi;
+    line-height: 1.08;
+  }
 
-    .card-face[data-art='full']:not([data-size='large']) .card-name {
-      margin: 0;
-    }
+  .card-face[data-art='full']:not([data-size='large']) .card-name {
+    margin: 0;
+  }
 
-    .card-face[data-art='full']:not([data-size='large']) .card-text,
-    .card-face[data-art='full']:not([data-size='large']) .card-text[data-fit] {
-      background: none;
-    }
+  .card-face[data-art='full']:not([data-size='large']) .card-text,
+  .card-face[data-art='full']:not([data-size='large']) .card-text[data-fit] {
+    background: none;
   }
 
   .card-empty {
@@ -563,7 +571,7 @@
     --ready-glow: 0 0 0 2px var(--gold), 0 0 18px 5px rgb(var(--glow) / 0.75);
   }
 
-  .seat-front > .card.card-face {
+  .seat-cards > .seat-front > .card.card-face {
     box-shadow:
       0 0 0 1px rgb(var(--glow) / 0.6),
       0 0 10px 2px rgb(var(--glow) / 0.5),
@@ -571,15 +579,14 @@
   }
 
   .pile-caption {
-    font-size: 0.85rem;
+    font-size: 1rem;
     font-weight: 400;
     letter-spacing: 0;
     text-transform: none;
     color: var(--on-felt-soft);
   }
 
-  .discard-viewer,
-  .discard-detail {
+  .discard-viewer {
     background: rgb(9 9 20 / 0.7);
   }
 
@@ -593,9 +600,9 @@
     font-size: 1.35rem;
   }
 
-  @media (min-width: 700px) and (min-height: 500px) {
+  @media (pointer: coarse) and (max-width: 699px), (pointer: coarse) and (max-height: 499px) {
     .discard-detail {
-      background: none;
+      background: rgb(9 9 20 / 0.7);
     }
   }
 
@@ -609,8 +616,13 @@
   }
 
   .table-turn {
+    font-size: 1.15rem;
     font-weight: 400;
     color: var(--on-felt-soft);
+  }
+
+  .table-leave .button {
+    font-size: 1rem;
   }
 
   .turn-timer {
@@ -634,7 +646,7 @@
   }
 
   .seat-name {
-    font-size: 0.95rem;
+    font-size: 1.1rem;
     font-weight: 700;
   }
 
@@ -729,8 +741,13 @@
     }
   }
 
+  .stack-count {
+    font-size: 0.92rem;
+  }
+
   .seat-tags,
   .shield-badge {
+    font-size: 0.82rem;
     color: var(--on-felt);
     background: rgb(12 10 24 / 0.7);
     box-shadow: none;
@@ -741,7 +758,7 @@
   }
 
   .your-seat {
-    font-size: 0.95rem;
+    font-size: 1.1rem;
   }
 
   /* The status: one large line for what is happening, the rest small under it. */
@@ -845,11 +862,10 @@
   }
 
   .play-end-turn {
-    margin-block: 4px;
-  }
-
-  .play-prompt .button:not(.button-primary) {
-    background: var(--quiet);
+    display: block;
+    margin: 6px auto 4px;
+    padding-inline: 1.4rem;
+    font-size: 1rem;
   }
 
   /* It takes the focus so a screen reader hears it, but nothing in the box itself is pressed. */
@@ -934,8 +950,8 @@
   }
 
   .event-more {
-    border: 0;
-    background: var(--quiet);
+    color: var(--on-felt);
+    border-color: rgb(205 162 255 / 0.6);
   }
 
   /* The pointer still rests on the card just pressed, and its large copy would hide the question. */
@@ -970,19 +986,24 @@
       /* How far out the lowest side seats reach, as a share of the circle's width. */
       --low: 1;
       --tall: min(100cqh, 860px);
-      --foot: calc(var(--card-w) * 1.7 + 34px);
+      --foot: calc(var(--card-w) * 1.7 + 37px);
       --mid-y: calc((62px + var(--tall) - var(--foot) / 2) / 2 - 24px);
       --ring-y: calc(var(--mid-y) - 62px);
       --ring-x: min(calc(var(--ring-y) * var(--out)), calc(50cqw - 92px));
       --clear: calc(2 * (var(--low) * var(--ring-x) - 82px));
       --status-w: var(--clear);
       --ask-w: var(--status-w);
-      --log-w: clamp(9rem, 19cqw, 17rem);
+      --log-w: clamp(12rem, 19cqw, 17rem);
       --seat-w: 136px;
       height: var(--tall);
       margin-block: calc((100cqh - var(--tall)) / 2);
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: var(--top-room) minmax(0, 1fr) auto auto;
+      /* The piles sit by the middle of the circle and the status right under them, so neither moves
+         as the status grows down towards your hand. Only a crowded one takes room from the piles. */
+      --piles-h: max(165px, calc(var(--mid-y) + 24px - var(--top-room)));
+      grid-template-rows:
+        var(--top-room) minmax(0, var(--piles-h)) minmax(max-content, 1fr)
+        auto;
       grid-template-areas: '.' 'center' 'status' 'hand';
       gap: 8px;
       padding: 0 12px 6px;
@@ -1016,7 +1037,18 @@
 
     /* The piles' box spans the table, so only the piles themselves take a press meant for a seat. */
     .table-center {
+      align-items: flex-end;
       pointer-events: none;
+    }
+
+    /* Your card in front lies in the room beside the hand, as the log does on the other side. */
+    .your-place:has(.seat-front) {
+      padding-inline: 0;
+    }
+
+    /* Down beside your name, clear of the lowest seats on a short screen. */
+    .your-cards > .seat-front {
+      bottom: -16px;
     }
 
     .table-center > * {
@@ -1117,13 +1149,14 @@
 
     .play-status {
       grid-area: status;
+      align-self: start;
       justify-self: center;
       width: min(100%, var(--ask-w));
       max-height: 38cqh;
       min-height: 0;
     }
 
-    /* A question that waits on you stays in view: the enlarged card moves to its left. */
+    /* A question with an answer to press keeps to a column, its lines short. */
     .table-surface:has(.window-panel, .play-prompt:not([data-kind='pick'])) {
       --ask-w: min(var(--status-w), 25rem);
     }
@@ -1131,15 +1164,8 @@
     /* The card under the pointer rises less then, since at its full lift it covers the buttons. */
     .table-surface:has(.window-panel, .play-prompt, .choice-panel)
       .hand
-      > button.card:is(:hover, :focus-visible):not(:disabled, .card-dragging) {
+      > button.card:is(.card-raised, :focus-visible):not(:disabled, .card-dragging) {
       transform: translateY(-8%) scale(1.06);
-    }
-
-    .table-surface:has(.window-panel, .play-prompt, .choice-panel) .hand-detail {
-      --detail-w: min(var(--card-w-large), calc(34dvh / var(--card-ratio)));
-      right: calc(50% + min(var(--ask-w) / 2 + 8px, 50cqw - 8px - var(--detail-w)));
-      left: auto;
-      translate: none;
     }
 
     .play-status > .choice-panel,
@@ -1179,7 +1205,7 @@
 
     /* While you pick from other cards, or the game is over, your own hand steps back. */
     .table-surface:has(.choice-panel[data-mine], .over-panel) {
-      --foot: calc(58px * 1.7 + 34px);
+      --foot: calc(58px * 1.7 + 37px);
     }
 
     .table-surface:has(.choice-panel[data-mine], .over-panel) .table-hand {

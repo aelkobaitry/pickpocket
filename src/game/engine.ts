@@ -145,7 +145,7 @@ export function advance(state: GameState, now: number): GameState {
     } else if (phase.kind === 'play') {
       // A seat that let a whole turn run out is played fast until its player is heard from again.
       draft.seats[draft.turn.seat].away = true
-      autoPlay(draft, phase.deadline, true)
+      autoPlay(draft, phase.deadline)
     } else if (phase.kind === 'window') closeWindow(draft, phase, phase.deadline)
     else {
       markMissedOwnPicks(draft, phase)
@@ -158,7 +158,7 @@ export function advance(state: GameState, now: number): GameState {
 // Clearing kittyAt first is what makes each move happen once, whoever's request gets here first.
 function moveKitties(draft: GameState, phase: TimedPhase, at: number): void {
   delete phase.kittyAt
-  if (phase.kind === 'play') autoPlay(draft, at, false)
+  if (phase.kind === 'play') kittyPlay(draft, at)
   else if (phase.kind === 'window') answerForKitties(draft, phase, at)
   else {
     for (const [i, choice] of phase.choices.entries()) {
@@ -489,11 +489,39 @@ function waitsOnlyOnAway(state: GameState, phase: ChoicePhase): boolean {
     .every((c) => seatById(state, c.seat).away)
 }
 
-function autoPlay(draft: GameState, openedAt: number, timedOut: boolean): void {
-  const seat = draft.seats[draft.turn.seat]
+// A turn that ran out: any card in the hand, by itself.
+function autoPlay(draft: GameState, openedAt: number): void {
+  playAtRandom(draft, drawOne(draft, draft.seats[draft.turn.seat].hand), openedAt, true)
+}
+
+// The owner's rule: a kitty plays a Dual Wield with another card, never alone while it has a choice.
+function kittyPlay(draft: GameState, at: number): void {
+  const { hand } = draft.seats[draft.turn.seat]
+  const card = drawOne(draft, hand)
+  const others = hand.filter((c) => !isDoubleCard(c.kind))
+  if (!isDoubleCard(card.kind) || others.length === 0) {
+    playAtRandom(draft, card, at, false)
+    return
+  }
+  const partners = others.filter((c) => canDouble(c.kind))
+  if (partners.length > 0) playAtRandom(draft, drawOne(draft, partners), at, false, card)
+  else playAtRandom(draft, drawOne(draft, others), at, false)
+}
+
+function drawOne(draft: GameState, cards: readonly Card[]): Card {
   let index: number
-  ;[index, draft.rng] = nextInt(draft.rng, seat.hand.length)
-  const card = seat.hand[index]
+  ;[index, draft.rng] = nextInt(draft.rng, cards.length)
+  return cards[index]
+}
+
+function playAtRandom(
+  draft: GameState,
+  card: Card,
+  openedAt: number,
+  auto: boolean,
+  wield?: Card,
+): void {
+  const seat = draft.seats[draft.turn.seat]
   const def = cardDef(card.kind)
   let target: string | undefined
   let second: string | undefined
@@ -509,7 +537,8 @@ function autoPlay(draft: GameState, openedAt: number, timedOut: boolean): void {
       }
     }
   }
-  playCard(draft, toPlayed(seat.id, card, target, second), openedAt, timedOut)
+  const played = toPlayed(seat.id, card, target, second)
+  playCard(draft, wield ? { ...played, with: wield } : played, openedAt, auto)
 }
 
 function playCard(draft: GameState, played: Played, openedAt: number, auto: boolean): void {

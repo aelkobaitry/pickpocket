@@ -51,7 +51,8 @@ The owner's rules for the bots (Dec 24):
 - They play a random card and make random picks, 10 seconds into a 1 or 2 minute timer and halfway through a shorter one.
 - A kitty hit by a card may use its Decoy Trap or Counterattack, half the time.
 
-Built in without a ruling: a kitty always uses an optional extra play, and never pairs a Dual Wield with another card.
+- A kitty plays a Dual Wield with another card, picked at random. If nothing it holds can go with it, it plays another card instead, and the Dual Wield alone only when it holds nothing else.
+- A kitty always uses an optional extra play, such as No Retreat's second one, while it has a card.
 
 ## Deprecated cards (switched off)
 

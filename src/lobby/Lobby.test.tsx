@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import App from '../App'
 import type { PersonView, RoomView, Status } from '../live/index.js'
 import { fakeDeps, fakeGame, fakeView } from '../test/fakeRoom'
-import { lobbyPlaces } from './lobbyPlaces'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -77,17 +76,43 @@ describe('lobby', () => {
     act(() => t.room.push(room(seated(3), 'Owl')))
     expect(screen.getByRole('heading', { name: 'Lobby: 3 of 6 are here' })).toBeInTheDocument()
     const rows = within(screen.getByRole('list', { name: 'Seated' })).getAllByRole('listitem')
-    // Cat plays after Owl, so sits on Owl's left.
+    // Cat sat down after Owl, so sits on Owl's left, and Fox before, so on the right.
     expect(rows.map((row) => row.style.getPropertyValue('--place'))).toEqual([
-      'right-up',
+      'right',
       'you',
-      'left-up',
+      'left',
     ])
     expect(document.querySelectorAll('.lobby-empty')).toHaveLength(3)
   })
 
-  test('spreads any number of others evenly', () => {
-    for (const n of [0, 1, 2, 3, 4, 5]) expect(new Set(lobbyPlaces(n)).size).toBe(n)
+  test('fills up clockwise from the host, and nobody seated moves when someone joins', () => {
+    const t = setup()
+    const placesNow = () =>
+      within(screen.getByRole('list', { name: 'Seated' }))
+        .getAllByRole('listitem')
+        .map((row) => row.style.getPropertyValue('--place'))
+    const clockwise = ['you', 'left', 'left-up', 'up', 'right-up', 'right']
+    let version = 0
+    for (const [mine, me] of NAMES.slice(0, 6).entries()) {
+      // What each sees from the moment they sit down, for the host (first) and every guest.
+      const seen = [...clockwise.slice(6 - mine), ...clockwise.slice(0, 6 - mine)]
+      for (let count = mine + 1; count <= 6; count++) {
+        act(() => t.room.push(room(seated(count), me, { version: ++version })))
+        expect(placesNow()).toEqual(seen.slice(0, count))
+        expect(document.querySelectorAll('.lobby-empty')).toHaveLength(6 - count)
+      }
+    }
+  })
+
+  test('when someone leaves, only those who sat down after them move, one place each', () => {
+    const t = setup()
+    const placeOf = (name: string) =>
+      screen.getByText(name).closest('li')!.style.getPropertyValue('--place')
+    act(() => t.room.push(room(seated(5), 'Fox')))
+    expect(['Owl', 'Cat', 'Elk', 'Yak'].map(placeOf)).toEqual(['left', 'left-up', 'up', 'right-up'])
+    const rest = seated(5).filter((p) => p.nickname !== 'Cat')
+    act(() => t.room.push(room(rest, 'Fox', { version: 2 })))
+    expect(['Owl', 'Elk', 'Yak'].map(placeOf)).toEqual(['left', 'left-up', 'up'])
   })
 
   test('the host alone sees Start disabled and why', () => {

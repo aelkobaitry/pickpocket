@@ -264,6 +264,8 @@ export async function settled(page: Page): Promise<void> {
 
 // The violet light that marks cards, as computed styles write it.
 const GLOW = '158, 92, 255'
+// Your own Giant Shield's blue.
+const SHIELD_GLOW = '79, 160, 255'
 
 const FRAME_MS = 200
 const loopMs = (script: MotionScript) =>
@@ -539,8 +541,9 @@ function frontPage({ ring }: { ring: boolean }): string[] {
   )
   for (const card of [...document.querySelectorAll('.seat-front-card')].filter(shown)) {
     const box = card.getBoundingClientRect()
-    // Yours lies under the piles, or beside them on a phone on its side.
-    const seat = card.closest('.seat') ?? card.closest('.table-center')
+    // Yours lies beside your hand, in room of its own.
+    const mine = card.closest('.your-place')
+    const seat = card.closest('.seat') ?? mine
     const who = seat?.querySelector('.seat-name')?.textContent ?? 'your'
     if (!seat) {
       problems.push(`a card in front ${place(box)} has no seat`)
@@ -548,10 +551,11 @@ function frontPage({ ring }: { ring: boolean }): string[] {
     }
     const s = seat.getBoundingClientRect()
     if (
-      box.left < s.left - 1 ||
-      box.top < s.top - 1 ||
-      box.right > s.right + 1 ||
-      box.bottom > s.bottom + 1
+      !mine &&
+      (box.left < s.left - 1 ||
+        box.top < s.top - 1 ||
+        box.right > s.right + 1 ||
+        box.bottom > s.bottom + 1)
     ) {
       problems.push(`${who} card in front ${place(box)} spills out of its seat ${place(s)}`)
     }
@@ -565,6 +569,11 @@ function frontPage({ ring }: { ring: boolean }): string[] {
       if (x > 1 && y > 1) {
         problems.push(`${who} card in front ${place(box)} overlaps ${selector} ${place(q)}`)
       }
+    }
+    const inHand = document.querySelector<HTMLElement>('.hand > .card')?.offsetWidth ?? 0
+    const width = (card as HTMLElement).offsetWidth
+    if (mine && width < inHand - 1) {
+      problems.push(`your card in front is ${width}px wide, not ${inHand}px`)
     }
     const fan = seat.querySelector('.fan')
     const piles = document.querySelector('.table-center')
@@ -704,6 +713,15 @@ function facePage(): string[] {
       problems.push(`${label}: no name`)
       continue
     }
+    const rarity = card.querySelector<HTMLElement>('.card-rarity')
+    const at = card.getBoundingClientRect()
+    const tier = rarity?.getBoundingClientRect()
+    if (card.dataset.rarity && (!tier || tier.width < at.width * 0.2)) {
+      problems.push(`${label}: doesn't show its rarity`)
+    }
+    if (rarity && rarity.offsetWidth > card.clientWidth) {
+      problems.push(`${label}: its rarity runs off the card`)
+    }
     const nameFoot = name.offsetTop + name.offsetHeight
     if (name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1) {
       problems.push(`${label}: name cut off`)
@@ -720,7 +738,7 @@ function facePage(): string[] {
       problems.push(`${label}: rules hidden`)
       continue
     }
-    const small = card.clientWidth < 120 && card.dataset.size !== 'large'
+    const small = card.dataset.size !== 'large'
     if (!small && text.scrollHeight > text.clientHeight + 1) {
       problems.push(`${label}: rules cut off, ${text.scrollHeight}px in ${text.clientHeight}px`)
     }
@@ -937,7 +955,7 @@ export async function rulesFit(page: Page, size: Size) {
 }
 
 // Runs in the page, like auditPage.
-function marksPage({ phone, turn, shielded, glow }: MarksArgs): string[] {
+function marksPage({ phone, turn, shielded, glow, yourGlow }: MarksArgs): string[] {
   const problems: string[] = []
   const shown = (el: Element) => {
     const box = el.getBoundingClientRect()
@@ -1002,7 +1020,8 @@ function marksPage({ phone, turn, shielded, glow }: MarksArgs): string[] {
   const fronts = [...document.querySelectorAll('.seat-front-card')]
   if (phone && fronts.some(shown)) problems.push('a phone shows a card in front of a seat')
   for (const card of phone ? [] : fronts.filter(shown)) {
-    if (!getComputedStyle(card).boxShadow.includes(glow)) {
+    const want = card.closest('.your-place') ? yourGlow : glow
+    if (!getComputedStyle(card).boxShadow.includes(want)) {
       problems.push(`a card in front ${place(card.getBoundingClientRect())} doesn't glow`)
     }
   }
@@ -1028,6 +1047,7 @@ export interface MarksArgs {
   turn: boolean
   shielded: number
   glow: string
+  yourGlow: string
 }
 
 // A phone's layouts: under 600px across, or on its side.
@@ -1039,12 +1059,13 @@ export const phoneLayout = (size: Size) =>
 export async function seatMarks(
   page: Page,
   size: Size,
-  marks: Omit<MarksArgs, 'phone' | 'glow'>,
+  marks: Omit<MarksArgs, 'phone' | 'glow' | 'yourGlow'>,
 ): Promise<string[]> {
   const problems = await page.evaluate(marksPage, {
     ...marks,
     phone: phoneLayout(size),
     glow: GLOW,
+    yourGlow: SHIELD_GLOW,
   })
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
@@ -1089,6 +1110,71 @@ function logPage(): string[] {
 export async function logClear(page: Page, size: Size): Promise<string[]> {
   const problems = await page.evaluate(logPage)
   return problems.map((problem) => `${size.name}: ${problem}`)
+}
+
+// Runs in the page, like auditPage.
+function statusPage(): string[] {
+  const problems: string[] = []
+  const round = (n: number) => Math.round(n)
+  const status = document.querySelector('.play-status')!.getBoundingClientRect()
+  const [draw, discard] = [...document.querySelectorAll('.pile')].map((pile) =>
+    pile.getBoundingClientRect(),
+  )
+  const gap = status.top - Math.max(draw.bottom, discard.bottom)
+  if (gap < 0 || gap > 16) problems.push(`the status starts ${round(gap)}px under the piles`)
+  const off = (status.left + status.right) / 2 - (draw.left + discard.right) / 2
+  if (Math.abs(off) > 2) problems.push(`the status is ${round(off)}px off the piles`)
+  return problems
+}
+
+// On a computer whose turn it is, with its time, stands right under the two piles.
+export async function statusUnderPiles(page: Page, size: Size): Promise<string[]> {
+  const problems = await page.evaluate(statusPage)
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}
+
+// Runs in the page, like auditPage. Each flying card's words, against the same card lying still at
+// the size of one in a computer's hand: how big they are for its width, and where the lines break.
+function flightPage(): { flying: number; problems: string[] } {
+  const problems: string[] = []
+  const faces = [...document.querySelectorAll<HTMLElement>('.motion-face')]
+  const read = (card: HTMLElement) => {
+    const { width, borderLeftWidth, borderRightWidth } = getComputedStyle(card)
+    const inside = [width, borderLeftWidth, borderRightWidth].map(Number.parseFloat)
+    const across = inside[0] - inside[1] - inside[2]
+    return ['.card-name', '.card-text', '.card-rarity'].map((selector) => {
+      const el = card.querySelector<HTMLElement>(selector)!
+      const style = getComputedStyle(el)
+      const words = document.createRange()
+      words.selectNodeContents(el)
+      // One box per line of words, however the card is turned or scaled.
+      const lines = words.getClientRects().length
+      return { selector, share: Number.parseFloat(style.fontSize) / across, lines }
+    })
+  }
+  for (const face of faces) {
+    const still = face.cloneNode(true) as HTMLElement
+    still.classList.remove('motion-face')
+    still.removeAttribute('style')
+    Object.assign(still.style, { position: 'fixed', top: '0', left: '0', visibility: 'hidden' })
+    still.style.setProperty('--w', '92px')
+    document.querySelector('.table-surface')!.append(still)
+    const [now, rest] = [read(face), read(still)]
+    still.remove()
+    for (const [i, line] of now.entries()) {
+      const { share, lines } = rest[i]
+      if (line.lines !== lines || Math.abs(line.share / share - 1) > 0.02) {
+        const said = [line, rest[i]].map((s) => `${s.share.toFixed(3)} in ${s.lines} lines`)
+        problems.push(`${face.dataset.kind}'s ${line.selector} flies at ${said.join(', not ')}`)
+      }
+    }
+  }
+  return { flying: faces.length, problems }
+}
+
+export async function flightText(page: Page, size: Size) {
+  const { flying, problems } = await page.evaluate(flightPage)
+  return { flying, problems: problems.map((problem) => `${size.name}: ${problem}`) }
 }
 
 // Runs in the page, like auditPage.

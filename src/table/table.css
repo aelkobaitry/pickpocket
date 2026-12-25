@@ -12,6 +12,8 @@
   container-type: inline-size;
   user-select: none;
   -webkit-user-select: none;
+  /* Letters keep their exact proportions at any size, so lines break in the same places. */
+  text-rendering: geometricPrecision;
 }
 
 .card[data-size='small'] {
@@ -122,29 +124,31 @@
   font-size: max(9px, 17cqi);
 }
 
-.card[data-size='small'] .card-glyph,
-.card[data-size='small'] .card-rarity {
+.card[data-size='small'] .card-glyph {
   display: none;
 }
 
-@container (min-width: 120px) {
-  .card-name {
-    margin-top: 4cqi;
-    font-size: 11cqi;
-  }
-
-  .card-glyph {
-    flex: none;
-    font-size: 18cqi;
-  }
-
-  .card-text {
-    display: block;
-  }
+.card[data-size='small'] .card-rarity {
+  font-size: 8cqi;
 }
 
-/* Under 120px the type is bigger for its size so names stay legible; pointing at or tapping a
-   card shows its rules whole. */
+.card[data-size='large'] .card-name {
+  margin-top: 4cqi;
+  font-size: 11cqi;
+}
+
+.card[data-size='large'] .card-glyph {
+  flex: none;
+  font-size: 18cqi;
+}
+
+.card[data-size='large'] .card-text {
+  display: block;
+}
+
+/* Only an enlarged card has room for the slides' type. Any other is set bigger for its size, so its
+   name stays legible, and pointing at or tapping it shows its rules whole. That goes by data-size and
+   never by width, so a card flying between two sizes keeps the same type and line breaks. */
 
 .card-face[data-art] {
   --tier-hi: var(--card);
@@ -360,52 +364,65 @@
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.85);
 }
 
-/* cqi sizes make a name wrap the same on a seat's tiny card as in a phone's hand. An enlarged
-   card keeps the slides' type even when short of room. */
-@container (width < 120px) {
-  .card-face[data-art]:not([data-size='large']) .card-name {
-    margin-top: 3cqi;
-    font-size: 11.5cqi;
-    line-height: 1.06;
-  }
+/* cqi sizes make a name wrap the same at every size. An enlarged card keeps the slides' type even
+   when short of room. */
+.card-face[data-art]:not([data-size='large']) .card-name {
+  margin-top: 5.2cqi;
+  font-size: 11.5cqi;
+  line-height: 1.06;
+}
 
-  .card-face[data-art]:not([data-size='large']) .card-name[data-fit='long'] {
-    font-size: 10.8cqi;
-  }
+.card-face[data-art]:not([data-size='large']) .card-name[data-fit='long'] {
+  font-size: 10.8cqi;
+}
 
-  .card-face[data-art]:not([data-size='large']) .card-rarity {
-    display: none;
-  }
+/* On the art's edge like an enlarged card's, but set bigger, since the smallest are 30px wide. */
+.card-face[data-art]:not([data-size='large']) .card-rarity {
+  padding: 0.4cqi 3cqi;
+  font-size: 9cqi;
+  letter-spacing: 0.06em;
+}
 
-  .card-face[data-art]:not([data-size='large']) .card-text,
-  .card-face[data-art]:not([data-size='large']) .card-text[data-fit] {
-    margin: 1.2cqi 3.5cqi 3cqi;
-    font-size: 9cqi;
-    line-height: 1.16;
-    -webkit-mask-image: linear-gradient(#000 calc(100% - 0.9em), transparent);
-    mask-image: linear-gradient(#000 calc(100% - 0.9em), transparent);
-  }
+.card-face[data-art='card']:not([data-size='large']) .card-rarity {
+  translate: -50% -62%;
+}
 
-  .card-face[data-art='full']:not([data-size='large']) .card-name {
-    padding: 4cqi 4cqi 10cqi;
-  }
+.card-face[data-art='full']:not([data-size='large']) .card-rarity {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  translate: -50% -65%;
+}
 
-  /* The dark band sits on the art, so the fade takes only the words. */
-  .card-face[data-art='full']:not([data-size='large']) .card-art::after {
-    content: '';
-    position: absolute;
-    inset: 44% 0 0;
-    background: linear-gradient(rgb(14 8 3 / 0), rgb(14 8 3 / 0.86) 8cqi);
-  }
+.card-face[data-art]:not([data-size='large']) .card-text,
+.card-face[data-art]:not([data-size='large']) .card-text[data-fit] {
+  margin: 1.2cqi 3.5cqi 3cqi;
+  font-size: 9cqi;
+  line-height: 1.16;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 0.9em), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 0.9em), transparent);
+}
 
-  .card-face[data-art='full']:not([data-size='large']) .card-text,
-  .card-face[data-art='full']:not([data-size='large']) .card-text[data-fit] {
-    position: absolute;
-    inset: 50% 0 0;
-    margin: 0;
-    padding: 2cqi 5cqi 3cqi;
-    background: none;
-  }
+.card-face[data-art='full']:not([data-size='large']) .card-name {
+  padding: 4cqi 4cqi 10cqi;
+}
+
+/* The dark band sits on the art, so the fade takes only the words. */
+.card-face[data-art='full']:not([data-size='large']) .card-art::after {
+  content: '';
+  position: absolute;
+  inset: 44% 0 0;
+  background: linear-gradient(rgb(14 8 3 / 0), rgb(14 8 3 / 0.86) 8cqi);
+}
+
+.card-face[data-art='full']:not([data-size='large']) .card-text,
+.card-face[data-art='full']:not([data-size='large']) .card-text[data-fit] {
+  position: absolute;
+  inset: 50% 0 0;
+  margin: 0;
+  padding: 5.5cqi 5cqi 3cqi;
+  background: none;
 }
 
 /* The back from the slides; the stripes show until it loads. */
@@ -686,46 +703,64 @@ button.card:focus-visible {
   --w: max(44px, var(--card-w));
 }
 
-/* A narrow screen enlarges a card over everything; tapping it again, or anywhere else, shrinks it. */
-.discard-detail {
-  position: fixed;
-  inset: 0;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  background: rgb(10 6 2 / 0.6);
-  pointer-events: none;
-  animation: discard-fade 0.12s ease-out;
-}
-
-.discard-detail:not([data-shown]) {
+.discard-hint-touch {
   display: none;
 }
 
-.discard-detail[data-picked] {
-  pointer-events: auto;
-  cursor: pointer;
+/* The enlarged card has a place of its own beside the others, kept while no card shows in it, so
+   the cards never move under the pointer. */
+.discard-detail {
+  flex: none;
+  align-self: start;
+  pointer-events: none;
 }
 
 .discard-detail > .card {
-  --w: min(var(--card-w-large), 80vw, calc((100dvh - 32px) / var(--card-ratio)));
+  --w: min(var(--card-w-large), 38vw, max(44px, calc((100dvh - 140px) / var(--card-ratio))));
   filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.45));
 }
 
-/* With room, the enlarged card sits beside the others so it never covers the one pointed at. */
-@media (min-width: 700px) and (min-height: 500px) {
-  .discard-detail,
-  .discard-detail:not([data-shown]) {
-    position: static;
-    display: block;
-    flex: none;
-    align-self: start;
-    background: none;
-    animation: none;
+.discard-detail > .card-empty {
+  display: block;
+}
+
+@media (pointer: coarse) {
+  .discard-hint-touch {
+    display: inline;
+  }
+
+  .discard-hint-mouse {
+    display: none;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .discard-cards > .card {
+    cursor: default;
+  }
+}
+
+/* A phone has no room for that, so a tapped card shows over everything; tapping it again, or
+   anywhere else, shrinks it. */
+@media (pointer: coarse) and (max-width: 699px), (pointer: coarse) and (max-height: 499px) {
+  .discard-detail {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    background: rgb(10 6 2 / 0.6);
+    pointer-events: auto;
+    cursor: pointer;
+    animation: discard-fade 0.12s ease-out;
+  }
+
+  .discard-detail:not([data-picked]) {
+    display: none;
   }
 
   .discard-detail > .card {
-    --w: min(var(--card-w-large), calc((100dvh - 140px) / var(--card-ratio)));
+    --w: min(var(--card-w-large), 80vw, calc((100dvh - 32px) / var(--card-ratio)));
   }
 }
 
@@ -878,10 +913,9 @@ button.card:focus-visible {
   margin-inline-start: calc(var(--w) * -0.6);
 }
 
-/* Seat.tsx and Table.tsx set --front-n. With the margins above, the first card takes 1.1
+/* Seat.tsx sets --front-n. With the margins above, the first card takes 1.1
    widths and each one after it 0.45. */
-.seat[data-front],
-.table-center {
+.seat[data-front] {
   --front-span: calc(var(--front-w) * (1.1 + 0.45 * (var(--front-n, 1) - 1)));
 }
 
@@ -891,18 +925,6 @@ button.card:focus-visible {
 
 .table-surface {
   --front-w: calc(var(--card-w-small) * 0.65);
-}
-
-/* Room under the piles for your own card in front, so the piles shrink rather than cover it. */
-.table-center:has(> .seat-front) {
-  padding-bottom: calc(var(--front-w) * 1.5 + var(--gap));
-}
-
-.table-center > .seat-front {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  translate: -50% 0;
 }
 
 .seat[data-turn] {
@@ -1056,6 +1078,21 @@ button.card:focus-visible {
     );
   }
 
+  /* The end cards' corners reach just below the row; pointing there keeps the hand open too. */
+  .hand {
+    position: relative;
+  }
+
+  .hand::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 calc(var(--card-w) * -0.15);
+  }
+
+  .hand:has(> .card-raised) {
+    cursor: pointer;
+  }
+
   .hand:hover > * + * {
     margin-inline-start: clamp(calc(var(--w) * (var(--peek) - 1)), var(--fit), 10px);
   }
@@ -1084,7 +1121,7 @@ button.card:focus-visible {
     rotate: calc((var(--i) - (var(--n) - 1) / 2) * var(--fan-step));
   }
 
-  .hand > button.card:not(:disabled):hover,
+  .hand > button.card.card-raised:not(:disabled),
   .hand > button.card:focus-visible {
     z-index: 1;
     transform: translateY(-22%) scale(1.2);
@@ -1124,7 +1161,8 @@ button.card:focus-visible {
   position: relative;
 }
 
-/* The enlarged card floats over the middle of the table, above your hand. */
+/* The enlarged card always floats over the middle of the table, above your hand, whatever it covers:
+   a press goes through it, and it goes when the pointer leaves the hand. */
 .hand-detail {
   position: absolute;
   bottom: calc(100% - var(--card-w) * 0.2);
@@ -1146,7 +1184,8 @@ button.card:focus-visible {
   gap: 4px;
 }
 
-.your-place > .player-hand {
+.your-cards {
+  position: relative;
   align-self: stretch;
 }
 
@@ -1185,6 +1224,7 @@ button.card:focus-visible {
 .hand-empty {
   margin: 0;
   padding: calc(var(--card-w) * 0.5) 0;
+  text-align: center;
   font-weight: 600;
   color: var(--on-felt-soft);
 }
@@ -1444,7 +1484,6 @@ button.card:focus-visible {
   }
 
   .table-surface {
-    --front-w: var(--card-w-small);
     grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
@@ -1507,19 +1546,6 @@ button.card:focus-visible {
     max-width: calc(8.5rem + var(--front-room));
   }
 
-  /* The piles here have room across but none to spare below. */
-  .table-center:has(> .seat-front) {
-    padding-bottom: 0;
-    padding-left: calc(var(--front-span) + var(--gap));
-  }
-
-  .table-center > .seat-front {
-    top: 50%;
-    bottom: auto;
-    left: 0;
-    translate: 0 -50%;
-  }
-
   /* Every seat sits above the piles here. */
   .seats-left .fan,
   .seats-right .fan {
@@ -1572,16 +1598,67 @@ button.card:focus-visible {
   .seat[data-front] {
     --front-room: 0px;
   }
+}
 
-  .table-center:has(> .seat-front) {
-    padding: 0;
+/* Your own lies left of your hand, as big as the cards in it, past where the end card reaches when
+   the hand fans out. Table.tsx sets --front-n and --hand-n. */
+.your-cards > .seat-front {
+  --front-w: var(--card-w);
+  --front-tilt: -4deg;
+  --fanned: calc(max(3, var(--hand-n)) * (var(--card-w) + 10px) / 2 + var(--card-w) * 0.35);
+  position: absolute;
+  right: calc(50% + min(50%, var(--fanned)) + 14px);
+  bottom: 0;
+  z-index: 0;
+}
+
+/* The hand gives way to it, on both sides so it stays in the middle. look.css has room to spare
+   beside the hand on a computer. */
+@media (min-width: 600px) and (min-height: 501px), (min-width: 600px) and (orientation: portrait) {
+  .your-place:has(.seat-front) {
+    padding-inline: calc(var(--card-w) * (1.1 + 0.45 * (var(--front-n) - 1)) + 14px);
   }
 }
 
-/* A computer shows it, with a soft gold glow. */
-.seat-front > .card.card-face {
+/* Yours glows in the force field's blue, over a slow aura of the same light. */
+.your-cards > .seat-front > .card.card-face {
   box-shadow:
-    0 0 0 1px rgb(242 199 92 / 0.55),
-    0 0 10px 2px rgb(242 199 92 / 0.45),
+    0 0 0 1.5px rgb(var(--field-light) / 0.9),
+    0 0 14px 3px rgb(var(--field) / 0.75),
+    0 0 30px 8px rgb(var(--field-deep) / 0.6),
     0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+.your-cards > .seat-front::before {
+  content: '';
+  position: absolute;
+  inset: -32% -45%;
+  border-radius: 50%;
+  z-index: -1;
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--field) / 0.6),
+    rgb(var(--field-deep) / 0.32) 55%,
+    rgb(var(--field-deep) / 0)
+  );
+  opacity: 0.85;
+  pointer-events: none;
+  animation: shield-aura 2.6s ease-in-out infinite alternate;
+}
+
+.your-cards > .seat-front:has(> .card-arriving)::before {
+  opacity: 0;
+  animation: none;
+}
+
+@keyframes shield-aura {
+  from {
+    opacity: 0.55;
+    transform: scale(0.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1.05);
+  }
 }

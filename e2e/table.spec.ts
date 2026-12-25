@@ -111,8 +111,16 @@ test('every player sees the table and their own hand, and a latecomer watches', 
     await expect(detail).toContainText(text)
     await screenshot(page, testInfo, 'table-card-enlarged')
 
+    const surface = page.locator('.table-surface')
+    const before = await surface.boundingBox()
+    await expect(page.locator('.table-spectators')).toHaveCount(0)
     const late = await another()
     await join(late, names[3])
+    for (const seer of [page, late]) {
+      await expect(seer.locator('.table-spectators')).toHaveText('Spectators: 1', SOON)
+    }
+    expect(await surface.boundingBox()).toEqual(before)
+    await screenshot(page, testInfo, 'table-spectators')
     await expect(late.getByText('A game is on. You’re in for the next one.')).toBeVisible(SOON)
     await expect(late.getByRole('group', { name: 'Your hand' })).toHaveCount(0)
     await expect(late.locator('.seat')).toHaveCount(3)

@@ -9,14 +9,12 @@ export function hereText({ seated }: LobbySummary): string {
 // Clockwise from your left, as look.css names its places.
 export const LOBBY_RING = ['left', 'left-up', 'up', 'right-up', 'right'] as const
 
-type LobbyPlace = (typeof LOBBY_RING)[number]
+export type LobbyPlace = 'you' | (typeof LOBBY_RING)[number]
 
-// Where the others sit, in play order, spread as the game spreads them.
-export function lobbyPlaces(others: number): readonly LobbyPlace[] {
-  if (others <= 0) return []
-  if (others === 1) return ['up']
-  if (others === 2) return ['left-up', 'right-up']
-  if (others === 3) return ['left', 'up', 'right']
-  if (others === 4) return ['left', 'left-up', 'right-up', 'right']
-  return LOBBY_RING
+// Where the i-th person to sit down shows to someone who sat down `mine`-th. The lobby's circle always
+// has all its places, so it fills clockwise from the host and a newcomer moves nobody; only the game
+// spreads its players evenly.
+export function lobbyPlace(i: number, mine: number): LobbyPlace {
+  const step = (((i - mine) % MAX_SEATS) + MAX_SEATS) % MAX_SEATS
+  return step === 0 ? 'you' : LOBBY_RING[step - 1]
 }

@@ -141,6 +141,29 @@ test('someone waiting sees the table from the first seat, with no hand', () => {
   expect(screen.getByRole('button', { name: 'Leave' })).toBeInTheDocument()
 })
 
+test('the table says how many are watching, and nothing when nobody is', () => {
+  const t = setup()
+  const players = NAMES.slice(0, 3).map((n) => person(n))
+  const game = fakeGame(['fox', 'owl', 'cat'], 'owl')
+  act(() => t.room.push(room('Owl', game, players)))
+  expect(screen.queryByText(/^Spectators/)).not.toBeInTheDocument()
+  act(() => t.room.push(room('Owl', game, [...players, person('Elk', 'waiting')])))
+  expect(screen.getByText('Spectators: 1')).toBeInTheDocument()
+  act(() =>
+    t.room.push(
+      room('Owl', game, [
+        ...players.slice(0, 2),
+        person('Cat', 'left'),
+        person('Elk', 'waiting'),
+        person('Yak', 'watching'),
+      ]),
+    ),
+  )
+  expect(screen.getByText('Spectators: 2')).toBeInTheDocument()
+  act(() => t.room.push(room('Owl', game, players)))
+  expect(screen.queryByText(/^Spectators/)).not.toBeInTheDocument()
+})
+
 describe('playing a card', () => {
   const card = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) })
   const targets = () => [...document.querySelectorAll<HTMLElement>('.seat-target')]
@@ -440,6 +463,7 @@ describe('playing a card', () => {
     act(() => t.room.push(myTurn({ phase: optional })))
     expect(screen.getByText('Your turn · one more play')).toBeInTheDocument()
     expect(screen.getByText(/^You may play another card, or end your turn\./)).toBeInTheDocument()
+    expect(screen.queryByText('Click a card to play it.')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'End turn' }))
     expect(sent(t)).toEqual([{ action: { type: 'endTurn' } }])
     expect(screen.queryByRole('button', { name: 'End turn' })).not.toBeInTheDocument()
@@ -514,8 +538,8 @@ describe('the cancel window', () => {
     expect(timer).toHaveTextContent('0:05')
     expect(alibiButton()).toHaveAccessibleName(`Play ${C} to cancel Fox’s Burgle`)
     expect(alibiButton()).toBeEnabled()
-    // The turn timer stays paused while the window runs.
-    expect(screen.getByRole('timer', { name: 'Turn timer paused' })).toBeInTheDocument()
+    // The turn's own timer has stopped, and says nothing.
+    expect(screen.getAllByRole('timer')).toEqual([timer])
   })
 
   test('after one cancel the card shows as cancelled, and the cancel can be cancelled', () => {
@@ -1181,17 +1205,27 @@ describe('turn timer', () => {
     expect(document.querySelector('.turn-aura')).not.toHaveAttribute('data-on')
   })
 
-  test('shows paused while a window is open', () => {
+  test('only the window counts down while one is open, for players and watchers', () => {
     const t = setup()
     const played = { seat: 'fox', card: { id: 'c9', kind: 'giant-shield' } }
-    act(() =>
-      t.room.push(at({ phase: { kind: 'window', played, alibis: [], deadline: 1234 + 5_000 } })),
-    )
-    expect(screen.getByRole('timer', { name: 'Turn timer paused' })).toHaveTextContent('Paused')
+    const phase = { kind: 'window' as const, played, alibis: [], deadline: 1234 + 5_000 }
+    act(() => t.room.push(at({ phase })))
+    const only = () => {
+      expect(screen.getAllByRole('timer')).toHaveLength(1)
+      expect(
+        within(document.querySelector<HTMLElement>('.window-panel')!).getByRole('timer'),
+      ).toHaveTextContent('0:05')
+      expect(document.body).not.toHaveTextContent(/paused/i)
+    }
+    only()
     // Still your turn, so the glow stays, and the header says so while the window has its place.
     expect(document.querySelector('.table-turn')).toHaveTextContent('Your turn')
     expect(document.querySelector('.status-title')).toBeNull()
     expect(document.querySelector('.turn-aura')).toHaveAttribute('data-on')
+    const people = [...NAMES.slice(0, 3).map((n) => person(n)), person('Pig', 'watching')]
+    const watched = room('Pig', fakeGame(['fox', 'owl', 'cat'], null, { phase }), people)
+    act(() => t.room.push({ ...watched, version: 4 }))
+    only()
   })
 })
 

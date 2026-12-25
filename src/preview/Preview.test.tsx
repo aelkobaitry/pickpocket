@@ -128,9 +128,9 @@ test.each([
   expect(document.querySelectorAll('.seat-front-card[data-effect="shield"]')).toHaveLength(shields)
   expect(screen.getByRole('group', { name: /^Wren, 7 cards, .*Giant Shield/ })).toBeInTheDocument()
   // You and Magpie lay two, and the room around them counts both.
-  const center = document.querySelector<HTMLElement>('.table-center')!
-  expect(center.querySelectorAll('.seat-front-card')).toHaveLength(2)
-  expect(center.style.getPropertyValue('--front-n')).toBe('2')
+  const place = document.querySelector<HTMLElement>('.your-place')!
+  expect(place.querySelectorAll('.seat-front-card')).toHaveLength(2)
+  expect(place.style.getPropertyValue('--front-n')).toBe('2')
   const magpie = screen.getByRole('group', { name: /^Magpie, / })
   expect(magpie.querySelectorAll('.seat-front-card')).toHaveLength(2)
   expect(magpie.style.getPropertyValue('--front-n')).toBe('2')

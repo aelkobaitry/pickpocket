@@ -98,7 +98,10 @@ test('your drawn card keeps its place hidden until it lands, and the table still
   expect(layer.style.pointerEvents).toBe('none')
   // The flying card turns face up on the way, so it carries both faces.
   expect(layer.querySelector('.motion-back')).not.toBeNull()
-  expect(layer.querySelector('.motion-face')).toHaveAttribute('data-kind', 'raise-dead')
+  const face = layer.querySelector('.motion-face')!
+  expect(face).toHaveAttribute('data-kind', 'raise-dead')
+  // An enlarged card is set in other type, so its text would change as it leaves and as it lands.
+  expect(face).toHaveAttribute('data-size', 'normal')
 
   const arriving = document.querySelector('[data-card-id="new"]')!
   expect(arriving).toHaveClass('card-arriving')

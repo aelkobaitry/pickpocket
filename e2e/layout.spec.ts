@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { BrowserContext, Page, TestInfo } from '@playwright/test'
+import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import { previewView } from '../src/preview/previewGame.ts'
 import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
 import type { Size } from './layout.ts'
@@ -15,6 +15,7 @@ import {
   circle,
   discardViewerChecks,
   facesFit,
+  flightText,
   forceFields,
   frameByFrame,
   frontCards,
@@ -26,6 +27,7 @@ import {
   rulesFit,
   seatMarks,
   settled,
+  statusUnderPiles,
   tableChecks,
   tableShape,
 } from './layout.ts'
@@ -124,6 +126,21 @@ function logShown(mode: string): boolean {
   return !!previewView(mode)?.log.some((entry) => entry.type !== 'turn')
 }
 
+// The lowest point where a card in a fan shows, so the one a pointer finds under its neighbours.
+async function footOf(card: Locator): Promise<{ x: number; y: number }> {
+  const foot = await card.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    for (let y = box.bottom - 2; y > box.top; y--) {
+      for (let x = box.left + 2; x < box.right; x += 2) {
+        if (document.elementFromPoint(x, y)?.closest('.card') === el) return { x, y }
+      }
+    }
+    return null
+  })
+  if (!foot) throw new Error('the card shows nowhere')
+  return foot
+}
+
 // Everything a table state is held to at one size.
 async function checkTable(page: Page, mode: string, size: Size, touch: boolean): Promise<string[]> {
   const checks = tableChecks(seatsIn(mode), touch, inFrontOf(mode, size))
@@ -134,6 +151,7 @@ async function checkTable(page: Page, mode: string, size: Size, touch: boolean):
   } else {
     problems.push(...(await circle(page, size)))
     problems.push(...(await logClear(page, size)))
+    problems.push(...(await statusUnderPiles(page, size)))
   }
   problems.push(...(await frontCards(page, size)))
   problems.push(...(await seatMarks(page, size, marksOf(mode))))
@@ -155,7 +173,9 @@ async function watchMotion(page: Page, sizes: Size[], touch: boolean, testInfo: 
     await page.setViewportSize(size)
     let flying = 0
     await frameByFrame(page, '/previews/motion', MOTION_LOOP_MS, async (frame) => {
-      flying += await page.locator('.motion-card').count()
+      const text = await flightText(page, size)
+      flying += text.flying
+      problems.push(...text.problems)
       const checks = tableChecks(seatsIn('motion'), touch, 0)
       problems.push(...(await audit(page, size, checks, { moving: true })))
       problems.push(...(await motionClear(page, size)))
@@ -544,7 +564,14 @@ test.describe('on a phone', () => {
       await expect(start).toBeEnabled(SOON)
       await start.click()
 
-      const checks = tableChecks(players.length - 1)
+      const watcher = await another()
+      await watcher.goto('/')
+      await watcher.getByRole('textbox', { name: 'Your nickname' }).fill('Layout 4')
+      await watcher.getByRole('button', { name: 'Join the next game' }).click()
+      await expect(page.getByText('Spectators: 1')).toBeVisible(SOON)
+
+      const table = tableChecks(players.length - 1)
+      const checks = { ...table, required: [...table.required, '.table-spectators'] }
       const problems: string[] = []
       for (const size of PHONE_SIZES) {
         await page.setViewportSize(size)
@@ -556,7 +583,7 @@ test.describe('on a phone', () => {
 
         await page.getByRole('button', { name: 'Leave', exact: true }).click()
         await expect(page.getByRole('button', { name: 'Stay' })).toBeFocused()
-        problems.push(...(await audit(page, { ...size, name: `${size.name} leaving` }, checks)))
+        problems.push(...(await audit(page, { ...size, name: `${size.name} leaving` }, table)))
         await screenshot(page, testInfo, `layout-game-leave-${size.width}x${size.height}`)
       }
       expect(problems).toEqual([])
@@ -636,7 +663,6 @@ test.describe('on a desktop', () => {
         const panel = mode === 'pair' || mode === 'target' ? '.play-prompt' : '.window-panel'
         await expect(page.locator(panel)).toBeVisible()
         await settled(page)
-        const ask = await box(panel)
         const hand = await box('.player-hand .hand')
         let raised = 0
         // Across the hand by position, since the cards slide apart under the pointer.
@@ -644,7 +670,7 @@ test.describe('on a desktop', () => {
           await page.mouse.move(hand.x + hand.width * share, hand.y + hand.height * 0.6)
           const covered = await page.evaluate(async (from) => {
             const hand = document.querySelector('.player-hand .hand')!
-            const hovered = () => hand.querySelector('button.card:hover')
+            const hovered = () => hand.querySelector('button.card-raised')
             // Until the same card has stayed under the pointer, at rest, for three frames.
             let card = hovered()
             for (let calm = 0; calm < 3;) {
@@ -666,8 +692,6 @@ test.describe('on a desktop', () => {
           for (const name of covered) problems.push(`${size.name}: a raised card covers ${name}`)
           if (mode === 'target') continue
           const large = await box('.hand-detail > .card')
-          if (large.x + large.width > ask.x)
-            problems.push(`${size.name}: a card covers the ${mode}`)
           if (large.x < 0 || large.y < 0) problems.push(`${size.name}: the ${mode} card is cut off`)
         }
         if (raised < 2)
@@ -678,6 +702,89 @@ test.describe('on a desktop', () => {
       const checks = tableChecks(seatsIn('6'), false, inFrontOf('6', size))
       const apart = [...checks.apart, '.play-status', '.event-log']
       problems.push(...(await audit(page, size, { ...checks, apart })))
+    }
+    expect(problems).toEqual([])
+  })
+
+  test('the enlarged card keeps one place, whatever is asked, and leaves with the pointer', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000)
+    const problems: string[] = []
+    const large = page.locator('.hand-detail > .card')
+    for (const size of COMPUTER_SIZES) {
+      await page.setViewportSize(size)
+      let first: string | undefined
+      for (const mode of ['6', 'your-turn', 'window', 'counter', 'pair', 'give']) {
+        await page.goto(`/previews/${mode}`)
+        await expect(page.locator('.play-status').first()).toBeVisible()
+        await settled(page)
+        const cards = page.locator('.player-hand .hand > .card')
+        const last = (await cards.count()) - 1
+        const middle = await cards.first().evaluate((card) => {
+          const row = card.parentElement!.getBoundingClientRect()
+          return row.left + row.width / 2
+        })
+        // Pointed at once first, as a small hand fans out with gaps between its cards.
+        const start = await footOf(cards.nth(last))
+        await page.mouse.move(start.x, start.y)
+        await settled(page)
+        for (const i of [0, Math.floor(last / 2), last]) {
+          const on = await footOf(cards.nth(i))
+          await page.mouse.move(on.x, on.y)
+          await expect(large, `${size.name}: ${mode}, card ${i}`).toBeVisible()
+          await settled(page)
+          const at = (await large.boundingBox())!
+          const place = [at.x, at.y, at.width, at.height].map(Math.round).join()
+          first ??= place
+          // Your hand is smaller, and so lower, while you pick from another.
+          if (mode !== 'give' && place !== first)
+            problems.push(`${size.name}: ${mode} has it at ${place}, not ${first}`)
+          if (Math.abs(at.x + at.width / 2 - middle) > 1) {
+            problems.push(`${size.name}: ${mode} has it off the middle of the hand`)
+          }
+        }
+        const button = page.locator('.play-status .button').first()
+        if ((await button.count()) === 0) continue
+        const to = (await button.boundingBox())!
+        await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2)
+        await expect(page.locator('.hand-detail')).toHaveCount(0)
+        expect(await button.evaluate((el) => el.matches(':hover'))).toBe(true)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  test('a card stays raised while the pointer is anywhere it was, its foot included', async ({
+    page,
+  }) => {
+    const problems: string[] = []
+    for (const size of [DESKTOP_SIZES[0], DESKTOP_SIZES[2]]) {
+      await page.setViewportSize(size)
+      await page.goto('/previews/6')
+      const cards = page.locator('.hand > .card')
+      const count = await cards.count()
+      for (let i = 0; i < count; i++) {
+        // From another card, so this one is at rest while the hand is fanned out.
+        await cards.nth((i + 3) % count).hover()
+        await settled(page)
+        const foot = await footOf(cards.nth(i))
+        for (const x of [foot.x, foot.x + 1, foot.x]) {
+          await page.mouse.move(x, foot.y)
+          const seen = await page.evaluate(async () => {
+            const up = new Set<number>()
+            for (let frame = 0; frame < 15; frame++) {
+              await new Promise(requestAnimationFrame)
+              const cards = [...document.querySelectorAll('.hand > .card')]
+              up.add(cards.findIndex((card) => card.classList.contains('card-raised')))
+            }
+            return [...up]
+          })
+          if (seen.join() !== `${i}`) {
+            problems.push(`${size.name}: pointing at the foot of card ${i} raises ${seen.join()}`)
+          }
+        }
+      }
     }
     expect(problems).toEqual([])
   })
@@ -774,6 +881,51 @@ test.describe('on a desktop', () => {
       await page.keyboard.press('Escape')
       await expect(page.locator('.discard-panel')).toHaveCount(0)
       await expect(page.locator('.pile-open')).toBeFocused()
+    }
+    expect(problems).toEqual([])
+  })
+
+  test('in the discard pile nothing moves under the pointer, and the large card keeps one place', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    const problems: string[] = []
+    const small = { name: 'small window 640x700', width: 640, height: 700 }
+    for (const size of [small, ...COMPUTER_SIZES]) {
+      await page.setViewportSize(size)
+      await page.goto('/previews/discard-pile')
+      await expect(page.locator('.discard-panel')).toBeVisible()
+      await settled(page)
+      const cards = page.locator('.discard-cards > .card')
+      const layout = () =>
+        page.evaluate(() => {
+          const { x, y, width, height } = document
+            .querySelector('.discard-detail > .card')!
+            .getBoundingClientRect()
+          const cards = [...document.querySelectorAll<HTMLElement>('.discard-cards > .card')]
+          return JSON.stringify({
+            large: [x, y, width, height].map(Math.round),
+            cards: cards.map((card) => [card.offsetLeft, card.offsetTop, card.offsetWidth]),
+          })
+        })
+      const before = await layout()
+      const detail = page.locator('.discard-detail')
+      for (let i = 0; i < (await cards.count()); i++) {
+        const card = cards.nth(i)
+        await card.hover()
+        await expect(detail).toHaveAttribute(
+          'data-card-kind',
+          (await card.getAttribute('data-kind'))!,
+        )
+        await settled(page)
+        if ((await layout()) !== before) problems.push(`${size.name}: card ${i} moves the pile`)
+        const pointedAt = await card.evaluate((el) => el.matches(':hover'))
+        if (!pointedAt) problems.push(`${size.name}: something covers card ${i}`)
+        // A click does no more than pointing at it.
+        await card.click(CLICK)
+        await expect(card).toHaveAttribute('aria-pressed', 'false')
+        await expect(page.locator('.discard-detail[data-picked]')).toHaveCount(0)
+      }
     }
     expect(problems).toEqual([])
   })

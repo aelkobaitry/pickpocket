@@ -22,6 +22,7 @@ export function DiscardViewer({ cards, onClose }: DiscardViewerProps) {
   const current = useRef(NO_FOCUS)
   const panel = useRef<HTMLElement>(null)
   const pressedBackdrop = useRef(false)
+  const mouse = useRef(false)
   const close = useRef(onClose)
   useLayoutEffect(() => {
     close.current = onClose
@@ -57,17 +58,20 @@ export function DiscardViewer({ cards, onClose }: DiscardViewerProps) {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
-  function onCardClick(id: string) {
-    setFocus((f) => ({ ...f, picked: f.picked === id ? null : id }))
+  // A mouse has the card it points at on show already, so its click does nothing.
+  function onCardClick(id: string, event: ReactMouseEvent) {
+    if (event.detail !== 0 && mouse.current) return
+    // The card a mouse last pointed at would otherwise stay on show over the one picked.
+    setFocus((f) => ({ ...f, hovered: null, picked: f.picked === id ? null : id }))
   }
 
   function onPanelClick(event: ReactMouseEvent) {
     if (cardIdOf(event.target) === null) setFocus(dropPick)
   }
 
+  // The last card pointed at stays on show, so nothing blinks between cards or at the pile's edge.
   function onPointerOver(event: ReactPointerEvent) {
     const id = cardIdOf(event.target)
-    // The gaps between cards would clear the hover and make the enlarged card blink.
     if (event.pointerType === 'mouse' && id !== null) setFocus((f) => hoverCard(f, id))
   }
 
@@ -75,6 +79,7 @@ export function DiscardViewer({ cards, onClose }: DiscardViewerProps) {
     <div
       className="discard-viewer"
       onPointerDown={(event) => {
+        mouse.current = event.pointerType === 'mouse'
         pressedBackdrop.current = event.target === event.currentTarget
       }}
       onClick={(event) => {
@@ -101,9 +106,14 @@ export function DiscardViewer({ cards, onClose }: DiscardViewerProps) {
           </button>
         </div>
         <p id="discard-hint" className="discard-hint">
-          {cards.length > 0
-            ? 'Newest first. Point at or tap a card to see it larger.'
-            : 'The discard pile is empty.'}
+          {cards.length > 0 ? (
+            <>
+              Newest first. <span className="discard-hint-mouse">Point at</span>
+              <span className="discard-hint-touch">Tap</span> a card to see it larger.
+            </>
+          ) : (
+            'The discard pile is empty.'
+          )}
         </p>
         {cards.length > 0 && (
           <div className="discard-body">
@@ -112,7 +122,6 @@ export function DiscardViewer({ cards, onClose }: DiscardViewerProps) {
               role="group"
               aria-label="Cards in the discard pile, newest first"
               onPointerOver={onPointerOver}
-              onPointerLeave={() => setFocus((f) => hoverCard(f, null))}
             >
               {cards.map((card) => (
                 <Card
@@ -121,7 +130,7 @@ export function DiscardViewer({ cards, onClose }: DiscardViewerProps) {
                   kind={card.kind}
                   art={card.art}
                   selected={picked === card.id}
-                  onClick={() => onCardClick(card.id)}
+                  onClick={(event) => onCardClick(card.id, event)}
                 />
               ))}
             </div>

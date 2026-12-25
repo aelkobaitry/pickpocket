@@ -10,7 +10,6 @@ import { Table, seatingFor, turnText } from '../table/index.ts'
 import { EventLog } from './EventLog.tsx'
 import { GameOverPanel } from './GameOverPanel.tsx'
 import { PlayStatus } from './PlayStatus.tsx'
-import { TurnTimer } from './TurnTimer.tsx'
 import { logLines } from './playText.ts'
 import { namesOf, watchText } from './tableText.ts'
 import { useAlibi } from './useAlibi.ts'
@@ -24,6 +23,9 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const names = namesOf(view)
   const left = view.room.people.filter((p) => p.status === 'left').map((p) => p.id)
   const away = view.room.people.filter((p) => p.away).map((p) => p.id)
+  const spectators = view.room.people.filter(
+    (p) => p.status === 'waiting' || p.status === 'watching',
+  ).length
   const playing = game.you !== null
   const seating = seatingFor(game, { names, left, away })
   const play = usePlay(game)
@@ -56,13 +58,13 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
       }
       header={
         <>
-          <p className="table-turn">
-            <span className="table-game">Game {view.room.gameNumber}</span>{' '}
-            {said ? null : turnText(game, seating)}
-          </p>
-          {!said && (
-            <TurnTimer phase={game.phase} yourTurn={seating.turn?.you ?? false} now={serverNow} />
-          )}
+          <div className="table-title">
+            <p className="table-turn">
+              <span className="table-game">Game {view.room.gameNumber}</span>{' '}
+              {said ? null : turnText(game, seating)}
+            </p>
+            {spectators > 0 && <p className="table-spectators">Spectators: {spectators}</p>}
+          </div>
           <TableConnection />
           <LeaveControl confirm={playing && !over} />
         </>

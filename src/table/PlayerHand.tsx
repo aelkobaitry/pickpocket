@@ -19,6 +19,7 @@ import {
   shownCard,
 } from './handFocus.ts'
 import type { HandFocus, PressVia } from './handFocus.ts'
+import { cardAt, restingCards } from './handHover.ts'
 import { insertionIndex, moveCard, shiftOf, stepOf } from './handOrder.ts'
 import { cardLabel } from './cardLook.ts'
 
@@ -219,8 +220,25 @@ export function PlayerHand({
     onPlay(id)
   }
 
-  function onPointerOver(event: ReactPointerEvent) {
-    if (event.pointerType === 'mouse') setFocus((f) => hoverCard(f, cardIdOf(event.target)))
+  // A raised card stays up while the pointer is on it or on the place it rose from.
+  function point(event: ReactPointerEvent) {
+    if (event.pointerType !== 'mouse' || event.buttons || dragRef.current) return
+    const over = cardIdOf(event.target)
+    if (over !== null && over === current.current.hovered) return
+    const row = root.current?.querySelector<HTMLElement>('.hand')
+    const at = row ? cardAt(restingCards(row), event.clientX, event.clientY) : null
+    setFocus((f) => hoverCard(f, at ?? over))
+  }
+
+  // What a mouse presses is the raised card, even where another shows through the place it left.
+  function pressedBy(mouse: boolean, id: string | null): string | null {
+    return (mouse ? current.current.hovered : null) ?? id
+  }
+
+  function onClick(event: ReactMouseEvent) {
+    const mouse = event.detail !== 0 && lastInput.current === 'mouse'
+    const id = pressedBy(mouse, cardIdOf(event.target))
+    if (id !== null) onCardClick(id, event)
   }
 
   function canArrange(): boolean {
@@ -261,7 +279,7 @@ export function PlayerHand({
     dragEndedAt.current = null
     if (!canArrange() || dragRef.current || !event.isPrimary) return
     if (event.pointerType === 'mouse' && event.button !== 0) return
-    const id = cardIdOf(event.target)
+    const id = pressedBy(event.pointerType === 'mouse', cardIdOf(event.target))
     if (id === null) return
     const p: Press = {
       id,
@@ -283,6 +301,7 @@ export function PlayerHand({
   }
 
   function onPointerMove(event: ReactPointerEvent) {
+    point(event)
     const d = dragRef.current
     // A mouse released outside the window, with capture lost, never sends its pointerup here.
     const released = event.pointerType === 'mouse' && event.buttons === 0
@@ -372,7 +391,8 @@ export function PlayerHand({
     <div
       className="player-hand"
       ref={root}
-      onPointerOver={onPointerOver}
+      onClick={onClick}
+      onPointerOver={point}
       onPointerLeave={() => setFocus((f) => hoverCard(f, null))}
       onFocus={(event) => {
         if (lastInput.current === 'key') setFocus((f) => focusCard(f, cardIdOf(event.target)))
@@ -408,10 +428,12 @@ export function PlayerHand({
                 ? 'card-dragging'
                 : arriving.includes(card.id)
                   ? 'card-arriving'
-                  : undefined
+                  : !drag && focus.hovered === card.id
+                    ? 'card-raised'
+                    : undefined
             }
             style={cardStyle(i, drag)}
-            onClick={(event) => onCardClick(card.id, event)}
+            interactive
           />
         ))}
       </Hand>

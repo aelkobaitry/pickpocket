@@ -16,6 +16,8 @@ interface CardProps {
   faceDown?: boolean
   size?: CardSize
   onClick?: (event: MouseEvent<HTMLButtonElement>) => void
+  // A button whose presses the hand around it handles.
+  interactive?: boolean
   disabled?: boolean
   unavailable?: boolean
   selected?: boolean
@@ -35,6 +37,7 @@ export function Card({
   faceDown = false,
   size = 'normal',
   onClick,
+  interactive = false,
   disabled = false,
   unavailable = false,
   selected,
@@ -72,6 +75,7 @@ export function Card({
             decoding="async"
             draggable={false}
             onLoad={(event) => {
+              loaded.add(pic.src)
               event.currentTarget.dataset.loaded = ''
             }}
             onError={(event) => {
@@ -114,7 +118,7 @@ export function Card({
     )
   }
 
-  if (onClick) {
+  if (onClick || interactive) {
     return (
       <button
         type="button"
@@ -146,10 +150,16 @@ export function Card({
   )
 }
 
-// Set on the element itself so a card needn't render again; a picture already in the cache shows at
-// once instead of fading in.
+// Pictures that have shown once on this page.
+const loaded = new Set<string>()
+
+// Set on the element itself so a card needn't render again. A picture seen before shows at once: a
+// card that lands, or the next one you point at, mustn't blink through its placeholder.
 function markLoaded(img: HTMLImageElement | null) {
-  if (img?.complete && img.naturalWidth > 0) img.dataset.loaded = ''
+  if (!img) return
+  const known = loaded.has(img.getAttribute('src') ?? '')
+  if (known) img.decoding = 'sync'
+  if (known || (img.complete && img.naturalWidth > 0)) img.dataset.loaded = ''
 }
 
 function fit(text: string, long: number): 'long' | undefined {

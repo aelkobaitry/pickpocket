@@ -103,6 +103,66 @@ test('a mouse enlarges a card on hover and plays it on click', async () => {
   expect(detail()).toBeNull()
 })
 
+describe('a raised card', () => {
+  // Cards 60 by 84 and 40 apart, their tops at 500; a raised one shows well above its place.
+  let spies: { mockRestore(): void }[] = []
+  const at = (el: HTMLElement) => ({ c1: 0, c2: 40, c3: 80 })[el.dataset.cardId ?? '']
+  beforeEach(() => {
+    const proto = HTMLElement.prototype
+    spies = [
+      vi.spyOn(proto, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+        return at(this) ?? 0
+      }),
+      vi.spyOn(proto, 'offsetTop', 'get').mockReturnValue(0),
+      vi.spyOn(proto, 'offsetWidth', 'get').mockReturnValue(60),
+      vi.spyOn(proto, 'offsetHeight', 'get').mockReturnValue(84),
+      vi
+        .spyOn(Element.prototype, 'getBoundingClientRect')
+        .mockReturnValue(DOMRect.fromRect({ x: 100, y: 500, width: 140, height: 84 })),
+    ]
+  })
+  afterEach(() => {
+    for (const spy of spies) spy.mockRestore()
+  })
+  const raised = () =>
+    [...document.querySelectorAll<HTMLElement>('.card-raised')].map((el) => el.dataset.cardId)
+  const move = (el: Element, clientX: number, clientY: number) =>
+    fireEvent.pointerMove(el, { pointerType: 'mouse', buttons: 0, clientX, clientY })
+  const row = () => document.querySelector('.hand')!
+
+  test('stays up while the pointer is where it was, though it has risen away', () => {
+    render(<PlayerHand cards={HAND} />)
+    fireEvent.pointerOver(cardButton('burn'), { pointerType: 'mouse', clientX: 170, clientY: 580 })
+    expect(raised()).toEqual(['c2'])
+    // The row itself, or the neighbour it uncovered, is under the pointer now.
+    move(row(), 171, 581)
+    expect(raised()).toEqual(['c2'])
+    move(cardButton('burgle', 0), 151, 581)
+    expect(raised()).toEqual(['c2'])
+    expect(detail()).toHaveAttribute('data-card-kind', 'burn')
+  })
+
+  test('is the card a click plays, even where another shows through', () => {
+    const onPlay = vi.fn()
+    render(<PlayerHand cards={HAND} onPlay={onPlay} />)
+    fireEvent.pointerOver(cardButton('burn'), { pointerType: 'mouse', clientX: 170, clientY: 580 })
+    const under = cardButton('burgle', 0)
+    fireEvent.pointerDown(under, { pointerType: 'mouse', clientX: 151, clientY: 581 })
+    fireEvent.click(under, { detail: 1 })
+    expect(onPlay).toHaveBeenCalledExactlyOnceWith('c2')
+  })
+
+  test('gives way to the next card’s place, and drops outside every place', () => {
+    render(<PlayerHand cards={HAND} />)
+    fireEvent.pointerOver(cardButton('burn'), { pointerType: 'mouse', clientX: 170, clientY: 580 })
+    move(row(), 215, 580)
+    expect(raised()).toEqual(['c3'])
+    move(row(), 215, 590)
+    expect(raised()).toEqual([])
+    expect(detail()).toBeNull()
+  })
+})
+
 test('a mouse click leaves nothing enlarged once the pointer leaves the hand', async () => {
   const user = userEvent.setup()
   render(<PlayerHand cards={HAND} />)

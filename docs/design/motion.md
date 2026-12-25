@@ -81,6 +81,9 @@ only what the newer view lets that viewer see. They play one at a time, in log o
 | A Giant Shield drops                             | It moves from in front of its seat to the discard pile                                                                                                                                                                                              |
 | Corpse Explosion, each round                     | A banner "Explosion N", then a burst on each player hit and that round's cards flying to the pile together                                                                                                                                          |
 
+A flying card is set in the same type as a card at rest, scaled with its width, so its words keep
+their size and lines all the way. Only the enlarged card has type of its own.
+
 Several cards in one step stagger by `STAGGER_MS`. A card on its way doesn't show at its
 destination until it lands: your hand and the cards in front of a seat keep its place empty, a fan
 and the discard pile count it on landing. An explosion's burst plays out in full after its cards

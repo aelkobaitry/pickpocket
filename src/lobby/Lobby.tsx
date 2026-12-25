@@ -10,7 +10,7 @@ import type { LobbySummary } from './lobbyText.ts'
 import { useKitties } from './useKitties.ts'
 import { useLeave } from './useLeave.ts'
 import { useStart } from './useStart.ts'
-import { LOBBY_RING, hereText, lobbyPlaces } from './lobbyPlaces.ts'
+import { LOBBY_RING, hereText, lobbyPlace } from './lobbyPlaces.ts'
 
 type You = NonNullable<RoomView['you']>
 
@@ -124,16 +124,12 @@ function SeatList({ lobby, busy, onRemove }: SeatListProps) {
     0,
     seated.findIndex((person) => person.id === you.id),
   )
-  const others = lobbyPlaces(seated.length - 1)
-  const placeOf = (i: number) => {
-    const step = (i - mine + seated.length) % seated.length
-    return step === 0 ? 'you' : (others[step - 1] ?? 'up')
-  }
-  const free = LOBBY_RING.filter((place) => !others.includes(place))
+  const places = seated.map((_, i) => lobbyPlace(i, mine))
+  const free = LOBBY_RING.filter((place) => !places.includes(place))
   return (
     <ol className="lobby-seats" aria-label="Seated">
       {seated.map((person, i) => {
-        const place = placeOf(i)
+        const place = places[i]
         return (
           <li
             key={person.id}

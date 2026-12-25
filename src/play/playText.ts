@@ -113,7 +113,7 @@ export function playErrorText(error: unknown): string {
 }
 
 export interface TurnClock {
-  state: 'running' | 'paused' | 'none'
+  state: 'running' | 'none'
   seconds: number
   urgent: boolean
 }
@@ -126,12 +126,10 @@ export function turnClock(phase: PhaseView, now: number): TurnClock {
     const seconds = Math.max(0, Math.ceil((phase.deadline - now) / 1000))
     return { state: 'running', seconds, urgent: seconds <= URGENT_SECONDS }
   }
-  if (phase.kind === 'over') return { state: 'none', seconds: 0, urgent: false }
-  return { state: 'paused', seconds: 0, urgent: false }
+  return { state: 'none', seconds: 0, urgent: false }
 }
 
 export function clockText(clock: TurnClock): string {
-  if (clock.state === 'paused') return 'Paused'
   if (clock.state === 'none') return ''
   const minutes = Math.floor(clock.seconds / 60)
   const seconds = clock.seconds % 60

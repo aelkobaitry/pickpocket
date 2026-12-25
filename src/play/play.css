@@ -1,5 +1,13 @@
-.table-turn {
+.table-title {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+}
+
+.table-turn {
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
   font-weight: 700;
@@ -12,6 +20,30 @@
   margin-right: 0.4em;
   font-weight: 400;
   color: var(--on-felt-soft);
+}
+
+.table-spectators {
+  flex: none;
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--on-felt-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Two short lines are no taller than the Leave button beside them, so the table stays put. */
+@media (max-width: 599px) {
+  .table-title {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    line-height: 1.2;
+  }
+
+  .table-spectators {
+    font-size: 0.92rem;
+  }
 }
 
 .table-connection .connection {
@@ -84,11 +116,6 @@
   text-align: center;
   color: var(--on-felt);
   background: rgb(0 0 0 / 0.25);
-}
-
-.turn-timer[data-state='paused'] {
-  font-weight: 400;
-  color: var(--on-felt-soft);
 }
 
 .turn-timer[data-urgent] {
