@@ -1,5 +1,5 @@
 // Mock looks for the Giant Shield's force field, for the owner to pick from. Never merged.
-export type FieldLook = 'line' | 'hex' | 'round' | 'cracked' | 'panes'
+export type FieldLook = 'glass' | 'mirror' | 'flare' | 'hexes'
 export const LOOK_MS = 1900
 
 interface Rect {
@@ -49,9 +49,7 @@ interface Fan {
   cards: Rect[]
   left: number
   right: number
-  // The fan's outline `g` px out from the cards: a true arc along their tops and feet, the end
-  // cards' own slant at the sides.
-  edge(g: number, foot?: number): { top: Pt[]; bottom: Pt[]; around: Pt[] }
+  points: Pt[]
 }
 
 // The cards in the fan's own frame: its middle at 0,0 and the piles straight up.
@@ -72,91 +70,7 @@ function fanOf(cards: Rect[]): Fan {
   const xs = corners.flat().map((p) => p[0])
   const left = Math.min(...xs)
   const right = Math.max(...xs)
-  const span = (u: number): [number, number] | null => {
-    let lo = Infinity
-    let hi = -Infinity
-    for (const poly of corners) {
-      for (let i = 0; i < 4; i++) {
-        const [ax, ay] = poly[i]
-        const [bx, by] = poly[(i + 1) % 4]
-        if (Math.min(ax, bx) > u || Math.max(ax, bx) < u) continue
-        const ys = ax === bx ? [ay, by] : [ay + ((by - ay) * (u - ax)) / (bx - ax)]
-        lo = Math.min(lo, ...ys)
-        hi = Math.max(hi, ...ys)
-      }
-    }
-    return lo <= hi ? [lo, hi] : null
-  }
-  const arc = (which: 0 | 1, out: number) => {
-    const pts: Pt[] = []
-    for (let u = left + 3; u <= right - 3; u += 1) {
-      const s = span(u)
-      if (s) pts.push([u, s[which]])
-    }
-    // Least squares through the cards' edges, then moved out until no card pokes through.
-    const m = [0, 1, 2, 3, 4].map((k) => pts.reduce((t, [x]) => t + (x / 100) ** k, 0))
-    const v = [0, 1, 2].map((k) => pts.reduce((t, [x, y]) => t + y * (x / 100) ** k, 0))
-    const det = (a: number[][]) =>
-      a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) -
-      a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
-      a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
-    const mat = [0, 1, 2].map((r) => [0, 1, 2].map((c) => m[r + c]))
-    const whole = det(mat)
-    const k = [0, 1, 2].map(
-      (c) => det(mat.map((row, r) => row.map((x, i) => (i === c ? v[r] : x)))) / whole,
-    )
-    const at = (x: number) => k[0] + k[1] * (x / 100) + k[2] * (x / 100) ** 2
-    const sign = which === 0 ? -1 : 1
-    const poke = Math.max(...pts.map(([x, y]) => (y - at(x)) * sign))
-    return (x: number) => at(x) + sign * (poke * 0.75 + out)
-  }
-  const edge = (g: number, foot = g) => {
-    const up = arc(0, g)
-    const down = arc(1, foot)
-    const first = cards.reduce((a, b) => (b.x < a.x ? b : a))
-    const last = cards.reduce((a, b) => (b.x > a.x ? b : a))
-    const corner = (c: Rect, sign: 1 | -1, y: (x: number) => number): Pt => {
-      const a = rad(c.rot)
-      const sx = c.x + sign * (c.w / 2 + g) * Math.cos(a)
-      const sy = c.y + sign * (c.w / 2 + g) * Math.sin(a)
-      let x = sx
-      for (let i = 0; i < 8; i++) x = sx - (y(x) - sy) * Math.tan(a)
-      return [x, y(x)]
-    }
-    const tl = corner(first, -1, up)
-    const tr = corner(last, 1, up)
-    const bl = corner(first, -1, down)
-    const br = corner(last, 1, down)
-    const along = (a: Pt, b: Pt, y?: (x: number) => number) => {
-      const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1])))
-      return Array.from({ length: n }, (_, i): Pt => {
-        const x = a[0] + ((b[0] - a[0]) * i) / n
-        return [x, y ? y(x) : a[1] + ((b[1] - a[1]) * i) / n]
-      })
-    }
-    const ring = [
-      ...along([(bl[0] + br[0]) / 2, down((bl[0] + br[0]) / 2)], bl, down),
-      ...along(bl, tl),
-      ...along(tl, tr, up),
-      ...along(tr, br),
-      ...along(br, [(bl[0] + br[0]) / 2, down((bl[0] + br[0]) / 2)], down),
-    ]
-    // Rounds the four corners.
-    const reach = Math.round(2 + g * 0.8)
-    const n = ring.length
-    const around = ring.map((_, i): Pt => {
-      let x = 0
-      let y = 0
-      for (let d = -reach; d <= reach; d++) {
-        const p = ring[(i + d + n) % n]
-        x += p[0]
-        y += p[1]
-      }
-      return [x / (2 * reach + 1), y / (2 * reach + 1)]
-    })
-    return { top: along(tl, tr, up), bottom: along(bl, br, down), around }
-  }
-  return { cards, left, right, edge }
+  return { cards, left, right, points: corners.flat() }
 }
 
 function measure(scope: ParentNode, seat: string, you: string | null) {
@@ -221,12 +135,7 @@ export function drawField(
     <filter id="${id}b" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="${at.mine ? 7 : 4.5}"/></filter>
     <filter id="${id}w" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="1.6"/></filter>
     <filter id="${id}s" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2"/></filter>
-    <linearGradient id="${id}up" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b98aff" stop-opacity=".6"/><stop offset=".45" stop-color="#9e5cff" stop-opacity=".2"/><stop offset="1" stop-color="#9e5cff" stop-opacity="0"/></linearGradient>
-    <linearGradient id="${id}wave" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9bcff" stop-opacity="0"/><stop offset=".85" stop-color="#ecdcff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/></linearGradient>
-    <linearGradient id="${id}pane" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="${at.mine ? 0.4 : 0.55}"/><stop offset=".35" stop-color="#c79bff" stop-opacity="${at.mine ? 0.14 : 0.3}"/><stop offset="1" stop-color="#7a3be0" stop-opacity="${at.mine ? 0.05 : 0.12}"/></linearGradient>
-    <linearGradient id="${id}steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa6bf"/><stop offset=".3" stop-color="#5a6580"/><stop offset="1" stop-color="#262c3f"/></linearGradient>
-    <radialGradient id="${id}disc" cx=".42" cy=".36" r=".75"><stop offset="0" stop-color="#5d6883"/><stop offset=".6" stop-color="#394159"/><stop offset="1" stop-color="#1d2233"/></radialGradient>
-    <radialGradient id="${id}gem"><stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffd95a"/><stop offset="1" stop-color="#f09a1c"/></radialGradient>`
+    <filter id="${id}g" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="${at.mine ? 11 : 7}"/></filter>`
   // Names, badges and counts stay in front of the field.
   const mask = add(defs, 'mask', { id: `${id}m`, maskUnits: 'userSpaceOnUse', x: -50, y: -50 })
   mask.setAttribute('width', String(window.innerWidth + 100))
@@ -248,435 +157,451 @@ export function drawField(
     transform: `translate(${f(at.cx)} ${f(at.cy)}) rotate(${at.face})`,
   })
   move(svg, [{ opacity: 1 }, { opacity: 0 }], 300, LOOK_MS - 300, 'ease-in')
-  const gap = Math.max(2, Math.min(at.mine ? 6 : 5, at.room - 3.5))
-  const draw = { line, hex, round, cracked, panes }[look]
-  draw({ id, root, defs, fan: at.fan, mine: at.mine, gap, face: at.face })
+  const dome = domeOf(defs, id, at.fan, at.mine, at.room)
+  const draw = { glass, mirror, flare, hexes }[look]
+  draw({ id, root, defs, mine: at.mine, dome })
   setTimeout(() => svg.remove(), LOOK_MS)
+}
+
+interface Dome {
+  a: number
+  b: number
+  foot: number
+  // A point of the barrier: t runs from -1 at one foot over 0 at the front to 1 at the other foot.
+  // `out` moves it off the outline, all of it at the front and none at the feet when `lean` is set.
+  at(t: number, out?: number, lean?: boolean): Pt
+  curve(out?: number, lean?: boolean): Pt[]
+  // 1 at the front, 0 at the feet.
+  front(y: number): number
 }
 
 interface Art {
   id: string
   root: SVGElement
   defs: SVGElement
-  fan: Fan
   mine: boolean
-  gap: number
-  face: number
+  dome: Dome
 }
 
-function shapeOf(fan: Fan, g: number, foot = g) {
-  const edge = fan.edge(g, foot)
-  return { ...edge, whole: pathOf(edge.around) }
+// A half circle that stands round the fan with its front to the piles. Where the screen leaves no
+// room beside the cards it squares up just enough to clear their corners.
+function domeOf(defs: SVGElement, id: string, fan: Fan, mine: boolean, room: number): Dome {
+  const mid = (fan.left + fan.right) / 2
+  const half = (fan.right - fan.left) / 2
+  const foot = Math.max(...fan.points.map((p) => p[1])) + (mine ? 4 : 3)
+  const tall = foot - Math.min(...fan.points.map((p) => p[1]))
+  const beside = mine ? Math.max(3, Math.min(tall * 0.62, room - 3)) : 19
+  const a = half + beside
+  const tight = beside < 24 && mine
+  const b = tall + (mine ? (tight ? 25 : 40) : 20)
+  const crown = tight ? 17 : 0
+  let n = 2
+  const height = (x: number) =>
+    (b - crown * (x / a) ** 2) * (1 - Math.min(1, Math.abs(x / a)) ** n) ** (1 / n)
+  while (n < 14 && fan.points.some(([x, y]) => foot - y + 3 > height(x - mid))) n += 0.1
+  const point = (t: number, out = 0, lean = false): Pt => {
+    const angle = (t * Math.PI) / 2
+    const s = Math.sin(angle)
+    const c = Math.max(0, Math.cos(angle))
+    const x = a * Math.sign(s) * Math.abs(s) ** (2 / n)
+    const y = (b - crown * (x / a) ** 2) * c ** (2 / n)
+    if (!out) return [mid + x, foot - y]
+    const e = 0.004
+    const near = (k: number): Pt => point(Math.max(-1, Math.min(1, k)))
+    const [x0, y0] = near(t - e)
+    const [x1, y1] = near(t + e)
+    const len = Math.hypot(x1 - x0, y1 - y0) || 1
+    const push = out * (lean ? Math.max(0, y / b) ** 0.9 : 1)
+    return [mid + x + ((y1 - y0) / len) * push, foot - y - ((x1 - x0) / len) * push]
+  }
+  const front = (y: number) => Math.max(0, Math.min(1, (foot - y) / b))
+  const fade = add(defs, 'linearGradient', {
+    id: `${id}fade`,
+    gradientUnits: 'userSpaceOnUse',
+    x1: 0,
+    x2: 0,
+    y1: foot - b,
+    y2: foot,
+  })
+  for (const [at, v] of [
+    [0, 1],
+    [0.3, 0.86],
+    [0.62, 0.42],
+    [0.86, 0.12],
+    [1, 0],
+  ]) {
+    add(fade, 'stop', { offset: at, 'stop-color': '#fff', 'stop-opacity': v })
+  }
+  const big = { x: mid - a - 80, y: foot - b - 80, width: 2 * a + 160, height: b + 110 }
+  const strong = add(defs, 'mask', { id: `${id}f`, maskUnits: 'userSpaceOnUse', ...big })
+  add(strong, 'rect', { ...big, fill: `url(#${id}fade)` })
+  // The barrier wraps back from its front to both feet.
+  const reveal = add(defs, 'mask', { id: `${id}r`, maskUnits: 'userSpaceOnUse', ...big })
+  const steps = 80
+  const line = (out: number, lean: boolean, from: number, to: number) =>
+    Array.from({ length: steps + 1 }, (_, i) => point(from + ((to - from) * i) / steps, out, lean))
+  for (const side of [-1, 1]) {
+    const p = add(reveal, 'path', {
+      d: pathOf(line(0, false, 0, side), false),
+      fill: 'none',
+      stroke: '#fff',
+      'stroke-width': mine ? 150 : 90,
+      pathLength: 1,
+      'stroke-dasharray': '1 1.3',
+    })
+    move(p, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], 520, 60, 'cubic-bezier(.3,.1,.3,1)')
+  }
+  return {
+    a,
+    b,
+    foot,
+    at: point,
+    curve: (out = 0, lean = false) => line(out, lean, -1, 1),
+    front,
+  }
 }
 
-// Light round the outline only, so the cards inside keep their colours.
-function glowRound(art: Art, d: string, color: string, frames: Keyframe[], ms: number, delay = 0) {
-  const { id, root, mine } = art
-  const glow = add(root, 'path', {
-    d,
+const between = (outer: Pt[], inner: Pt[]) => pathOf([...outer, ...inner.toReversed()])
+
+// What every version shares: the glow, the solid front that thins out round the sides, the bright
+// edge, and light running out to it from the player.
+function body(art: Art, thick: number, solid = 1) {
+  const { id, root, defs, mine, dome } = art
+  const grad = (name: string, stops: [number, string, number][]) => {
+    const g = add(defs, 'linearGradient', {
+      id: `${id}${name}`,
+      gradientUnits: 'userSpaceOnUse',
+      x1: 0,
+      x2: 0,
+      y1: dome.foot - dome.b,
+      y2: dome.foot,
+    })
+    for (const [offset, color, opacity] of stops) {
+      add(g, 'stop', { offset, 'stop-color': color, 'stop-opacity': opacity })
+    }
+    return `url(#${id}${name})`
+  }
+  const strong = add(root, 'g', { mask: `url(#${id}f)` })
+  const wrap = add(strong, 'g', { mask: `url(#${id}r)` })
+  const inside = pathOf(dome.curve())
+  const tint = add(wrap, 'path', {
+    d: inside,
+    fill: grad('tint', [
+      [0, '#4fb2ff', 0.42],
+      [0.4, '#2f7dff', 0.13],
+      [1, '#2f7dff', 0.02],
+    ]),
+  })
+  move(tint, [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0.8 }], 900, 100)
+  const glow = add(wrap, 'path', {
+    d: between(dome.curve(mine ? 5 : 4, true), dome.curve(-thick * 0.7, true)),
+    fill: '#1f6bff',
+    filter: `url(#${id}g)`,
+  })
+  move(glow, [{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0.8 }], 900, 40)
+  const shell = add(wrap, 'path', {
+    d: between(dome.curve(), dome.curve(-thick, true)),
+    fill: grad('shell', [
+      [0, '#d8f4ff', 0.92 * solid],
+      [0.16, '#66c2ff', 0.72 * solid],
+      [0.5, '#2f86ff', 0.5 * solid],
+      [1, '#2f86ff', 0.3 * solid],
+    ]),
+  })
+  move(shell, [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0.85 }], 700, 40)
+  return { wrap, strong, inside }
+}
+
+function rim({ id, mine, dome }: Art, wrap: SVGElement) {
+  const w = mine ? 4.2 : 3
+  for (const [out, color, filter] of [
+    [w * 1.1, '#6cc6ff', `url(#${id}s)`],
+    [w * 0.5, '#f4fcff', ''],
+  ] as const) {
+    add(wrap, 'path', {
+      d: between(dome.curve(out, true), dome.curve(-out - 0.4, true)),
+      fill: color,
+      stroke: color,
+      'stroke-width': 0.8,
+      ...(filter ? { filter } : {}),
+    })
+  }
+}
+
+// Rings of light run from the player out to the barrier.
+function ripples({ dome }: Art, into: SVGElement, delays: number[]) {
+  for (const delay of delays) {
+    const [mx] = dome.at(0)
+    const g = add(into, 'g', { transform: `translate(${f(mx)} ${f(dome.foot)})` })
+    const ring = add(g, 'path', {
+      d: pathOf(
+        dome.curve().map(([x, y]): Pt => [x - mx, y - dome.foot]),
+        false,
+      ),
+      fill: 'none',
+      stroke: '#bfeaff',
+      'stroke-width': 1.6,
+    })
+    move(
+      ring,
+      [
+        { opacity: 0, transform: 'scale(.45)' },
+        { opacity: 0.75, offset: 0.6 },
+        { opacity: 0, transform: 'scale(1)' },
+      ],
+      620,
+      delay,
+      'cubic-bezier(.2,.6,.4,1)',
+    )
+  }
+}
+
+// The hit of light at the very front as the barrier forms.
+function strike({ id, root, mine, dome }: Art) {
+  const [x, y] = dome.at(0)
+  const wide = dome.a * (mine ? 0.5 : 0.62)
+  const g = add(root, 'g', { transform: `translate(${f(x)} ${f(y)})` })
+  for (const [k, color, filter] of [
+    [1, '#4aa8ff', `url(#${id}b)`],
+    [0.8, '#ffffff', `url(#${id}s)`],
+  ] as const) {
+    const bow = (wide * k) ** 2 / (2.4 * dome.a)
+    const lens = add(g, 'path', {
+      d: `M${f(-wide * k)} ${f(bow)}Q0 ${f(-bow - (mine ? 14 : 9) * k)} ${f(wide * k)} ${f(bow)}Q0 ${f(-bow + (mine ? 12 : 8) * k)} ${f(-wide * k)} ${f(bow)}Z`,
+      fill: color,
+      filter,
+    })
+    move(
+      lens,
+      [
+        { opacity: 0, transform: 'scale(.15,.6)' },
+        { opacity: 1, transform: 'scale(1)', offset: 0.35 },
+        { opacity: 0, transform: 'scale(1.25,.7)' },
+      ],
+      520,
+      0,
+    )
+  }
+}
+
+// One clear, curved pane of energy.
+function glass(art: Art) {
+  const { mine, dome } = art
+  const { wrap, strong } = body(art, mine ? 20 : 14)
+  // A second, fainter surface behind the first gives it depth.
+  const back = add(wrap, 'path', {
+    d: pathOf(dome.curve(-(mine ? 13 : 8.5), true), false),
     fill: 'none',
-    stroke: color,
-    'stroke-width': mine ? 12 : 8,
-    filter: `url(#${id}b)`,
+    stroke: '#d3f1ff',
+    'stroke-width': 1.1,
+    opacity: 0.8,
   })
-  move(glow, frames, ms, delay)
+  back.setAttribute('stroke-linecap', 'round')
+  rim(art, wrap)
+  // A reflection slides along the front.
+  const sheen = add(strong, 'g')
+  for (const [from, to] of [
+    [-0.34, -0.2],
+    [-0.17, -0.12],
+  ]) {
+    const arc = Array.from({ length: 14 }, (_, i) => from + ((to - from) * i) / 13)
+    add(sheen, 'path', {
+      d: between(
+        arc.map((t) => dome.at(t, -3, true)),
+        arc.map((t) => dome.at(t, mine ? -16 : -11, true)),
+      ),
+      fill: '#ffffff',
+    })
+  }
+  move(sheen, [{ opacity: 0 }, { opacity: 0.8, offset: 0.4 }, { opacity: 0.55 }], 700, 420)
+  ripples(art, strong, [330, 800])
+  strike(art)
 }
 
-function pulse(root: SVGElement, d: string, delay: number, color: string, grow = 1.1) {
-  const ring = add(root, 'path', { d, fill: 'none', stroke: color, 'stroke-width': 2 })
-  move(
-    ring,
-    [
-      { opacity: 0, transform: 'scale(1)' },
-      { opacity: 0.9, transform: 'scale(1)', offset: 0.05 },
-      { opacity: 0, transform: `scale(${grow}, ${1 + (grow - 1) * 2.4})` },
-    ],
-    620,
-    delay,
-  )
-}
-
-// A line of light runs round the whole fan from its foot and closes on the piles' side, and a wave of
-// light crosses the cards.
-function line({ id, root, defs, fan, mine, gap }: Art) {
-  const { top, bottom, around, whole } = shapeOf(fan, gap, mine ? 3 : gap)
-  const turn = Math.round(around.length / 2)
-  const halves = [around.slice(0, turn + 1), [...around.slice(turn), around[0]].toReversed()]
-  const clip = add(defs, 'clipPath', { id: `${id}c` })
-  add(clip, 'path', { d: whole })
-  const inside = add(root, 'g', { 'clip-path': `url(#${id}c)` })
-  const wash = add(inside, 'path', { d: whole, fill: `url(#${id}up)` })
-  move(wash, [{ opacity: 0 }, { opacity: 0.9, offset: 0.25 }, { opacity: 0.35 }], 900, 430)
-  const high = Math.max(...bottom.map((p) => p[1])) - Math.min(...top.map((p) => p[1]))
-  const wave = add(inside, 'rect', {
-    x: top[0][0] - 30,
-    y: Math.min(...top.map((p) => p[1])) - high * 0.5,
-    width: top[top.length - 1][0] - top[0][0] + 60,
-    height: high * 0.5,
-    fill: `url(#${id}wave)`,
-  })
-  move(
-    wave,
-    [
-      { opacity: 0, transform: 'translateY(0)' },
-      { opacity: 0.85, offset: 0.3 },
-      { opacity: 0, transform: `translateY(${f(high * 1.4)}px)` },
-    ],
-    620,
-    500,
-    'cubic-bezier(.3,.2,.4,1)',
-  )
-  for (const half of halves) {
-    const d = pathOf(half, false)
-    for (const [stroke, width, filter, opacity] of [
-      ['#9e5cff', mine ? 13 : 9, `url(#${id}b)`, 0.95],
-      ['#c79bff', mine ? 5 : 4, `url(#${id}s)`, 0.95],
-      ['#fbf5ff', mine ? 2.2 : 1.8, '', 1],
-    ] as const) {
-      const p = add(root, 'path', {
-        d,
-        fill: 'none',
-        stroke,
-        'stroke-width': width,
-        'stroke-linecap': 'round',
-        pathLength: 1,
-        'stroke-dasharray': '1 1.2',
-        opacity,
-        ...(filter ? { filter } : {}),
+// The front is a row of mirrors that catch the light one after another.
+function mirror(art: Art) {
+  const { mine, dome } = art
+  const { wrap } = body(art, mine ? 24 : 16, 0.5)
+  const rows: [number, number, number][] = [
+    [0, mine ? 17 : 11, 1],
+    [mine ? 18.5 : 12, mine ? 34 : 21, 0.5],
+  ]
+  const rnd = seeded(33)
+  rows.forEach(([near, far, strength], row) => {
+    const reach: { t: number; s: number }[] = [{ t: -1, s: 0 }]
+    for (let i = 1; i <= 400; i++) {
+      const t = -1 + i / 200
+      const p = dome.at(t)
+      const q = dome.at(t - 1 / 200)
+      reach.push({ t, s: reach[i - 1].s + Math.hypot(p[0] - q[0], p[1] - q[1]) })
+    }
+    const whole = reach[400].s
+    const n = Math.round(whole / (mine ? 34 : 19)) | 1
+    const tOf = (s: number) => reach.find((r) => r.s >= s - 1e-6)?.t ?? 1
+    for (let i = 0; i < n; i++) {
+      const shift = row === 0 ? 0 : 0.5
+      const t0 = tOf((whole * (i + shift)) / n + 0.8)
+      const t1 = tOf(Math.min(whole, (whole * (i + 1 + shift)) / n - 0.8))
+      if (t1 <= t0) continue
+      const quad = [
+        dome.at(t0, -near, true),
+        dome.at(t1, -near, true),
+        dome.at(t1, -far, true),
+        dome.at(t0, -far, true),
+      ]
+      const mx = quad.reduce((k, p) => k + p[0], 0) / 4
+      const my = quad.reduce((k, p) => k + p[1], 0) / 4
+      const g = add(wrap, 'g', { transform: `translate(${f(mx)} ${f(my)})`, opacity: strength })
+      const own = quad.map(([x, y]): Pt => [x - mx, y - my])
+      const plate = add(g, 'g')
+      add(plate, 'path', {
+        d: pathOf(own),
+        fill: '#3f97ff',
+        'fill-opacity': f(0.35 + rnd() * 0.25),
+        stroke: '#dff5ff',
+        'stroke-width': 0.9,
+        'stroke-linejoin': 'round',
       })
+      const flip = i % 2 === 0
+      add(plate, 'path', {
+        d: pathOf(flip ? [own[0], own[1], own[3]] : [own[0], own[1], own[2]]),
+        fill: '#e8f8ff',
+        'fill-opacity': f(0.42 + rnd() * 0.3),
+      })
+      const wait = Math.abs((t0 + t1) / 2) * 420
       move(
-        p,
-        [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
-        520,
-        0,
-        'cubic-bezier(.45,.05,.3,1)',
+        plate,
+        [
+          { opacity: 0, transform: 'scale(.4)' },
+          { opacity: 1, transform: 'scale(1.05)', offset: 0.6 },
+          { opacity: 1, transform: 'none' },
+        ],
+        360,
+        60 + wait,
+      )
+      const glint = add(g, 'path', { d: pathOf(own), fill: '#ffffff' })
+      move(glint, [{ opacity: 0 }, { opacity: 0.95, offset: 0.3 }, { opacity: 0 }], 380, 90 + wait)
+      const again = add(g, 'path', { d: pathOf(own), fill: '#ffffff' })
+      const across = ((t0 + t1) / 2 + 1) / 2
+      move(
+        again,
+        [{ opacity: 0 }, { opacity: 0.8, offset: 0.4 }, { opacity: 0 }],
+        260,
+        800 + across * 420,
       )
     }
-  }
-  const [x, y] = around[turn]
-  const flare = add(root, 'g')
-  flare.style.cssText = `transform-box:fill-box;transform-origin:center`
-  const s = mine ? 30 : 17
-  add(flare, 'path', {
-    d: `M${x} ${y - s * 0.45}Q${x} ${y} ${x + s} ${y}Q${x} ${y} ${x} ${y + s * 0.45}Q${x} ${y} ${x - s} ${y}Q${x} ${y} ${x} ${y - s * 0.45}Z`,
-    fill: '#fff',
   })
-  move(
-    flare,
-    [
-      { opacity: 0, transform: 'scale(.2)' },
-      { opacity: 1, transform: 'scale(1.2)', offset: 0.35 },
-      { opacity: 0, transform: 'scale(.6)' },
-    ],
-    420,
-    420,
-  )
+  rim(art, wrap)
+  strike(art)
 }
 
-// Six-sided tiles, like the frame on the card backs, light up from the piles' side. They are bright
-// at the edge and thin out over the cards.
-function hex(art: Art) {
-  const { id, root, defs, fan, mine, gap } = art
-  const { top, bottom, around, whole } = shapeOf(fan, gap, mine ? 3 : gap)
+// A burst: beams of light shoot out of the front as it goes up, and it hums after.
+function flare(art: Art) {
+  const { id, root, mine, dome } = art
+  const rnd = seeded(58)
+  const beams = add(root, 'g', { mask: `url(#${id}f)` })
+  const n = mine ? 46 : 26
+  for (let i = 0; i < n; i++) {
+    const t = -0.86 + (1.72 * (i + 0.2 + rnd() * 0.6)) / n
+    const base = dome.at(t)
+    const tip = dome.at(t, 1)
+    const angle = Math.atan2(tip[1] - base[1], tip[0] - base[0])
+    const strength = dome.front(base[1]) ** 1.6
+    const long = (mine ? 30 : 19) * (0.35 + rnd() * 0.9) * strength
+    const w = (mine ? 2.6 : 1.7) * (0.5 + rnd() * 0.7)
+    const g = add(beams, 'g', {
+      transform: `translate(${f(base[0])} ${f(base[1])}) rotate(${f((angle * 180) / Math.PI)})`,
+    })
+    const beam = add(g, 'g')
+    add(beam, 'path', {
+      d: `M0 ${f(-w * 1.8)}L${f(long)} 0L0 ${f(w * 1.8)}Z`,
+      fill: '#3f97ff',
+      opacity: 0.75,
+    })
+    add(beam, 'path', {
+      d: `M0 ${f(-w * 0.7)}L${f(long * 0.8)} 0L0 ${f(w * 0.7)}Z`,
+      fill: '#eefaff',
+    })
+    const wait = 110 + Math.abs(t) * 230 + rnd() * 60
+    move(
+      beam,
+      [
+        { opacity: 0, transform: 'scale(.1,1)' },
+        { opacity: 1, transform: 'scale(1.15,1)', offset: 0.35 },
+        { opacity: 0.55, transform: 'scale(.4,1)', offset: 0.7 },
+        { opacity: 0.35, transform: 'scale(.3,1)' },
+      ],
+      620,
+      wait,
+    )
+  }
+  const { wrap, strong } = body(art, mine ? 26 : 17)
+  rim(art, wrap)
+  ripples(art, strong, [260, 560, 860])
+  strike(art)
+}
+
+// The curved pane again, built from six-sided cells that switch on from the front backwards.
+function hexes(art: Art) {
+  const { id, defs, mine, dome } = art
+  const { wrap, inside } = body(art, mine ? 18 : 12, 0.7)
   const clip = add(defs, 'clipPath', { id: `${id}c` })
-  add(clip, 'path', { d: whole })
-  glowRound(
-    art,
-    whole,
-    '#8e4bff',
-    [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0.7 }],
-    900,
-    60,
-  )
-  const cells = add(root, 'g', { 'clip-path': `url(#${id}c)` })
-  const y0 = Math.min(...top.map((p) => p[1]))
-  const y1 = Math.max(...bottom.map((p) => p[1]))
-  const x0 = Math.min(...around.map((p) => p[0]))
-  const x1 = Math.max(...around.map((p) => p[0]))
-  const r = mine ? 13 : 8.2
+  add(clip, 'path', { d: inside })
+  const cells = add(wrap, 'g', { 'clip-path': `url(#${id}c)` })
+  const outline = dome.curve()
+  const r = mine ? 11.5 : 7.4
   const across = r * Math.sqrt(3)
-  const rim = r * (mine ? 2.6 : 2.4)
-  const corner = (k: number, size: number): Pt => [
-    Math.sin((k * Math.PI) / 3) * size,
-    -Math.cos((k * Math.PI) / 3) * size,
-  ]
-  for (let j = -1; y0 + j * r * 1.5 < y1 + r; j++) {
-    for (let i = -1; x0 + i * across < x1 + across; i++) {
-      const x = x0 + (i + (j & 1 ? 0.5 : 0)) * across
-      const y = y0 + j * r * 1.5
-      const near = Math.min(...around.map(([px, py]) => Math.hypot(px - x, py - y)))
-      const edge = Math.max(0, 1 - near / rim)
+  const deep = mine ? 40 : 25
+  const [mx, apex] = dome.at(0)
+  const six = (size: number) =>
+    pathOf(
+      [0, 1, 2, 3, 4, 5].map((k): Pt => [
+        Math.sin((k * Math.PI) / 3) * size,
+        -Math.cos((k * Math.PI) / 3) * size,
+      ]),
+    )
+  for (let j = 0; apex + (j - 0.5) * r * 1.5 < dome.foot; j++) {
+    const cols = Math.ceil(dome.a / across) + 1
+    for (let i = -cols; i <= cols; i++) {
+      const x = mx + (i + (j & 1 ? 0.5 : 0)) * across
+      const y = apex + (j + 0.35) * r * 1.5
+      const near = Math.min(...outline.map(([px, py]) => Math.hypot(px - x, py - y)))
+      const edge = Math.max(0, 1 - near / (deep * (0.45 + 0.75 * dome.front(y))))
+      if (edge <= 0) continue
       const g = add(cells, 'g', { transform: `translate(${f(x)} ${f(y)})` })
-      const tile = add(g, 'path', {
-        d: pathOf([0, 1, 2, 3, 4, 5].map((k) => corner(k, r - (mine ? 0.9 : 0.7)))),
-        fill: '#a566ff',
-        'fill-opacity': f(0.05 + 0.4 * edge),
-        stroke: '#e9d7ff',
-        'stroke-width': mine ? 1.1 : 0.8,
-        'stroke-opacity': f(0.16 + 0.74 * edge),
+      const cell = add(g, 'path', {
+        d: six(r - 0.8),
+        fill: '#58b8ff',
+        'fill-opacity': f(0.1 + 0.5 * edge),
+        stroke: '#d9f3ff',
+        'stroke-width': mine ? 1.2 : 0.9,
+        'stroke-opacity': f(0.25 + 0.75 * edge),
       })
-      const wait = ((y - y0) / (y1 - y0)) * 260 + (Math.abs(x) / (x1 - x0)) * 260
+      const wait = (Math.hypot(x - mx, y - apex) / Math.hypot(dome.a, dome.b)) * 460
       move(
-        tile,
+        cell,
         [
-          { opacity: 0, transform: 'scale(.35)' },
+          { opacity: 0, transform: 'scale(.3)' },
           { opacity: 1, transform: 'scale(1.06)', offset: 0.6 },
           { opacity: 1, transform: 'none' },
         ],
         320,
-        wait,
+        60 + wait,
       )
-      const flash = add(g, 'path', {
-        d: pathOf([0, 1, 2, 3, 4, 5].map((k) => corner(k, r - 1))),
-        fill: '#f6ecff',
-      })
-      move(
-        flash,
-        [{ opacity: 0 }, { opacity: 0.3 + 0.45 * edge, offset: 0.3 }, { opacity: 0 }],
-        360,
-        wait + 60,
-      )
+      for (const [delay, peak] of [
+        [100, 0.95],
+        [860, 0.6],
+      ]) {
+        const flash = add(g, 'path', { d: six(r - 1), fill: '#ffffff' })
+        move(
+          flash,
+          [{ opacity: 0 }, { opacity: peak * edge, offset: 0.3 }, { opacity: 0 }],
+          380,
+          delay + wait,
+        )
+      }
     }
   }
-  const line = add(root, 'path', { d: whole, fill: 'none', stroke: '#f6ecff', 'stroke-width': 1.8 })
-  move(line, [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0.85 }], 600, 260)
-}
-
-// The shield from the card's art drops in front of the cards, then opens into light.
-function round(art: Art) {
-  const { id, root, fan, mine, gap, face } = art
-  const ys = fan.edge(0.01)
-  const high = Math.max(...ys.bottom.map((p) => p[1])) - Math.min(...ys.top.map((p) => p[1]))
-  const r = mine ? high * 0.56 : Math.min(44, Math.max(high * 0.62, (fan.right - fan.left) * 0.4))
-  const { whole } = shapeOf(fan, gap, mine ? 3 : gap)
-  glowRound(
-    art,
-    whole,
-    '#ffb52e',
-    [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0.45 }],
-    1100,
-    230,
-  )
-  const g = add(add(root, 'g', { transform: `rotate(${-face})` }), 'g')
-  add(g, 'circle', {
-    r: r * 1.02,
-    fill: '#0b0d17',
-    opacity: 0.5,
-    cy: r * 0.07,
-    filter: `url(#${id}s)`,
-  })
-  add(g, 'circle', { r, fill: '#1b2030' })
-  add(g, 'circle', {
-    r: r * 0.92,
-    fill: 'none',
-    stroke: `url(#${id}steel)`,
-    'stroke-width': r * 0.16,
-  })
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * 2 * Math.PI
-    add(g, 'path', {
-      d: `M${f(Math.cos(a) * r * 0.84)} ${f(Math.sin(a) * r * 0.84)}L${f(Math.cos(a) * r)} ${f(Math.sin(a) * r)}`,
-      stroke: '#141826',
-      'stroke-width': Math.max(1, r * 0.035),
-    })
-  }
-  add(g, 'circle', { r: r * 0.83, fill: `url(#${id}disc)`, stroke: '#0f1220', 'stroke-width': 1 })
-  for (const t of [-0.42, 0, 0.42]) {
-    const e = Math.sqrt(0.83 ** 2 - t * t) * r
-    add(g, 'path', {
-      d: `M${f(-e)} ${f(t * r)}L${f(e)} ${f(t * r)}`,
-      transform: 'rotate(38)',
-      stroke: '#151a29',
-      'stroke-width': Math.max(1, r * 0.03),
-    })
-  }
-  const lights = add(g, 'g')
-  const rnd = seeded(91)
-  // Broken slabs of light round the middle, as on the card.
-  for (const [ring, count, thick] of [
-    [0.45, 7, 0.13],
-    [0.67, 11, 0.14],
-  ]) {
-    for (let i = 0; i < count; i++) {
-      const a0 = ((i + 0.12 + rnd() * 0.2) / count) * 2 * Math.PI
-      const a1 = ((i + 0.62 + rnd() * 0.25) / count) * 2 * Math.PI
-      const d0 = (ring - thick * (0.3 + rnd() * 0.3)) * r
-      const d1 = (ring + thick * (0.3 + rnd() * 0.3)) * r
-      const at = (a: number, d: number): Pt => [Math.cos(a) * d, Math.sin(a) * d]
-      add(lights, 'path', {
-        d: pathOf([at(a0, d0), at(a0 + 0.05, d1), at(a1, d1 * 0.98), at(a1 - 0.06, d0)]),
-        fill: rnd() > 0.4 ? '#ffe685' : '#ffc94a',
-        stroke: '#fff7cf',
-        'stroke-width': Math.max(0.5, r * 0.012),
-      })
-    }
-  }
-  const heart = add(g, 'g')
-  add(heart, 'circle', { r: r * 0.36, fill: '#ffb52e', opacity: 0.8, filter: `url(#${id}b)` })
-  add(heart, 'circle', { r: r * 0.24, fill: `url(#${id}gem)` })
-  move(
-    g,
-    [
-      { opacity: 0, transform: 'scale(1.9)', easing: 'cubic-bezier(.5,0,.9,.5)' },
-      { opacity: 1, transform: 'scale(.93)', offset: 0.17, easing: OUT },
-      { opacity: 1, transform: 'scale(1)', offset: 0.27 },
-      { opacity: 1, transform: 'scale(1)', offset: 0.72, easing: 'ease-in' },
-      { opacity: 0, transform: 'scale(1.22)' },
-    ],
-    1350,
-    0,
-    'linear',
-  )
-  move(lights, [{ opacity: 0.1 }, { opacity: 1, offset: 0.4 }, { opacity: 0.85 }], 500, 230)
-  move(
-    heart,
-    [
-      { opacity: 0.2, transform: 'scale(.5)' },
-      { opacity: 1, transform: 'scale(1.35)', offset: 0.4 },
-      { opacity: 1, transform: 'scale(1)' },
-    ],
-    500,
-    230,
-  )
-  pulse(root, whole, 235, '#ffe9a0', mine ? 1.04 : 1.14)
-}
-
-// Pieces of light, cracked like the shield's face, snap together over the cards.
-function cracked(art: Art) {
-  const { id, root, defs, fan, mine, gap } = art
-  const { top, bottom, whole } = shapeOf(fan, gap, mine ? 3 : gap)
-  const clip = add(defs, 'clipPath', { id: `${id}c` })
-  add(clip, 'path', { d: whole })
-  glowRound(
-    art,
-    whole,
-    '#ff9d1c',
-    [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0.75 }],
-    900,
-    200,
-  )
-  const cells = add(root, 'g', { 'clip-path': `url(#${id}c)` })
-  const y0 = Math.min(...top.map((p) => p[1]))
-  const y1 = Math.max(...bottom.map((p) => p[1]))
-  const x0 = top[0][0]
-  const x1 = top[top.length - 1][0]
-  const size = mine ? 27 : 14
-  const nx = Math.max(3, Math.round((x1 - x0) / size))
-  const ny = Math.max(3, Math.round((y1 - y0) / size))
-  const rnd = seeded(4321)
-  const knot = Array.from({ length: ny + 1 }, (_, j) =>
-    Array.from({ length: nx + 1 }, (_, i): Pt => [
-      x0 + ((x1 - x0) * i) / nx + (i > 0 && i < nx ? (rnd() - 0.5) * size * 0.85 : 0),
-      y0 + ((y1 - y0) * j) / ny + (j > 0 && j < ny ? (rnd() - 0.5) * size * 0.85 : 0),
-    ]),
-  )
-  const far = Math.hypot((x1 - x0) / 2, (y1 - y0) / 2)
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) {
-      const quad = [knot[j][i], knot[j][i + 1], knot[j + 1][i + 1], knot[j + 1][i]]
-      const mx = quad.reduce((s, p) => s + p[0], 0) / 4
-      const my = quad.reduce((s, p) => s + p[1], 0) / 4
-      const inner = quad.map(([x, y]): Pt => {
-        const d = Math.hypot(x - mx, y - my)
-        const k = Math.max(0, d - (mine ? 1.7 : 1.1)) / d
-        return [(x - mx) * k, (y - my) * k]
-      })
-      const bright = rnd()
-      const g = add(cells, 'g', { transform: `translate(${f(mx)} ${f(my)})` })
-      const cell = add(g, 'path', {
-        d: pathOf(inner),
-        fill: bright > 0.8 ? `url(#${id}gem)` : '#ffab1f',
-        'fill-opacity': bright > 0.8 ? 0.72 : 0.03 + bright * 0.1,
-        stroke: '#ffd766',
-        'stroke-width': mine ? 1.1 : 0.8,
-        'stroke-opacity': 0.85,
-      })
-      const wait = (Math.hypot(mx, my) / far) * 330
-      move(
-        cell,
-        [
-          {
-            opacity: 0,
-            transform: `translate(${f(mx * 0.12)}px, ${f(my * 0.5 - 8)}px) scale(.3) rotate(${f((rnd() - 0.5) * 70)}deg)`,
-          },
-          { opacity: 1, offset: 0.4 },
-          { opacity: 1, transform: 'none' },
-        ],
-        340,
-        wait,
-      )
-      move(g, [{ opacity: 1 }, { opacity: 0 }], 260, 1180 + (330 - wait) * 0.9, 'ease-in')
-    }
-  }
-  const rim = add(root, 'path', { d: whole, fill: 'none', stroke: '#fff1b8', 'stroke-width': 1.8 })
-  move(rim, [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0.7 }], 500, 400)
-}
-
-// Each card gets its own pane of light, one after another along the fan.
-function panes({ id, root, defs, fan, mine }: Art) {
-  const n = fan.cards.length
-  const step = Math.min(55, 380 / n)
-  const box = (c: Rect, out: number) => ({
-    x: f(-c.w / 2 - out),
-    y: f(-c.h / 2 - out),
-    width: f(c.w + 2 * out),
-    height: f(c.h + 2 * out),
-    rx: f(c.w * 0.08 + out),
-  })
-  const place = (c: Rect) => `translate(${f(c.x)} ${f(c.y)}) rotate(${f(c.rot)})`
-  fan.cards.forEach((c, i) => {
-    const out = mine ? 3 : 2.2
-    const halo = add(add(root, 'g', { transform: place(c) }), 'rect', {
-      ...box(c, out),
-      fill: 'none',
-      stroke: '#9e5cff',
-      'stroke-width': mine ? 9 : 6,
-      filter: `url(#${id}b)`,
-    })
-    move(halo, [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0.6 }], 700, i * step)
-  })
-  fan.cards.forEach((c, i) => {
-    const m = add(defs, 'mask', {
-      id: `${id}p${i}`,
-      maskUnits: 'userSpaceOnUse',
-      x: -1000,
-      y: -1000,
-      width: 2000,
-      height: 2000,
-    })
-    add(m, 'rect', { x: -1000, y: -1000, width: 2000, height: 2000, fill: '#fff' })
-    for (const later of fan.cards.slice(i + 1)) {
-      add(m, 'rect', { ...box(later, mine ? 3 : 2.2), transform: place(later), fill: '#000' })
-    }
-    const g = add(add(root, 'g', { mask: `url(#${id}p${i})` }), 'g', { transform: place(c) })
-    const pane = add(g, 'rect', {
-      ...box(c, mine ? 3 : 2.2),
-      fill: `url(#${id}pane)`,
-      stroke: '#f4eaff',
-      'stroke-width': mine ? 1.8 : 1.3,
-    })
-    move(
-      pane,
-      [
-        { opacity: 0, transform: `translateY(${mine ? 16 : 9}px)` },
-        { opacity: 1, transform: `translateY(${mine ? -3 : -2}px)`, offset: 0.5 },
-        { opacity: 1, transform: 'none' },
-      ],
-      420,
-      i * step,
-    )
-    const flash = add(g, 'rect', { ...box(c, 0), fill: '#fff' })
-    move(
-      flash,
-      [{ opacity: 0 }, { opacity: 0.55, offset: 0.25 }, { opacity: 0 }],
-      420,
-      120 + i * step,
-    )
-    move(
-      flash,
-      [{ opacity: 0 }, { opacity: 0.3, offset: 0.4 }, { opacity: 0 }],
-      380,
-      900 + i * step,
-    )
-  })
+  rim(art, wrap)
+  strike(art)
 }

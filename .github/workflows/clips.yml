@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        look: [line, hex, round, cracked, panes]
+        look: [glass, mirror, flare, hexes]
     services:
       postgres:
         image: postgres:17

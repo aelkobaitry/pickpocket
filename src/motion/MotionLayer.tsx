@@ -155,7 +155,7 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
           const layer = document.querySelector('.motion-layer')
           for (const seat of step.seats) {
             if (root && layer)
-              drawField(layer, root, seat, youRef.current, (look ?? 'line') as FieldLook)
+              drawField(layer, root, seat, youRef.current, (look ?? 'glass') as FieldLook)
           }
           await wait(FIELD_LEAD_MS / speed)
           return
