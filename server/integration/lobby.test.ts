@@ -272,6 +272,29 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       expect(Number(room.version)).toBe(4)
     })
 
+    it('puts a finished game away once when two presses race, and everyone stays seated', async () => {
+      const host = await joinAs(db.sql, 'host')
+      const second = await joinAs(db.sql, 'second')
+      await call(db.sql, 'start', host.token)
+      expect((await call(db.sql, 'lobby', host.token)).body).toEqual({ error: 'game-running' })
+      const over = { kind: 'over', winners: [host.id], tie: false }
+      await db.sql`update rooms set game = jsonb_set(game, '{phase}', ${db.sql.json(over)})`
+      expect((await call(db.sql, 'lobby', second.token)).body).toEqual({ error: 'not-host' })
+      const before = await version()
+
+      const replies = await Promise.all([
+        call(db.sql, 'lobby', host.token),
+        call(db.sql, 'lobby', host.token),
+      ])
+      expect(replies.map((r) => r.status)).toEqual([200, 200])
+      expect(await version()).toBe(before + 1)
+      expect(await seatedCount()).toBe(2)
+      const seen = (await call(db.sql, 'view', second.token)).body
+      expect(seen.game).toBeNull()
+      expect(seen.room.people.map((p: { id: string }) => p.id)).toEqual([host.id, second.id])
+      expect((await call(db.sql, 'start', host.token)).status).toBe(200)
+    })
+
     it('makes a writer queued on the room lock save on top of the save it waited for', async () => {
       await joinAs(db.sql, 'first')
       const start = await version()

@@ -2,14 +2,15 @@ import { useRef } from 'react'
 import type { CSSProperties } from 'react'
 import type { RoomView } from '../live/index.js'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
+import { useRoom } from '../room/context.ts'
 import { useHowToPlay } from '../rules/useHowToPlay.tsx'
 import { AddKitty } from './AddKitty.tsx'
 import { RemoveKitty } from './RemoveKitty.tsx'
-import { countsText, describeLobby, youText } from './lobbyText.ts'
+import { countsText, describeLobby, startErrorText, youText } from './lobbyText.ts'
 import type { LobbySummary } from './lobbyText.ts'
 import { useKitties } from './useKitties.ts'
 import { useLeave } from './useLeave.ts'
-import { useStart } from './useStart.ts'
+import { useRoomPress } from './useRoomPress.ts'
 import { LOBBY_RING, hereText, lobbyPlace } from './lobbyPlaces.ts'
 
 type You = NonNullable<RoomView['you']>
@@ -17,7 +18,13 @@ type You = NonNullable<RoomView['you']>
 export function Lobby({ view, you }: { view: RoomView; you: You }) {
   const lobby = describeLobby(view, you)
   const { leaving, error: leaveError, leave } = useLeave()
-  const { pending, error: startError, start, clearError } = useStart(view.version)
+  const { api } = useRoom()
+  const {
+    pending,
+    error: startError,
+    press: start,
+    clearError,
+  } = useRoomPress(view.version, api.start, startErrorText)
   const kitties = useKitties(view.version)
   const add = useRef<HTMLButtonElement>(null)
   const busy = pending || leaving || kitties.pending

@@ -6,6 +6,7 @@ import { ApiError } from './errors.js'
 import {
   addPerson,
   applyPresence,
+  backToLobby,
   draftOf,
   hasChanges,
   hostId,
@@ -597,6 +598,68 @@ describe('takeAction', () => {
     expect(d.room.game!.phase).toEqual({ kind: 'over', winners: ['s0'], tie: false })
     expect(d.deletes.sort()).toEqual(['s1', 's2'])
     expect(d.promotions).toEqual(['w', 'x'])
+  })
+})
+
+describe('backToLobby', () => {
+  const finished = (): GameState => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
+    return { ...game, phase: { kind: 'over', winners: ['s1'], tie: false } }
+  }
+  const press = (d: ReturnType<typeof draftOf>) => {
+    applyPresence(d, NOW)
+    backToLobby(d)
+    settle(d)
+  }
+
+  it('puts a finished game away and keeps everyone seated, in order', () => {
+    const people = [...seated(2), person('k', 'seated', { kitty: true })]
+    const d = draftOf(room(finished()), people, 's0')
+    press(d)
+    expect(d.room.game).toBeNull()
+    expect(d.room.seatNames).toBeNull()
+    expect(d.room.gameNumber).toBe(1)
+    expect(hasChanges(d)).toBe(true)
+    const view = roomView(d, 8, NOW)
+    expect(view.game).toBeNull()
+    expect(view.room.people.map((p) => [p.id, p.status])).toEqual([
+      ['s0', 'seated'],
+      ['s1', 'seated'],
+      ['k', 'seated'],
+    ])
+  })
+
+  it('changes nothing on a second press', () => {
+    const d = draftOf(room(), seated(2), 's0')
+    press(d)
+    expect(hasChanges(d)).toBe(false)
+  })
+
+  it('is the host’s alone, whoever that is now', () => {
+    const people = seated(3)
+    expect(errorOf(() => press(draftOf(room(finished()), people, 's1')))).toBe('403 not-host')
+    const after = people.map((p) => (p.id === 's0' ? { ...p, away: true } : p))
+    const d = draftOf(room(finished()), after, 's1')
+    press(d)
+    expect(d.room.game).toBeNull()
+  })
+
+  it('leaves a running game alone, such as one a start just won the race for', () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
+    const d = draftOf(room(game), seated(3), 's0')
+    expect(errorOf(() => press(d))).toBe('409 game-running')
+    expect(d.room.game).toBe(game)
+  })
+})
+
+describe('roomView', () => {
+  it('lists the seated in the order they sat down, then the others as they joined', () => {
+    // Early watched a full table first, so joined before Late but sat down after.
+    const late = person('late', 'seated')
+    const early = person('early', 'seated')
+    const people = [person('w', 'watching'), early, late, person('x', 'waiting')]
+    const view = roomView(draftOf(room(), people, null), 8, NOW)
+    expect(view.room.people.map((p) => p.id)).toEqual(['late', 'early', 'w', 'x'])
   })
 })
 

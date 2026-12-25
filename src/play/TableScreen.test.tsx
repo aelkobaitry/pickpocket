@@ -1279,7 +1279,7 @@ describe('game over', () => {
     if (game.hand) game.hand = game.you === 'cat' ? game.hand.slice(0, 2) : []
     return game
   }
-  const playAgain = () => screen.getByRole('button', { name: /^(Play again|Starting…)$/ })
+  const back = () => screen.getByRole('button', { name: /^(Back to lobby|Going back…)$/ })
 
   test('shows the final table with who won, the finishing order and your own place', () => {
     const t = setup()
@@ -1296,8 +1296,8 @@ describe('game over', () => {
     expect(screen.getByRole('group', { name: 'Cat, 2 cards' })).toBeInTheDocument()
     expect(screen.getByRole('log')).toHaveTextContent('Cat won the game.')
     expect(screen.getByText('Seated for the next game: Fox, you and Cat.')).toBeInTheDocument()
-    expect(screen.getByText('Waiting for Fox to start the next game.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Play again' })).not.toBeInTheDocument()
+    expect(screen.getByText('Waiting for Fox to go back to the lobby.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Back to lobby' })).not.toBeInTheDocument()
   })
 
   test('a tie names everyone in it', () => {
@@ -1317,53 +1317,50 @@ describe('game over', () => {
     ).toEqual(['Tied 1st You and Cat', '3rd Owl'])
   })
 
-  test('the host’s Play again sends one start and stays pressed until the next game shows', async () => {
+  test('the host’s Back to lobby is sent once and stays pressed until the lobby shows', async () => {
     let answer!: (response: Response) => void
-    const t = setup({ start: () => new Promise((resolve) => (answer = resolve)) })
+    const t = setup({ lobby: () => new Promise((resolve) => (answer = resolve)) })
     const user = userEvent.setup()
     act(() => t.room.push(room('Fox', ended('fox'))))
     expect(screen.getByRole('heading', { name: 'Cat won the game.' })).toBeInTheDocument()
-    await user.click(playAgain())
-    expect(playAgain()).toHaveTextContent('Starting…')
-    expect(playAgain()).toBeDisabled()
-    await user.click(playAgain())
+    await user.click(back())
+    expect(back()).toHaveTextContent('Going back…')
+    expect(back()).toBeDisabled()
+    await user.click(back())
     expect(t.fetchImpl).toHaveBeenCalledOnce()
-    expect(String(t.fetchImpl.mock.calls[0][0])).toBe('/api/start')
+    expect(String(t.fetchImpl.mock.calls[0][0])).toBe('/api/lobby')
 
     await act(async () => answer(json({ version: 4 })))
-    expect(playAgain()).toBeDisabled()
+    expect(back()).toBeDisabled()
 
-    const next = room('Fox', fakeGame(ids, 'fox'), undefined, 3)
-    act(() => t.room.push({ ...next, version: 4 }))
-    expect(screen.getByText('Game 3')).toBeInTheDocument()
+    act(() => t.room.push({ ...room('Fox', null), version: 4 }))
+    expect(screen.getByRole('heading', { name: /^Lobby:/ })).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Finishing order' })).not.toBeInTheDocument()
-    expect(
-      within(screen.getByRole('group', { name: 'Your hand' })).getAllByRole('button'),
-    ).toHaveLength(8)
+    expect(screen.getByRole('button', { name: 'Start the game' })).toBeEnabled()
   })
 
   test.each([
-    [409, 'not-enough-players', 'Needs 2 players to start. Someone may have just left.'],
-    [503, 'busy', 'The table is busy. Try starting again in a moment.'],
+    [403, 'not-host', 'Only the host can take everyone back to the lobby.'],
+    [409, 'game-running', 'The next game has already started.'],
+    [503, 'busy', 'The table is busy. Try again in a moment.'],
   ])(
-    'a %i %s Play again is shown in plain words and can be tried again',
+    'a %i %s Back to lobby is shown in plain words and can be tried again',
     async (status, code, text) => {
-      const t = setup({ start: async () => json({ error: code }, status) })
+      const t = setup({ lobby: async () => json({ error: code }, status) })
       const user = userEvent.setup()
       act(() => t.room.push(room('Fox', ended('fox'))))
-      await user.click(playAgain())
+      await user.click(back())
       expect(await screen.findByRole('alert')).toHaveTextContent(text)
-      expect(playAgain()).toHaveTextContent('Play again')
-      expect(playAgain()).toBeEnabled()
+      expect(back()).toHaveTextContent('Back to lobby')
+      expect(back()).toBeEnabled()
     },
   )
 
-  test('with too few seated for the next game, the host is told why Play again is off', () => {
+  test('with everyone else gone, the host can still go back to the lobby', () => {
     const t = setup()
     const people = [person('Fox'), person('Owl', 'left'), person('Cat', 'left')]
     act(() => t.room.push(room('Fox', ended('fox'), people)))
-    expect(playAgain()).toBeDisabled()
-    expect(playAgain()).toHaveAccessibleDescription('Needs 2 players to start, 1 seated.')
+    expect(back()).toBeEnabled()
   })
 
   test('someone who joined after the end sees the result and has a seat in the next game', () => {
@@ -1397,11 +1394,11 @@ describe('game over', () => {
     expect(screen.getByRole('button', { name: 'Leave' })).toBeInTheDocument()
   })
 
-  test('at the end, focus goes to Play again for the host and to the result for the others', () => {
+  test('at the end, focus goes to Back to lobby for the host and to the result for the others', () => {
     const t = setup()
     act(() => t.room.push(room('Fox', fakeGame(ids, 'fox'))))
     act(() => t.room.push(room('Fox', ended('fox'))))
-    expect(playAgain()).toHaveFocus()
+    expect(back()).toHaveFocus()
     cleanup()
 
     const u = setup()

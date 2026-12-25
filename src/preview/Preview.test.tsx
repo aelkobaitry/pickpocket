@@ -267,17 +267,17 @@ test('the game-over previews show the result and the next game', () => {
   const { unmount } = render(<Preview mode="over" />)
   expect(screen.getByRole('heading', { name: 'Fox won the game.' })).toBeInTheDocument()
   expect(screen.getByText('You finished 2nd.')).toBeInTheDocument()
-  expect(screen.getByText('Waiting for Fox to start the next game.')).toBeInTheDocument()
+  expect(screen.getByText('Waiting for Fox to go back to the lobby.')).toBeInTheDocument()
   unmount()
 
   render(<Preview mode="over-tie" />)
   expect(screen.getByRole('heading', { name: 'You and Fox tied for the win.' })).toBeInTheDocument()
 })
 
-test('the host’s game-over preview offers Play again to a table with a newcomer', () => {
+test('the host’s game-over preview offers the lobby to a table with a newcomer', () => {
   render(<Preview mode="over-host" />)
   expect(screen.getByRole('heading', { name: 'You won the game.' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Back to lobby' })).toBeEnabled()
   expect(screen.getByText('5 seated for the next game, including you.')).toBeInTheDocument()
 })
 
