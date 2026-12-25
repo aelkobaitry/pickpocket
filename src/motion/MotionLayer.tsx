@@ -3,8 +3,10 @@ import type { CSSProperties, RefObject } from 'react'
 import type { Card as CardData, PlayerView } from '../game/index.js'
 import { Card } from '../table/Card.tsx'
 import { MotionQueue } from './queue.ts'
-import { centerPlace, fieldPlace, handPlaces, placeOf } from './places.ts'
-import type { Box, Place } from './places.ts'
+import { drawField } from './fieldMocks.ts'
+import type { FieldLook } from './fieldMocks.ts'
+import { centerPlace, handPlaces, placeOf } from './places.ts'
+import type { Place } from './places.ts'
 import {
   NOTHING_HELD,
   addHeld,
@@ -21,7 +23,6 @@ import {
   BANNER_MS,
   BURST_MS,
   FIELD_LEAD_MS,
-  FIELD_MS,
   LAND_MS,
   LIFT_MS,
   MOVE_MS,
@@ -63,11 +64,6 @@ interface Banner {
   y: number
 }
 
-interface Field extends Box {
-  key: string
-  seat: string
-}
-
 const canAnimate = () =>
   typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function'
 
@@ -76,7 +72,6 @@ const canAnimate = () =>
 export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
   const [scene, setScene] = useState<Scene | null>(null)
   const [banner, setBanner] = useState<Banner | null>(null)
-  const [fields, setFields] = useState<Field[]>([])
   const nodes = useRef(new Map<string, HTMLElement>())
   const shown = useRef<(() => void) | null>(null)
   const running = useRef(new Set<Animation>())
@@ -108,7 +103,6 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
     }
     const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
     let bannerTimer: ReturnType<typeof setTimeout> | undefined
-    let fieldTimer: ReturnType<typeof setTimeout> | undefined
     const fly = (sprite: Sprite): Promise<void> => {
       const el = nodes.current.get(sprite.key)
       if (!el) {
@@ -157,14 +151,12 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
           return
         }
         if (step.kind === 'field') {
-          const up = step.seats.flatMap((seat): Field[] => {
-            const at = root && fieldPlace(root, seat, youRef.current)
-            return at ? [{ ...at, key: String(++counter), seat }] : []
-          })
-          if (up.length === 0) return
-          setFields(up)
-          clearTimeout(fieldTimer)
-          fieldTimer = setTimeout(() => setFields([]), FIELD_MS)
+          const look = new URLSearchParams(window.location.search).get('field')
+          const layer = document.querySelector('.motion-layer')
+          for (const seat of step.seats) {
+            if (root && layer)
+              drawField(layer, root, seat, youRef.current, (look ?? 'line') as FieldLook)
+          }
           await wait(FIELD_LEAD_MS / speed)
           return
         }
@@ -198,12 +190,10 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
         running.current.clear()
         departed.current.clear()
         clearTimeout(bannerTimer)
-        clearTimeout(fieldTimer)
         shown.current?.()
         shown.current = null
         setScene(null)
         setBanner(null)
-        setFields([])
         setHeld(NOTHING_HELD)
       },
       idle() {
@@ -287,14 +277,6 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
           key={burst.key}
           className="motion-burst"
           style={{ left: burst.x, top: burst.y, animationDuration: `${scene?.burstMs ?? 0}ms` }}
-        />
-      ))}
-      {fields.map(({ key, seat, x, y, w, h }) => (
-        <span
-          key={key}
-          className="motion-field"
-          data-field-seat={seat}
-          style={{ left: x, top: y, width: w, height: h }}
         />
       ))}
       {scene?.sprites.map((sprite) => (

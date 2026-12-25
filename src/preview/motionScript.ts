@@ -146,47 +146,32 @@ export function forceFieldScript(
   { game: base, names }: PreviewGame,
   now: number,
 ): { beats: MotionBeat[]; names: Record<string, string> } {
-  const [you, magpie] = base.seats.map((s) => s.id)
-  let at = 100
+  const [you, magpie, fox] = base.seats.map((s) => s.id)
+  const yours = base.hand!.find((c) => c.kind === 'giant-shield')!
+  const under = base.discard
   let game: PlayerView = {
     ...base,
     seats: base.seats.map((s) => ({ ...s, shielded: false, inFront: [] })),
-    turn: { seat: magpie, bonusPlays: 0 },
     phase: { kind: 'play', deadline: now + 30_000 },
   }
-  const beats: MotionBeat[] = [{ game, ms: 900 }]
-  const beat = (change: Partial<PlayerView>, entries: LogEntry[], ms: number) => {
-    const stamped = entries.map((entry) => ({ ...entry, at: at++ }))
-    game = { ...game, ...change, log: [...game.log, ...stamped] }
+  const beats: MotionBeat[] = []
+  const beat = (change: Partial<PlayerView>, ms: number) => {
+    game = { ...game, ...change }
     beats.push({ game, ms })
   }
-  const yours = base.hand!.find((c) => c.kind === 'giant-shield')!
   for (const [seat, shield] of [
     [magpie, card('f1', yours.kind)],
+    [fox, card('f2', yours.kind)],
     [you, yours],
   ] as const) {
-    if (seat === you) {
-      beat(
-        { turn: { seat, bonusPlays: 0 }, phase: { kind: 'play', deadline: now + 42_000 } },
-        [{ at: 0, type: 'turn', seat, drew: false }],
-        1_000,
-      )
-    }
-    const under = game.discard
     beat(
       {
+        turn: { seat, bonusPlays: 0 },
         hand: game.hand!.filter((c) => c.id !== shield.id),
         seats: game.seats.map((s) => (s.id === seat ? { ...s, cardCount: s.cardCount - 1 } : s)),
         discard: [shield, ...under],
-        phase: {
-          kind: 'window',
-          played: { seat, card: shield },
-          alibis: [],
-          deadline: now + 7_000,
-        },
       },
-      [{ at: 0, type: 'play', seat, card: shield }],
-      2_200,
+      600,
     )
     beat(
       {
@@ -194,10 +179,8 @@ export function forceFieldScript(
           s.id === seat ? { ...s, shielded: true, inFront: [shield] } : s,
         ),
         discard: under,
-        phase: { kind: 'play', deadline: now + 30_000 },
       },
-      [],
-      2_600,
+      2_800,
     )
   }
   return { beats, names }
