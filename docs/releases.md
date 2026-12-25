@@ -29,7 +29,7 @@ Publishing the release is the whole step, and only the owner does it. An agent g
 4. It waits until the live site serves that commit and `/api/view` answers, then until the live Supabase project reports success.
 5. It marks the release as the latest one.
 
-**If any of that fails, the release is marked as a pre-release**, so the one GitHub calls "Latest" is always the last that went live. The failed run, under **Actions**, says why in its summary and says whether the live game changed: up to step 3 it hasn't. Once the cause is gone, **Re-run all jobs** on that run tries the same commit again; unticking **This is a pre-release** does too. If the code itself has to change, that makes a new commit: delete the release and its tag, and publish it again.
+**If any of that fails, the release is marked as a pre-release**, so the one GitHub calls "Latest" is always the last that went live in full. The failed run, under **Actions**, says why in its summary and says whether the live game changed: up to step 3 it hasn't. Once the cause is gone, **Re-run all jobs** on that run tries the same commit again; unticking **This is a pre-release** does too. If the code itself has to change, that makes a new commit: delete the release and its tag, and publish it again.
 
 The rules on `production` (the "production checks" ruleset) allow only a step forward to a commit whose three CI jobs passed. They don't ask for a pull request, since the workflow's own token can't skip a rule and no other key is needed this way. Nobody pushes to `production` by hand. A release needs the workflow in its own commit, so a release of anything older than this workflow does nothing.
 
