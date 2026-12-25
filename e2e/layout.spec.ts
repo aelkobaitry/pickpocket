@@ -704,10 +704,16 @@ test.describe('on a desktop', () => {
         await page.goto(`/previews/${mode}`)
         await expect(page.locator('.play-status').first()).toBeVisible()
         await settled(page)
-        const hand = (await page.locator('.player-hand .hand').boundingBox())!
-        const middle = hand.x + hand.width / 2
+        // The row is wider than the few small cards you hold while you give one away.
+        const hand = await page.locator('.player-hand .hand').evaluate((row) => {
+          const at = row.getBoundingClientRect()
+          const cards = [...row.querySelectorAll('.card')].map((el) => el.getBoundingClientRect())
+          const left = Math.min(...cards.map((card) => card.left))
+          const width = Math.max(...cards.map((card) => card.right)) - left
+          return { left, width, middle: at.left + at.width / 2, y: at.top + at.height * 0.6 }
+        })
         for (const share of [0.35, 0.5, 0.65]) {
-          await page.mouse.move(hand.x + hand.width * share, hand.y + hand.height * 0.6)
+          await page.mouse.move(hand.left + hand.width * share, hand.y)
           await expect(large).toBeVisible()
           await settled(page)
           const at = (await large.boundingBox())!
@@ -716,7 +722,7 @@ test.describe('on a desktop', () => {
           // Your hand is smaller, and so lower, while you pick from another.
           if (mode !== 'give' && place !== first)
             problems.push(`${size.name}: ${mode} has it at ${place}, not ${first}`)
-          if (Math.abs(at.x + at.width / 2 - middle) > 1) {
+          if (Math.abs(at.x + at.width / 2 - hand.middle) > 1) {
             problems.push(`${size.name}: ${mode} has it off the middle of the hand`)
           }
         }

@@ -1046,6 +1046,11 @@
       padding-inline: 0;
     }
 
+    /* Down beside your name, clear of the lowest seats on a short screen. */
+    .your-cards > .seat-front {
+      bottom: -16px;
+    }
+
     .table-center > * {
       pointer-events: auto;
     }
