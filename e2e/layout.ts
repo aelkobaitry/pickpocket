@@ -224,8 +224,8 @@ function auditPage({
 
   for (const el of document.querySelectorAll('*')) {
     const style = getComputedStyle(el)
-    const stuckY = style.overflowY === 'hidden' && el.scrollTop > 0
-    const stuckX = style.overflowX === 'hidden' && el.scrollLeft > 0
+    const stuckY = style.overflowY === 'hidden' && el.scrollTop !== 0
+    const stuckX = style.overflowX === 'hidden' && el.scrollLeft !== 0
     if (stuckY || stuckX) {
       problems.push(
         `${describe(el)} is scrolled by ${el.scrollLeft},${el.scrollTop} with overflow hidden`,

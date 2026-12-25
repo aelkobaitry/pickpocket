@@ -126,11 +126,12 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
 // A short scripted game that loops, so every card movement can be watched on the real table.
 function MotionPreview({ script, players }: { script: MotionScript; players?: number }) {
   const [{ beats, names }] = useState(() => previewMotion(script, players))
-  const [beat, setBeat] = useState(0)
+  const [step, setStep] = useState(0)
+  const beat = step % beats.length
   useEffect(() => {
-    const id = setTimeout(() => setBeat((b) => (b + 1) % beats.length), beats[beat].ms)
+    const id = setTimeout(() => setStep((s) => s + 1), beats[beat].ms)
     return () => clearTimeout(id)
-  }, [beat, beats])
+  }, [step, beat, beats])
   const game = beats[beat].game
   const seating = seatingFor(game, { names })
   return (
@@ -143,7 +144,7 @@ function MotionPreview({ script, players }: { script: MotionScript; players?: nu
           <PreviewTurn game={game} names={names} seating={seating} />
         </div>
       }
-      chat={<ChatFeed newest={logLines(game, names)} />}
+      chat={<ChatFeed key={step - beat} newest={logLines(game, names)} />}
     />
   )
 }

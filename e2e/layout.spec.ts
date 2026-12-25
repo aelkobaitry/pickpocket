@@ -152,8 +152,11 @@ async function openChat(page: Page, size: Size, testInfo: TestInfo): Promise<str
   await expect(page.locator('.chat-lines > li').last()).toBeInViewport()
   await expect(page.locator('.chat-lines > li').last()).toHaveCSS('opacity', '1')
   await screenshot(page, testInfo, `chat-open-${size.width}x${size.height}`)
+  await page.locator('.chat-scroll').evaluate((el) => (el.scrollTop = -9999))
   await page.locator('.table-header').click(CLICK)
   await expect(box).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('.chat-lines > li').last()).toBeInViewport()
+  await expect(page.locator('.chat-scroll')).toHaveJSProperty('scrollTop', 0)
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
