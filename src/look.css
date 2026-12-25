@@ -908,6 +908,14 @@
     }
   }
 
+  /* On its side a phone has little height, and the chat's box takes some of it. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .choice-panel {
+      gap: 2px;
+      padding-block: 0;
+    }
+  }
+
   .choice-tray {
     position: relative;
     display: flex;
