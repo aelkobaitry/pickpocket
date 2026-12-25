@@ -85,8 +85,7 @@ test('a Burgle picks two face-down places and gets exactly those cards', async (
     } else {
       await burgle.click()
     }
-    const picker = mover.getByRole('group', { name: /: pick a player\.$/ })
-    await picker.locator('button[data-target-id]', { hasText: targetName }).click()
+    await mover.getByRole('button', { name: `${targetName}, ` }).click()
     await runOut(request, 'window')
 
     const pick = mover.getByRole('region', { name: `Pick 2 cards from ${targetName}’s hand.` })
