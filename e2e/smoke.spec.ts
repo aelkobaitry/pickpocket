@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { extname, join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page, TestInfo } from '@playwright/test'
 
@@ -48,9 +50,34 @@ test('the view endpoint answers a watcher', async ({ request }) => {
   expect(body.game).toBeNull()
 })
 
+// What only the previews say, checked against both builds so the list can't go stale unnoticed.
+const PREVIEW_ONLY = ['Pickpocket preview', 'preview-nav', 'preview-cards', 'Magpie', 'Raven']
+
+function builtText(folder: string): string {
+  return readdirSync(folder, { recursive: true, encoding: 'utf8' })
+    .filter((file) => ['.html', '.js', '.css'].includes(extname(file)))
+    .map((file) => readFileSync(join(folder, file), 'utf8'))
+    .join('\n')
+}
+
+test('the live build holds nothing of the previews', () => {
+  const live = builtText('dist')
+  const previews = builtText('dist-previews')
+  expect(PREVIEW_ONLY.filter((text) => !previews.includes(text))).toEqual([])
+  expect(PREVIEW_ONLY.filter((text) => live.includes(text))).toEqual([])
+})
+
+test('a preview address on the live build opens the game', async ({ page }) => {
+  for (const path of ['/?preview=6', '/?preview=force-field&ui=v2']) {
+    await page.goto(path)
+    await expect(page.getByRole('textbox', { name: 'Your nickname' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Previews' })).toHaveCount(0)
+  }
+})
+
 for (const name of ['3', '6', 'cards', 'combo', 'discard', 'your-turn', 'how-to-play']) {
   test(`preview ${name}`, async ({ page }, testInfo) => {
-    await page.goto(`/?preview=${name}`)
+    await page.goto(`/previews/${name}`)
     await expect(page.getByRole('navigation', { name: 'Previews' })).toBeVisible()
     if (name === 'how-to-play') {
       await expect(page.locator('.book-viewer')).toHaveAttribute('data-phase', 'open')

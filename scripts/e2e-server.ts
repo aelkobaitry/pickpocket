@@ -21,10 +21,16 @@ registerHooks({
 
 const root = resolve(import.meta.dirname, '..')
 const dist = join(root, 'dist')
+// Kept apart from dist, which is what the live site gets.
+const previews = join(root, 'dist-previews')
 const port = Number(process.env.E2E_PORT ?? 4317)
 
 if (!existsSync(join(dist, 'index.html'))) {
   console.error('dist/index.html is missing: run npm run build first')
+  process.exit(1)
+}
+if (!existsSync(join(previews, 'index.html'))) {
+  console.error('dist-previews/index.html is missing: run npm run build:previews first')
   process.exit(1)
 }
 if (!process.env.DATABASE_URL) {
@@ -85,12 +91,12 @@ function sendFile(response: ServerResponse, file: string): void {
   response.end(readFileSync(file))
 }
 
-function serveStatic(pathname: string, response: ServerResponse): void {
-  const file = resolve(dist, `.${decodeURIComponent(pathname)}`)
-  if (file.startsWith(dist + sep) && existsSync(file) && statSync(file).isFile()) {
+function serveStatic(folder: string, pathname: string, response: ServerResponse): void {
+  const file = resolve(folder, `.${decodeURIComponent(pathname)}`)
+  if (file.startsWith(folder + sep) && existsSync(file) && statSync(file).isFile()) {
     sendFile(response, file)
   } else {
-    sendFile(response, join(dist, 'index.html'))
+    sendFile(response, join(folder, 'index.html'))
   }
 }
 
@@ -235,7 +241,10 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   if (pathname === '/__e2e/rig' && request.method === 'POST') return rigGame(request, response)
   if (pathname === '/__e2e/pass' && request.method === 'POST') return passTime(request, response)
   const api = pathname.match(/^\/api\/([^/]+)$/)
-  if (!api) return serveStatic(pathname, response)
+  if (pathname.startsWith('/previews/')) {
+    return serveStatic(previews, pathname.slice('/previews'.length), response)
+  }
+  if (!api) return serveStatic(dist, pathname, response)
   const handler = apiHandler(api[1])
   if (!handler) return void response.writeHead(404).end()
   // Browsers tell one pick from the next by its deadline, so two must never open at the same moment.

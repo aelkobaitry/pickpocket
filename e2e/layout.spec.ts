@@ -129,7 +129,7 @@ async function watchMotion(page: Page, sizes: Size[], touch: boolean, testInfo: 
   for (const size of sizes) {
     await page.setViewportSize(size)
     let flying = 0
-    await frameByFrame(page, '/?preview=motion', MOTION_LOOP_MS, async (frame) => {
+    await frameByFrame(page, '/previews/motion', MOTION_LOOP_MS, async (frame) => {
       flying += await page.locator('.motion-card').count()
       const checks = tableChecks(seatsIn('motion'), touch, 0)
       problems.push(...(await audit(page, size, checks, { moving: true })))
@@ -148,11 +148,11 @@ async function watchForceFields(page: Page, sizes: Size[], testInfo: TestInfo) {
   for (const size of sizes) {
     const shot = (seat: string) =>
       screenshot(page, testInfo, `layout-force-field-${seat}-${size.width}x${size.height}`)
-    problems.push(...(await forceFields(page, '/?preview=force-field', size, {}, shot)))
+    problems.push(...(await forceFields(page, '/previews/force-field', size, {}, shot)))
     for (const table of FORCE_FIELD_TABLES) {
       const crowd = () =>
         screenshot(page, testInfo, `layout-${table.mode}-${size.width}x${size.height}`)
-      const found = await forceFields(page, `/?preview=${table.mode}`, size, table, crowd)
+      const found = await forceFields(page, `/previews/${table.mode}`, size, table, crowd)
       problems.push(...found.map((problem) => `${table.mode}, ${problem}`))
     }
   }
@@ -168,7 +168,7 @@ test.describe('on a phone', () => {
       const problems: string[] = []
       for (const size of PHONE_SIZES) {
         await page.setViewportSize(size)
-        await page.goto(`/?preview=${mode}`)
+        await page.goto(`/previews/${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
         problems.push(
           ...(await audit(page, size, tableChecks(seatsIn(mode), true, inFrontOf(mode, size)))),
@@ -192,7 +192,7 @@ test.describe('on a phone', () => {
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=counter')
+      await page.goto('/previews/counter')
       await expect(page.locator('.window-panel')).toBeVisible()
       problems.push(...(await readyCards(page, size, READY.counter!, { still: true })))
       problems.push(
@@ -223,10 +223,10 @@ test.describe('on a phone', () => {
   test('with reduced motion no card flies, and the turn glow holds still', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize(PHONE_SIZES[0])
-    await frameByFrame(page, '/?preview=motion', MOTION_LOOP_MS, async () => {
+    await frameByFrame(page, '/previews/motion', MOTION_LOOP_MS, async () => {
       expect(await page.locator('.motion-card').count()).toBe(0)
     })
-    await page.goto('/?preview=your-turn')
+    await page.goto('/previews/your-turn')
     await expect(page.locator('.turn-aura')).toHaveAttribute('data-on', 'true')
     await expect(page.locator('.turn-aura')).toHaveCSS('animation-name', 'none')
   })
@@ -235,7 +235,7 @@ test.describe('on a phone', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize(PHONE_SIZES[0])
     const seen: number[] = []
-    await frameByFrame(page, '/?preview=force-field', FORCE_FIELD_LOOP_MS, async () => {
+    await frameByFrame(page, '/previews/force-field', FORCE_FIELD_LOOP_MS, async () => {
       expect(await page.locator('.motion-card').count()).toBe(0)
       const field = page.locator('.motion-field[data-field-seat="p1"]')
       if ((await field.count()) === 0) return
@@ -254,7 +254,7 @@ test.describe('on a phone', () => {
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=6')
+      await page.goto('/previews/6')
       // The fourth card has the slide art, the fifth is a full-art copy.
       for (const nth of [3, 4]) {
         const card = page.locator('.hand > .card').nth(nth)
@@ -279,7 +279,7 @@ test.describe('on a phone', () => {
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=6')
+      await page.goto('/previews/6')
       await expect(page.locator('.hand > .card')).not.toHaveCount(0)
       const before = await handOrder(page)
       const { start, end } = await handDragPoints(page, 0, [2, 3])
@@ -329,7 +329,7 @@ test.describe('on a phone', () => {
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=discard-pile')
+      await page.goto('/previews/discard-pile')
       await expect(page.locator('.discard-panel')).toBeVisible()
       const checks = discardViewerChecks(
         seatsIn('discard-pile'),
@@ -377,7 +377,7 @@ test.describe('on a phone', () => {
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=discard-pile-empty')
+      await page.goto('/previews/discard-pile-empty')
       await expect(page.locator('.discard-panel')).toContainText('The discard pile is empty.')
       problems.push(
         ...(await audit(
@@ -405,7 +405,7 @@ test.describe('on a phone', () => {
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=cards')
+      await page.goto('/previews/cards')
       await expect(page.locator('.preview-cards')).toBeVisible()
       problems.push(
         ...(await audit(page, size, {
@@ -430,7 +430,7 @@ test.describe('on a phone', () => {
     const problems: string[] = []
     for (const size of PHONE_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=how-to-play')
+      await page.goto('/previews/how-to-play')
       await expect(page.locator('.book-viewer[data-phase="open"]')).toBeVisible()
       await expect(page.locator('.book-dialog .book')).toBeFocused()
       await expect(page.locator('.book-viewer')).toHaveAttribute('data-shape', 'single')
@@ -563,7 +563,7 @@ test.describe('on a desktop', () => {
       const problems: string[] = []
       for (const size of DESKTOP_SIZES) {
         await page.setViewportSize(size)
-        await page.goto(`/?preview=${mode}`)
+        await page.goto(`/previews/${mode}`)
         await expect(page.locator('.table-frame')).toBeVisible()
         problems.push(
           ...(await audit(page, size, tableChecks(seatsIn(mode), false, inFrontOf(mode, size)))),
@@ -599,7 +599,7 @@ test.describe('on a desktop', () => {
     const problems: string[] = []
     for (const size of DESKTOP_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=6')
+      await page.goto('/previews/6')
       for (const nth of [3, 4]) {
         // The hand fans out under the pointer, so the second hover lands on the card's new place.
         const card = page.locator('.hand > .card').nth(nth)
@@ -627,7 +627,7 @@ test.describe('on a desktop', () => {
     const problems: string[] = []
     for (const size of DESKTOP_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=6')
+      await page.goto('/previews/6')
       const first = page.locator('.hand > .card').first()
       await first.hover()
       await settled(page)
@@ -657,7 +657,7 @@ test.describe('on a desktop', () => {
     const problems: string[] = []
     for (const size of DESKTOP_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=discard-pile')
+      await page.goto('/previews/discard-pile')
       await expect(page.locator('.discard-panel')).toBeVisible()
       const checks = discardViewerChecks(
         seatsIn('discard-pile'),
@@ -694,7 +694,7 @@ test.describe('on a desktop', () => {
       await page.keyboard.press('Escape')
       await expect(page.locator('.discard-panel')).toHaveCount(0)
 
-      await page.goto('/?preview=discard-pile-empty')
+      await page.goto('/previews/discard-pile-empty')
       await expect(page.locator('.discard-panel')).toContainText('The discard pile is empty.')
       problems.push(
         ...(await audit(
@@ -724,7 +724,7 @@ test.describe('on a desktop', () => {
     const problems: string[] = []
     for (const size of DESKTOP_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=how-to-play')
+      await page.goto('/previews/how-to-play')
       await expect(page.locator('.book-viewer[data-phase="open"]')).toBeVisible()
       await expect(page.locator('.book-viewer')).toHaveAttribute('data-shape', 'spread')
       problems.push(...(await audit(page, size, rulesDialogChecks(false))))
@@ -751,7 +751,7 @@ test.describe('on a desktop', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/?preview=how-to-play')
+    await page.goto('/previews/how-to-play')
     await expect(page.locator('.book-viewer')).toHaveAttribute('data-phase', 'open')
     await expect(page.locator('.book-cover')).toHaveCount(0)
     await expect(page.locator('.book-dialog .book')).toBeFocused()
@@ -770,7 +770,7 @@ test.describe('on a desktop', () => {
   })
 
   test('the game-over heading takes focus without a focus ring', async ({ page }) => {
-    await page.goto('/?preview=over')
+    await page.goto('/previews/over')
     const heading = page.locator('.over-heading')
     await expect(heading).toBeFocused()
     await expect(heading).toHaveCSS('outline-style', 'none')
@@ -780,7 +780,7 @@ test.describe('on a desktop', () => {
     const problems: string[] = []
     for (const size of DESKTOP_SIZES) {
       await page.setViewportSize(size)
-      await page.goto('/?preview=cards')
+      await page.goto('/previews/cards')
       await expect(page.locator('.preview-cards')).toBeVisible()
       problems.push(...(await cardArt(page, size)))
       problems.push(...(await facesFit(page, size)))
