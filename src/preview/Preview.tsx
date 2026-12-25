@@ -40,7 +40,7 @@ import {
   previewOver,
   previewSetup,
 } from './previewGame.ts'
-import type { PreviewOver } from './previewGame.ts'
+import type { MotionScript, PreviewOver } from './previewGame.ts'
 
 const KINDS = CARD_DEFS.map((def) => def.kind)
 const FULL_ART = CARD_DEFS.filter((def) => def.fullArt).map((def) => def.kind)
@@ -137,8 +137,8 @@ function yourPill(game: PlayerView, seating: Seating) {
 }
 
 // A short scripted game that loops, so every card movement can be watched on the real table.
-function MotionPreview({ script }: { script: 'cards' | 'force-field' }) {
-  const [{ beats, names }] = useState(() => previewMotion(script))
+function MotionPreview({ script, players }: { script: MotionScript; players?: number }) {
+  const [{ beats, names }] = useState(() => previewMotion(script, players))
   const [beat, setBeat] = useState(0)
   useEffect(() => {
     const id = setTimeout(() => setBeat((b) => (b + 1) % beats.length), beats[beat].ms)
@@ -448,7 +448,8 @@ function PreviewHeader() {
 export default function Preview({ mode }: { mode: string }) {
   const setup = previewSetup(mode)
   if (setup.kind === 'cards') return <CardsPreview />
-  if (setup.kind === 'motion') return <MotionPreview script={setup.script} />
+  if (setup.kind === 'motion')
+    return <MotionPreview script={setup.script} players={setup.players} />
   if (setup.kind === 'how-to-play') return <HowToPlayPreview />
   if (setup.kind === 'lobby') return <LobbyPreview />
   if (setup.kind === 'over') return <OverPreview variant={setup.variant} />

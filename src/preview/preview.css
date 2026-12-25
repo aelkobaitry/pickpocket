@@ -30,7 +30,3 @@
   align-items: flex-end;
   gap: 12px;
 }
-
-.preview-nav {
-  visibility: hidden;
-}

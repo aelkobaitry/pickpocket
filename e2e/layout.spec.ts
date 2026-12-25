@@ -6,6 +6,7 @@ import type { Size } from './layout.ts'
 import {
   DESKTOP_SIZES,
   FORCE_FIELD_LOOP_MS,
+  FORCE_FIELD_TABLES,
   MOTION_LOOP_MS,
   PHONE_SIZES,
   audit,
@@ -147,7 +148,13 @@ async function watchForceFields(page: Page, sizes: Size[], testInfo: TestInfo) {
   for (const size of sizes) {
     const shot = (seat: string) =>
       screenshot(page, testInfo, `layout-force-field-${seat}-${size.width}x${size.height}`)
-    problems.push(...(await forceFields(page, '/?preview=force-field', size, shot)))
+    problems.push(...(await forceFields(page, '/?preview=force-field', size, {}, shot)))
+    for (const table of FORCE_FIELD_TABLES) {
+      const crowd = () =>
+        screenshot(page, testInfo, `layout-${table.mode}-${size.width}x${size.height}`)
+      const found = await forceFields(page, `/?preview=${table.mode}`, size, table, crowd)
+      problems.push(...found.map((problem) => `${table.mode}, ${problem}`))
+    }
   }
   return problems
 }
@@ -208,8 +215,8 @@ test.describe('on a phone', () => {
     expect(await watchMotion(page, PHONE_SIZES, false, testInfo)).toEqual([])
   })
 
-  test('a Giant Shield puts a force field over its player', async ({ page }, testInfo) => {
-    test.setTimeout(120_000)
+  test('a Giant Shield puts a force field round its player', async ({ page }, testInfo) => {
+    test.setTimeout(180_000)
     expect(await watchForceFields(page, PHONE_SIZES, testInfo)).toEqual([])
   })
 
@@ -583,8 +590,8 @@ test.describe('on a desktop', () => {
     expect(await watchMotion(page, DESKTOP_SIZES.slice(1, 3), false, testInfo)).toEqual([])
   })
 
-  test('a Giant Shield puts a force field over its player', async ({ page }, testInfo) => {
-    test.setTimeout(120_000)
+  test('a Giant Shield puts a force field round its player', async ({ page }, testInfo) => {
+    test.setTimeout(180_000)
     expect(await watchForceFields(page, DESKTOP_SIZES.slice(1, 3), testInfo)).toEqual([])
   })
 
