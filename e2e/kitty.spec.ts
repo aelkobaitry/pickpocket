@@ -54,7 +54,9 @@ async function askOf(page: Page): Promise<Ask | null> {
   ) {
     return 'pick'
   }
-  return (await shows('.play-waiting[data-your-turn] .play-hint')) ? 'play' : null
+  return (await shows('.play-waiting[data-your-turn] :is(.play-hint, .play-end-turn)'))
+    ? 'play'
+    : null
 }
 
 // The kitties play on until the table asks something of you. The limit is for one move, however many

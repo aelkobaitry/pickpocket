@@ -463,6 +463,7 @@ describe('playing a card', () => {
     act(() => t.room.push(myTurn({ phase: optional })))
     expect(screen.getByText('Your turn · one more play')).toBeInTheDocument()
     expect(screen.getByText(/^You may play another card, or end your turn\./)).toBeInTheDocument()
+    expect(screen.queryByText('Click a card to play it.')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'End turn' }))
     expect(sent(t)).toEqual([{ action: { type: 'endTurn' } }])
     expect(screen.queryByRole('button', { name: 'End turn' })).not.toBeInTheDocument()
