@@ -1,5 +1,5 @@
 // Mock looks for the Giant Shield's force field, for the owner to pick from. Never merged.
-export type FieldLook = 'line' | 'wall' | 'round' | 'cracked' | 'panes'
+export type FieldLook = 'line' | 'hex' | 'round' | 'cracked' | 'panes'
 export const LOOK_MS = 1900
 
 interface Rect {
@@ -13,7 +13,6 @@ type Pt = [number, number]
 
 const NS = 'http://www.w3.org/2000/svg'
 const OUT = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
-const SPRING = 'linear(0, 0.22 9%, 0.69 22%, 1.06 38%, 1.1 46%, 1.03 62%, 0.99 78%, 1)'
 const rad = (d: number) => (d * Math.PI) / 180
 const f = (n: number) => Math.round(n * 100) / 100
 let ids = 0
@@ -50,8 +49,9 @@ interface Fan {
   cards: Rect[]
   left: number
   right: number
-  // The fan's edge on the piles' side and its foot, `g` px out from the cards, smoothed.
-  edge(g: number, foot?: number): { top: Pt[]; bottom: Pt[] }
+  // The fan's outline `g` px out from the cards: a true arc along their tops and feet, the end
+  // cards' own slant at the sides.
+  edge(g: number, foot?: number): { top: Pt[]; bottom: Pt[]; around: Pt[] }
 }
 
 // The cards in the fan's own frame: its middle at 0,0 and the piles straight up.
@@ -87,41 +87,74 @@ function fanOf(cards: Rect[]): Fan {
     }
     return lo <= hi ? [lo, hi] : null
   }
+  const arc = (which: 0 | 1, out: number) => {
+    const pts: Pt[] = []
+    for (let u = left + 3; u <= right - 3; u += 1) {
+      const s = span(u)
+      if (s) pts.push([u, s[which]])
+    }
+    // Least squares through the cards' edges, then moved out until no card pokes through.
+    const m = [0, 1, 2, 3, 4].map((k) => pts.reduce((t, [x]) => t + (x / 100) ** k, 0))
+    const v = [0, 1, 2].map((k) => pts.reduce((t, [x, y]) => t + y * (x / 100) ** k, 0))
+    const det = (a: number[][]) =>
+      a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) -
+      a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
+      a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
+    const mat = [0, 1, 2].map((r) => [0, 1, 2].map((c) => m[r + c]))
+    const whole = det(mat)
+    const k = [0, 1, 2].map(
+      (c) => det(mat.map((row, r) => row.map((x, i) => (i === c ? v[r] : x)))) / whole,
+    )
+    const at = (x: number) => k[0] + k[1] * (x / 100) + k[2] * (x / 100) ** 2
+    const sign = which === 0 ? -1 : 1
+    const poke = Math.max(...pts.map(([x, y]) => (y - at(x)) * sign))
+    return (x: number) => at(x) + sign * (poke * 0.75 + out)
+  }
   const edge = (g: number, foot = g) => {
-    const step = 1
-    const base = new Map<number, [number, number]>()
-    const n = Math.floor((right - left) / step)
-    for (let i = 0; i <= n; i++) {
-      const s = span(Math.min(right - 0.01, left + 0.01 + i * step))
-      if (s) base.set(i, s)
+    const up = arc(0, g)
+    const down = arc(1, foot)
+    const first = cards.reduce((a, b) => (b.x < a.x ? b : a))
+    const last = cards.reduce((a, b) => (b.x > a.x ? b : a))
+    const corner = (c: Rect, sign: 1 | -1, y: (x: number) => number): Pt => {
+      const a = rad(c.rot)
+      const sx = c.x + sign * (c.w / 2 + g) * Math.cos(a)
+      const sy = c.y + sign * (c.w / 2 + g) * Math.sin(a)
+      let x = sx
+      for (let i = 0; i < 8; i++) x = sx - (y(x) - sy) * Math.tan(a)
+      return [x, y(x)]
     }
-    const top: Pt[] = []
-    const bottom: Pt[] = []
-    const r = Math.ceil(g / step)
-    for (let i = -r; i <= n + r; i++) {
-      let lo = Infinity
-      let hi = -Infinity
-      for (let d = -r; d <= r; d++) {
-        const s = base.get(i + d)
-        const k = 1 - (d * step) ** 2 / (g * g)
-        if (!s || k < 0) continue
-        lo = Math.min(lo, s[0] - g * Math.sqrt(k))
-        hi = Math.max(hi, s[1] + foot * Math.sqrt(k))
-      }
-      if (lo <= hi) {
-        top.push([left + i * step, lo])
-        bottom.push([left + i * step, hi])
-      }
-    }
-    // Rounds off the steps between one card's corner and the next, but not the fan's own ends.
-    const smooth = (pts: Pt[]) =>
-      pts.map(([x], i): Pt => {
-        const reach = Math.min(9, i, pts.length - 1 - i)
-        let sum = 0
-        for (let d = -reach; d <= reach; d++) sum += pts[i + d][1]
-        return [x, sum / (2 * reach + 1)]
+    const tl = corner(first, -1, up)
+    const tr = corner(last, 1, up)
+    const bl = corner(first, -1, down)
+    const br = corner(last, 1, down)
+    const along = (a: Pt, b: Pt, y?: (x: number) => number) => {
+      const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1])))
+      return Array.from({ length: n }, (_, i): Pt => {
+        const x = a[0] + ((b[0] - a[0]) * i) / n
+        return [x, y ? y(x) : a[1] + ((b[1] - a[1]) * i) / n]
       })
-    return { top: smooth(top), bottom: smooth(bottom) }
+    }
+    const ring = [
+      ...along([(bl[0] + br[0]) / 2, down((bl[0] + br[0]) / 2)], bl, down),
+      ...along(bl, tl),
+      ...along(tl, tr, up),
+      ...along(tr, br),
+      ...along(br, [(bl[0] + br[0]) / 2, down((bl[0] + br[0]) / 2)], down),
+    ]
+    // Rounds the four corners.
+    const reach = Math.round(2 + g * 0.8)
+    const n = ring.length
+    const around = ring.map((_, i): Pt => {
+      let x = 0
+      let y = 0
+      for (let d = -reach; d <= reach; d++) {
+        const p = ring[(i + d + n) % n]
+        x += p[0]
+        y += p[1]
+      }
+      return [x / (2 * reach + 1), y / (2 * reach + 1)]
+    })
+    return { top: along(tl, tr, up), bottom: along(bl, br, down), around }
   }
   return { cards, left, right, edge }
 }
@@ -186,9 +219,11 @@ export function drawField(
   const defs = add(svg, 'defs')
   defs.innerHTML = `
     <filter id="${id}b" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="${at.mine ? 7 : 4.5}"/></filter>
+    <filter id="${id}w" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="1.6"/></filter>
     <filter id="${id}s" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2"/></filter>
     <linearGradient id="${id}up" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b98aff" stop-opacity=".6"/><stop offset=".45" stop-color="#9e5cff" stop-opacity=".2"/><stop offset="1" stop-color="#9e5cff" stop-opacity="0"/></linearGradient>
-    <linearGradient id="${id}pane" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset=".35" stop-color="#c79bff" stop-opacity=".34"/><stop offset="1" stop-color="#7a3be0" stop-opacity=".12"/></linearGradient>
+    <linearGradient id="${id}wave" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9bcff" stop-opacity="0"/><stop offset=".85" stop-color="#ecdcff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/></linearGradient>
+    <linearGradient id="${id}pane" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="${at.mine ? 0.4 : 0.55}"/><stop offset=".35" stop-color="#c79bff" stop-opacity="${at.mine ? 0.14 : 0.3}"/><stop offset="1" stop-color="#7a3be0" stop-opacity="${at.mine ? 0.05 : 0.12}"/></linearGradient>
     <linearGradient id="${id}steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa6bf"/><stop offset=".3" stop-color="#5a6580"/><stop offset="1" stop-color="#262c3f"/></linearGradient>
     <radialGradient id="${id}disc" cx=".42" cy=".36" r=".75"><stop offset="0" stop-color="#5d6883"/><stop offset=".6" stop-color="#394159"/><stop offset="1" stop-color="#1d2233"/></radialGradient>
     <radialGradient id="${id}gem"><stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffd95a"/><stop offset="1" stop-color="#f09a1c"/></radialGradient>`
@@ -197,8 +232,9 @@ export function drawField(
   mask.setAttribute('width', String(window.innerWidth + 100))
   mask.setAttribute('height', String(window.innerHeight + 100))
   add(mask, 'rect', { x: -50, y: -50, width: '120%', height: '120%', fill: '#fff' })
+  const holes = add(mask, 'g', { filter: `url(#${id}w)` })
   for (const w of at.words) {
-    add(mask, 'rect', {
+    add(holes, 'rect', {
       x: w.left - 2,
       y: w.top,
       width: w.width + 4,
@@ -212,8 +248,8 @@ export function drawField(
     transform: `translate(${f(at.cx)} ${f(at.cy)}) rotate(${at.face})`,
   })
   move(svg, [{ opacity: 1 }, { opacity: 0 }], 300, LOOK_MS - 300, 'ease-in')
-  const gap = Math.max(2, Math.min(at.mine ? 7 : 5, at.room - 2))
-  const draw = { line, wall, round, cracked, panes }[look]
+  const gap = Math.max(2, Math.min(at.mine ? 6 : 5, at.room - 3.5))
+  const draw = { line, hex, round, cracked, panes }[look]
   draw({ id, root, defs, fan: at.fan, mine: at.mine, gap, face: at.face })
   setTimeout(() => svg.remove(), LOOK_MS)
 }
@@ -229,8 +265,21 @@ interface Art {
 }
 
 function shapeOf(fan: Fan, g: number, foot = g) {
-  const { top, bottom } = fan.edge(g, foot)
-  return { top, bottom, whole: pathOf([...top, ...bottom.toReversed()]) }
+  const edge = fan.edge(g, foot)
+  return { ...edge, whole: pathOf(edge.around) }
+}
+
+// Light round the outline only, so the cards inside keep their colours.
+function glowRound(art: Art, d: string, color: string, frames: Keyframe[], ms: number, delay = 0) {
+  const { id, root, mine } = art
+  const glow = add(root, 'path', {
+    d,
+    fill: 'none',
+    stroke: color,
+    'stroke-width': mine ? 12 : 8,
+    filter: `url(#${id}b)`,
+  })
+  move(glow, frames, ms, delay)
 }
 
 function pulse(root: SVGElement, d: string, delay: number, color: string, grow = 1.1) {
@@ -247,16 +296,36 @@ function pulse(root: SVGElement, d: string, delay: number, color: string, grow =
   )
 }
 
-// A line of light runs round the whole fan from its foot and closes on the piles' side.
-function line({ id, root, fan, mine, gap }: Art) {
-  const { top, bottom, whole } = shapeOf(fan, gap, mine ? 3 : gap)
-  const mid = (pts: Pt[]) => Math.floor(pts.length / 2)
-  const halves = [
-    [...bottom.slice(0, mid(bottom) + 1).toReversed(), ...top.slice(0, mid(top) + 1)],
-    [...bottom.slice(mid(bottom)), ...top.slice(mid(top)).toReversed()],
-  ]
-  const wash = add(root, 'path', { d: whole, fill: `url(#${id}up)` })
-  move(wash, [{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0.55 }], 900, 430)
+// A line of light runs round the whole fan from its foot and closes on the piles' side, and a wave of
+// light crosses the cards.
+function line({ id, root, defs, fan, mine, gap }: Art) {
+  const { top, bottom, around, whole } = shapeOf(fan, gap, mine ? 3 : gap)
+  const turn = Math.round(around.length / 2)
+  const halves = [around.slice(0, turn + 1), [...around.slice(turn), around[0]].toReversed()]
+  const clip = add(defs, 'clipPath', { id: `${id}c` })
+  add(clip, 'path', { d: whole })
+  const inside = add(root, 'g', { 'clip-path': `url(#${id}c)` })
+  const wash = add(inside, 'path', { d: whole, fill: `url(#${id}up)` })
+  move(wash, [{ opacity: 0 }, { opacity: 0.9, offset: 0.25 }, { opacity: 0.35 }], 900, 430)
+  const high = Math.max(...bottom.map((p) => p[1])) - Math.min(...top.map((p) => p[1]))
+  const wave = add(inside, 'rect', {
+    x: top[0][0] - 30,
+    y: Math.min(...top.map((p) => p[1])) - high * 0.5,
+    width: top[top.length - 1][0] - top[0][0] + 60,
+    height: high * 0.5,
+    fill: `url(#${id}wave)`,
+  })
+  move(
+    wave,
+    [
+      { opacity: 0, transform: 'translateY(0)' },
+      { opacity: 0.85, offset: 0.3 },
+      { opacity: 0, transform: `translateY(${f(high * 1.4)}px)` },
+    ],
+    620,
+    500,
+    'cubic-bezier(.3,.2,.4,1)',
+  )
   for (const half of halves) {
     const d = pathOf(half, false)
     for (const [stroke, width, filter, opacity] of [
@@ -284,12 +353,12 @@ function line({ id, root, fan, mine, gap }: Art) {
       )
     }
   }
-  const [x, y] = top[mid(top)]
+  const [x, y] = around[turn]
   const flare = add(root, 'g')
   flare.style.cssText = `transform-box:fill-box;transform-origin:center`
-  const s = mine ? 26 : 16
+  const s = mine ? 30 : 17
   add(flare, 'path', {
-    d: `M${x} ${y - s * 0.5}Q${x} ${y} ${x + s} ${y}Q${x} ${y} ${x} ${y + s * 0.5}Q${x} ${y} ${x - s} ${y}Q${x} ${y} ${x} ${y - s * 0.5}Z`,
+    d: `M${x} ${y - s * 0.45}Q${x} ${y} ${x + s} ${y}Q${x} ${y} ${x} ${y + s * 0.45}Q${x} ${y} ${x - s} ${y}Q${x} ${y} ${x} ${y - s * 0.45}Z`,
     fill: '#fff',
   })
   move(
@@ -300,93 +369,94 @@ function line({ id, root, fan, mine, gap }: Art) {
       { opacity: 0, transform: 'scale(.6)' },
     ],
     420,
-    440,
+    420,
   )
-  pulse(root, whole, 520, '#e6d3ff', mine ? 1.03 : 1.1)
 }
 
-// Plates of the shield stand up in a row between the cards and the piles, along the fan's curve.
-function wall({ id, root, fan, mine }: Art) {
-  const { top } = fan.edge(mine ? 5 : 4)
-  const cut = mine ? 10 : 7
-  const row = top.slice(cut, -cut)
-  const tall = mine ? 17 : 13
-  const wide = mine ? 27 : 15
-  const reach = [0]
-  for (let i = 1; i < row.length; i++) {
-    reach.push(reach[i - 1] + Math.hypot(row[i][0] - row[i - 1][0], row[i][1] - row[i - 1][1]))
+// Six-sided tiles, like the frame on the card backs, light up from the piles' side. They are bright
+// at the edge and thin out over the cards.
+function hex(art: Art) {
+  const { id, root, defs, fan, mine, gap } = art
+  const { top, bottom, around, whole } = shapeOf(fan, gap, mine ? 3 : gap)
+  const clip = add(defs, 'clipPath', { id: `${id}c` })
+  add(clip, 'path', { d: whole })
+  glowRound(
+    art,
+    whole,
+    '#8e4bff',
+    [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0.7 }],
+    900,
+    60,
+  )
+  const cells = add(root, 'g', { 'clip-path': `url(#${id}c)` })
+  const y0 = Math.min(...top.map((p) => p[1]))
+  const y1 = Math.max(...bottom.map((p) => p[1]))
+  const x0 = Math.min(...around.map((p) => p[0]))
+  const x1 = Math.max(...around.map((p) => p[0]))
+  const r = mine ? 13 : 8.2
+  const across = r * Math.sqrt(3)
+  const rim = r * (mine ? 2.6 : 2.4)
+  const corner = (k: number, size: number): Pt => [
+    Math.sin((k * Math.PI) / 3) * size,
+    -Math.cos((k * Math.PI) / 3) * size,
+  ]
+  for (let j = -1; y0 + j * r * 1.5 < y1 + r; j++) {
+    for (let i = -1; x0 + i * across < x1 + across; i++) {
+      const x = x0 + (i + (j & 1 ? 0.5 : 0)) * across
+      const y = y0 + j * r * 1.5
+      const near = Math.min(...around.map(([px, py]) => Math.hypot(px - x, py - y)))
+      const edge = Math.max(0, 1 - near / rim)
+      const g = add(cells, 'g', { transform: `translate(${f(x)} ${f(y)})` })
+      const tile = add(g, 'path', {
+        d: pathOf([0, 1, 2, 3, 4, 5].map((k) => corner(k, r - (mine ? 0.9 : 0.7)))),
+        fill: '#a566ff',
+        'fill-opacity': f(0.05 + 0.4 * edge),
+        stroke: '#e9d7ff',
+        'stroke-width': mine ? 1.1 : 0.8,
+        'stroke-opacity': f(0.16 + 0.74 * edge),
+      })
+      const wait = ((y - y0) / (y1 - y0)) * 260 + (Math.abs(x) / (x1 - x0)) * 260
+      move(
+        tile,
+        [
+          { opacity: 0, transform: 'scale(.35)' },
+          { opacity: 1, transform: 'scale(1.06)', offset: 0.6 },
+          { opacity: 1, transform: 'none' },
+        ],
+        320,
+        wait,
+      )
+      const flash = add(g, 'path', {
+        d: pathOf([0, 1, 2, 3, 4, 5].map((k) => corner(k, r - 1))),
+        fill: '#f6ecff',
+      })
+      move(
+        flash,
+        [{ opacity: 0 }, { opacity: 0.3 + 0.45 * edge, offset: 0.3 }, { opacity: 0 }],
+        360,
+        wait + 60,
+      )
+    }
   }
-  const len = reach[reach.length - 1]
-  const n = Math.max(3, Math.round(len / wide) | 1)
-  const on = (s: number): Pt => {
-    const i = Math.min(
-      row.length - 1,
-      reach.findIndex((r) => r >= s - 1e-6),
-    )
-    return row[i < 0 ? row.length - 1 : i]
-  }
-  const glow = add(root, 'path', {
-    d: pathOf(row, false),
-    fill: 'none',
-    stroke: '#ffcf4d',
-    'stroke-width': tall,
-    'stroke-linecap': 'round',
-    filter: `url(#${id}b)`,
-  })
-  move(glow, [{ opacity: 0 }, { opacity: 0.95, offset: 0.3 }, { opacity: 0.5 }], 800, 420)
-  for (let i = 0; i < n; i++) {
-    const a = on((len * i) / n)
-    const b = on((len * (i + 1)) / n)
-    const turn = Math.atan2(b[1] - a[1], b[0] - a[0])
-    const w = Math.hypot(b[0] - a[0], b[1] - a[1])
-    const g = add(root, 'g', {
-      transform: `translate(${f((a[0] + b[0]) / 2)} ${f((a[1] + b[1]) / 2)}) rotate(${f((turn * 180) / Math.PI)})`,
-    })
-    const plate = add(g, 'g')
-    const h = tall
-    const k = w / 2 + 0.6
-    add(plate, 'path', {
-      d: `M${f(-k)} 0L${f(-k)} ${-h * 0.72}L0 ${-h}L${f(k)} ${-h * 0.72}L${f(k)} 0L0 ${h * 0.16}Z`,
-      fill: `url(#${id}steel)`,
-      stroke: '#10131f',
-      'stroke-width': 1,
-      'stroke-linejoin': 'round',
-    })
-    add(plate, 'path', {
-      d: `M${f(-k + 1.2)} ${-h * 0.7}L0 ${f(-h + 1.3)}L${f(k - 1.2)} ${-h * 0.7}`,
-      fill: 'none',
-      stroke: '#dfe6f5',
-      'stroke-width': 1,
-      opacity: 0.8,
-    })
-    const gem = add(plate, 'path', {
-      d: `M0 ${-h * 0.76}L${f(w * 0.2)} ${-h * 0.42}L0 ${-h * 0.08}L${f(-w * 0.2)} ${-h * 0.42}Z`,
-      fill: `url(#${id}gem)`,
-    })
-    const wait = Math.abs(i - (n - 1) / 2) * 34
-    move(
-      plate,
-      [
-        { opacity: 0, transform: `translateY(${h * 0.9}px) scaleY(.2)` },
-        { opacity: 1, offset: 0.3 },
-        { opacity: 1, transform: 'none' },
-      ],
-      420,
-      wait,
-      SPRING,
-    )
-    move(gem, [{ opacity: 0.15 }, { opacity: 1, offset: 0.4 }, { opacity: 0.85 }], 520, 340 + wait)
-  }
+  const line = add(root, 'path', { d: whole, fill: 'none', stroke: '#f6ecff', 'stroke-width': 1.8 })
+  move(line, [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0.85 }], 600, 260)
 }
 
 // The shield from the card's art drops in front of the cards, then opens into light.
-function round({ id, root, fan, mine, gap, face }: Art) {
+function round(art: Art) {
+  const { id, root, fan, mine, gap, face } = art
   const ys = fan.edge(0.01)
   const high = Math.max(...ys.bottom.map((p) => p[1])) - Math.min(...ys.top.map((p) => p[1]))
   const r = mine ? high * 0.56 : Math.min(44, Math.max(high * 0.62, (fan.right - fan.left) * 0.4))
   const { whole } = shapeOf(fan, gap, mine ? 3 : gap)
-  const aura = add(root, 'path', { d: whole, fill: '#ffcf4d', filter: `url(#${id}b)` })
-  move(aura, [{ opacity: 0 }, { opacity: 0.75, offset: 0.2 }, { opacity: 0.25 }], 1100, 240)
+  glowRound(
+    art,
+    whole,
+    '#ffb52e',
+    [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0.45 }],
+    1100,
+    230,
+  )
   const g = add(add(root, 'g', { transform: `rotate(${-face})` }), 'g')
   add(g, 'circle', {
     r: r * 1.02,
@@ -421,16 +491,25 @@ function round({ id, root, fan, mine, gap, face }: Art) {
     })
   }
   const lights = add(g, 'g')
-  const rnd = seeded(77)
-  for (let i = 0; i < 15; i++) {
-    const a = (i / 15) * 2 * Math.PI + rnd() * 0.3
-    const d = (i % 3 === 0 ? 0.42 : 0.62) * r
-    const s = r * (0.07 + rnd() * 0.07)
-    add(lights, 'path', {
-      d: `M${f(-s)} ${f(-s * 0.7)}L${f(s * 0.8)} ${f(-s)}L${f(s)} ${f(s * 0.6)}L${f(-s * 0.6)} ${f(s)}Z`,
-      transform: `translate(${f(Math.cos(a) * d)} ${f(Math.sin(a) * d)}) rotate(${f(rnd() * 90)})`,
-      fill: '#ffe685',
-    })
+  const rnd = seeded(91)
+  // Broken slabs of light round the middle, as on the card.
+  for (const [ring, count, thick] of [
+    [0.45, 7, 0.13],
+    [0.67, 11, 0.14],
+  ]) {
+    for (let i = 0; i < count; i++) {
+      const a0 = ((i + 0.12 + rnd() * 0.2) / count) * 2 * Math.PI
+      const a1 = ((i + 0.62 + rnd() * 0.25) / count) * 2 * Math.PI
+      const d0 = (ring - thick * (0.3 + rnd() * 0.3)) * r
+      const d1 = (ring + thick * (0.3 + rnd() * 0.3)) * r
+      const at = (a: number, d: number): Pt => [Math.cos(a) * d, Math.sin(a) * d]
+      add(lights, 'path', {
+        d: pathOf([at(a0, d0), at(a0 + 0.05, d1), at(a1, d1 * 0.98), at(a1 - 0.06, d0)]),
+        fill: rnd() > 0.4 ? '#ffe685' : '#ffc94a',
+        stroke: '#fff7cf',
+        'stroke-width': Math.max(0.5, r * 0.012),
+      })
+    }
   }
   const heart = add(g, 'g')
   add(heart, 'circle', { r: r * 0.36, fill: '#ffb52e', opacity: 0.8, filter: `url(#${id}b)` })
@@ -459,17 +538,23 @@ function round({ id, root, fan, mine, gap, face }: Art) {
     500,
     230,
   )
-  pulse(root, whole, 235, '#ffe9a0', mine ? 1.05 : 1.16)
-  pulse(root, whole, 960, '#ffe9a0', mine ? 1.05 : 1.16)
+  pulse(root, whole, 235, '#ffe9a0', mine ? 1.04 : 1.14)
 }
 
 // Pieces of light, cracked like the shield's face, snap together over the cards.
-function cracked({ id, root, defs, fan, mine, gap }: Art) {
+function cracked(art: Art) {
+  const { id, root, defs, fan, mine, gap } = art
   const { top, bottom, whole } = shapeOf(fan, gap, mine ? 3 : gap)
   const clip = add(defs, 'clipPath', { id: `${id}c` })
   add(clip, 'path', { d: whole })
-  const aura = add(root, 'path', { d: whole, fill: '#ffc63c', filter: `url(#${id}b)` })
-  move(aura, [{ opacity: 0 }, { opacity: 0.55, offset: 0.4 }, { opacity: 0.28 }], 900, 150)
+  glowRound(
+    art,
+    whole,
+    '#ff9d1c',
+    [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0.75 }],
+    900,
+    200,
+  )
   const cells = add(root, 'g', { 'clip-path': `url(#${id}c)` })
   const y0 = Math.min(...top.map((p) => p[1]))
   const y1 = Math.max(...bottom.map((p) => p[1]))
@@ -500,9 +585,9 @@ function cracked({ id, root, defs, fan, mine, gap }: Art) {
       const g = add(cells, 'g', { transform: `translate(${f(mx)} ${f(my)})` })
       const cell = add(g, 'path', {
         d: pathOf(inner),
-        fill: bright > 0.72 ? '#fff0ae' : '#ffd25e',
-        'fill-opacity': bright > 0.72 ? 0.62 : 0.14 + bright * 0.18,
-        stroke: '#fff3c0',
+        fill: bright > 0.8 ? `url(#${id}gem)` : '#ffab1f',
+        'fill-opacity': bright > 0.8 ? 0.72 : 0.03 + bright * 0.1,
+        stroke: '#ffd766',
         'stroke-width': mine ? 1.1 : 0.8,
         'stroke-opacity': 0.85,
       })
@@ -523,7 +608,7 @@ function cracked({ id, root, defs, fan, mine, gap }: Art) {
       move(g, [{ opacity: 1 }, { opacity: 0 }], 260, 1180 + (330 - wait) * 0.9, 'ease-in')
     }
   }
-  const rim = add(root, 'path', { d: whole, fill: 'none', stroke: '#fff3c0', 'stroke-width': 1.6 })
+  const rim = add(root, 'path', { d: whole, fill: 'none', stroke: '#fff1b8', 'stroke-width': 1.8 })
   move(rim, [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0.7 }], 500, 400)
 }
 
