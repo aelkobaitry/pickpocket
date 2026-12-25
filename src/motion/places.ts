@@ -69,7 +69,7 @@ export interface Box {
   h: number
 }
 
-// The box a force field fills over a player: a little more than their seat, or your hand's cards,
+// The box a force field fills over a player: a little more than their seat, or your hand and name,
 // and never past the screen's edge.
 export function fieldPlace(scope: ParentNode, seat: string, you: string | null): Box | null {
   const box = seat === you ? yourCards(scope) : boxOf(scope.querySelector(seatSelector(seat)))
@@ -84,7 +84,8 @@ export function fieldPlace(scope: ParentNode, seat: string, you: string | null):
   }
 }
 
-// A long hand scrolls inside its box, so only what shows of it counts.
+// Your cards and your name under them. A long hand scrolls inside its box, so only what shows of it
+// counts.
 function yourCards(scope: ParentNode) {
   const hand = boxOf(scope.querySelector('.player-hand'))
   const cards = [...scope.querySelectorAll('.player-hand .hand > .card')].flatMap(
@@ -95,7 +96,10 @@ function yourCards(scope: ParentNode) {
     left: Math.max(hand.left, Math.min(...cards.map((c) => c.left))),
     right: Math.min(hand.right, Math.max(...cards.map((c) => c.right))),
     top: Math.min(...cards.map((c) => c.top)),
-    bottom: Math.max(...cards.map((c) => c.bottom)),
+    bottom: Math.max(
+      ...cards.map((c) => c.bottom),
+      boxOf(scope.querySelector('.your-seat'))?.bottom ?? 0,
+    ),
   }
 }
 

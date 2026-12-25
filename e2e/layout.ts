@@ -761,7 +761,7 @@ function fieldPage(): { seats: string[]; problems: string[] } {
     seats.push(seat)
     const player =
       document.querySelector(`.seat[data-seat-id="${seat}"]`) ??
-      document.querySelector('.player-hand')!
+      document.querySelector('.your-place')!
     const over = player.getBoundingClientRect()
     const box = field.getBoundingClientRect()
     const x = (box.left + box.right) / 2
