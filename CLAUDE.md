@@ -15,7 +15,7 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 - Card art comes from the owner's slides: `src/assets/cards/<card id>.webp`, `<card id>-full.webp` for the full-art copies (`fullArt` on the card) and `back.webp`. A card without a picture keeps the glyph look. Rarity is the border colour.
 - Must work well on a phone. Phone portrait is the main layout.
 - Card names and effects will change often. Cards are defined as data in one place (`src/game/cards.ts`); the engine never hard-codes a card's name. Which cards are in the deck, and how many of each, is the `deck_cards` table, which the owner edits in Supabase; `config/deck.json` holds its starting values and is the fallback.
-- A new card needs a `deck_cards` row, added by its own migration (and to `config/deck.json`).
+- A new card needs a `deck_cards` row, added by its own migration with `enabled` false, and 0 copies in `config/deck.json`; `docs/releases.md` says how it is switched on.
 
 ## Architecture
 

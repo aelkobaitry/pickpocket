@@ -144,7 +144,7 @@ Each night at 05:47 UTC, [Nightly deals](.github/workflows/nightly-deals.yml) ru
 
 ### Releases
 
-Work merges to `main`, and the live game is built from `production`, which changes only through a release: a pull request from `main` to `production`. [`docs/releases.md`](docs/releases.md) has the steps. `main` has a test site and a test database of its own.
+Work merges to `main`, and the live game is built from `production`, which changes only through a release (a pull request from `main` to `production`) or an urgent fix. [`docs/releases.md`](docs/releases.md) has the steps. `main` has a test site and a test database of its own.
 
 ### How it's built
 
