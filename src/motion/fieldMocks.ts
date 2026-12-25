@@ -199,20 +199,35 @@ function domeOf(defs: SVGElement, id: string, fan: Fan, mine: boolean, room: num
   const height = (x: number) =>
     (b - crown * (x / a) ** 2) * (1 - Math.min(1, Math.abs(x / a)) ** n) ** (1 / n)
   while (n < 14 && fan.points.some(([x, y]) => foot - y + 3 > height(x - mid))) n += 0.1
+  // Even steps along the curve, so its front bends as smoothly as its sides.
+  const dense: { p: Pt; s: number }[] = []
+  for (let i = 0; i <= 4000; i++) {
+    const angle = ((i / 4000) * Math.PI) / 2
+    const x = a * Math.sin(angle) ** (n > 3 ? 1 : 2 / n)
+    const p: Pt = [x, height(x)]
+    const before = dense[i - 1]
+    dense.push({ p, s: before ? before.s + Math.hypot(p[0] - before.p[0], p[1] - before.p[1]) : 0 })
+  }
+  const long = dense[4000].s
+  const half1 = Array.from({ length: 401 }, (_, k) => {
+    const want = (long * k) / 400
+    return dense.find((d) => d.s >= want - 1e-6)!.p
+  })
+  const raw = (t: number): Pt => {
+    const k = Math.min(400, Math.abs(t) * 400)
+    const lo = half1[Math.floor(k)]
+    const hi = half1[Math.ceil(k)]
+    const w = k - Math.floor(k)
+    return [Math.sign(t) * (lo[0] + (hi[0] - lo[0]) * w), lo[1] + (hi[1] - lo[1]) * w]
+  }
   const point = (t: number, out = 0, lean = false): Pt => {
-    const angle = (t * Math.PI) / 2
-    const s = Math.sin(angle)
-    const c = Math.max(0, Math.cos(angle))
-    const x = a * Math.sign(s) * Math.abs(s) ** (2 / n)
-    const y = (b - crown * (x / a) ** 2) * c ** (2 / n)
+    const [x, y] = raw(t)
     if (!out) return [mid + x, foot - y]
-    const e = 0.004
-    const near = (k: number): Pt => point(Math.max(-1, Math.min(1, k)))
-    const [x0, y0] = near(t - e)
-    const [x1, y1] = near(t + e)
+    const [x0, y0] = raw(Math.max(-1, t - 0.02))
+    const [x1, y1] = raw(Math.min(1, t + 0.02))
     const len = Math.hypot(x1 - x0, y1 - y0) || 1
     const push = out * (lean ? Math.max(0, y / b) ** 0.9 : 1)
-    return [mid + x + ((y1 - y0) / len) * push, foot - y - ((x1 - x0) / len) * push]
+    return [mid + x - ((y1 - y0) / len) * push, foot - y - ((x1 - x0) / len) * push]
   }
   const front = (y: number) => Math.max(0, Math.min(1, (foot - y) / b))
   const fade = add(defs, 'linearGradient', {
@@ -248,6 +263,7 @@ function domeOf(defs: SVGElement, id: string, fan: Fan, mine: boolean, room: num
       'stroke-width': mine ? 150 : 90,
       pathLength: 1,
       'stroke-dasharray': '1 1.3',
+      filter: `url(#${id}g)`,
     })
     move(p, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], 520, 60, 'cubic-bezier(.3,.1,.3,1)')
   }
@@ -398,22 +414,24 @@ function glass(art: Art) {
   })
   back.setAttribute('stroke-linecap', 'round')
   rim(art, wrap)
-  // A reflection slides along the front.
+  // Two reflections lie along the front, thin at both ends.
   const sheen = add(strong, 'g')
-  for (const [from, to] of [
-    [-0.34, -0.2],
-    [-0.17, -0.12],
+  for (const [from, to, near, far] of [
+    [-0.52, -0.14, mine ? -4 : -3, mine ? -10 : -6.5],
+    [0.2, 0.4, mine ? -6 : -4, mine ? -9.5 : -6.5],
   ]) {
-    const arc = Array.from({ length: 14 }, (_, i) => from + ((to - from) * i) / 13)
+    const arc = Array.from({ length: 24 }, (_, i) => i / 23)
     add(sheen, 'path', {
       d: between(
-        arc.map((t) => dome.at(t, -3, true)),
-        arc.map((t) => dome.at(t, mine ? -16 : -11, true)),
+        arc.map((k) => dome.at(from + (to - from) * k, near, true)),
+        arc.map((k) =>
+          dome.at(from + (to - from) * k, near + (far - near) * Math.sin(k * Math.PI), true),
+        ),
       ),
       fill: '#ffffff',
     })
   }
-  move(sheen, [{ opacity: 0 }, { opacity: 0.8, offset: 0.4 }, { opacity: 0.55 }], 700, 420)
+  move(sheen, [{ opacity: 0 }, { opacity: 0.95, offset: 0.4 }, { opacity: 0.7 }], 700, 420)
   ripples(art, strong, [330, 800])
   strike(art)
 }
@@ -500,15 +518,16 @@ function flare(art: Art) {
   const { id, root, mine, dome } = art
   const rnd = seeded(58)
   const beams = add(root, 'g', { mask: `url(#${id}f)` })
-  const n = mine ? 46 : 26
+  const n = mine ? 38 : 24
   for (let i = 0; i < n; i++) {
     const t = -0.86 + (1.72 * (i + 0.2 + rnd() * 0.6)) / n
     const base = dome.at(t)
     const tip = dome.at(t, 1)
     const angle = Math.atan2(tip[1] - base[1], tip[0] - base[0])
     const strength = dome.front(base[1]) ** 1.6
-    const long = (mine ? 30 : 19) * (0.35 + rnd() * 0.9) * strength
-    const w = (mine ? 2.6 : 1.7) * (0.5 + rnd() * 0.7)
+    const long =
+      (mine ? 40 : 27) * (0.3 + (i % 3 === 0 ? 0.9 : 0.35) * (0.7 + rnd() * 0.5)) * strength
+    const w = (mine ? 3.4 : 2.2) * (0.6 + rnd() * 0.7)
     const g = add(beams, 'g', {
       transform: `translate(${f(base[0])} ${f(base[1])}) rotate(${f((angle * 180) / Math.PI)})`,
     })
@@ -528,10 +547,11 @@ function flare(art: Art) {
       [
         { opacity: 0, transform: 'scale(.1,1)' },
         { opacity: 1, transform: 'scale(1.15,1)', offset: 0.35 },
-        { opacity: 0.55, transform: 'scale(.4,1)', offset: 0.7 },
-        { opacity: 0.35, transform: 'scale(.3,1)' },
+        { opacity: 0.85, transform: 'scale(.62,1)', offset: 0.55 },
+        { opacity: 1, transform: 'scale(.95,1)', offset: 0.75 },
+        { opacity: 0.6, transform: 'scale(.45,1)' },
       ],
-      620,
+      1250,
       wait,
     )
   }
