@@ -15,7 +15,7 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 - Card art comes from the owner's slides: `src/assets/cards/<card id>.webp`, `<card id>-full.webp` for the full-art copies (`fullArt` on the card) and `back.webp`. A card without a picture keeps the glyph look. Rarity is the border colour.
 - Must work well on a phone. Phone portrait is the main layout.
 - Card names and effects will change often. Cards are defined as data in one place (`src/game/cards.ts`); the engine never hard-codes a card's name. Which cards are in the deck, and how many of each, is the `deck_cards` table, which the owner edits in Supabase; `config/deck.json` holds its starting values and is the fallback.
-- A new card needs a `deck_cards` row, added by its own migration (and to `config/deck.json`).
+- A new card needs a `deck_cards` row, added by its own migration with `enabled` false, and 0 copies in `config/deck.json`; `docs/releases.md` says how it is switched on.
 
 ## Architecture
 
@@ -33,6 +33,12 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 - No personal names, emails, account ids or keys anywhere in the repo. The repo is public.
 - No new flag, address parameter, hidden mode or test switch in the game without the owner's yes, asked before it is built. What only tests need stays out of the live build. `?ui=v2` is the one the owner asked for.
 - The fonts' licences, `src/assets/fonts/OFL*.txt`, must stay beside them. Their copyright lines are the licences' own text, not personal names in code.
+
+## Releases
+
+- Work merges to `main` once its checks pass. The live game is built from `production`, and only a release (a pull request from `main` to `production`) or an urgent fix changes it, merged with a merge commit, never squashed. Follow `docs/releases.md`.
+- Anything into `production` waits for the owner's word, each time. "Merge when done" covers `main` only. Never push to `production` directly.
+- Releases are named 1, 1.1, 1.2 and so on; only the owner calls one 2. Say "release 1.1", never "v1.1", which reads as a build phase or the v2 look.
 
 ## Checks
 
