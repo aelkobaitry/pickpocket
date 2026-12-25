@@ -37,9 +37,9 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 
 ## Releases
 
-- Work merges to `main` once its checks pass. The live game is built from `production`, and only a release (a pull request from `main` to `production`) or an urgent fix changes it, merged with a merge commit, never squashed. Follow `docs/releases.md`.
-- Anything into `production` waits for the owner's word, each time. "Merge when done" covers `main` only. Never push to `production` directly.
-- Releases are named 1, 1.1, 1.2 and so on; only the owner calls one 2. Say "release 1.1", never "v1.1", which reads as a build phase or the v2 look.
+- Work merges to `main` once its checks pass. The live game is built from `production`, and only the owner publishing a release on GitHub changes it: the Release workflow then moves `production` to the released commit. Follow `docs/releases.md`.
+- Publishing is the owner's word to go live, so an agent never publishes a release, starts that workflow or pushes to `production`. "Merge when done" covers `main` only. Get the release ready and give the owner the notes.
+- Releases are named 1, 2, 2.1, 2.2 and so on; only the owner calls the next whole number. Say "release 2.1", never "v2.1", which reads as a build phase.
 
 ## Checks
 
