@@ -48,17 +48,17 @@ export function loadCardPictures(): void {
 export function watchPicture(img: HTMLImageElement | null): (() => void) | undefined {
   if (!img) return undefined
   const src = img.getAttribute('src') ?? ''
-  if (loaded.has(src)) img.decoding = 'sync'
   if (loaded.has(src) || (img.complete && img.naturalWidth > 0)) {
+    img.decoding = 'sync'
     img.dataset.loaded = ''
     return undefined
   }
-  const since = wanted.get(src) ?? Date.now()
+  const since = wanted.get(src) ?? performance.now()
   wanted.set(src, since)
   const late = () => {
     img.dataset.late = ''
   }
-  const left = since + PICTURE_WAIT_MS - Date.now()
+  const left = since + PICTURE_WAIT_MS - performance.now()
   if (left <= 0) {
     late()
     return undefined
