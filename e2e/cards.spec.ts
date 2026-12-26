@@ -95,7 +95,8 @@ test('a card shows only with its picture, unless that is slow', async ({ page })
   })
   await page.clock.install({ time: 0 })
   await page.clock.pauseAt(3_600_000)
-  await page.goto('/previews/3')
+  // The page counts as loaded only once its pictures are, and these don't come.
+  await page.goto('/previews/3', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.hand > .card')).not.toHaveCount(0)
   const waiting = await faces(page)
   expect(waiting).toEqual({
@@ -127,7 +128,7 @@ test('the cards on screen don’t wait for the pictures fetched ahead', async ({
   await page.route(PICTURES, (route) =>
     seen.includes(new URL(route.request().url()).pathname) ? route.continue() : undefined,
   )
-  await page.reload()
+  await page.reload({ waitUntil: 'domcontentloaded' })
   await expect.poll(() => faces(page)).toMatchObject({ cards: seen.length, hidden: 0, bare: 0 })
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
