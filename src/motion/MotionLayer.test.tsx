@@ -3,7 +3,16 @@ import { useRef } from 'react'
 import type { LogEntry, PlayerView } from '../game/index.js'
 import { MotionLayer } from './MotionLayer'
 import { NOTHING_HELD } from './steps'
-import { BANNER_LEAD_MS, BURST_MS, FIELD_MS, STEP_GAP_MS } from './tokens'
+import {
+  BANNER_LEAD_MS,
+  BURST_MS,
+  FIELD_MS,
+  LIFT_MS,
+  LOST_MORE_MS,
+  LOST_SHOW_MS,
+  MOVE_MS,
+  STEP_GAP_MS,
+} from './tokens'
 import { Table } from '../table/Table'
 import { seatingFor } from '../table/seating'
 import { fakeGame } from '../test/fakeRoom'
@@ -412,5 +421,115 @@ test('an explosion burst plays out after the burned cards land', async () => {
     await vi.advanceTimersByTimeAsync(BURST_MS)
   })
   expect(document.querySelector('.motion-burst')).toBeNull()
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
+})
+
+// Fox takes two of your cards.
+function robbed(then: LogEntry[] = []) {
+  const before = fakeGame(IDS, 'c', { log: [{ at: 1, type: 'turn', seat: 'a', drew: false }] })
+  const lost = before.hand!.slice(0, 2)
+  const { rerender } = render(table(before))
+  const game = later(before, [{ at: 0, type: 'took', seat: 'a', from: 'c', count: 2 }, ...then], {
+    hand: before.hand!.slice(2),
+    seats: before.seats.map((s) => ({
+      ...s,
+      cardCount: s.cardCount + (s.id === 'a' ? 2 : s.id === 'c' ? -2 : 0),
+    })),
+  })
+  rerender(table(game))
+  return { lost, game, rerender }
+}
+
+const timings = () =>
+  vi
+    .mocked(Element.prototype.animate)
+    .mock.calls.map(([, timing]) => timing as { duration: number })
+
+test('cards taken from you show their faces long enough to read, then leave face down', async () => {
+  const { lost } = robbed()
+  await act(async () => {})
+  const cards = [...document.querySelectorAll('.motion-card')]
+  expect(cards.map((el) => el.querySelector('.motion-face')?.getAttribute('data-kind'))).toEqual(
+    lost.map((card) => card.kind),
+  )
+  expect(cards.every((el) => el.querySelector('.motion-back'))).toBe(true)
+
+  const total = LIFT_MS + LOST_SHOW_MS + LOST_MORE_MS + MOVE_MS
+  for (const { duration } of timings()) expect(duration).toBe(total)
+  // The face shows from the start until the card is on its way, and the back only after.
+  const calls = vi.mocked(Element.prototype.animate).mock
+  const of = (part: string) => {
+    const i = calls.contexts.findIndex((el) => (el as Element).classList.contains(part))
+    return (calls.calls[i][0] as Keyframe[]).map(({ offset, opacity }) => [offset, opacity])
+  }
+  const turn = of('motion-face')[1][0] as number
+  expect(turn * total).toBeGreaterThan(total - MOVE_MS)
+  expect(of('motion-face')).toEqual([
+    [0, 1],
+    [turn, 1],
+    [turn, 0],
+    [1, 0],
+  ])
+  expect(of('motion-back')[0]).toEqual([0, 0])
+
+  await landAll()
+  expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
+  expect(fan('Fox')).toHaveTextContent('10')
+})
+
+test('cards taken from you keep their time when more moves wait behind them', async () => {
+  robbed(['b', 'a', 'b', 'a'].map((seat) => ({ at: 0, type: 'turn', seat, drew: true })))
+  await act(async () => {})
+  const first = timings()[0]
+  expect(first.duration).toBe(LIFT_MS + LOST_SHOW_MS + LOST_MORE_MS + MOVE_MS)
+})
+
+test('cards taken from you leave at once when a question comes up, and never stop over one', async () => {
+  const animations: { currentTime: number }[] = []
+  Element.prototype.animate = vi.fn(() => {
+    const animation = { currentTime: 700, finished: new Promise(() => {}), cancel: vi.fn() }
+    animations.push(animation)
+    return animation as unknown as Animation
+  })
+  const { rerender, game } = robbed()
+  await act(async () => {})
+  expect(animations.every(({ currentTime }) => currentTime === 700)).toBe(true)
+  const seating = seatingFor(game, { names: NAMES })
+  rerender(<Table game={game} seating={seating} ready={[game.hand![0].id]} />)
+  const leaves = LIFT_MS + LOST_SHOW_MS + LOST_MORE_MS
+  expect(animations.every(({ currentTime }) => currentTime === leaves)).toBe(true)
+})
+
+test('a card taken while you are asked something slides straight to its taker', async () => {
+  const before = fakeGame(IDS, 'c', { log: [{ at: 1, type: 'turn', seat: 'a', drew: false }] })
+  const ask = (game: PlayerView) => (
+    <Table game={game} seating={seatingFor(game, { names: NAMES })} ready={[game.hand![0].id]} />
+  )
+  const { rerender } = render(ask(before))
+  const took: LogEntry = { at: 0, type: 'took', seat: 'a', from: 'c', count: 1 }
+  rerender(ask(later(before, [took], { hand: before.hand!.slice(0, -1) })))
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-lost .motion-face')).toHaveLength(1)
+  for (const { duration } of timings()) expect(duration).toBe(MOVE_MS)
+})
+
+test('with reduced motion cards taken from you fade in and out without moving', async () => {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }) as unknown as MediaQueryList,
+  )
+  robbed()
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-card .motion-face')).toHaveLength(2)
+  expect(document.querySelector('.motion-back')).toBeNull()
+  for (const [frames] of vi.mocked(Element.prototype.animate).mock.calls) {
+    expect(new Set((frames as Keyframe[]).map((frame) => frame.transform)).size).toBe(1)
+    expect((frames as Keyframe[]).map((frame) => frame.opacity)).toEqual([0, 1, 1, 0])
+  }
+  await landAll()
   expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
 })

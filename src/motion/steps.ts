@@ -16,6 +16,8 @@ export interface Flight {
   fromCard?: string
   // One arriving in your hand, so it lands on its place there.
   toCard?: string
+  // Taken from you: it stops where you can read it, and turns face down as it goes to its new player.
+  lost?: true
 }
 
 export type MotionStep =
@@ -62,8 +64,10 @@ function cardSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
   }
   // Your draws from the deck are the new cards in your hand that no entry names.
   const drawn = (next.hand ?? []).filter((c) => !known.has(c.id) && !named.has(c.id))
-  // Cards that left your hand to another player, whose entries don't name them for you.
-  const given = (prev.hand ?? []).filter((c) => !held.has(c.id) && !named.has(c.id))
+  // Cards that left your hand to another player, whose entries don't name them for you: all but those
+  // you played or discarded. A taker may have played one on already.
+  const spent = new Set(added.flatMap((entry) => spentBy(entry, you)).map((c) => c.id))
+  const given = (prev.hand ?? []).filter((c) => !held.has(c.id) && !spent.has(c.id))
 
   const shieldsDropped = droppedShields(prev, next)
   let dropsPlaced = shieldsDropped.length === 0
@@ -121,6 +125,13 @@ function cardSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
   return steps
 }
 
+function spentBy(entry: LogEntry, seat: string | null): Card[] {
+  if (!('seat' in entry) || entry.seat !== seat) return []
+  if (entry.type === 'burned') return entry.cards
+  if (entry.type === 'play') return entry.with ? [entry.card, entry.with] : [entry.card]
+  return entry.type === 'alibi' || entry.type === 'counter' ? [entry.card] : []
+}
+
 type Logged = Pick<PlayerView, 'log' | 'logStart'>
 
 // The newer log carries on from the older one, so its new entries are what happened in between.
@@ -154,8 +165,10 @@ function moves(entry: LogEntry, you: string | null, given: Card[]): Flight[] {
         const flight: Flight = { from: seatSpot(entry.from), to: seatSpot(entry.seat), card: null }
         const mine = entry.seat === you ? entry.cards?.[k] : undefined
         if (mine) Object.assign(flight, { card: mine, turn: true, toCard: mine.id })
+        // You knew your own cards, so only you see which ones go. When one view brings two takers, who
+        // got which isn't known, and the cards arrive face down.
         const gone = entry.from === you ? given.shift() : undefined
-        if (gone) flight.fromCard = gone.id
+        if (gone) Object.assign(flight, { card: gone, fromCard: gone.id, lost: true })
         return flight
       })
     case 'drew':

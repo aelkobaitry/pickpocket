@@ -12,6 +12,11 @@ export const ARC_PX = 30
 export const LIFT_MS = MOVE_MS
 export const SHOW_MS = 700
 export const LAND_MS = 380
+// Cards taken from you: up from your hand, held there face up to be read, then off to their taker.
+// One card is held this long, each more adds a little, and they never pass the last number.
+export const LOST_SHOW_MS = 1400
+export const LOST_MORE_MS = 400
+export const LOST_MOST_MS = 3000
 // One Corpse Explosion round's banner, and the bursts on the seats it hits.
 export const BANNER_MS = 900
 export const BANNER_LEAD_MS = 450

@@ -1,7 +1,7 @@
 import deckFile from '../../config/deck.json' with { type: 'json' }
 import { CARD_DEFS, RARITIES } from '../game/index.js'
 import type { Card, LogEntry, PlayedView, PlayerView } from '../game/index.js'
-import { forceFieldScript, forceFieldsScript, motionScript } from './motionScript.ts'
+import { forceFieldScript, forceFieldsScript, motionScript, stolenScript } from './motionScript.ts'
 
 export const PREVIEW_NAMES = ['Wren', 'Magpie', 'Fox', 'Raven', 'Otter', 'Badger', 'Heron', 'Lynx']
 const COUNTS = [7, 5, 8, 3, 0]
@@ -534,6 +534,7 @@ const MOTION_SCRIPTS = {
   cards: motionScript,
   'force-field': forceFieldScript,
   'force-fields': forceFieldsScript,
+  stolen: stolenScript,
 }
 export type MotionScript = keyof typeof MOTION_SCRIPTS
 
@@ -573,6 +574,7 @@ export function previewSetup(mode: string): PreviewSetup {
   })
   if (mode === 'cards') return { kind: 'cards' }
   if (mode === 'motion') return { kind: 'motion', script: 'cards' }
+  if (mode === 'stolen') return { kind: 'motion', script: 'stolen' }
   if (mode === 'force-field') return { kind: 'motion', script: 'force-field' }
   const fields = /^force-field-([2-6])$/.exec(mode)
   if (fields) return { kind: 'motion', script: 'force-fields', players: Number(fields[1]) }

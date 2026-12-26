@@ -83,6 +83,35 @@ export function playFrames(
   )
 }
 
+// A card taken from you: up from your hand, still while you read it, then away to its new player.
+export function lostFrames(
+  from: Place,
+  shown: Place,
+  to: Place,
+  base: Size,
+  [lift, show, move]: [number, number, number],
+): Keyframe[] {
+  return sample(
+    [
+      { share: lift, at: leg(from, shown, ARC_PX, 1, easeOut) },
+      { share: show, at: leg(shown, shown, 0, 1, easeInOut) },
+      { share: move, at: leg(shown, to, ARC_PX, 1, easeOut) },
+    ],
+    base,
+  )
+}
+
+// For reduced motion: it fades in and out where it is shown.
+export function fadeFrames(shown: Place, base: Size): Keyframe[] {
+  const transform = transformAt(shown, base)
+  return [
+    { offset: 0, opacity: 0, transform },
+    { offset: 0.12, opacity: 1, transform },
+    { offset: 0.88, opacity: 1, transform },
+    { offset: 1, opacity: 0, transform },
+  ]
+}
+
 // The CSS cubic-bezier timing function, solved for x by Newton's method then bisection.
 export function cubicBezier([x1, y1, x2, y2]: readonly [number, number, number, number]) {
   const at = (a: number, b: number, t: number) =>
@@ -113,10 +142,13 @@ export function cubicBezier([x1, y1, x2, y2]: readonly [number, number, number, 
 }
 
 // A back that turns face up at `at` (0 to 1 through the flight): it narrows to an edge, then the
-// face widens back out.
-export function flipFrames(at: number): { turn: Keyframe[]; back: Keyframe[]; face: Keyframe[] } {
-  const mid = Math.min(0.9, Math.max(0.1, at))
-  const edge = 0.08
+// face widens back out. It doesn't start before `after`, if given.
+export function flipFrames(
+  at: number,
+  after?: number,
+): { turn: Keyframe[]; back: Keyframe[]; face: Keyframe[] } {
+  const edge = after === undefined ? 0.08 : Math.min(0.08, at - after)
+  const mid = after === undefined ? Math.min(0.9, Math.max(0.1, at)) : at
   return {
     turn: [
       { offset: 0, transform: 'scaleX(1)' },

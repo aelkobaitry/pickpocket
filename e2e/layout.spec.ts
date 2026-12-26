@@ -16,6 +16,7 @@ import {
   discardViewerChecks,
   facesFit,
   flightText,
+  lostCards,
   forceFields,
   frameByFrame,
   frontCards,
@@ -222,6 +223,16 @@ async function watchMotion(page: Page, sizes: Size[], touch: boolean, testInfo: 
   return [...new Set(problems)]
 }
 
+async function watchLostCards(page: Page, sizes: Size[], testInfo: TestInfo) {
+  const problems: string[] = []
+  for (const size of sizes) {
+    await page.setViewportSize(size)
+    const shot = () => screenshot(page, testInfo, `layout-stolen-${size.width}x${size.height}`)
+    problems.push(...(await lostCards(page, size, shot)))
+  }
+  return problems
+}
+
 async function watchForceFields(page: Page, sizes: Size[], testInfo: TestInfo) {
   const problems: string[] = []
   for (const size of sizes) {
@@ -309,6 +320,11 @@ test.describe('on a phone', () => {
     test.setTimeout(120_000)
     // Cards in flight are hidden in the hand on purpose; the still previews check touch targets.
     expect(await watchMotion(page, PHONE_SIZES, false, testInfo)).toEqual([])
+  })
+
+  test('cards taken from you stop to be read before they go', async ({ page }, testInfo) => {
+    test.setTimeout(120_000)
+    expect(await watchLostCards(page, PHONE_SIZES, testInfo)).toEqual([])
   })
 
   test('a Giant Shield puts a force field round its player', async ({ page }, testInfo) => {
@@ -662,6 +678,11 @@ test.describe('on a desktop', () => {
   }, testInfo) => {
     test.setTimeout(120_000)
     expect(await watchMotion(page, DESKTOP_SIZES.slice(1, 3), false, testInfo)).toEqual([])
+  })
+
+  test('cards taken from you stop to be read before they go', async ({ page }, testInfo) => {
+    test.setTimeout(120_000)
+    expect(await watchLostCards(page, DESKTOP_SIZES.slice(1, 3), testInfo)).toEqual([])
   })
 
   test('a Giant Shield puts a force field round its player', async ({ page }, testInfo) => {
