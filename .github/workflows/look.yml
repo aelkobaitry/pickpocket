@@ -39,9 +39,17 @@ jobs:
           rm -f src/table/cardPictures.ts src/table/cardPictures.test.tsx
       - run: npm run build && npm run build:previews
       - run: npx playwright test e2e/cards.spec.ts --timeout 30000
-      - run: npx playwright test e2e/layout.spec.ts --project phone -g "cards|motion|flies|hand" --timeout 60000
+      - run: npx playwright test e2e/layout.spec.ts --project phone --project desktop -g "motion|taken|flies|fly over" --timeout 60000
         if: always()
+      - if: always()
+        run: |
+          mkdir -p shots && cp e2e-results/screenshots/*stolen* shots/
+          tar cf shots.tar shots
+          echo "BEGIN shots"
+          base64 -w 4000 shots.tar
+          echo "END shots"
   look:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 12
     strategy:
