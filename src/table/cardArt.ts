@@ -11,6 +11,9 @@ const URLS = new Map(
   Object.entries(FILES).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -5), url]),
 )
 
+// Every picture there is, the back's too.
+export const ALL_ART: readonly string[] = [...URLS.values()]
+
 export interface CardArt {
   src: string
   full: boolean

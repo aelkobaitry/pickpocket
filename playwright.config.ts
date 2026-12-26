@@ -22,6 +22,18 @@ export default defineConfig({
       },
     },
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
+    // Safari's engine, which every browser on an iPhone uses, lays some of a card out its own way.
+    {
+      name: 'iphone',
+      testMatch: 'cards.spec.ts',
+      use: {
+        browserName: 'webkit',
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
   ],
   webServer: {
     command: 'node scripts/e2e-server.ts',

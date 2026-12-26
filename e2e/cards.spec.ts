@@ -1,0 +1,146 @@
+import { expect, test } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
+
+const PICTURES = /\/assets\/[^/]*\.webp$/
+
+async function showCards(page: Page): Promise<void> {
+  await page.goto('/previews/cards')
+  await page.waitForFunction(() => {
+    const pictures = [...document.querySelectorAll<HTMLElement>('.card-art img')]
+    return pictures.length > 0 && pictures.every((img) => 'loaded' in img.dataset)
+  })
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    // Everything on the page that ends by itself, such as a picture fading in.
+    const ends = document
+      .getAnimations()
+      .filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)))
+    await Promise.allSettled(ends.map((a) => a.finished))
+  })
+}
+
+test('a card’s picture fills its place, with no placeholder showing past it', async ({ page }) => {
+  // Every picture plain green, so any red on a card is the placeholder's.
+  await page.route(PICTURES, (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#0c0"/></svg>',
+    }),
+  )
+  await showCards(page)
+
+  const loose = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.card[data-art]')].flatMap((card) => {
+      const place = card.querySelector('.card-art')!.getBoundingClientRect()
+      const picture = card.querySelector('.card-art img')!.getBoundingClientRect()
+      const gaps = (['left', 'top', 'right', 'bottom'] as const).map((side) =>
+        Math.abs(place[side] - picture[side]),
+      )
+      return Math.max(...gaps) > 0.1
+        ? [`${card.dataset.kind} at ${place.width}px: ${gaps.join(', ')}`]
+        : []
+    }),
+  )
+  expect(loose).toEqual([])
+
+  // Turned a little, as in a fan, where smoothing blends the edges.
+  await page.addStyleTag({ content: '.card { rotate: 5deg }' })
+  const large = page.getByRole('region', { name: 'Large cards' })
+  const hand = page.getByRole('region', { name: 'Cards in your hand' })
+  for (const card of [large.locator('.card').first(), hand.locator('.card').first()]) {
+    const art = card.locator('.card-art')
+    await art.scrollIntoViewIfNeeded()
+    const shot = await art.screenshot()
+    const red = await page.evaluate(
+      async (src) => {
+        const img = new Image()
+        img.src = src
+        await img.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = img.width
+        canvas.height = img.height
+        const context = canvas.getContext('2d')!
+        context.drawImage(img, 0, 0)
+        const { data } = context.getImageData(0, 0, img.width, img.height)
+        let count = 0
+        for (let i = 0; i < data.length; i += 4) {
+          const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
+          if (r > g + 12 && r > b + 6) count++
+        }
+        return count
+      },
+      `data:image/png;base64,${shot.toString('base64')}`,
+    )
+    expect(red).toBe(0)
+  }
+})
+
+// How the cards that show their face stand on the table: out of sight, or without their picture.
+const faces = (page: Page) =>
+  page.evaluate(() => {
+    const cards = [...document.querySelectorAll<HTMLElement>('.hand > .card[data-art]')]
+    const unseen = (el: Element) => getComputedStyle(el).opacity === '0'
+    return {
+      cards: cards.length,
+      hidden: cards.filter(unseen).length,
+      bare: cards.filter((card) => unseen(card.querySelector('.card-art img')!)).length,
+      backs: [...document.querySelectorAll('.card-back')].filter(unseen).length > 0,
+    }
+  })
+
+test('a card shows only with its picture, unless that is slow', async ({ page }) => {
+  const held: Route[] = []
+  await page.route(PICTURES, (route) => {
+    held.push(route)
+  })
+  await page.clock.install({ time: 0 })
+  await page.clock.pauseAt(3_600_000)
+  await page.goto('/previews/3')
+  await expect(page.locator('.hand > .card')).not.toHaveCount(0)
+  const waiting = await faces(page)
+  expect(waiting).toEqual({
+    cards: waiting.cards,
+    hidden: waiting.cards,
+    bare: waiting.cards,
+    backs: true,
+  })
+
+  await page.clock.runFor(2_000)
+  const late = await faces(page)
+  expect(late).toEqual({ cards: waiting.cards, hidden: 0, bare: late.cards, backs: false })
+  const first = page.locator('.hand > .card').first()
+  await expect(first.locator('.card-name')).toBeVisible()
+
+  await page.unroute(PICTURES)
+  await Promise.all(held.map((route) => route.continue()))
+  await expect.poll(() => faces(page)).toMatchObject({ hidden: 0, bare: 0 })
+})
+
+test('the cards on screen don’t wait for the pictures fetched ahead', async ({ page }) => {
+  await page.goto('/previews/3')
+  const seen = await page
+    .locator('.hand .card-art img')
+    .evaluateAll((all) => all.map((img) => new URL((img as HTMLImageElement).src).pathname))
+  expect(seen.length).toBeGreaterThan(0)
+
+  // Reloaded in the middle of a game with nothing kept, every other picture never comes.
+  await page.route(PICTURES, (route) =>
+    seen.includes(new URL(route.request().url()).pathname) ? route.continue() : undefined,
+  )
+  await page.reload()
+  await expect.poll(() => faces(page)).toMatchObject({ cards: seen.length, hidden: 0, bare: 0 })
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
+test('every picture is fetched while people are still joining', async ({ page }) => {
+  await page.goto('/previews/cards')
+  const all = await page
+    .locator('.card-art img')
+    .evaluateAll((imgs) => imgs.map((img) => (img as HTMLImageElement).src.split('/').pop()!))
+  const fetched = new Set<string>()
+  page.on('requestfinished', (request) => {
+    if (PICTURES.test(request.url())) fetched.add(request.url().split('/').pop()!)
+  })
+  await page.goto('/')
+  await expect.poll(() => [...new Set(all)].filter((name) => !fetched.has(name))).toEqual([])
+})

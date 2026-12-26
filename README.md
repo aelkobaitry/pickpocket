@@ -132,7 +132,7 @@ With an empty Postgres at `DATABASE_URL`:
 ```sh
 npm run test:db
 npm run test:server
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run test:e2e
 ```
 
