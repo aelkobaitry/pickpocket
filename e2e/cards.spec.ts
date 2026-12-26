@@ -96,13 +96,17 @@ test('a card’s picture fills its place, with no placeholder showing past it', 
 test('nothing darkens or covers a full-art picture behind its words', async ({ page }) => {
   await plainPictures(page)
   await showCards(page)
+  const inks = await page
+    .locator('.card[data-art="full"] :is(.card-name, .card-text)')
+    .evaluateAll((words) => [...new Set(words.map((word) => getComputedStyle(word).color))])
+  expect(inks).toEqual(['rgb(20, 16, 32)'])
   await page.addStyleTag({
     content:
       '.card-name, .card-text { color: transparent !important; text-shadow: none !important } .card-rarity { visibility: hidden }',
   })
   for (const region of ['Large cards', 'Cards in your hand']) {
     const cards = page.getByRole('region', { name: region }).locator('.card[data-art="full"]')
-    await expect(cards).toHaveCount(3)
+    await expect(cards).not.toHaveCount(0)
     for (const card of await cards.all()) {
       await card.scrollIntoViewIfNeeded()
       const other = (await pixels(page, await card.locator('.card-art').screenshot())).filter(

@@ -29,7 +29,7 @@ await page.evaluate(() => {
   }
   const bare = one('giant-shield', 92); const im = bare.querySelector('img'); delete im.dataset.loaded; im.dataset.failed = ''
   row(kinds.map((k) => one(k, 210)))
-  row([...kinds.map((k) => one(k, 92)), one('burgle', 92, 'card'), bare, one('giant-shield', 92, 'card')])
+  row([...kinds.map((k) => one(k, 92)), one('burgle', 92, 'card'), bare, one('dual-wield', 168)])
   row([...kinds.map((k) => one(k, 62)), one('burgle', 62, 'card'), ...kinds.map((k) => one(k, 38))])
 })
 await page.waitForTimeout(300)
