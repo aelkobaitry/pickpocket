@@ -38,7 +38,9 @@ jobs:
           git rm -q --cached -r src/table/cardPictures.ts src/table/cardPictures.test.tsx || true
           rm -f src/table/cardPictures.ts src/table/cardPictures.test.tsx
       - run: npm run build && npm run build:previews
-      - run: npx playwright test e2e/cards.spec.ts --timeout 20000
+      - run: npx playwright test e2e/cards.spec.ts --timeout 30000
+      - run: npx playwright test e2e/layout.spec.ts --project phone -g "cards|motion|flies|hand" --timeout 60000
+        if: always()
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 12

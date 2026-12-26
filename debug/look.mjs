@@ -107,7 +107,7 @@ for (const { name, ...opts } of views) {
   // The real thing: the motion preview as it plays.
   await page.goto('http://localhost:4400/previews/motion')
   const at = Date.now()
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 14; i++) {
     await page.screenshot({ path: `shots/${engine}-${name}-m${String(i).padStart(2, '0')}-${Date.now() - at}.jpg`, type: 'jpeg', quality: 70, scale: 'css' })
     await page.waitForTimeout(100)
   }
