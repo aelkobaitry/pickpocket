@@ -503,21 +503,21 @@
 
   /* Almendra runs smaller for its size than Georgia, and Alegreya Sans than the system type. */
   .card-face[data-art] .card-name {
-    font-size: 10.4cqi;
-    line-height: 1.05;
+    font-size: 13.4cqi;
+    line-height: 1;
   }
 
   .card-face[data-art] .card-name[data-fit='long'] {
-    font-size: 9.2cqi;
+    font-size: 12cqi;
   }
 
   .card-face[data-art] .card-text {
-    font-size: 9.2cqi;
-    line-height: 1.16;
+    font-size: 10cqi;
+    line-height: 1.1;
   }
 
   .card-face[data-art] .card-text[data-fit='mid'] {
-    font-size: 8.2cqi;
+    font-size: 8.4cqi;
   }
 
   .card-face[data-art] .card-text[data-fit='long'] {
@@ -531,31 +531,6 @@
 
   .card-face[data-art='full'] .card-text {
     background: linear-gradient(rgb(12 10 24 / 0), rgb(12 10 24 / 0.88) 6cqi);
-  }
-
-  .card-face[data-art]:not([data-size='large']) .card-name {
-    margin-top: 5.2cqi;
-    font-size: 13.4cqi;
-    line-height: 1;
-  }
-
-  .card-face[data-art]:not([data-size='large']) .card-name[data-fit='long'] {
-    font-size: 12cqi;
-  }
-
-  .card-face[data-art]:not([data-size='large']) .card-text,
-  .card-face[data-art]:not([data-size='large']) .card-text[data-fit] {
-    font-size: 10cqi;
-    line-height: 1.08;
-  }
-
-  .card-face[data-art='full']:not([data-size='large']) .card-name {
-    margin: 0;
-  }
-
-  .card-face[data-art='full']:not([data-size='large']) .card-text,
-  .card-face[data-art='full']:not([data-size='large']) .card-text[data-fit] {
-    background: none;
   }
 
   .card-empty {

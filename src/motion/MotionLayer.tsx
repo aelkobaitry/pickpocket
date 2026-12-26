@@ -318,7 +318,6 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
             {sprite.card === null || sprite.flipAt !== undefined ? (
               <Card size="large" className="motion-back" style={cardWidth(sprite.base.w)} />
             ) : null}
-            {/* Set in the type of a card at rest, so nothing on it changes as it leaves or lands. */}
             {sprite.card && (
               <Card
                 kind={sprite.card.kind}

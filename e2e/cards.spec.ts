@@ -78,6 +78,51 @@ test('a card’s picture fills its place, with no placeholder showing past it', 
   }
 })
 
+test('a card says the same in the same places at every size, with its rules whole', async ({
+  page,
+}) => {
+  await showCards(page)
+  const { read, problems } = await page.evaluate(() => {
+    const problems: string[] = []
+    // Where each line of words sits and how tall it is, as shares of the card's own sheet.
+    const words = new Map<string, { at: string; lines: number[][] }>()
+    const cards = [...document.querySelectorAll<HTMLElement>('.card[data-art]')]
+    for (const card of cards) {
+      const at = `${card.dataset.kind} (${card.dataset.art}) at ${card.offsetWidth}px`
+      const sheet = card.querySelector('.card-sheet')!.getBoundingClientRect()
+      const inside = card.clientWidth
+      if (Math.abs(sheet.width - inside) > 1 || sheet.height < card.clientHeight - 1) {
+        problems.push(`${at}: its sheet is ${sheet.width} by ${sheet.height}px`)
+      }
+      const text = card.querySelector('.card-text')!
+      if (text.scrollHeight > text.clientHeight) {
+        problems.push(`${at}: rules cut off, ${text.scrollHeight}px in ${text.clientHeight}px`)
+      }
+      const lines = ['.card-name', '.card-rarity', '.card-text'].flatMap((selector) => {
+        const range = document.createRange()
+        range.selectNodeContents(card.querySelector(selector)!)
+        return [...range.getClientRects()].map((box) =>
+          [box.left - sheet.left, box.top - sheet.top, box.width, box.height].map(
+            (n) => n / sheet.width,
+          ),
+        )
+      })
+      const face = `${card.dataset.kind} (${card.dataset.art})`
+      const first = words.get(face)
+      if (!first) words.set(face, { at, lines })
+      else if (
+        first.lines.length !== lines.length ||
+        lines.some((line, i) => line.some((n, k) => Math.abs(n - first.lines[i][k]) > 0.002))
+      ) {
+        problems.push(`${at} isn't laid out as ${first.at}`)
+      }
+    }
+    return { read: cards.length / words.size, problems }
+  })
+  expect(read).toBe(5)
+  expect(problems).toEqual([])
+})
+
 // How the cards that show their face stand on the table: out of sight, or without their picture.
 const faces = (page: Page) =>
   page.evaluate(() => {

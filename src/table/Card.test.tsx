@@ -122,7 +122,7 @@ test.each(['small', 'normal', 'large'] as const)(
     ] as const) {
       const face = screen.getByRole('img', { name: label })
       const def = CARD_DEFS.find((d) => d.kind === kind)!
-      const parts = [...face.children].map((child) => child.className)
+      const parts = [...face.querySelector('.card-sheet')!.children].map((child) => child.className)
       expect(parts.indexOf('card-art')).toBe(0)
       expect(parts.indexOf('card-name')).toBeLessThan(parts.indexOf('card-text'))
       expect(face.querySelector('.card-name')).toHaveTextContent(def.name)
