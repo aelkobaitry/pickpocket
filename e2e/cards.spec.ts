@@ -121,6 +121,7 @@ test('a card shows only with its picture, unless that is slow', async ({ page })
 
 test('the cards on screen don’t wait for the pictures fetched ahead', async ({ page }) => {
   await page.goto('/previews/3')
+  await expect(page.locator('.hand .card-art img')).not.toHaveCount(0)
   const seen = await page
     .locator('.hand .card-art img')
     .evaluateAll((all) => all.map((img) => new URL((img as HTMLImageElement).src).pathname))
@@ -137,6 +138,7 @@ test('the cards on screen don’t wait for the pictures fetched ahead', async ({
 
 test('every picture is fetched while people are still joining', async ({ page }) => {
   await page.goto('/previews/cards')
+  await expect(page.locator('.card-art img')).not.toHaveCount(0)
   const all = await page
     .locator('.card-art img')
     .evaluateAll((imgs) => imgs.map((img) => (img as HTMLImageElement).src.split('/').pop()!))
