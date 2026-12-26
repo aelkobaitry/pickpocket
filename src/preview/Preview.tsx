@@ -405,6 +405,7 @@ const LINKS = [
   ['over-watch', 'Over, watching'],
   ['your-turn', 'Your turn'],
   ['motion', 'Motion'],
+  ['stolen', 'Stolen cards'],
   ['force-field', 'Force field'],
   ['cards', 'Cards'],
   ['how-to-play', 'How to play'],

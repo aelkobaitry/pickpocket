@@ -6,7 +6,7 @@ import { MotionQueue } from './queue.ts'
 import { ForceField } from './ForceField.tsx'
 import { fieldOver } from './field.ts'
 import type { Field } from './field.ts'
-import { centerPlace, handPlaces, placeOf } from './places.ts'
+import { centerPlace, handPlaces, lostPlaces, placeOf } from './places.ts'
 import type { Place } from './places.ts'
 import {
   NOTHING_HELD,
@@ -27,11 +27,14 @@ import {
   FIELD_MS,
   LAND_MS,
   LIFT_MS,
+  LOST_MORE_MS,
+  LOST_MOST_MS,
+  LOST_SHOW_MS,
   MOVE_MS,
   SHOW_MS,
   STAGGER_MS,
 } from './tokens.ts'
-import { flipFrames, playFrames, travelFrames } from './frames.ts'
+import { fadeFrames, flipFrames, lostFrames, playFrames, travelFrames } from './frames.ts'
 
 interface MotionLayerProps {
   game: PlayerView
@@ -44,8 +47,9 @@ interface MotionLayerProps {
 interface Sprite {
   key: string
   card: CardData | null
-  // Starts as a back and turns face up this far through.
+  // Starts as a back and turns face up this far through, or the other way round.
   flipAt?: number
+  faceDown?: true
   base: { w: number; h: number }
   frames: Keyframe[]
   duration: number
@@ -131,8 +135,9 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
         const back = el.querySelector('.motion-back')
         const face = el.querySelector('.motion-face')
         if (turner) animations.push(turner.animate(flip.turn, timing))
-        if (back) animations.push(back.animate(flip.back, timing))
-        if (face) animations.push(face.animate(flip.face, timing))
+        const [first, second] = sprite.faceDown ? [face, back] : [back, face]
+        if (first) animations.push(first.animate(flip.back, timing))
+        if (second) animations.push(second.animate(flip.face, timing))
       }
       for (const animation of animations) running.current.add(animation)
       return animations[0].finished.then(
@@ -175,12 +180,14 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
           await wait(FIELD_LEAD_MS / speed)
           return
         }
+        const still = prefersReducedMotion()
         const flights = flightsOf(step)
-        if (!root || !canAnimate() || prefersReducedMotion() || document.hidden) {
+        const none = still && !flights.some((flight) => flight.lost)
+        if (!root || !canAnimate() || document.hidden || none) {
           flights.forEach(land)
           return
         }
-        const built = buildScene(root, step, speed, youRef.current, departed.current, () =>
+        const built = buildScene(root, step, speed, still, youRef.current, departed.current, () =>
           String(++counter),
         )
         for (const flight of built.skipped) land(flight)
@@ -241,9 +248,7 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
     else if (prev && prev !== game && document.hidden) queue.current?.flush()
     else if (prev && prev !== game) {
       const steps = motionSteps(prev, game)
-      const playable = prefersReducedMotion()
-        ? steps.filter((step) => step.kind === 'banner' || step.kind === 'field')
-        : steps
+      const playable = prefersReducedMotion() ? steps.flatMap(stillStep) : steps
       if (playable.length > 0) {
         for (const flight of playable.flatMap(flightsOf)) {
           const place = flight.fromCard ? seen.current.get(flight.fromCard) : undefined
@@ -342,12 +347,20 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
   )
 }
 
+// What still shows when motion is reduced: nothing travels, but you see what was taken from you.
+function stillStep(step: MotionStep): MotionStep[] {
+  if (step.kind === 'banner' || step.kind === 'field') return [step]
+  const flights = flightsOf(step).filter((flight) => flight.lost)
+  return flights.length > 0 ? [{ kind: 'move', flights }] : []
+}
+
 const cardWidth = (w: number) => ({ '--w': `${w}px` }) as CSSProperties
 
 function buildScene(
   root: HTMLElement,
   step: Exclude<MotionStep, { kind: 'banner' | 'field' }>,
   speed: number,
+  still: boolean,
   you: string | null,
   departed: Map<string, Place>,
   nextKey: () => string,
@@ -383,9 +396,14 @@ function buildScene(
     }
     return { scene: { sprites, bursts: [], burstMs: 0 }, skipped }
   }
+  const lost = step.flights.filter((flight) => flight.lost)
+  const center = lost.length > 0 ? centerPlace(root) : null
+  const shown = center ? lostPlaces(center, lost.length) : []
   step.flights.forEach((flight, i) => {
     const e = ends(flight)
-    if (e)
+    const place = shown[lost.indexOf(flight)]
+    if (e && place) sprites.push(lostSprite(nextKey(), flight, e, place, lost.length, still))
+    else if (e)
       sprites.push(
         moveSprite(nextKey(), flight, e, speed, i, flight.to.at === 'discard' ? 0.4 : 0.65),
       )
@@ -395,6 +413,42 @@ function buildScene(
     return at ? [{ key: nextKey(), x: at.x, y: at.y }] : []
   })
   return { scene: { sprites, bursts, burstMs: BURST_MS / speed }, skipped }
+}
+
+// At its own pace however many steps wait, since it is there to be read.
+function lostSprite(
+  key: string,
+  flight: Flight,
+  { from, to }: { from: Place; to: Place },
+  shown: Place,
+  count: number,
+  still: boolean,
+): Sprite {
+  const show = Math.min(LOST_MOST_MS, LOST_SHOW_MS + (count - 1) * LOST_MORE_MS)
+  const base = { w: shown.w, h: shown.h }
+  if (still) {
+    return {
+      key,
+      card: flight.card,
+      base,
+      frames: fadeFrames(shown, base),
+      duration: show,
+      delay: 0,
+      flight,
+    }
+  }
+  const duration = LIFT_MS + show + MOVE_MS
+  return {
+    key,
+    card: flight.card,
+    flipAt: (LIFT_MS + show + MOVE_MS * 0.4) / duration,
+    faceDown: true,
+    base,
+    frames: lostFrames(from, shown, to, base, [LIFT_MS, show, MOVE_MS]),
+    duration,
+    delay: 0,
+    flight,
+  }
 }
 
 function moveSprite(

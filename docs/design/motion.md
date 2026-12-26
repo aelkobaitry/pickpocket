@@ -9,20 +9,21 @@ patterns, not new numbers.
 
 Same names in CSS (`src/index.css`) and in code (`src/motion/tokens.ts`).
 
-| Token                                        | Value                                             | Used for                                    |
-| -------------------------------------------- | ------------------------------------------------- | ------------------------------------------- |
-| `--dur-quick` / `QUICK_MS`                   | 160 ms                                            | small state changes                         |
-| `--dur-move` / `MOVE_MS`                     | 520 ms                                            | a card moving from one place to another     |
-| `--dur-reveal` / `REVEAL_MS`                 | 380 ms                                            | something appearing, fades                  |
-| `--stagger` / `STAGGER_MS`                   | 70 ms                                             | between cards that move in one step         |
-| `--ease-out` / `EASE_OUT`                    | `cubic-bezier(0.2, 0.8, 0.2, 1)`                  | every move                                  |
-| `ARC_PX`                                     | 30 px                                             | how high a moving card arcs                 |
-| `LIFT_MS` / `SHOW_MS` / `LAND_MS`            | 520 / 700 / 380 ms                                | a played card: up, held in the middle, down |
-| `--dur-banner` / `BANNER_MS`                 | 900 ms (next step after `BANNER_LEAD_MS`, 450 ms) | Corpse Explosion's round banner             |
-| `--dur-burst` / `BURST_MS`                   | 700 ms                                            | the burst on a seat an explosion hits       |
-| `--dur-field` / `FIELD_MS`                   | 1900 ms (next step after `FIELD_LEAD_MS`, 600 ms) | the force field of a Giant Shield           |
-| `STEP_GAP_MS`                                | 120 ms                                            | the pause between steps                     |
-| `--field-deep` / `--field` / `--field-light` | `31 107 255` / `79 160 255` / `223 245 255`       | the force field                             |
+| Token                                            | Value                                             | Used for                                                       |
+| ------------------------------------------------ | ------------------------------------------------- | -------------------------------------------------------------- |
+| `--dur-quick` / `QUICK_MS`                       | 160 ms                                            | small state changes                                            |
+| `--dur-move` / `MOVE_MS`                         | 520 ms                                            | a card moving from one place to another                        |
+| `--dur-reveal` / `REVEAL_MS`                     | 380 ms                                            | something appearing, fades                                     |
+| `--stagger` / `STAGGER_MS`                       | 70 ms                                             | between cards that move in one step                            |
+| `--ease-out` / `EASE_OUT`                        | `cubic-bezier(0.2, 0.8, 0.2, 1)`                  | every move                                                     |
+| `ARC_PX`                                         | 30 px                                             | how high a moving card arcs                                    |
+| `LIFT_MS` / `SHOW_MS` / `LAND_MS`                | 520 / 700 / 380 ms                                | a played card: up, held in the middle, down                    |
+| `LOST_SHOW_MS` / `LOST_MORE_MS` / `LOST_MOST_MS` | 1400 / +400 / 3000 ms                             | cards taken from you: how long one is held, each more, at most |
+| `--dur-banner` / `BANNER_MS`                     | 900 ms (next step after `BANNER_LEAD_MS`, 450 ms) | Corpse Explosion's round banner                                |
+| `--dur-burst` / `BURST_MS`                       | 700 ms                                            | the burst on a seat an explosion hits                          |
+| `--dur-field` / `FIELD_MS`                       | 1900 ms (next step after `FIELD_LEAD_MS`, 600 ms) | the force field of a Giant Shield                              |
+| `STEP_GAP_MS`                                    | 120 ms                                            | the pause between steps                                        |
+| `--field-deep` / `--field` / `--field-light`     | `31 107 255` / `79 160 255` / `223 245 255`       | the force field                                                |
 
 Only transform and opacity animate.
 
@@ -75,7 +76,7 @@ only what the newer view lets that viewer see. They play one at a time, in log o
 | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A turn starts with a draw                        | A back slides from the deck to the player's fan; into your hand it turns face up as it lands on its place                                                                                                                                           |
 | A card is played (and Decoy Trap, Counterattack) | It lifts from the hand (a back from another player's fan, turning face up), shows large in the middle for `SHOW_MS`, then lands on the discard pile, or in front of its player for a Giant Shield. A Dual Wield goes straight to the pile beside it |
-| Cards taken or given                             | Backs slide from one hand to the other, turning face up only for the player who takes them                                                                                                                                                          |
+| Cards taken or given                             | Backs slide from one hand to the other, turning face up only for the player who takes them. Whoever loses them sees more (below)                                                                                                                    |
 | Cards burned or discarded                        | They fly from the hand to the discard pile, turning face up                                                                                                                                                                                         |
 | Cards drawn from the pile                        | They fly from the discard pile to the hand, face up only into yours                                                                                                                                                                                 |
 | A Giant Shield goes up after its window          | It moves face up from the discard pile, where its play left it while the window was open, to in front of its player                                                                                                                                 |
@@ -90,6 +91,15 @@ Several cards in one step stagger by `STAGGER_MS`. A card on its way doesn't sho
 destination until it lands: your hand and the cards in front of a seat keep its place empty, a fan
 and the discard pile count it on landing. An explosion's burst plays out in full after its cards
 land.
+
+### Cards taken from you
+
+Only you know which of your cards go, so only you see it, from your own hand before and after. They
+lift from your hand face up (`LIFT_MS`), stop side by side over the middle of the table, as large as
+a played card if they fit, for `LOST_SHOW_MS` plus `LOST_MORE_MS` for each card after the first (at
+most `LOST_MOST_MS`), then fly to whoever took them (`MOVE_MS`), turning face down on the way. They
+keep this pace even when other steps wait and play faster. Everyone else sees backs slide across as
+before. Reduced motion: they fade in and out in place, for the same time.
 
 ### The force field
 
@@ -116,4 +126,5 @@ one side to the other, and it all fades.
   come while it is hidden queue nothing.
 - A step that fails drops everything too, so no card stays held back.
 - Reduced motion: nothing travels and nothing pulses; cards just appear in place, the glow holds
-  still, and the banner and the force field, its mirrors already up, fade in and out without moving.
+  still, and the banner, cards taken from you and the force field, its mirrors already up, fade in and out
+  without moving.

@@ -3,6 +3,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { previewMotion } from '../src/preview/previewGame.ts'
 import type { MotionScript } from '../src/preview/previewGame.ts'
+import { LOST_SHOW_MS } from '../src/motion/tokens.ts'
 
 export interface Size {
   name: string
@@ -751,6 +752,91 @@ function clearPage(): string[] {
     }
   }
   return problems
+}
+
+interface ShownCard {
+  kind: string
+  // Where its middle is, how wide it is, and how much of it shows.
+  x: number
+  y: number
+  w: number
+  opacity: number
+}
+
+// Runs in the page. The cards in flight that show their face, wherever they are.
+function lostPage(): { cards: ShownCard[]; problems: string[] } {
+  const problems: string[] = []
+  const boxes: DOMRect[] = []
+  const cards = [...document.querySelectorAll<HTMLElement>('.motion-face')].flatMap((face) => {
+    const opacity = Number(getComputedStyle(face).opacity)
+    const box = face.getBoundingClientRect()
+    if (opacity === 0) return []
+    boxes.push(box)
+    const middle = {
+      x: Math.round(box.left + box.width / 2),
+      y: Math.round(box.top + box.height / 2),
+    }
+    return [{ kind: face.dataset.kind!, ...middle, w: Math.round(box.width), opacity }]
+  })
+  for (const [i, a] of boxes.entries()) {
+    if (a.left < 0 || a.top < 0 || a.right > window.innerWidth || a.bottom > window.innerHeight) {
+      problems.push(`${cards[i].kind} runs off the screen`)
+    }
+  }
+  return { cards, problems }
+}
+
+// Steps through the stolen cards preview: each card taken from you must stand still, face up and
+// clear of the others, long enough to be read, and then go face down to whoever took it.
+export async function lostCards(
+  page: Page,
+  size: Size,
+  shot: () => Promise<void>,
+): Promise<string[]> {
+  const { beats } = previewMotion('stolen')
+  const gone = beats.slice(1).map(({ game }, i) => {
+    const kept = new Set(game.hand!.map((card) => card.id))
+    return beats[i].game.hand!.filter((card) => !kept.has(card.id)).map((card) => card.kind)
+  })
+  const still = new Map<string, { at: string; frames: number; w: number }>()
+  const longest = new Map<string, { frames: number; w: number }>()
+  const problems: string[] = []
+  let shots = 0
+  await frameByFrame(page, '/previews/stolen', loopMs('stolen'), async () => {
+    const { cards, problems: found } = await page.evaluate(lostPage)
+    problems.push(...found)
+    for (const [i, { kind, x, y, w }] of cards.entries()) {
+      const at = `${x},${y}`
+      const run = still.get(kind)
+      const now = { at, w, frames: run?.at === at ? run.frames + 1 : 1 }
+      still.set(kind, now)
+      if (now.frames > (longest.get(kind)?.frames ?? 0)) longest.set(kind, now)
+      if (now.frames < 2) continue
+      for (const other of cards.slice(i + 1)) {
+        const apart = Math.abs(other.x - x) >= w || Math.abs(other.y - y) >= w * 1.4
+        if (!apart && still.get(other.kind)?.at === `${other.x},${other.y}`) {
+          problems.push(`${kind} and ${other.kind} overlap while they are shown`)
+        }
+      }
+    }
+    if (cards.length > 1 && cards.every(({ kind }) => still.get(kind)!.frames === 3)) {
+      shots++
+      if (shots === 1) await shot()
+    }
+  })
+  for (const kinds of gone) {
+    const wide = kinds.length <= 2 ? 0.9 : 0.3
+    const played = Math.min(size.width >= 768 && size.height >= 600 ? 210 : 168, size.width * 0.44)
+    const least = Math.min(played, (size.height * 0.4) / 1.4) * wide
+    for (const kind of kinds) {
+      const { frames = 0, w = 0 } = longest.get(kind) ?? {}
+      if (frames * FRAME_MS < LOST_SHOW_MS - FRAME_MS) {
+        problems.push(`${kind} stands still for only ${frames * FRAME_MS} ms`)
+      }
+      if (w < least) problems.push(`${kind} shows only ${w}px wide`)
+    }
+  }
+  return [...new Set(problems)].map((problem) => `${size.name}: ${problem}`)
 }
 
 export async function motionClear(page: Page, size: Size): Promise<string[]> {
