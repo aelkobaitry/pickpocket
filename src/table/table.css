@@ -146,6 +146,14 @@
   display: block;
 }
 
+/* A length of its own, so the sheet divides two plain lengths: some browsers get atan2 wrong when its
+   units differ. */
+@property --card-inside {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* A card with art is one sheet, laid out at one width and scaled to the card. Its words break and sit
    alike at every size and on the way between two: browsers round type and lines by the pixel, so the
    same shares of a smaller card would not come out the same. */
@@ -161,8 +169,9 @@
   height: calc(var(--sheet) * (var(--card-ratio) - 0.064) / 0.936);
   container-type: inline-size;
   transform-origin: 0 0;
-  /* The card's width over the sheet's, as a plain number. */
-  transform: scale(tan(atan2(100cqi, var(--sheet))));
+  --card-inside: 100cqi;
+  /* One width over the other, as a plain number. */
+  transform: scale(tan(atan2(var(--card-inside), var(--sheet))));
 }
 
 .card-face[data-art] {
