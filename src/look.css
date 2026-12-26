@@ -524,13 +524,8 @@
     font-size: 7.4cqi;
   }
 
-  .card-face[data-art='full'] .card-name {
-    margin: 0;
-    background: linear-gradient(rgb(12 10 24 / 0.84), rgb(12 10 24 / 0.72) 65%, rgb(12 10 24 / 0));
-  }
-
   .card-face[data-art='full'] .card-text {
-    background: linear-gradient(rgb(12 10 24 / 0), rgb(12 10 24 / 0.88) 6cqi);
+    color: var(--ink);
   }
 
   .card-empty {

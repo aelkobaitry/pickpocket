@@ -19,14 +19,47 @@ async function showCards(page: Page): Promise<void> {
   })
 }
 
-test('a card’s picture fills its place, with no placeholder showing past it', async ({ page }) => {
-  // Every picture plain green, so any red on a card is the placeholder's.
-  await page.route(PICTURES, (route) =>
+async function pixels(page: Page, shot: Buffer) {
+  const { width, height, data } = await page.evaluate(
+    async (src) => {
+      const img = new Image()
+      img.src = src
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = img.width
+      canvas.height = img.height
+      const context = canvas.getContext('2d')!
+      context.drawImage(img, 0, 0)
+      const { data } = context.getImageData(0, 0, img.width, img.height)
+      let text = ''
+      for (let i = 0; i < data.length; i += 0x8000) {
+        text += String.fromCharCode(...data.subarray(i, i + 0x8000))
+      }
+      return { width: img.width, height: img.height, data: btoa(text) }
+    },
+    `data:image/png;base64,${shot.toString('base64')}`,
+  )
+  const bytes = Buffer.from(data, 'base64')
+  return Array.from({ length: width * height }, (_, i) => ({
+    x: i % width,
+    y: Math.floor(i / width),
+    width,
+    height,
+    rgb: [bytes[i * 4], bytes[i * 4 + 1], bytes[i * 4 + 2]] as const,
+  }))
+}
+
+// Every picture plain green, so anything else on a card is the card's own.
+const plainPictures = (page: Page) =>
+  page.route(PICTURES, (route) =>
     route.fulfill({
       contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#0c0"/></svg>',
     }),
   )
+
+test('a card’s picture fills its place, with no placeholder showing past it', async ({ page }) => {
+  await plainPictures(page)
   await showCards(page)
 
   const loose = await page.evaluate(() =>
@@ -53,28 +86,35 @@ test('a card’s picture fills its place, with no placeholder showing past it', 
   for (const card of [large.locator('.card').first(), hand.locator('.card').first()]) {
     const art = card.locator('.card-art')
     await art.scrollIntoViewIfNeeded()
-    const shot = await art.screenshot()
-    const red = await page.evaluate(
-      async (src) => {
-        const img = new Image()
-        img.src = src
-        await img.decode()
-        const canvas = document.createElement('canvas')
-        canvas.width = img.width
-        canvas.height = img.height
-        const context = canvas.getContext('2d')!
-        context.drawImage(img, 0, 0)
-        const { data } = context.getImageData(0, 0, img.width, img.height)
-        let count = 0
-        for (let i = 0; i < data.length; i += 4) {
-          const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
-          if (r > g + 12 && r > b + 6) count++
-        }
-        return count
-      },
-      `data:image/png;base64,${shot.toString('base64')}`,
+    const red = (await pixels(page, await art.screenshot())).filter(
+      ({ rgb: [r, g, b] }) => r > g + 12 && r > b + 6,
     )
-    expect(red).toBe(0)
+    expect(red).toHaveLength(0)
+  }
+})
+
+test('nothing darkens or covers a full-art picture behind its words', async ({ page }) => {
+  await plainPictures(page)
+  await showCards(page)
+  await page.addStyleTag({
+    content:
+      '.card-name, .card-text { color: transparent !important; text-shadow: none !important } .card-rarity { visibility: hidden }',
+  })
+  for (const region of ['Large cards', 'Cards in your hand']) {
+    const cards = page.getByRole('region', { name: region }).locator('.card[data-art="full"]')
+    await expect(cards).toHaveCount(3)
+    for (const card of await cards.all()) {
+      await card.scrollIntoViewIfNeeded()
+      const other = (await pixels(page, await card.locator('.card-art').screenshot())).filter(
+        ({ x, y, width, height, rgb: [r, g, b] }) => {
+          // Clear of the card's rounded corners and the thin line round its art.
+          const rim = width * 0.08
+          const inside = x > rim && x < width - rim && y > rim && y < height - rim
+          return inside && (r > 6 || Math.abs(g - 204) > 6 || b > 6)
+        },
+      )
+      expect(other).toHaveLength(0)
+    }
   }
 })
 

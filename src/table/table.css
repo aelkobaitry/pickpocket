@@ -331,34 +331,50 @@
   font-size: 6.6cqi;
 }
 
-/* As on the full-art slides. */
+/* A full-art copy's words lie on the picture itself, dark with a pale edge that keeps them apart from
+   any part of it: nothing darkens the art. Shadows draw the edge, since a text stroke's corners spike. */
+.card-face[data-art='full'] .card-name,
+.card-face[data-art='full'] .card-text {
+  --edge-diagonal: calc(var(--edge) * 0.71);
+  color: var(--ink);
+  text-shadow:
+    var(--edge) 0 var(--pale),
+    calc(-1 * var(--edge)) 0 var(--pale),
+    0 var(--edge) var(--pale),
+    0 calc(-1 * var(--edge)) var(--pale),
+    var(--edge-diagonal) var(--edge-diagonal) var(--pale),
+    calc(-1 * var(--edge-diagonal)) var(--edge-diagonal) var(--pale),
+    var(--edge-diagonal) calc(-1 * var(--edge-diagonal)) var(--pale),
+    calc(-1 * var(--edge-diagonal)) calc(-1 * var(--edge-diagonal)) var(--pale),
+    0 0 3cqi rgb(255 253 250 / 0.85);
+}
+
+.card-face[data-art='full'] {
+  --pale: #fffdfa;
+}
+
 .card-face[data-art='full'] .card-name {
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 1;
+  --edge: 0.9cqi;
+  position: relative;
   margin: 0;
-  padding: 4.5cqi 4cqi 12cqi;
-  background: linear-gradient(rgb(14 8 3 / 0.82), rgb(14 8 3 / 0.72) 65%, rgb(14 8 3 / 0));
-  color: var(--card);
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.85);
+  padding: 4.2cqi 3cqi 0;
 }
 
 .card-face[data-art='full'] .card-rarity {
   position: relative;
-  z-index: 2;
   align-self: center;
-  margin: auto 0 -3.6cqi;
+  margin-top: auto;
 }
 
+/* The edge takes from the gaps between words, so they get a little back. */
 .card-face[data-art='full'] .card-text {
+  --edge: 0.75cqi;
   position: relative;
-  z-index: 1;
   flex: none;
   margin: 0;
-  padding: 7cqi 5cqi 4.5cqi;
-  background: linear-gradient(rgb(14 8 3 / 0), rgb(14 8 3 / 0.86) 6cqi);
-  color: var(--card);
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.85);
+  padding: 2.2cqi 5cqi 4.5cqi;
+  font-weight: 700;
+  word-spacing: 0.07em;
 }
 
 /* The back from the slides, with stripes for when it can't load. */
