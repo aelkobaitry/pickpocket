@@ -3,6 +3,7 @@ import type { Card as CardData } from '../game/index.js'
 import { artFor } from './cardArt.ts'
 import { RARITY_NAMES, cardLabel, cardLook } from './cardLook.ts'
 import type { CardSize } from './cardLook.ts'
+import { pictureFailed, pictureLoaded, watchPicture } from './cardPictures.ts'
 
 // So the longest name and rules still fit the enlarged face.
 const LONG_NAME = 14
@@ -69,18 +70,13 @@ export function Card({
         <span className="card-art" aria-hidden="true">
           <img
             key={pic.src}
-            ref={markLoaded}
+            ref={watchPicture}
             src={pic.src}
             alt=""
             decoding="async"
             draggable={false}
-            onLoad={(event) => {
-              loaded.add(pic.src)
-              event.currentTarget.dataset.loaded = ''
-            }}
-            onError={(event) => {
-              event.currentTarget.dataset.failed = ''
-            }}
+            onLoad={(event) => pictureLoaded(event.currentTarget)}
+            onError={(event) => pictureFailed(event.currentTarget)}
           />
         </span>
         <span className="card-name" data-fit={fit(look.name, LONG_NAME)}>
@@ -148,18 +144,6 @@ export function Card({
       {content}
     </div>
   )
-}
-
-// Pictures that have shown once on this page.
-const loaded = new Set<string>()
-
-// Set on the element itself so a card needn't render again. A picture seen before shows at once: a
-// card that lands, or the next one you point at, mustn't blink through its placeholder.
-function markLoaded(img: HTMLImageElement | null) {
-  if (!img) return
-  const known = loaded.has(img.getAttribute('src') ?? '')
-  if (known) img.decoding = 'sync'
-  if (known || (img.complete && img.naturalWidth > 0)) img.dataset.loaded = ''
 }
 
 function fit(text: string, long: number): 'long' | undefined {

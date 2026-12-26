@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CARD_DEFS } from '../game/index.js'
 import { Card } from './Card'
@@ -98,35 +98,6 @@ test('a card with art shows its picture and keeps its name, rules and rarity', (
   expect(card).toHaveTextContent(burgle.text)
   expect(card).toHaveTextContent('Common')
   expect(card.querySelector('.card-glyph')).toBeNull()
-})
-
-test('a picture is marked once it loads, or fails, so it fades in over its placeholder', () => {
-  render(
-    <>
-      <Card kind="burgle" label="loads" />
-      <Card kind="purify" label="fails" />
-    </>,
-  )
-  const loads = screen.getByRole('img', { name: 'loads' }).querySelector('img')!
-  const fails = screen.getByRole('img', { name: 'fails' }).querySelector('img')!
-  expect(loads).not.toHaveAttribute('data-loaded')
-  Object.defineProperty(loads, 'naturalWidth', { value: 400 })
-  fireEvent.load(loads)
-  expect(loads).toHaveAttribute('data-loaded')
-  fireEvent.error(fails)
-  expect(fails).toHaveAttribute('data-failed')
-  expect(fails).not.toHaveAttribute('data-loaded')
-})
-
-test('a picture already seen shows at once on the next card, without its placeholder', () => {
-  const { unmount } = render(<Card kind="scavenge" label="first" />)
-  const first = screen.getByRole('img', { name: 'first' }).querySelector('img')!
-  expect(first).not.toHaveAttribute('data-loaded')
-  fireEvent.load(first)
-  unmount()
-  render(<Card kind="scavenge" label="next" size="large" />)
-  const next = screen.getByRole('img', { name: 'next' }).querySelector('img')!
-  expect(next).toHaveAttribute('data-loaded')
 })
 
 test('a full-art copy shows the full-art picture', () => {
