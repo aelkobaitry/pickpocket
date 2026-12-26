@@ -1,0 +1,20 @@
+// @vitest-environment node
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+const root = resolve(import.meta.dirname, '..')
+const { headers } = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8')) as {
+  headers: { source: string; headers: { key: string; value: string }[] }[]
+}
+
+test('browsers keep built files for good, and nothing else, so a release still reaches everyone', () => {
+  expect(headers).toEqual([
+    {
+      source: '/assets/(.*)',
+      headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+    },
+  ])
+  // Vite puts a hash of the contents in the name of all it writes there. A file copied in from
+  // public/ would keep its name when it changed, and browsers would keep the old one.
+  expect(existsSync(join(root, 'public/assets'))).toBe(false)
+})

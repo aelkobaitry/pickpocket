@@ -23,7 +23,7 @@ Every agent reads this before working in the repo. Keep it short; the spec has t
 
 - Front end: React + TypeScript with Vite, in `src/`.
 - Rules engine: pure TypeScript in `src/game/`. No I/O, no clock, no `Math.random`: time and randomness are passed in, so every rule is unit-testable and replayable.
-- Server: Vercel functions in `api/`, shared server code in `server/`. The server owns all game state, timers and hidden hands. `vercel.json` runs the functions in `iad1`, the region of both databases, live and test: one request makes several database calls, so the two stay together.
+- Server: Vercel functions in `api/`, shared server code in `server/`. The server owns all game state, timers and hidden hands. `vercel.json` runs the functions in `iad1`, the region of both databases, live and test: one request makes several database calls, so the two stay together. It also has browsers keep everything under `/assets/` for good: Vite puts a hash of the contents in each name, so nothing without one may go there. The page itself is always asked for again, so a release reaches everyone.
 - Database: Supabase Postgres, migrations in `supabase/migrations/`. Only the server reads or writes game tables (no browser access, row-level security on with no public policies).
 - Live updates: a broadcast that says only "the table changed" (a version number). Each browser then fetches its own view. Never broadcast a hand or a card identity a player shouldn't see.
 - Secrets: server-side only. Never give one a name the frontend bundler exposes (`VITE_`, `NEXT_PUBLIC_`).
