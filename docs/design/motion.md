@@ -59,9 +59,11 @@ How to play opens as a book (`src/rules/HowToPlay.tsx`; tokens in `src/motion/to
 
 ## Card pictures
 
-- Until a card's picture loads, its place shows the card back's colours with a soft shimmer, and
-  the picture fades in over `--dur-reveal`. A picture already loaded shows at once. Reduced motion:
-  no shimmer.
+- No placeholder: a card shows once its picture has loaded, fading in over `--dur-reveal` if it had to
+  wait. The game fetches every card's picture while people join (`src/table/cardPictures.ts`), so at
+  the table they are there already. After `PICTURE_WAIT_MS` (2 s), or if its picture fails, a card
+  shows with its name and rules and no picture, which fades in if it still comes. Reduced motion: no
+  fade for the card.
 
 ## Cards moving
 

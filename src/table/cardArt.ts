@@ -1,6 +1,6 @@
 import type { Card } from '../game/index.js'
 
-// Only the URLs go in the bundle; the browser fetches a picture the first time a card shows it.
+// Only the URLs go in the bundle; cardPictures.ts fetches the pictures as the page opens.
 const FILES = import.meta.glob<string>('../assets/cards/*.webp', {
   eager: true,
   query: '?url',
@@ -10,6 +10,9 @@ const FILES = import.meta.glob<string>('../assets/cards/*.webp', {
 const URLS = new Map(
   Object.entries(FILES).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -5), url]),
 )
+
+// Every picture there is, the back's too.
+export const ALL_ART: readonly string[] = [...URLS.values()]
 
 export interface CardArt {
   src: string
