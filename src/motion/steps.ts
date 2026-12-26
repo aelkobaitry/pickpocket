@@ -16,6 +16,8 @@ export interface Flight {
   fromCard?: string
   // One arriving in your hand, so it lands on its place there.
   toCard?: string
+  // Taken from you: it stops where you can read it, and turns face down as it goes to its new player.
+  lost?: true
 }
 
 export type MotionStep =
@@ -154,8 +156,10 @@ function moves(entry: LogEntry, you: string | null, given: Card[]): Flight[] {
         const flight: Flight = { from: seatSpot(entry.from), to: seatSpot(entry.seat), card: null }
         const mine = entry.seat === you ? entry.cards?.[k] : undefined
         if (mine) Object.assign(flight, { card: mine, turn: true, toCard: mine.id })
+        // You knew your own cards, so only you see which ones go. When one view brings two takers, who
+        // got which isn't known, and the cards arrive face down.
         const gone = entry.from === you ? given.shift() : undefined
-        if (gone) flight.fromCard = gone.id
+        if (gone) Object.assign(flight, { card: gone, fromCard: gone.id, lost: true })
         return flight
       })
     case 'drew':

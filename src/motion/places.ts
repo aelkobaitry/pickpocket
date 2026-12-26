@@ -62,6 +62,42 @@ export function centerPlace(scope: ParentNode): Place | null {
   return { x: box.left + box.width / 2, y: box.top + box.height / 2, w, h: w * ratio, rot: 0 }
 }
 
+const LOST_GAP = 10
+
+// Where cards taken from you stop to be read: side by side over the middle of the table, as large as a
+// played card if they fit, in as many rows as keep them largest.
+export function lostPlaces(center: Place, count: number): Place[] {
+  const ratio = center.h / center.w
+  const wide = window.innerWidth * 0.94
+  const high = window.innerHeight * 0.56
+  let best = { w: 0, across: 1 }
+  for (let rows = 1; rows <= count; rows++) {
+    const across = Math.ceil(count / rows)
+    const w = Math.min(
+      center.w,
+      (wide - LOST_GAP * (across - 1)) / across,
+      (high - LOST_GAP * (rows - 1)) / rows / ratio,
+    )
+    if (w > best.w) best = { w, across }
+  }
+  const { w, across } = best
+  const h = w * ratio
+  const rows = Math.ceil(count / across)
+  const half = (rows * h + (rows - 1) * LOST_GAP) / 2
+  const y = Math.min(Math.max(center.y, half + LOST_GAP), window.innerHeight - half - LOST_GAP)
+  return Array.from({ length: count }, (_, i) => {
+    const row = Math.floor(i / across)
+    const inRow = Math.min(across, count - row * across)
+    return {
+      x: window.innerWidth / 2 + ((i % across) - (inRow - 1) / 2) * (w + LOST_GAP),
+      y: y - half + h / 2 + row * (h + LOST_GAP),
+      w,
+      h,
+      rot: 0,
+    }
+  })
+}
+
 // Every match that shows, where it is on screen.
 export function boxesOf(scope: ParentNode, selector: string): DOMRect[] {
   return [...scope.querySelectorAll(selector)]

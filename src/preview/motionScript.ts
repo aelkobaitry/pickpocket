@@ -140,6 +140,46 @@ export function motionScript(
   return { beats, names }
 }
 
+// Cards leave your hand for others': two of them to Magpie's Burgle, then one to Fox's City Tax, then
+// all that is left to Raven's Switcheroo.
+export function stolenScript(
+  { game: base, names }: PreviewGame,
+  now: number,
+): { beats: MotionBeat[]; names: Record<string, string> } {
+  const [you, magpie, fox, raven] = base.seats.map((s) => s.id)
+  let at = 100
+  let game: PlayerView = {
+    ...base,
+    seats: base.seats.map((s) => ({ ...s, shielded: false, inFront: [] })),
+    turn: { seat: magpie, bonusPlays: 0 },
+    phase: { kind: 'play', deadline: now + 30_000 },
+  }
+  const beats: MotionBeat[] = [{ game, ms: 800 }]
+  const take = (seat: string, lost: Card[], got: Card[], ms: number) => {
+    const ids = new Set(lost.map((c) => c.id))
+    const by = lost.length - got.length
+    const entries: LogEntry[] = [{ at: at++, type: 'took', seat, from: you, count: lost.length }]
+    if (got.length > 0) {
+      entries.push({ at: at++, type: 'took', seat: you, from: seat, count: got.length, cards: got })
+    }
+    game = {
+      ...game,
+      hand: [...game.hand!.filter((c) => !ids.has(c.id)), ...got],
+      seats: game.seats.map((s) => {
+        if (s.id === you) return { ...s, cardCount: s.cardCount - by }
+        return s.id === seat ? { ...s, cardCount: s.cardCount + by } : s
+      }),
+      turn: { seat, bonusPlays: 0 },
+      log: [...game.log, ...entries],
+    }
+    beats.push({ game, ms })
+  }
+  take(magpie, game.hand!.slice(0, 2), [], 3_400)
+  take(fox, [game.hand![1]], [], 3_000)
+  take(raven, game.hand!, [card('w1', 'city-tax'), card('w2', 'burn')], 4_800)
+  return { beats, names }
+}
+
 // Magpie puts up a Giant Shield, then you do. Each waits on the pile while its window is open, then
 // goes up over its player.
 export function forceFieldScript(

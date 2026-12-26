@@ -191,7 +191,7 @@ describe('motionSteps', () => {
     }
   })
 
-  it('lifts a card you give from its place in your hand, as a back', () => {
+  it('shows a card taken from you to you alone, lifting it from its place in your hand', () => {
     const prev = view('a', HAND)
     const next = after(prev, [{ at: 2, type: 'took', seat: 'c', from: 'a', count: 1 }], {
       hand: [HAND[0]],
@@ -200,10 +200,18 @@ describe('motionSteps', () => {
       {
         from: { at: 'seat', seat: 'a' },
         to: { at: 'seat', seat: 'c' },
-        card: null,
+        card: HAND[1],
         fromCard: 'h2',
+        lost: true,
       },
     ])
+    for (const viewer of ['c', 'b', null]) {
+      const other = view(viewer, viewer === null ? null : [card('o1', 'burn')])
+      const seen = after(other, [{ at: 2, type: 'took', seat: 'c', from: 'a', count: 1 }])
+      expect(flightsOf(motionSteps(other, seen)[0])).toEqual([
+        { from: { at: 'seat', seat: 'a' }, to: { at: 'seat', seat: 'c' }, card: null },
+      ])
+    }
   })
 
   it('runs Corpse Explosion one round at a time: a banner, then the round’s cards with bursts', () => {
@@ -303,6 +311,7 @@ describe('motionSteps over whole games', () => {
     it(`shows only what each viewer may see (seed ${seed.join('')})`, () => {
       let state: GameState = newGame(IDS, seed, 0, DECK)
       const kinds = new Set<string>()
+      let losses = 0
       for (let i = 0; i < 400 && state.phase.kind !== 'over'; i++) {
         const next = advance(state, state.phase.deadline)
         for (const viewer of [...IDS, null]) {
@@ -319,19 +328,29 @@ describe('motionSteps over whole games', () => {
               ...now.log.flatMap(cardsIn),
             ].map((c) => c.id),
           )
+          const lost: string[] = []
           for (const step of motionSteps(before, now)) {
             kinds.add(step.kind)
             for (const flight of flightsOf(step)) {
               if (flight.card) expect(visible).toContain(flight.card.id)
-              // Only cards coming to the viewer's own hand fly face up to a hand.
-              if (flight.card && flight.to.at === 'seat') expect(flight.to.seat).toBe(viewer)
+              // Only cards coming to the viewer's own hand, or leaving it, fly face up to a hand.
+              if (flight.lost) lost.push(flight.card!.id)
+              else if (flight.card && flight.to.at === 'seat') expect(flight.to.seat).toBe(viewer)
             }
           }
+          // What really went, from the entries only the server has whole.
+          const gone = next.log
+            .slice(state.log.length)
+            .flatMap((e) => (e.type === 'took' && e.from === viewer ? (e.cards ?? []) : []))
+            .filter((c) => !now.hand?.some((held) => held.id === c.id))
+          expect(lost.sort()).toEqual(gone.map((c) => c.id).sort())
+          losses += lost.length
         }
         state = next
       }
       expect(kinds).toContain('play')
       expect(kinds).toContain('move')
+      expect(losses).toBeGreaterThan(0)
     })
   }
 })
