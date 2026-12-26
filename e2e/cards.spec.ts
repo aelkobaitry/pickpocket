@@ -43,8 +43,11 @@ test('a card’s picture fills its place, with no placeholder showing past it', 
   )
   expect(loose).toEqual([])
 
-  // Turned a little, as in a fan, where smoothing blends the edges.
-  await page.addStyleTag({ content: '.card { rotate: 5deg }' })
+  // Turned a little, as in a fan, where smoothing blends the edges. Without words, since the browser
+  // may smooth letters with a red fringe.
+  await page.addStyleTag({
+    content: '.card { rotate: 5deg } .card-name, .card-text, .card-rarity { visibility: hidden }',
+  })
   const large = page.getByRole('region', { name: 'Large cards' })
   const hand = page.getByRole('region', { name: 'Cards in your hand' })
   for (const card of [large.locator('.card').first(), hand.locator('.card').first()]) {
@@ -90,9 +93,8 @@ const faces = (page: Page) =>
 
 test('a card shows only with its picture, unless that is slow', async ({ page }) => {
   const held: Route[] = []
-  await page.route(PICTURES, (route) => {
-    held.push(route)
-  })
+  let holding = true
+  await page.route(PICTURES, (route) => (holding ? void held.push(route) : route.continue()))
   await page.clock.install({ time: 0 })
   await page.clock.pauseAt(3_600_000)
   // The page counts as loaded only once its pictures are, and these don't come.
@@ -112,7 +114,7 @@ test('a card shows only with its picture, unless that is slow', async ({ page })
   const first = page.locator('.hand > .card').first()
   await expect(first.locator('.card-name')).toBeVisible()
 
-  await page.unroute(PICTURES)
+  holding = false
   await Promise.all(held.map((route) => route.continue()))
   await expect.poll(() => faces(page)).toMatchObject({ hidden: 0, bare: 0 })
 })
