@@ -682,13 +682,14 @@ export async function cardArt(page: Page, size: Size): Promise<string[]> {
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
-// Offsets are measured inside the card, so a tilted card in a fanned hand measures as if it stood
-// straight. An enlarged card must show its rules whole even when it is narrow.
+// Offsets are measured inside the card's sheet, so a tilted card in a fanned hand measures as if it
+// stood straight.
 function facePage(): string[] {
   const problems: string[] = []
   for (const card of document.querySelectorAll<HTMLElement>('.card[data-art]')) {
     // A phone leaves the cards in front of seats out of its layout.
     if (!card.checkVisibility()) continue
+    const sheet = card.querySelector<HTMLElement>('.card-sheet')!
     const text = card.querySelector<HTMLElement>('.card-text')
     const name = card.querySelector<HTMLElement>('.card-name')
     const label = card.getAttribute('aria-label')?.split(/[,:]/)[0]
@@ -702,7 +703,7 @@ function facePage(): string[] {
     if (card.dataset.rarity && (!tier || tier.width < at.width * 0.2)) {
       problems.push(`${label}: doesn't show its rarity`)
     }
-    if (rarity && rarity.offsetWidth > card.clientWidth) {
+    if (rarity && rarity.offsetWidth > sheet.clientWidth) {
       problems.push(`${label}: its rarity runs off the card`)
     }
     const nameFoot = name.offsetTop + name.offsetHeight
@@ -710,9 +711,9 @@ function facePage(): string[] {
       problems.push(`${label}: name cut off`)
     }
     if (
-      nameFoot > card.clientHeight + 1 ||
+      nameFoot > sheet.clientHeight + 1 ||
       name.offsetLeft < -1 ||
-      name.offsetLeft + name.offsetWidth > card.clientWidth + 1
+      name.offsetLeft + name.offsetWidth > sheet.clientWidth + 1
     ) {
       problems.push(`${label}: name runs off the card`)
     }
@@ -721,15 +722,10 @@ function facePage(): string[] {
       problems.push(`${label}: rules hidden`)
       continue
     }
-    const small = card.dataset.size !== 'large'
-    if (!small && text.scrollHeight > text.clientHeight + 1) {
+    if (text.scrollHeight > text.clientHeight + 1) {
       problems.push(`${label}: rules cut off, ${text.scrollHeight}px in ${text.clientHeight}px`)
     }
-    const line = Number.parseFloat(getComputedStyle(text).lineHeight)
-    if (small && text.clientHeight + 1 < line) {
-      problems.push(`${label}: no room for a line of rules, ${text.clientHeight}px`)
-    }
-    if (text.offsetTop + text.offsetHeight > card.clientHeight + 1) {
+    if (text.offsetTop + text.offsetHeight > sheet.clientHeight + 1) {
       problems.push(`${label}: rules run past the card's foot`)
     }
     if (text.offsetTop < nameFoot - 1) problems.push(`${label}: rules cover the name`)
@@ -1125,40 +1121,29 @@ export async function statusUnderPiles(page: Page, size: Size): Promise<string[]
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
-// Runs in the page, like auditPage. Each flying card's words, against the same card lying still at
-// the size of one in a computer's hand: how big they are for its width, and where the lines break.
+// Runs in the page, like auditPage. A flying card carries the same sheet as a card at rest, scaled to
+// its width, so none of its words change as it leaves or lands (cards.spec.ts compares the sizes).
 function flightPage(): { flying: number; problems: string[] } {
   const problems: string[] = []
   const faces = [...document.querySelectorAll<HTMLElement>('.motion-face')]
-  const read = (card: HTMLElement) => {
-    const { width, borderLeftWidth, borderRightWidth } = getComputedStyle(card)
-    const inside = [width, borderLeftWidth, borderRightWidth].map(Number.parseFloat)
-    const across = inside[0] - inside[1] - inside[2]
-    return ['.card-name', '.card-text', '.card-rarity'].map((selector) => {
+  const read = (card: HTMLElement) =>
+    ['.card-sheet', '.card-name', '.card-text', '.card-rarity'].map((selector) => {
       const el = card.querySelector<HTMLElement>(selector)!
-      const style = getComputedStyle(el)
-      const words = document.createRange()
-      words.selectNodeContents(el)
-      // One box per line of words, however the card is turned or scaled.
-      const lines = words.getClientRects().length
-      return { selector, share: Number.parseFloat(style.fontSize) / across, lines }
+      const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = el
+      const { fontSize } = getComputedStyle(el)
+      return `${selector} ${[offsetLeft, offsetTop, offsetWidth, offsetHeight, fontSize].join()}`
     })
-  }
   for (const face of faces) {
     const still = face.cloneNode(true) as HTMLElement
     still.classList.remove('motion-face')
     still.removeAttribute('style')
     Object.assign(still.style, { position: 'fixed', top: '0', left: '0', visibility: 'hidden' })
-    still.style.setProperty('--w', '92px')
+    still.style.setProperty('--w', '58px')
     document.querySelector('.table-surface')!.append(still)
     const [now, rest] = [read(face), read(still)]
     still.remove()
-    for (const [i, line] of now.entries()) {
-      const { share, lines } = rest[i]
-      if (line.lines !== lines || Math.abs(line.share / share - 1) > 0.02) {
-        const said = [line, rest[i]].map((s) => `${s.share.toFixed(3)} in ${s.lines} lines`)
-        problems.push(`${face.dataset.kind}'s ${line.selector} flies at ${said.join(', not ')}`)
-      }
+    for (const [i, part] of now.entries()) {
+      if (part !== rest[i]) problems.push(`${face.dataset.kind} flies with ${part}, not ${rest[i]}`)
     }
   }
   return { flying: faces.length, problems }

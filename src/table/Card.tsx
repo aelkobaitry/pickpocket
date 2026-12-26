@@ -5,7 +5,7 @@ import { RARITY_NAMES, cardLabel, cardLook } from './cardLook.ts'
 import type { CardSize } from './cardLook.ts'
 import { pictureFailed, pictureLoaded, watchPicture } from './cardPictures.ts'
 
-// So the longest name and rules still fit the enlarged face.
+// So the longest name and rules still fit whole.
 const LONG_NAME = 14
 const MID_TEXT = 60
 const LONG_TEXT = 105
@@ -66,7 +66,7 @@ export function Card({
   let content: ReactNode = null
   if (look && pic) {
     content = (
-      <>
+      <span className="card-sheet">
         <span className="card-art" aria-hidden="true">
           <img
             key={pic.src}
@@ -92,7 +92,7 @@ export function Card({
             {look.text}
           </span>
         )}
-      </>
+      </span>
     )
   } else if (look) {
     content = (
