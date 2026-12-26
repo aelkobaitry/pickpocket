@@ -1,6 +1,6 @@
-// @vitest-environment node
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { expect, test } from 'vitest'
 
 const root = resolve(import.meta.dirname, '..')
 const { headers } = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8')) as {
