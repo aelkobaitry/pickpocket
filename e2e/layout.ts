@@ -767,17 +767,19 @@ interface ShownCard {
 function lostPage(): { cards: ShownCard[]; problems: string[] } {
   const problems: string[] = []
   const boxes: DOMRect[] = []
-  const cards = [...document.querySelectorAll<HTMLElement>('.motion-face')].flatMap((face) => {
-    const opacity = Number(getComputedStyle(face).opacity)
-    const box = face.getBoundingClientRect()
-    if (opacity === 0) return []
-    boxes.push(box)
-    const middle = {
-      x: Math.round(box.left + box.width / 2),
-      y: Math.round(box.top + box.height / 2),
-    }
-    return [{ kind: face.dataset.kind!, ...middle, w: Math.round(box.width), opacity }]
-  })
+  const cards = [...document.querySelectorAll<HTMLElement>('.motion-lost .motion-face')].flatMap(
+    (face) => {
+      const opacity = Number(getComputedStyle(face).opacity)
+      const box = face.getBoundingClientRect()
+      if (opacity === 0) return []
+      boxes.push(box)
+      const middle = {
+        x: Math.round(box.left + box.width / 2),
+        y: Math.round(box.top + box.height / 2),
+      }
+      return [{ kind: face.dataset.kind!, ...middle, w: Math.round(box.width), opacity }]
+    },
+  )
   for (const [i, a] of boxes.entries()) {
     if (a.left < 0 || a.top < 0 || a.right > window.innerWidth || a.bottom > window.innerHeight) {
       problems.push(`${cards[i].kind} runs off the screen`)

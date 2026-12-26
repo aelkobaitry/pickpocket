@@ -64,8 +64,10 @@ function cardSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
   }
   // Your draws from the deck are the new cards in your hand that no entry names.
   const drawn = (next.hand ?? []).filter((c) => !known.has(c.id) && !named.has(c.id))
-  // Cards that left your hand to another player, whose entries don't name them for you.
-  const given = (prev.hand ?? []).filter((c) => !held.has(c.id) && !named.has(c.id))
+  // Cards that left your hand to another player, whose entries don't name them for you: all but those
+  // you played or discarded. A taker may have played one on already.
+  const spent = new Set(added.flatMap((entry) => spentBy(entry, you)).map((c) => c.id))
+  const given = (prev.hand ?? []).filter((c) => !held.has(c.id) && !spent.has(c.id))
 
   const shieldsDropped = droppedShields(prev, next)
   let dropsPlaced = shieldsDropped.length === 0
@@ -121,6 +123,13 @@ function cardSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
   }
   placeDrops()
   return steps
+}
+
+function spentBy(entry: LogEntry, seat: string | null): Card[] {
+  if (!('seat' in entry) || entry.seat !== seat) return []
+  if (entry.type === 'burned') return entry.cards
+  if (entry.type === 'play') return entry.with ? [entry.card, entry.with] : [entry.card]
+  return entry.type === 'alibi' || entry.type === 'counter' ? [entry.card] : []
 }
 
 type Logged = Pick<PlayerView, 'log' | 'logStart'>

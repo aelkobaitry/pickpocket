@@ -214,6 +214,26 @@ describe('motionSteps', () => {
     }
   })
 
+  it('knows a card taken from you though its taker has played it on in the same view', () => {
+    const prev = view('a', HAND)
+    const next = after(
+      prev,
+      [
+        { at: 2, type: 'took', seat: 'c', from: 'a', count: 1 },
+        { at: 3, type: 'play', seat: 'c', card: HAND[0] },
+        { at: 4, type: 'took', seat: 'b', from: 'a', count: 1 },
+      ],
+      { hand: [], discard: [HAND[0]] },
+    )
+    const lost = motionSteps(prev, next)
+      .flatMap(flightsOf)
+      .filter((f) => f.lost)
+    expect(lost.map((f) => [f.card!.id, f.to])).toEqual([
+      ['h1', { at: 'seat', seat: 'c' }],
+      ['h2', { at: 'seat', seat: 'b' }],
+    ])
+  })
+
   it('runs Corpse Explosion one round at a time: a banner, then the round’s cards with bursts', () => {
     const prev = view(null, null)
     const boom = card('x9', 'corpse-explosion')

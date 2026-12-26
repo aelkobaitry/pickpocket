@@ -38,6 +38,8 @@ import { fadeFrames, flipFrames, lostFrames, playFrames, travelFrames } from './
 
 interface MotionLayerProps {
   game: PlayerView
+  // A window or a pick waits for your answer, which nothing may cover.
+  asked?: boolean
   // Holds the table the cards fly over.
   scope: RefObject<HTMLElement | null>
   // What the table should hold back until the cards on their way land.
@@ -55,6 +57,8 @@ interface Sprite {
   duration: number
   delay: number
   flight: Flight
+  // When a card shown to be read starts to leave.
+  leavesAt?: number
 }
 
 interface Scene {
@@ -81,13 +85,15 @@ const canAnimate = () =>
 
 // Temporary cards that fly over the table between two views, so everyone can follow each move.
 // It never takes a press and never holds up the game; the table under it always has the truth.
-export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
+export function MotionLayer({ game, asked = false, scope, onHeld }: MotionLayerProps) {
   const [scene, setScene] = useState<Scene | null>(null)
   const [banner, setBanner] = useState<Banner | null>(null)
   const [fields, setFields] = useState<Shown[]>([])
   const nodes = useRef(new Map<string, HTMLElement>())
   const shown = useRef<(() => void) | null>(null)
   const running = useRef(new Set<Animation>())
+  // How to send on each card that stopped to be read.
+  const reading = useRef(new Map<Animation, () => void>())
   const held = useRef<Held>(NOTHING_HELD)
   const last = useRef<PlayerView | null>(null)
   // Where your cards sat in your hand, so one you play or give lifts from its place.
@@ -95,9 +101,11 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
   const departed = useRef(new Map<string, Place>())
   const report = useRef(onHeld)
   const youRef = useRef(game.you)
+  const askedRef = useRef(asked)
   useLayoutEffect(() => {
     report.current = onHeld
     youRef.current = game.you
+    askedRef.current = asked
   })
 
   const queue = useRef<MotionQueue | null>(null)
@@ -130,7 +138,7 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
       }
       const animations = [el.animate(sprite.frames, timing)]
       if (sprite.flipAt !== undefined) {
-        const flip = flipFrames(sprite.flipAt)
+        const flip = flipFrames(sprite.flipAt, sprite.leavesAt && sprite.leavesAt / sprite.duration)
         const turner = el.querySelector('.motion-flip')
         const back = el.querySelector('.motion-back')
         const face = el.querySelector('.motion-face')
@@ -139,10 +147,20 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
         if (first) animations.push(first.animate(flip.back, timing))
         if (second) animations.push(second.animate(flip.face, timing))
       }
-      for (const animation of animations) running.current.add(animation)
+      for (const animation of animations) {
+        running.current.add(animation)
+        const { leavesAt } = sprite
+        if (leavesAt === undefined) continue
+        reading.current.set(animation, () => {
+          if (Number(animation.currentTime) < leavesAt) animation.currentTime = leavesAt
+        })
+      }
       return animations[0].finished.then(
         () => {
-          for (const animation of animations) running.current.delete(animation)
+          for (const animation of animations) {
+            running.current.delete(animation)
+            reading.current.delete(animation)
+          }
           land(sprite.flight)
         },
         () => {},
@@ -187,8 +205,13 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
           flights.forEach(land)
           return
         }
-        const built = buildScene(root, step, speed, still, youRef.current, departed.current, () =>
-          String(++counter),
+        const built = buildScene(
+          root,
+          step,
+          { speed, still, brief: askedRef.current },
+          youRef.current,
+          departed.current,
+          () => String(++counter),
         )
         for (const flight of built.skipped) land(flight)
         const { scene } = built
@@ -210,6 +233,7 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
         generation++
         for (const animation of running.current) animation.cancel()
         running.current.clear()
+        reading.current.clear()
         departed.current.clear()
         clearTimeout(bannerTimer)
         fieldTimers.forEach(clearTimeout)
@@ -273,6 +297,11 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
     if (root) seen.current = handPlaces(root)
   }, [game, scope])
 
+  // Cards still being read when you are asked something leave at once.
+  useLayoutEffect(() => {
+    if (asked) reading.current.forEach((leave) => leave())
+  }, [asked])
+
   // A card you press is about to leave your hand, so its place is read just before.
   useEffect(() => {
     const root = scope.current
@@ -312,7 +341,7 @@ export function MotionLayer({ game, scope, onHeld }: MotionLayerProps) {
             if (el) nodes.current.set(sprite.key, el)
             else nodes.current.delete(sprite.key)
           }}
-          className="motion-card"
+          className={sprite.flight.lost ? 'motion-card motion-lost' : 'motion-card'}
           style={{
             width: sprite.base.w,
             height: sprite.base.h,
@@ -359,8 +388,8 @@ const cardWidth = (w: number) => ({ '--w': `${w}px` }) as CSSProperties
 function buildScene(
   root: HTMLElement,
   step: Exclude<MotionStep, { kind: 'banner' | 'field' }>,
-  speed: number,
-  still: boolean,
+  // `still` for reduced motion, `brief` when you are asked something, so nothing stops over it.
+  { speed, still, brief }: { speed: number; still: boolean; brief: boolean },
   you: string | null,
   departed: Map<string, Place>,
   nextKey: () => string,
@@ -402,8 +431,11 @@ function buildScene(
   step.flights.forEach((flight, i) => {
     const e = ends(flight)
     const place = shown[lost.indexOf(flight)]
-    if (e && place) sprites.push(lostSprite(nextKey(), flight, e, place, lost.length, still))
-    else if (e)
+    if (!e) return
+    if (place && !brief) {
+      sprites.push(lostSprite(nextKey(), flight, e, place, lost.length, still))
+    } else if (still) skipped.push(flight)
+    else
       sprites.push(
         moveSprite(nextKey(), flight, e, speed, i, flight.to.at === 'discard' ? 0.4 : 0.65),
       )
@@ -435,19 +467,22 @@ function lostSprite(
       duration: show,
       delay: 0,
       flight,
+      leavesAt: show * 0.88,
     }
   }
-  const duration = LIFT_MS + show + MOVE_MS
+  const leavesAt = LIFT_MS + show
+  const duration = leavesAt + MOVE_MS
   return {
     key,
     card: flight.card,
-    flipAt: (LIFT_MS + show + MOVE_MS * 0.4) / duration,
+    flipAt: (leavesAt + MOVE_MS * 0.4) / duration,
     faceDown: true,
     base,
     frames: lostFrames(from, shown, to, base, [LIFT_MS, show, MOVE_MS]),
     duration,
     delay: 0,
     flight,
+    leavesAt,
   }
 }
 
@@ -463,7 +498,8 @@ function moveSprite(
   return {
     key,
     card: flight.card,
-    ...(flight.turn ? { flipAt } : {}),
+    ...(flight.turn || flight.lost ? { flipAt } : {}),
+    ...(flight.lost ? { faceDown: true } : {}),
     base,
     frames: travelFrames(from, to, base),
     duration: MOVE_MS / speed,
