@@ -1,5 +1,5 @@
 {
-  "regions": ["yul1"],
+  "regions": ["iad1"],
   "functions": {
     "api/*.ts": { "includeFiles": "config/deck.json" }
   }
