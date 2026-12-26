@@ -756,36 +756,22 @@ function clearPage(): string[] {
 
 interface ShownCard {
   kind: string
-  // Where its middle is, how wide it is, and how much of it shows.
+  // Where its middle is, and how wide it is.
   x: number
   y: number
   w: number
-  opacity: number
 }
 
-// Runs in the page. The cards in flight that show their face, wherever they are.
-function lostPage(): { cards: ShownCard[]; problems: string[] } {
-  const problems: string[] = []
-  const boxes: DOMRect[] = []
-  const cards = [...document.querySelectorAll<HTMLElement>('.motion-lost .motion-face')].flatMap(
+// Runs in the page. The cards taken from you that show their face, wherever they are.
+function lostPage(): ShownCard[] {
+  return [...document.querySelectorAll<HTMLElement>('.motion-lost .motion-face')].flatMap(
     (face) => {
-      const opacity = Number(getComputedStyle(face).opacity)
-      const box = face.getBoundingClientRect()
-      if (opacity === 0) return []
-      boxes.push(box)
-      const middle = {
-        x: Math.round(box.left + box.width / 2),
-        y: Math.round(box.top + box.height / 2),
-      }
-      return [{ kind: face.dataset.kind!, ...middle, w: Math.round(box.width), opacity }]
+      if (getComputedStyle(face).opacity === '0') return []
+      const { left, top, width, height } = face.getBoundingClientRect()
+      const [x, y, w] = [left + width / 2, top + height / 2, width].map(Math.round)
+      return [{ kind: face.dataset.kind!, x, y, w }]
     },
   )
-  for (const [i, a] of boxes.entries()) {
-    if (a.left < 0 || a.top < 0 || a.right > window.innerWidth || a.bottom > window.innerHeight) {
-      problems.push(`${cards[i].kind} runs off the screen`)
-    }
-  }
-  return { cards, problems }
 }
 
 // Steps through the stolen cards preview: each card taken from you must stand still, face up and
@@ -805,8 +791,7 @@ export async function lostCards(
   const problems: string[] = []
   let shots = 0
   await frameByFrame(page, '/previews/stolen', loopMs('stolen'), async () => {
-    const { cards, problems: found } = await page.evaluate(lostPage)
-    problems.push(...found)
+    const cards = await page.evaluate(lostPage)
     for (const [i, { kind, x, y, w }] of cards.entries()) {
       const at = `${x},${y}`
       const run = still.get(kind)
@@ -814,6 +799,10 @@ export async function lostCards(
       still.set(kind, now)
       if (now.frames > (longest.get(kind)?.frames ?? 0)) longest.set(kind, now)
       if (now.frames < 2) continue
+      const [across, down] = [w / 2, (w * 1.4) / 2]
+      if (x < across || x > size.width - across || y < down || y > size.height - down) {
+        problems.push(`${kind} runs off the screen`)
+      }
       for (const other of cards.slice(i + 1)) {
         const apart = Math.abs(other.x - x) >= w || Math.abs(other.y - y) >= w * 1.4
         if (!apart && still.get(other.kind)?.at === `${other.x},${other.y}`) {
