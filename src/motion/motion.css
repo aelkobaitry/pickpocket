@@ -88,6 +88,11 @@
   will-change: transform;
 }
 
+/* Cards taken from you are there to be read, so nothing flies over them. */
+.motion-lost {
+  z-index: 1;
+}
+
 .motion-flip,
 .motion-flip > .card {
   position: absolute;

@@ -135,7 +135,12 @@ export function Table({
         hand={bottom}
       />
       {viewing && <DiscardViewer cards={game.discard} onClose={() => setViewing(false)} />}
-      <MotionLayer game={game} scope={scope} onHeld={setHeld} />
+      <MotionLayer
+        game={game}
+        asked={needsYou.includes('answer') || needsYou.includes('choose')}
+        scope={scope}
+        onHeld={setHeld}
+      />
     </div>
   )
 }

@@ -98,7 +98,8 @@ Only you know which of your cards go, so only you see it, from your own hand bef
 lift from your hand face up (`LIFT_MS`), stop side by side over the middle of the table, as large as
 a played card if they fit, for `LOST_SHOW_MS` plus `LOST_MORE_MS` for each card after the first (at
 most `LOST_MOST_MS`), then fly to whoever took them (`MOVE_MS`), turning face down on the way. They
-keep this pace even when other steps wait and play faster. Everyone else sees backs slide across as
+keep this pace even when other steps wait and play faster, but never stand over a window or a pick
+that waits for your answer: they leave at once when one opens, and don't stop at all while one is open. Everyone else sees backs slide across as
 before. Reduced motion: they fade in and out in place, for the same time.
 
 ### The force field

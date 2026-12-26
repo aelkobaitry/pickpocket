@@ -142,10 +142,13 @@ export function cubicBezier([x1, y1, x2, y2]: readonly [number, number, number, 
 }
 
 // A back that turns face up at `at` (0 to 1 through the flight): it narrows to an edge, then the
-// face widens back out.
-export function flipFrames(at: number): { turn: Keyframe[]; back: Keyframe[]; face: Keyframe[] } {
-  const mid = Math.min(0.9, Math.max(0.1, at))
-  const edge = 0.08
+// face widens back out. It doesn't start before `after`, if given.
+export function flipFrames(
+  at: number,
+  after?: number,
+): { turn: Keyframe[]; back: Keyframe[]; face: Keyframe[] } {
+  const edge = after === undefined ? 0.08 : Math.min(0.08, at - after)
+  const mid = after === undefined ? Math.min(0.9, Math.max(0.1, at)) : at
   return {
     turn: [
       { offset: 0, transform: 'scaleX(1)' },

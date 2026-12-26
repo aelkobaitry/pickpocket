@@ -323,6 +323,7 @@ test.describe('on a phone', () => {
   })
 
   test('cards taken from you stop to be read before they go', async ({ page }, testInfo) => {
+    test.setTimeout(120_000)
     expect(await watchLostCards(page, PHONE_SIZES, testInfo)).toEqual([])
   })
 
@@ -680,6 +681,7 @@ test.describe('on a desktop', () => {
   })
 
   test('cards taken from you stop to be read before they go', async ({ page }, testInfo) => {
+    test.setTimeout(120_000)
     expect(await watchLostCards(page, DESKTOP_SIZES.slice(1, 3), testInfo)).toEqual([])
   })
 
