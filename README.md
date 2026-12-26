@@ -26,7 +26,7 @@ The same rules are in the game: press **How to play** on the join screen or in t
 - Draw a card if the draw pile has any, then play exactly one card, unless a card lets you play more.
 - A turn lasts 60 seconds. Your first turn of each game lasts 2 minutes. An extra play in a turn (after Adrenaline Rush, say) gets the usual 60 seconds.
 - If your time runs out before you've played, a random card from your hand is played at a random player, and you are marked away: your turns and picks are made for you at random until you are back at the table. If an extra play runs out, your turn just ends.
-- On a phone, tap a card to see it larger, then tap it again to play it. With a mouse, point at a card to see it larger and click to play it. A card aimed at a player then asks you which one.
+- On a phone, tap a card to see it larger, then tap it again to play it. With a mouse, point at a card to see it larger and click to play it. A card aimed at a player then asks you which one, unless only one can be hit: then it goes straight to them.
 
 ### Answering a card: the 7-second window
 
