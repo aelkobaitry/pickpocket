@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
-// Three players, one of whom picks another from the table itself and takes two of their cards.
+// Three players, one of whom picks another from the table itself and takes two of their cards; then
+// two players, where there is nobody to pick between.
 let unexpected: string[] = []
 
 const SOON = { timeout: 15_000 }
