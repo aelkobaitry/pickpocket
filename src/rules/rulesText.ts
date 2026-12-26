@@ -54,7 +54,7 @@ export const RULE_SECTIONS: readonly RuleSection[] = [
       'Draw a card if the pile has any, then play one card. Some cards let you play more.',
       `A turn lasts ${seconds(turnMs)}. Your first turn of each game lasts ${duration(firstTurnMs)}. An extra play in a turn (after Adrenaline Rush, say) gets the usual ${seconds(turnMs)}.`,
       'If your time runs out before you’ve played, a random card from your hand is played at a random player, and you’re marked away: your turns and picks are made for you until you’re back. If an extra play runs out, your turn just ends.',
-      'On a phone, tap a card to see it larger and tap it again to play it. With a mouse, point at a card to see it larger and click to play it.',
+      'On a phone, tap a card to see it larger and tap it again to play it. With a mouse, point at a card to see it larger and click to play it. A card aimed at a player then asks you which one, unless only one can be hit.',
     ],
   },
   {

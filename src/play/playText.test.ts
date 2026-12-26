@@ -1,4 +1,4 @@
-import { CARD_DEFS } from '../game/index.js'
+import { CARD_DEFS, needsSecondTarget } from '../game/index.js'
 import type { ChoiceView, LogEntry, MyChoiceView, PhaseView, PlayerView } from '../game/index.js'
 import { ApiError } from '../live/index.js'
 import { fakeGame, strikeOf } from '../test/fakeRoom'
@@ -51,16 +51,47 @@ describe('starting a play', () => {
   })
 
   test('a card that targets a player offers every other seat that is in and not shielded', () => {
+    const shielded = game()
+    shielded.seats[2].shielded = true
+    const out = game()
+    out.seats[2] = { ...out.seats[2], out: true, cardCount: 0 }
+    for (const g of [shielded, out]) {
+      for (const kind of ['pickpocket', 'burgle', 'burn']) {
+        const card = cardOf(g, kind)
+        expect(startPlay(g, card.id)).toEqual({
+          kind: 'pick',
+          cardId: card.id,
+          cardKind: kind,
+          targets: ['owl', 'elk'],
+        })
+      }
+    }
+  })
+
+  const TARGETED = CARD_DEFS.filter((def) => def.targeting === 'player').map((def) => def.kind)
+  const twoPlayers = () => fakeGame(['fox', 'owl'], 'fox')
+  const onePlayerLeft = () => {
     const g = game()
-    g.seats[2].shielded = true
-    g.seats[3] = { ...g.seats[3], out: true, cardCount: 0 }
-    for (const kind of ['pickpocket', 'burgle', 'burn']) {
-      const card = cardOf(g, kind)
-      expect(startPlay(g, card.id)).toEqual({
-        kind: 'pick',
-        cardId: card.id,
-        cardKind: kind,
-        targets: ['owl'],
+    for (const i of [2, 3]) g.seats[i] = { ...g.seats[i], out: true, cardCount: 0 }
+    return g
+  }
+  const oneUnshielded = () => {
+    const g = game()
+    for (const i of [2, 3]) g.seats[i].shielded = true
+    return g
+  }
+
+  test.each([
+    ['in a game of two', twoPlayers],
+    ['with one other player left', onePlayerLeft],
+    ['with one unshielded player among several', oneUnshielded],
+  ])('%s, every card that targets a player goes to that one unasked', (_, only) => {
+    for (const kind of TARGETED) {
+      const g = { ...only(), hand: [{ id: 'c1', kind }] }
+      const second = needsSecondTarget(kind) ? { secondTarget: 'owl' } : {}
+      expect(startPlay(g, 'c1')).toEqual({
+        kind: 'send',
+        action: { type: 'play', cardId: 'c1', target: 'owl', ...second },
       })
     }
   })
@@ -908,6 +939,12 @@ describe('the new legendaries', () => {
     expect(startPlay(g, 'h3', 'h0')).toEqual({
       kind: 'send',
       action: { type: 'play', cardId: 'h3', with: 'h0' },
+    })
+    const two = { ...g, seats: g.seats.slice(0, 2) }
+    expect(startPlay(two, 'h0')).toEqual({ kind: 'pair', cardId: 'h0', cardKind: 'dual-wield' })
+    expect(startPlay(two, 'h1', 'h0')).toEqual({
+      kind: 'send',
+      action: { type: 'play', cardId: 'h1', target: 'owl', with: 'h0' },
     })
     expect(startPlay(g, 'h0', 'h0')).toBeNull()
     expect(startPlay(g, 'h1', 'nope')).toBeNull()

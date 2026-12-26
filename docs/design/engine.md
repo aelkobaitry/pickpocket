@@ -169,6 +169,7 @@ The state lives in `rooms.game` next to a `version` number; `docs/design/server.
 
 - `player` cards need a target that is another seat, not out and not shielded. A seat with no cards that is not yet out can be targeted. A play with no target is refused while such a seat exists. If no seat qualifies, the card is played with no target and its effect on a target does nothing (Adrenaline Rush still gives its extra play). A target is checked when the card is played; nothing between play and resolution can change who is shielded or out.
 - A `player` card with `secondTarget` (Full Combo) needs two such targets, picked together when it is played; they may be the same seat. With no seat to target it is played with neither. When time runs out, each is picked at random.
+- The engine always wants the target named. When only one seat qualifies, the browser names it, as both targets if the card takes two, and the player isn't asked (`startPlay` in `src/play/playText.ts`).
 - `everyone-else` (City Tax, Corpse Explosion, Recycle) applies to every other seat that is in and not shielded, decided at resolution.
 - `self` cards need no target. A `card` card (Decoy Trap, Counterattack) played as the turn's card does nothing; so does a Dual Wield played alone.
 

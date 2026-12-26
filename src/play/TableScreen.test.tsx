@@ -263,7 +263,7 @@ describe('playing a card', () => {
   test('shielded and out players are not offered', async () => {
     const t = setup()
     const user = userEvent.setup()
-    const game = fakeGame(['fox', 'owl', 'cat', 'elk'], 'fox')
+    const game = fakeGame(['fox', 'owl', 'cat', 'elk', 'yak'], 'fox')
     game.seats[1].shielded = true
     game.seats[3] = { ...game.seats[3], out: true, cardCount: 0 }
     act(() =>
@@ -271,15 +271,67 @@ describe('playing a card', () => {
         room(
           'Fox',
           game,
-          NAMES.map((n) => person(n)),
+          [...NAMES, 'Yak'].map((n) => person(n)),
         ),
       ),
     )
     await user.click(card('Burn'))
-    expect(targets().map((b) => b.dataset.targetId)).toEqual(['cat'])
+    expect(targets().map((b) => b.dataset.targetId)).toEqual(['cat', 'yak'])
     const aim = (id: string) =>
       document.querySelector(`.seat[data-seat-id="${id}"]`)!.getAttribute('data-aim')
-    expect(['owl', 'cat', 'elk'].map(aim)).toEqual(['no', 'yes', 'no'])
+    expect(['owl', 'cat', 'elk', 'yak'].map(aim)).toEqual(['no', 'yes', 'no', 'yes'])
+  })
+
+  test('with one player to target, the card goes to them without asking', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const game = fakeGame(['fox', 'owl', 'cat'], 'fox')
+    game.seats[1].shielded = true
+    act(() => t.room.push(room('Fox', game)))
+    await user.click(card('Burgle'))
+    expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'c2', target: 'cat' } }])
+    expect(targets()).toEqual([])
+    expect(screen.queryByRole('group', { name: /pick a player/ })).not.toBeInTheDocument()
+  })
+
+  test('a card that takes two players goes to the only one there is, twice', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const hand = [
+      { id: 'c1', kind: 'full-combo' },
+      { id: 'c2', kind: 'burgle' },
+    ]
+    act(() => t.room.push(room('Fox', fakeGame(['fox', 'owl'], 'fox', { hand }))))
+    await user.click(card('Full Combo'))
+    expect(sent(t)).toEqual([
+      { action: { type: 'play', cardId: 'c1', target: 'owl', secondTarget: 'owl' } },
+    ])
+  })
+
+  test('on a phone the first tap only enlarges a card, even with one player to target', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Fox', fakeGame(['fox', 'owl'], 'fox'))))
+    const tap = () => user.pointer({ keys: '[TouchA]', target: card('Burgle') })
+    await tap()
+    expect(card('Burgle')).toHaveAttribute('aria-pressed', 'true')
+    expect(sent(t)).toEqual([])
+    await tap()
+    expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'c2', target: 'owl' } }])
+  })
+
+  test('a refused play at the only player says why, and the card can be played again', async () => {
+    const t = setup({ action: async () => json({ error: 'busy' }, 503) })
+    const user = userEvent.setup()
+    act(() => t.room.push(room('Fox', fakeGame(['fox', 'owl'], 'fox'))))
+    await user.click(card('Burgle'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The table is busy. Try that card again.',
+    )
+    expect(targets()).toEqual([])
+    await user.click(screen.getByRole('heading', { name: 'Your turn' }))
+    await user.click(card('Burgle'))
+    expect(sent(t)).toHaveLength(2)
   })
 
   test('with nobody to target, it says so and the card can still be played', async () => {
@@ -1454,6 +1506,24 @@ describe('the new legendaries at the table', () => {
     expect(screen.getByRole('group', { name: `Burgle with ${DW}: pick a player.` })).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Cat, 7 cards' }))
     expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'h1', target: 'cat', with: 'h0' } }])
+  })
+
+  test('with one player to target, a Dual Wield asks only for its partner', async () => {
+    const t = setup({ action: async () => json({ version: 4 }) })
+    const user = userEvent.setup()
+    const game = fakeGame(['fox', 'owl', 'cat'], 'fox', {
+      hand: hand(['dual-wield', 'burgle', 'giant-shield']),
+    })
+    game.seats[2].shielded = true
+    act(() => t.room.push(room('Fox', game)))
+    await user.click(card(DW))
+    expect(
+      screen.getByRole('group', { name: `${DW}: pick a card from your hand to play with it.` }),
+    ).toBeVisible()
+    expect(sent(t)).toEqual([])
+    await user.click(card('Burgle'))
+    expect(sent(t)).toEqual([{ action: { type: 'play', cardId: 'h1', target: 'owl', with: 'h0' } }])
+    expect(screen.queryByRole('group', { name: /pick a (card|player)/ })).not.toBeInTheDocument()
   })
 
   test('pressing the Dual Wield again keeps waiting for its partner', async () => {

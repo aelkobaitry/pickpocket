@@ -67,6 +67,11 @@ export function startPlay(
   if (!needsTarget(card.kind)) return { kind: 'send', action: { type: 'play', cardId, ...paired } }
   const targets = legalTargetsAmong(game.seats, game.you!)
   if (targets.length === 0) return { kind: 'no-target', cardId, cardKind: card.kind, ...paired }
+  if (targets.length === 1) {
+    const [target] = targets
+    const second = needsSecondTarget(card.kind) ? { secondTarget: target } : {}
+    return { kind: 'send', action: { type: 'play', cardId, target, ...second, ...paired } }
+  }
   const picked = first !== undefined && targets.includes(first) ? { first } : {}
   return { kind: 'pick', cardId, cardKind: card.kind, targets, ...paired, ...picked }
 }
