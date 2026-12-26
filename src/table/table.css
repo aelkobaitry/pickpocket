@@ -364,6 +364,8 @@
   position: relative;
   align-self: center;
   margin-top: auto;
+  /* Smaller than on the edge of other art, where it covers less of the picture. */
+  font-size: 7.4cqi;
 }
 
 /* The edge takes from the gaps between words, so they get a little back. */
@@ -375,6 +377,8 @@
   padding: 2.2cqi 5cqi 4.5cqi;
   font-weight: 700;
   word-spacing: 0.07em;
+  /* Not pretty: Safari then takes a line more for Dual Wield's rules. */
+  text-wrap: balance;
 }
 
 /* The back from the slides, with stripes for when it can't load. */
