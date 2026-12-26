@@ -5,6 +5,40 @@ on:
 permissions:
   contents: read
 jobs:
+  spec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [fixed, before]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - if: matrix.code == 'before'
+        run: |
+          git fetch --depth 1 origin main
+          git checkout FETCH_HEAD -- src
+          git rm -q --cached -r src/table/cardPictures.ts src/table/cardPictures.test.tsx || true
+          rm -f src/table/cardPictures.ts src/table/cardPictures.test.tsx
+      - run: npm run build && npm run build:previews
+      - run: npx playwright test e2e/cards.spec.ts
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 12
