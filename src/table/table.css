@@ -353,6 +353,11 @@
   --pale: #fffdfa;
 }
 
+/* Without its picture the card is pale, or its dark words would hardly show. */
+.card-face[data-art='full']:has(.card-art > img:is([data-failed], [data-late])) {
+  --card-face: var(--card);
+}
+
 .card-face[data-art='full'] .card-name {
   --edge: 0.9cqi;
   position: relative;
