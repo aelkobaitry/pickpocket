@@ -1,0 +1,35 @@
+name: Full art look (not for merge)
+on:
+  push:
+    branches: [debug-full-art]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: |
+          npx prettier --write src e2e CLAUDE.md
+          echo "BEGIN diff"; git diff; echo "END diff"
+      - run: npm run lint && npm run typecheck
+      - run: npm run build:previews
+      - run: node debug/full.mjs ${{ matrix.engine }}
+      - name: Print shots
+        if: always()
+        run: |
+          tar cf shots.tar shots
+          echo "BEGIN shots"
+          base64 -w 4000 shots.tar
+          echo "END shots"
