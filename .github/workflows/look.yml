@@ -1,0 +1,31 @@
+name: Card look (not for merge)
+on:
+  push:
+    branches: [debug-card-look]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run build:previews
+      - run: node debug/look.mjs ${{ matrix.engine }}
+      - name: Print shots
+        if: always()
+        run: |
+          tar cf shots.tar shots
+          echo "BEGIN shots"
+          base64 -w 4000 shots.tar
+          echo "END shots"
