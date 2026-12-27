@@ -136,12 +136,13 @@ function fingerprint(game: GameState): string {
   return `game ${hash}, ${(game.logStart ?? 0) + moves.length} log entries`
 }
 
-// Test-only: empties the room so each spec file starts from the same state. It never exists in api/.
-async function resetRoom(response: ServerResponse): Promise<void> {
+// Test-only: closes every room so each spec file starts from the same state. It never exists in api/.
+async function resetRooms(response: ServerResponse): Promise<void> {
   database.resetChance()
   await database.sql.begin(async (sql) => {
-    const [room] = await sql`select game from rooms where id = 'main' for update`
-    if (room?.game) console.log(fingerprint(room.game as GameState))
+    const rooms = await sql`select game from rooms order by created_at, id for update`
+    for (const { game } of rooms) if (game) console.log(fingerprint(game as GameState))
+    await sql`delete from rooms where id <> 'main'`
     await sql`delete from people`
     // The version only goes up, so a tab still open never ignores the next view.
     await sql`update rooms set game = null, seat_names = null, version = version + 1 where id = 'main'`
@@ -160,6 +161,15 @@ interface Rig {
   kittyMs?: number
 }
 
+// Every spec but the one with two rooms has one game at a time.
+async function theGame(sql: Pick<typeof database.sql, 'unsafe'>, lock = '') {
+  const rooms = await sql.unsafe<{ id: string; game: GameState; version: string }[]>(
+    `select id, game, version from rooms where game is not null ${lock}`,
+  )
+  if (rooms.length > 1) throw new Error(`${rooms.length} rooms have a game`)
+  return rooms.at(0)
+}
+
 // Test-only: a test that needs someone to hold a certain card changes one card's kind in that seat's
 // hand. The lengths only set how long a browser counts down for. deal and emptyDraw shrink hands
 // and the draw pile so a game can be played to its end; the cards taken go to the discard pile.
@@ -172,13 +182,14 @@ function kindFor(effect: string): string | undefined {
 async function rigGame(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const rig = JSON.parse((await readBody(request)).toString('utf8') || '{}') as Rig
   const refused = await database.sql.begin(async (sql) => {
-    const [room] = await sql`select game from rooms where id = 'main' for update`
-    const game = room?.game as GameState | null
+    const room = await theGame(sql, 'for update')
+    const game = room?.game
     if (!game || game.phase.kind === 'over') return 'no game running'
     const changed = new Set<string>()
     for (const { nickname, effect } of rig.give ?? []) {
       const kind = kindFor(effect)
-      const [person] = await sql`select id from people where nickname = ${nickname}`
+      const [person] =
+        await sql`select id from people where room_id = ${room.id} and nickname = ${nickname}`
       const seat = person && game.seats.find((s) => s.id === person.id)
       if (!kind || !seat || seat.out) return `can't give ${effect} to ${nickname}`
       if (seat.hand.some((card) => card.kind === kind)) continue
@@ -190,7 +201,8 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
     }
     for (const { nickname, effects } of rig.deal ?? []) {
       const kinds = effects.map(kindFor)
-      const [person] = await sql`select id from people where nickname = ${nickname}`
+      const [person] =
+        await sql`select id from people where room_id = ${room.id} and nickname = ${nickname}`
       const seat = person && game.seats.find((s) => s.id === person.id)
       if (!seat || seat.out || kinds.some((kind) => !kind)) return `can't deal to ${nickname}`
       if (kinds.length === 0 || kinds.length > seat.hand.length) {
@@ -207,7 +219,7 @@ async function rigGame(request: IncomingMessage, response: ServerResponse): Prom
     }
     if (rig.windowMs !== undefined) game.config.windowMs = rig.windowMs
     if (rig.kittyMs !== undefined) game.config.kittyMs = rig.kittyMs
-    await sql`update rooms set game = ${sql.json(game as unknown as Parameters<typeof sql.json>[0])}, version = version + 1 where id = 'main'`
+    await sql`update rooms set game = ${sql.json(game as unknown as Parameters<typeof sql.json>[0])}, version = version + 1 where id = ${room.id}`
     return null
   })
   if (refused) return void response.writeHead(409, { 'content-type': 'text/plain' }).end(refused)
@@ -220,11 +232,11 @@ async function passTime(request: IncomingMessage, response: ServerResponse): Pro
   const { phase: wanted } = JSON.parse((await readBody(request)).toString('utf8')) as {
     phase: 'window' | 'choice' | 'kitties'
   }
-  const [room] = await database.sql`select game, version from rooms where id = 'main'`
+  const room = await theGame(database.sql)
   const headers = { 'cache-control': 'no-store', 'x-room-version': String(room?.version) }
   const refuse = (why: string) =>
     void response.writeHead(409, { ...headers, 'content-type': 'text/plain' }).end(why)
-  const phase = (room?.game as GameState | null)?.phase
+  const phase = room?.game.phase
   if (!phase || phase.kind === 'over') return refuse('no game running')
   let due = phase.deadline
   if (wanted === 'kitties') {
@@ -237,7 +249,7 @@ async function passTime(request: IncomingMessage, response: ServerResponse): Pro
 
 async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const { pathname } = new URL(request.url ?? '/', 'http://localhost')
-  if (pathname === '/__e2e/reset' && request.method === 'POST') return resetRoom(response)
+  if (pathname === '/__e2e/reset' && request.method === 'POST') return resetRooms(response)
   if (pathname === '/__e2e/rig' && request.method === 'POST') return rigGame(request, response)
   if (pathname === '/__e2e/pass' && request.method === 'POST') return passTime(request, response)
   const api = pathname.match(/^\/api\/([^/]+)$/)

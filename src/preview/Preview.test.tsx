@@ -291,14 +291,29 @@ test('the watching game-over preview has no hand and says you’re watching', ()
   expect(screen.getByText('6 seated for the next game.')).toBeInTheDocument()
 })
 
-test('the how-to-play preview opens the rules over the join screen, sending nothing', () => {
+test('the how-to-play preview opens the rules over the room list, sending nothing', async () => {
   const fetchSpy = vi.spyOn(globalThis, 'fetch')
   render(<Preview mode="how-to-play" />)
   const dialog = screen.getByRole('dialog', { name: 'How to play' })
   expect(within(dialog).getByRole('group', { name: 'Rule book' })).toHaveFocus()
   expect(document.querySelector('main')).toHaveAttribute('inert')
-  expect(document.querySelector('main')).toHaveTextContent('FoxhostOwlCat')
+  expect(await screen.findByText('Heron’s room')).toBeInTheDocument()
   expect(within(dialog).getByRole('heading', { name: 'Contents' })).toBeInTheDocument()
   expect(fetchSpy).not.toHaveBeenCalled()
   fetchSpy.mockRestore()
+})
+
+test.each([
+  ['rooms', 'Playing or full', 7],
+  ['rooms-empty', 'No public rooms yet', 0],
+  ['rooms-20', 'Playing or full', 20],
+])('the %s preview shows its list', async (mode, heading, count) => {
+  render(<Preview mode={mode} />)
+  expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
+  expect(document.querySelectorAll('.room-row')).toHaveLength(count)
+})
+
+test('the rooms-down preview can’t reach the server', async () => {
+  render(<Preview mode="rooms-down" />)
+  expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
 })

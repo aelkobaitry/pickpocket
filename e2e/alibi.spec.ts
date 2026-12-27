@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
+import { enter, guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
 // A targeted card is cancelled by its target, and a third player cancels the cancel.
 let unexpected: string[] = []
@@ -19,13 +19,6 @@ test.beforeEach(async ({ page, request }) => {
 test.afterEach(() => {
   expect(unexpected).toEqual([])
 })
-
-async function join(page: Page, nickname: string): Promise<void> {
-  await page.goto('/')
-  const box = page.getByRole('textbox', { name: 'Your nickname' })
-  await box.fill(nickname)
-  await box.press('Enter')
-}
 
 test('a cancel card cancels a play, and another cancels the cancel', async ({
   page,
@@ -49,7 +42,7 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
   try {
     const players = [page, await another(), await another()]
     for (const [i, player] of players.entries()) {
-      await join(player, names[i])
+      await enter(player, names[i])
       await expect(player.getByText(`You’re seated as ${names[i]}.`)).toBeVisible()
     }
     const start = page.getByRole('button', { name: 'Start the game' })

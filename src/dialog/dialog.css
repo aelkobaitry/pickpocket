@@ -1,0 +1,44 @@
+.dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+
+.dialog {
+  width: min(100%, 25rem);
+  max-height: 100%;
+  padding: 20px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.dialog > * {
+  margin: 0;
+}
+
+.dialog > h2 {
+  margin-bottom: 6px;
+  font-family: var(--font-card);
+  font-size: 1.7rem;
+  line-height: 1.1;
+}
+
+.dialog:focus {
+  outline: none;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.dialog-actions > .button {
+  flex: 1 1 auto;
+  min-height: 54px;
+}

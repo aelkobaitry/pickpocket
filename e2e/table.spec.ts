@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 import { settled } from './layout.ts'
-import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
+import { enter, guard, newContextLike, resetRoom, screenshot } from './support.ts'
 
 // Three browsers start a game and a fourth joins during it, but only on the local server.
 let unexpected: string[] = []
@@ -18,13 +18,6 @@ test.beforeEach(async ({ page, request }) => {
 test.afterEach(() => {
   expect(unexpected).toEqual([])
 })
-
-async function join(page: Page, nickname: string): Promise<void> {
-  await page.goto('/')
-  const box = page.getByRole('textbox', { name: 'Your nickname' })
-  await box.fill(nickname)
-  await box.press('Enter')
-}
 
 async function noSidewaysScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(
@@ -55,7 +48,7 @@ test('every player sees the table and their own hand, and a latecomer watches', 
   try {
     const players = [page, await another(), await another()]
     for (const [i, player] of players.entries()) {
-      await join(player, names[i])
+      await enter(player, names[i])
       await expect(player.getByText(`You’re seated as ${names[i]}.`)).toBeVisible()
     }
     const start = page.getByRole('button', { name: 'Start the game' })
@@ -115,7 +108,7 @@ test('every player sees the table and their own hand, and a latecomer watches', 
     const before = await surface.boundingBox()
     await expect(page.locator('.table-spectators')).toHaveCount(0)
     const late = await another()
-    await join(late, names[3])
+    await enter(late, names[3])
     for (const seer of [page, late]) {
       await expect(seer.locator('.table-spectators')).toHaveText('Spectators: 1', SOON)
     }

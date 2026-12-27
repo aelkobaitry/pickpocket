@@ -20,9 +20,9 @@ import {
 } from '../play/playText.ts'
 import { describeLobby } from '../lobby/lobbyText.ts'
 import { Lobby } from '../lobby/Lobby.tsx'
-import { JoinScreen } from '../join/JoinScreen.tsx'
+import { RoomsScreen } from '../join/RoomsScreen.tsx'
 import { createApi, createTokenStore } from '../live/index.js'
-import type { RoomView } from '../live/index.js'
+import type { RoomView, RoomsReply } from '../live/index.js'
 import { RoomContext } from '../room/context.ts'
 import type { RoomHandle } from '../room/context.ts'
 import { Card, CardStack, Pile, Table, seatingFor, turnText } from '../table/index.ts'
@@ -36,9 +36,10 @@ import {
   previewGame,
   previewMotion,
   previewOver,
+  previewRooms,
   previewSetup,
 } from './previewGame.ts'
-import type { MotionScript, PreviewOver } from './previewGame.ts'
+import type { MotionScript, PreviewOver, PreviewRoomList } from './previewGame.ts'
 
 const KINDS = CARD_DEFS.map((def) => def.kind)
 const FULL_ART = CARD_DEFS.filter((def) => def.fullArt).map((def) => def.kind)
@@ -286,7 +287,12 @@ function PreviewChoicePanel({
 }
 
 // A room that never talks to the server, for the screens before a game.
-function previewRoom(nicknames: string[], me: string | null, kitties: string[] = []): RoomHandle {
+function previewRoom(
+  nicknames: string[],
+  me: string | null,
+  kitties: string[] = [],
+  fetchImpl: typeof fetch = async () => new Response('{"error":"preview"}', { status: 503 }),
+): RoomHandle {
   const people = nicknames.map((nickname, i) => ({
     id: `p${i + 1}`,
     nickname,
@@ -310,21 +316,30 @@ function previewRoom(nicknames: string[], me: string | null, kitties: string[] =
     error: null,
     serverNow: () => PREVIEW_NOW,
     retry() {},
-    api: createApi({
-      token: () => null,
-      fetchImpl: async () => new Response('{"error":"preview"}', { status: 503 }),
-    }),
+    api: createApi({ token: () => null, fetchImpl }),
     tokens: createTokenStore(null, null),
   }
 }
 
-// The join screen as someone arriving at a table of three sees it, with How to play open.
-function HowToPlayPreview() {
-  const [room] = useState(() => previewRoom(['Fox', 'Owl', 'Cat'], null))
+// The room list, with a nickname filled in that someone in every room already has, so pressing a room
+// opens the dialog that asks for another. Without a list the server can't be reached.
+function RoomsPreview({ list, rulesOpen }: { list: PreviewRoomList; rulesOpen?: boolean }) {
+  const [room] = useState(() => {
+    const rooms = previewRooms(list)
+    const answer = (path: string): Response => {
+      if (!rooms) throw new TypeError('preview')
+      if (path === '/api/rooms') return Response.json(rooms satisfies RoomsReply)
+      if (path === '/api/create') return Response.json({ error: 'busy' }, { status: 503 })
+      return Response.json({ error: 'nickname-taken' }, { status: 409 })
+    }
+    const handle = previewRoom([], null, [], async (path) => answer(String(path)))
+    handle.tokens.setNickname('Wren')
+    return handle
+  })
   return (
     <RoomContext.Provider value={room}>
       <PreviewHeader />
-      <JoinScreen rulesOpen />
+      <RoomsScreen rulesOpen={rulesOpen} />
     </RoomContext.Provider>
   )
 }
@@ -414,6 +429,10 @@ const LINKS = [
   ['force-field', 'Force field'],
   ['cards', 'Cards'],
   ['how-to-play', 'How to play'],
+  ['rooms', 'Rooms'],
+  ['rooms-empty', 'No rooms'],
+  ['rooms-20', '20 rooms'],
+  ['rooms-down', 'Rooms, no connection'],
   ['lobby', 'Lobby'],
 ]
 
@@ -435,7 +454,8 @@ export default function Preview({ mode }: { mode: string }) {
   if (setup.kind === 'cards') return <CardsPreview />
   if (setup.kind === 'motion')
     return <MotionPreview script={setup.script} players={setup.players} />
-  if (setup.kind === 'how-to-play') return <HowToPlayPreview />
+  if (setup.kind === 'how-to-play') return <RoomsPreview list="rooms" rulesOpen />
+  if (setup.kind === 'rooms') return <RoomsPreview list={setup.list} />
   if (setup.kind === 'lobby') return <LobbyPreview />
   if (setup.kind === 'over') return <OverPreview variant={setup.variant} />
   return <TablePreview players={setup.players} {...setup.options} />

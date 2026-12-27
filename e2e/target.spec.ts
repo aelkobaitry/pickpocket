@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
+import { enter, guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
 // Three players, one of whom picks another from the table itself and takes two of their cards; then
 // two players, where there is nobody to pick between.
@@ -42,10 +42,7 @@ test('a card asks who it hits, and the players themselves are the answer', async
       players.push(other)
     }
     for (const [i, player] of players.entries()) {
-      await player.goto('/')
-      const box = player.getByRole('textbox', { name: 'Your nickname' })
-      await box.fill(names[i])
-      await box.press('Enter')
+      await enter(player, names[i])
       await expect(player.getByText(`You’re seated as ${names[i]}.`)).toBeVisible()
     }
     await expect(page.getByRole('heading', { name: '3 of 6 are here' })).toBeVisible(SOON)
@@ -128,10 +125,7 @@ test('with one other player, a card aimed at a player goes to them without askin
     guard(other, unexpected)
     const players = [page, other]
     for (const [i, player] of players.entries()) {
-      await player.goto('/')
-      const box = player.getByRole('textbox', { name: 'Your nickname' })
-      await box.fill(names[i])
-      await box.press('Enter')
+      await enter(player, names[i])
       await expect(player.getByText(`You’re seated as ${names[i]}.`)).toBeVisible()
     }
     await expect(page.getByRole('heading', { name: '2 of 6 are here' })).toBeVisible(SOON)

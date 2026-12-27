@@ -204,11 +204,10 @@ test('a tap outside the book closes it; a press on the book that ends outside do
 })
 
 describe('in the app', () => {
-  test('the join screen has the button, and opening it makes the screen inert', async () => {
+  test('the room list has the button, and opening it makes the screen inert', async () => {
     const user = userEvent.setup()
-    const { room, connect } = fakeDeps()
+    const { connect } = fakeDeps()
     render(<App connect={connect} />)
-    act(() => room.push(fakeView()))
     await user.click(openButton())
     expect(book()).toHaveFocus()
     expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('inert')

@@ -1,6 +1,7 @@
 import deckFile from '../../config/deck.json' with { type: 'json' }
 import { CARD_DEFS, RARITIES } from '../game/index.js'
 import type { Card, LogEntry, PlayedView, PlayerView } from '../game/index.js'
+import type { RoomSummary, RoomsReply } from '../live/protocol.js'
 import { forceFieldScript, forceFieldsScript, motionScript, stolenScript } from './motionScript.ts'
 
 export const PREVIEW_NAMES = ['Wren', 'Magpie', 'Fox', 'Raven', 'Otter', 'Badger', 'Heron', 'Lynx']
@@ -248,6 +249,41 @@ const PREVIEW_MARKS: Partial<typeof NO_MARKS>[] = [
 ]
 export const PREVIEW_NOW = 1_000_000
 export const PREVIEW_ROOM = { id: 'r1', code: 'KTRWM', name: 'Fox’s room', isPublic: true }
+
+export type PreviewRoomList = 'rooms' | 'rooms-empty' | 'rooms-20' | 'rooms-down'
+
+const LONGEST = 'W'.repeat(16)
+const listed = (code: string, by: string, seats: number, extra: Partial<RoomSummary> = {}) => ({
+  code,
+  name: `${by}’s room`,
+  host: by,
+  seats,
+  playing: false,
+  ...extra,
+})
+
+// Null when the server can't be reached. The full list holds the longest names there can be.
+export function previewRooms(list: PreviewRoomList): RoomsReply | null {
+  if (list === 'rooms-down') return null
+  if (list === 'rooms-empty') return { rooms: [], full: false }
+  const rooms = [
+    listed('BCDFG', 'Badger', 5),
+    listed('CDFGH', 'Heron', 3),
+    listed('DFGHJ', 'Otter', 2, { host: 'Lynx' }),
+    listed('FGHJK', 'Raven', 1),
+    listed('GHJKL', 'Fox', 4, { playing: true }),
+    listed('HJKLM', 'Magpie', 6, { playing: true }),
+    listed('JKLMN', 'Owl', 6),
+  ]
+  if (list === 'rooms') return { rooms, full: false }
+  const long = Array.from({ length: 13 }, (_, i) =>
+    listed(`KLMN${'BCDFGHJKLMNPQ'[i]}`, LONGEST, i < 4 ? 1 : 6, {
+      name: `${LONGEST}’s room${i === 0 ? '' : ` ${i + 1}`}`,
+      playing: i > 8,
+    }),
+  )
+  return { rooms: [...rooms.slice(0, 4), ...long, ...rooms.slice(4)], full: true }
+}
 
 function previewWindow(ids: string[]): PlayerView['phase'] {
   return {
@@ -553,6 +589,7 @@ export type PreviewSetup =
   | { kind: 'motion'; script: MotionScript; players?: number }
   | { kind: 'how-to-play' }
   | { kind: 'lobby' }
+  | { kind: 'rooms'; list: PreviewRoomList }
   | { kind: 'table'; players: number; options: PreviewOptions }
   | { kind: 'over'; variant: PreviewOver }
 
@@ -597,6 +634,8 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'counter') return table(4, { counter: true })
   if (mode === 'marks') return table(6, { marks: true })
   if (mode === 'lobby') return { kind: 'lobby' }
+  if (mode === 'rooms' || mode === 'rooms-empty' || mode === 'rooms-20' || mode === 'rooms-down')
+    return { kind: 'rooms', list: mode }
   if (mode === 'pair') return table(4, { pair: true })
   if (mode === 'target') return table(6, { target: true })
   if (mode === 'kitties') return table(6, { kitties: true })

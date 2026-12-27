@@ -12,13 +12,15 @@ export function RoomProvider({ connect = connectBrowser, children }: RoomProvide
   const [{ api, room, tokens }] = useState(connect)
   const state = useSyncExternalStore(room.listen, room.getState)
 
+  const token = useSyncExternalStore(tokens.listen, tokens.get)
+
+  // Each token is one person in one room. Without one there is no room to follow, so the room list
+  // holds no live connection.
   useEffect(() => {
+    if (!token) return
     room.start()
     return () => room.stop()
-  }, [room])
-
-  // A new or cleared token changes who the server answers as.
-  useEffect(() => tokens.listen(() => room.refresh()), [room, tokens])
+  }, [room, token])
 
   const nickname = state.view?.you?.nickname
   useEffect(() => {

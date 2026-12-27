@@ -1,0 +1,383 @@
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { RoomSummary } from '../live/index.js'
+import { RoomProvider } from '../room/RoomProvider'
+import { fakeDeps } from '../test/fakeRoom'
+import { RoomsScreen } from './RoomsScreen'
+import { LIST_POLL_MS } from './useRoomList'
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+const refused = (code: string, status: number) => async () => json({ error: code }, status)
+
+function room(by: string, seats: number, playing = false): RoomSummary {
+  return { code: `${by}-code`, name: `${by}’s room`, host: by, seats, playing }
+}
+
+type Routes = Record<string, (body: Record<string, unknown>) => Promise<Response>>
+
+function open(routes: Routes, nickname: string | null = 'Fox') {
+  const t = fakeDeps()
+  if (nickname) t.tokens.setNickname(nickname)
+  t.fetchImpl.mockImplementation(async (input, init) => {
+    const route = routes[String(input).replace('/api/', '')]
+    return route ? route(JSON.parse(String(init?.body ?? '{}'))) : json({}, 500)
+  })
+  const asked = (path: string) =>
+    t.fetchImpl.mock.calls
+      .filter(([input]) => String(input) === `/api/${path}`)
+      .map(([, init]) => JSON.parse(String(init?.body ?? '{}')))
+  render(
+    <RoomProvider connect={t.connect}>
+      <RoomsScreen />
+    </RoomProvider>,
+  )
+  return { ...t, asked }
+}
+
+const listOf =
+  (rooms: RoomSummary[], full = false) =>
+  async () =>
+    json({ rooms, full })
+const nicknameBox = () => screen.getByRole('textbox', { name: 'Your nickname' })
+const row = (name: RegExp | string) => screen.findByRole('button', { name })
+
+describe('the list', () => {
+  test('open rooms come first, then those you can only watch', async () => {
+    open({ rooms: listOf([room('Heron', 5), room('Otter', 6), room('Lynx', 3, true)]) })
+    const joinable = await screen.findByRole('region', { name: 'Open rooms' })
+    expect(within(joinable).getAllByRole('button')).toHaveLength(1)
+    expect(joinable).toHaveTextContent('Heron’s roomHost: Heron5 of 6Join')
+    expect(joinable.querySelectorAll('.room-pips [data-taken]')).toHaveLength(5)
+    const watched = screen.getByRole('region', { name: 'Playing or full' })
+    const rows = within(watched).getAllByRole('button')
+    expect(rows.map((el) => el.getAttribute('aria-label'))).toEqual([
+      'Watch Otter’s room, host Otter, 6 of 6 seats taken',
+      'Watch Lynx’s room, host Lynx, 3 of 6 seats taken, a game is on',
+    ])
+    expect(rows[0]).toHaveTextContent('6 of 6Watch')
+    expect(rows[1]).toHaveTextContent('Game onWatch')
+  })
+
+  test('a heading with no rooms under it is left out', async () => {
+    open({ rooms: listOf([room('Lynx', 3, true)]) })
+    expect(await screen.findByRole('heading', { name: 'Playing or full' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Open rooms' })).not.toBeInTheDocument()
+  })
+
+  test('no rooms', async () => {
+    open({ rooms: listOf([]) })
+    expect(screen.getByRole('status')).toHaveTextContent('Looking for rooms…')
+    expect(await screen.findByRole('heading', { name: 'No public rooms yet' })).toBeInTheDocument()
+  })
+
+  test('20 rooms: no more can be made, but one can still be joined', async () => {
+    const t = open({
+      rooms: listOf([room('Heron', 5)], true),
+      join: refused('nickname-taken', 409),
+    })
+    const user = userEvent.setup()
+    expect(await screen.findByText(/^20 rooms are open/)).toBeInTheDocument()
+    const create = screen.getByRole('button', { name: 'Create room' })
+    expect(create).toHaveAttribute('aria-disabled', 'true')
+    expect(create).toHaveAccessibleDescription(/^20 rooms are open/)
+    await user.click(create)
+    expect(t.asked('create')).toHaveLength(0)
+    await user.click(await row(/^Join Heron/))
+    expect(t.asked('join')).toHaveLength(1)
+  })
+})
+
+describe('keeping the list fresh', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+  const settle = () => act(() => vi.advanceTimersByTimeAsync(0))
+  const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const show = (state: DocumentVisibilityState) => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  }
+
+  test('asks every few seconds, and only while the page shows', async () => {
+    const t = open({ rooms: listOf([]) })
+    await settle()
+    expect(t.asked('rooms')).toHaveLength(1)
+    await later(LIST_POLL_MS - 1)
+    expect(t.asked('rooms')).toHaveLength(1)
+    await later(1)
+    expect(t.asked('rooms')).toHaveLength(2)
+
+    show('hidden')
+    await later(10 * LIST_POLL_MS)
+    expect(t.asked('rooms')).toHaveLength(2)
+    show('visible')
+    await settle()
+    expect(t.asked('rooms')).toHaveLength(3)
+    await later(LIST_POLL_MS)
+    expect(t.asked('rooms')).toHaveLength(4)
+  })
+
+  test('a request on its way when the page hides starts no new wait', async () => {
+    let answer!: (response: Response) => void
+    const t = open({ rooms: () => new Promise((resolve) => (answer = resolve)) })
+    show('hidden')
+    answer(json({ rooms: [], full: false }))
+    await later(10 * LIST_POLL_MS)
+    expect(t.asked('rooms')).toHaveLength(1)
+  })
+
+  test('nothing is asked once the screen is gone', async () => {
+    const t = open({ rooms: listOf([]) })
+    await settle()
+    cleanup()
+    await later(10 * LIST_POLL_MS)
+    expect(t.asked('rooms')).toHaveLength(1)
+  })
+
+  test('one missed answer keeps the list, two in a row say so, and the next brings it back', async () => {
+    let up = true
+    open({
+      rooms: async () => {
+        if (!up) throw new TypeError('Failed to fetch')
+        return json({ rooms: [room('Heron', 5)], full: false })
+      },
+    })
+    await settle()
+    up = false
+    await later(LIST_POLL_MS)
+    expect(screen.getByRole('button', { name: /^Join Heron/ })).toBeInTheDocument()
+    await later(LIST_POLL_MS)
+    expect(screen.getByRole('status')).toHaveTextContent('Can’t reach the rooms.')
+    expect(screen.queryByRole('button', { name: /^Join Heron/ })).not.toBeInTheDocument()
+    up = true
+    await later(LIST_POLL_MS)
+    expect(screen.getByRole('button', { name: /^Join Heron/ })).toBeInTheDocument()
+  })
+})
+
+test('with no connection from the start, Try again asks at once', async () => {
+  let answer!: (response: Response) => void
+  let tries = 0
+  open({
+    rooms: () => {
+      if (++tries === 1) return Promise.reject(new TypeError('Failed to fetch'))
+      return new Promise((resolve) => (answer = resolve))
+    },
+  })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Try again' }))
+  const trying = screen.getByRole('button', { name: 'Trying again…' })
+  expect(trying).toHaveAttribute('aria-disabled', 'true')
+  await user.click(trying)
+  expect(tries).toBe(2)
+  await act(async () => answer(json({ rooms: [room('Heron', 5)], full: false })))
+  expect(await row(/^Join Heron/)).toBeInTheDocument()
+})
+
+describe('the nickname', () => {
+  test('is filled in with the last one', () => {
+    open({ rooms: listOf([]) }, 'Owl')
+    expect(nicknameBox()).toHaveValue('Owl')
+  })
+
+  test.each([
+    ['Create room', 'Create room'],
+    ['a room', /^Join Heron/],
+  ])('is asked for before %s', async (_what, button) => {
+    const t = open({ rooms: listOf([room('Heron', 5)]) }, null)
+    const user = userEvent.setup()
+    await user.click(await row(button))
+    expect(nicknameBox()).toHaveFocus()
+    expect(nicknameBox()).toBeInvalid()
+    expect(nicknameBox()).toHaveAccessibleDescription('Type a nickname first.')
+    expect(t.asked('create').concat(t.asked('join'))).toHaveLength(0)
+    await user.type(nicknameBox(), 'F')
+    expect(nicknameBox()).toBeValid()
+  })
+
+  test('Enter in its box makes no room, it only puts the keyboard away', async () => {
+    const t = open({ rooms: listOf([]) }, null)
+    const user = userEvent.setup()
+    await user.type(nicknameBox(), 'Fox{Enter}')
+    expect(nicknameBox()).not.toHaveFocus()
+    expect(t.asked('create')).toHaveLength(0)
+  })
+
+  test('one the server turns down is said under its box', async () => {
+    open({ rooms: listOf([]), create: refused('bad-nickname', 400) })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Create room' }))
+    await waitFor(() => expect(nicknameBox()).toBeInvalid())
+    expect(nicknameBox()).toHaveFocus()
+  })
+})
+
+describe('creating a room', () => {
+  test('sends the nickname once and keeps the token', async () => {
+    let answer!: (response: Response) => void
+    const t = open({
+      rooms: listOf([room('Heron', 5)]),
+      create: () => new Promise((resolve) => (answer = resolve)),
+    })
+    const user = userEvent.setup()
+    await row(/^Join Heron/)
+    await user.clear(nicknameBox())
+    await user.type(nicknameBox(), '  Owl ')
+    await user.click(screen.getByRole('button', { name: 'Create room' }))
+    await user.click(screen.getByRole('button', { name: 'Creating…' }))
+    await user.click(await row(/^Join Heron/))
+    expect(t.asked('create')).toEqual([{ nickname: 'Owl' }])
+    expect(t.asked('join')).toHaveLength(0)
+    await act(async () =>
+      answer(json({ token: 'tok', you: { id: 'owl', status: 'seated' }, version: 1 })),
+    )
+    expect(t.tokens.get()).toBe('tok')
+    expect(t.tokens.nickname()).toBe('Owl')
+  })
+
+  test('one more than 20 is refused in the same words', async () => {
+    open({ rooms: listOf([]), create: refused('too-many-rooms', 409) })
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'No public rooms yet' })
+    await user.click(screen.getByRole('button', { name: 'Create room' }))
+    expect(await screen.findByText(/^20 rooms are open/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create room' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+  })
+
+  test('a server that can’t be reached is said by the button, which works again', async () => {
+    const t = open({
+      rooms: listOf([]),
+      create: () => Promise.reject(new TypeError('Failed to fetch')),
+    })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Create room' }))
+    expect(await screen.findByText(/^Can’t reach the table/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Create room' }))
+    expect(t.asked('create')).toHaveLength(2)
+  })
+})
+
+describe('joining a room', () => {
+  test('sends its code, and says which one is being joined', async () => {
+    let answer!: (response: Response) => void
+    const t = open({
+      rooms: listOf([room('Heron', 5), room('Otter', 2)]),
+      join: () => new Promise((resolve) => (answer = resolve)),
+    })
+    const user = userEvent.setup()
+    await user.click(await row(/^Join Heron/))
+    expect(await row(/^Join Heron/)).toHaveTextContent('Joining')
+    await user.click(await row(/^Join Otter/))
+    expect(t.asked('join')).toEqual([{ nickname: 'Fox', code: 'Heron-code' }])
+    await act(async () =>
+      answer(json({ token: 'tok', you: { id: 'fox', status: 'seated' }, version: 7 })),
+    )
+    expect(t.tokens.get()).toBe('tok')
+  })
+
+  test('one that closed says so and leaves the list', async () => {
+    let rooms = [room('Heron', 5), room('Otter', 2)]
+    open({
+      rooms: async () => json({ rooms, full: false }),
+      join: async () => {
+        rooms = [room('Otter', 2)]
+        return json({ error: 'room-not-open' }, 404)
+      },
+    })
+    const user = userEvent.setup()
+    await user.click(await row(/^Join Heron/))
+    expect(await screen.findByText('That room just closed.')).toHaveFocus()
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^Join Heron/ })).not.toBeInTheDocument(),
+    )
+    expect(await row(/^Join Otter/)).toBeInTheDocument()
+  })
+
+  test('a failed join is said above the list', async () => {
+    open({ rooms: listOf([room('Heron', 5)]), join: refused('busy', 503) })
+    const user = userEvent.setup()
+    await user.click(await row(/^Join Heron/))
+    expect(await screen.findByText('The table is busy. Try again in a moment.')).toHaveFocus()
+    expect(await row(/^Join Heron/)).not.toHaveAttribute('aria-disabled')
+  })
+})
+
+describe('a nickname someone in the room already has', () => {
+  async function askAnother(join: Routes['join']) {
+    const t = open({ rooms: listOf([room('Heron', 5)]), join })
+    const user = userEvent.setup()
+    await user.click(await row(/^Join Heron/))
+    const dialog = await screen.findByRole('dialog', { name: 'Pick another nickname' })
+    const box = within(dialog).getByRole('textbox', { name: 'Your nickname' })
+    return { ...t, user, dialog, box }
+  }
+
+  test('asks for another and joins with it', async () => {
+    const t = await askAnother(async ({ nickname }) =>
+      nickname === 'Elk'
+        ? json({ token: 'tok', you: { id: 'elk', status: 'seated' }, version: 7 })
+        : json({ error: 'nickname-taken' }, 409),
+    )
+    expect(t.dialog).toHaveAccessibleDescription('Someone in Heron’s room is already called Fox.')
+    expect(document.querySelector('main')).toHaveAttribute('inert')
+    expect(t.box).toHaveFocus()
+    expect(t.box).toHaveValue('Fox')
+    await t.user.clear(t.box)
+    await t.user.type(t.box, 'Owl{Enter}')
+    await waitFor(() =>
+      expect(t.dialog).toHaveTextContent('Someone in Heron’s room is already called Owl.'),
+    )
+    await t.user.clear(t.box)
+    await t.user.type(t.box, 'Elk')
+    await t.user.click(within(t.dialog).getByRole('button', { name: 'Join' }))
+    await waitFor(() => expect(t.tokens.get()).toBe('tok'))
+    expect(t.tokens.nickname()).toBe('Elk')
+    expect(t.asked('join').map((body) => body.nickname)).toEqual(['Fox', 'Owl', 'Elk'])
+  })
+
+  test.each(['Cancel', 'Escape', 'outside'])('%s goes back to the row', async (way) => {
+    const { user, dialog } = await askAnother(refused('nickname-taken', 409))
+    if (way === 'Cancel') await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    else if (way === 'Escape') await user.keyboard('{Escape}')
+    else await user.click(document.querySelector('.dialog-back')!)
+    expect(dialog).not.toBeInTheDocument()
+    expect(document.querySelector('main')).not.toHaveAttribute('inert')
+    expect(await row(/^Join Heron/)).toHaveFocus()
+    expect(nicknameBox()).toHaveValue('Fox')
+  })
+
+  test('an empty nickname is asked for again', async () => {
+    const t = await askAnother(refused('nickname-taken', 409))
+    await t.user.clear(t.box)
+    await t.user.click(within(t.dialog).getByRole('button', { name: 'Join' }))
+    expect(t.box).toHaveAccessibleDescription('Type a nickname first.')
+    expect(t.asked('join')).toHaveLength(1)
+  })
+
+  test('a room that closes meanwhile takes the dialog away and says so', async () => {
+    let closed = false
+    const t = await askAnother(async () =>
+      closed ? json({ error: 'room-not-open' }, 404) : json({ error: 'nickname-taken' }, 409),
+    )
+    closed = true
+    await t.user.type(t.box, '2{Enter}')
+    expect(await screen.findByText('That room just closed.')).toHaveFocus()
+    expect(t.dialog).not.toBeInTheDocument()
+  })
+
+  test('any other failure stays in the dialog', async () => {
+    let busy = false
+    const t = await askAnother(async () =>
+      busy ? json({ error: 'busy' }, 503) : json({ error: 'nickname-taken' }, 409),
+    )
+    busy = true
+    await t.user.type(t.box, '2{Enter}')
+    expect(await within(t.dialog).findByText(/^The table is busy/)).toBeInTheDocument()
+    expect(t.box).toHaveValue('Fox2')
+  })
+})

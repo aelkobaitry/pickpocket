@@ -43,7 +43,7 @@ export interface AuditArgs {
   inView: string[]
   // Boxes that must not cover one another.
   apart: string[]
-  // The table fits the screen; only the join screen and lobby may scroll the page.
+  // The table fits the screen; only the room list and lobby may scroll the page.
   pageScrolls: boolean
   // Touch targets matter only under a coarse pointer, which the phone project emulates.
   touch: boolean
@@ -918,7 +918,7 @@ export const FORCE_FIELD_TABLES = [2, 3, 4, 5, 6].map((players) => ({
   loopMs: loopMs('force-fields'),
 }))
 
-// How to play, open over the join screen as a rule book: the book, its pages and its controls sit
+// How to play, open over the room list as a rule book: the book, its pages and its controls sit
 // on screen and clear of one another, and only the controls take a touch.
 export function rulesDialogChecks(touch = true) {
   const parts = [
