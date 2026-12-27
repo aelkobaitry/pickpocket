@@ -1,5 +1,5 @@
-import { advance, applyAction, isCurrentGame, newGame, viewFor } from '../src/game/index.js'
-import type { GameState } from '../src/game/index.js'
+import { RULES, advance, applyAction, isCurrentGame, newGame, viewFor } from '../src/game/index.js'
+import type { GameState, Seat as GameSeat } from '../src/game/index.js'
 import type { PersonView, RoomView, Status } from '../src/live/protocol.js'
 import type { PlayerAction } from './action.js'
 import { FILE_DECK, deckError, deckFrom } from './deck.js'
@@ -132,8 +132,56 @@ export function applyPresence(d: Draft, now: number): void {
     // A stale heartbeat (often just an app switch) keeps the full turn; only someone who left gets the fast bot.
     if (!seat.away && (!person || person.status === 'left')) setAway(d, id, true, now)
   }
-  remove(d, (p) => (p.status === 'waiting' || p.status === 'watching') && p.stale)
+  dropQuietWatchers(d)
   settle(d)
+}
+
+// What a check-in reads of a game. deadline is missing once it is over, kittyAt with no kitty to move.
+export interface Glance {
+  rules: number
+  phase: { kind: GameState['phase']['kind']; deadline: number | null; kittyAt: number | null }
+  seats: Pick<GameSeat, 'id' | 'away'>[]
+}
+
+// Whether applyPresence would change anything, told from a glance. One case is left to the next view or deadline:
+// a game of the current rules holding a card only newer code knows, which no glance shows.
+export function isDue(
+  game: Glance | null,
+  people: readonly Person[],
+  meId: string | null,
+  meHidden: boolean,
+  now: number,
+): boolean {
+  if (game && game.rules !== RULES) return true
+  if (game && game.phase.kind !== 'over') {
+    if ((game.phase.kittyAt ?? game.phase.deadline ?? 0) <= now) return true
+    const gone = (id: string) => !people.some((p) => p.id === id && p.status !== 'left')
+    if (game.seats.some((s) => (s.id === meId ? s.away && !meHidden : !s.away && gone(s.id)))) {
+      return true
+    }
+  }
+  // Settling looks at a game's phase kind and seat ids only.
+  const room = { ...NO_ROOM, game: game as unknown as GameState | null }
+  const d = draftOf(room, people, meId)
+  dropQuietWatchers(d)
+  settle(d)
+  return hasChanges(d)
+}
+
+const NO_ROOM: Room = {
+  id: '',
+  code: null,
+  name: null,
+  isPublic: false,
+  removed: [],
+  version: 0,
+  game: null,
+  seatNames: null,
+  gameNumber: 0,
+}
+
+function dropQuietWatchers(d: Draft): void {
+  remove(d, (p) => (p.status === 'waiting' || p.status === 'watching') && p.stale)
 }
 
 export function settle(d: Draft): void {
