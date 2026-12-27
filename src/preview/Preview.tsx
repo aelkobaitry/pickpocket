@@ -387,11 +387,14 @@ function MovePreview({ to }: { to: RoomSummary }) {
   )
 }
 
-// The lobby as its host sees it, with two kitties and two seats still free.
-function LobbyPreview() {
-  const [room] = useState(() =>
-    previewRoom(['Wren', 'Magpie', 'Patchie', 'Tumble'], 'Wren', ['Patchie', 'Tumble']),
-  )
+// The lobby as its host sees it, or a guest, with two kitties and two seats still free.
+function LobbyPreview({ me, isPublic }: { me: string; isPublic: boolean }) {
+  const [room] = useState(() => {
+    const names = ['Wren', 'Magpie', 'Patchie', 'Tumble']
+    const handle = previewRoom(names, me, ['Patchie', 'Tumble'])
+    const view = handle.view!
+    return { ...handle, view: { ...view, room: { ...view.room, isPublic } } }
+  })
   return (
     <RoomContext.Provider value={room}>
       <PreviewHeader />
@@ -481,6 +484,8 @@ const LINKS = [
   ['invite-closed', 'Link of a closed room'],
   ['move', 'Leave for another room'],
   ['lobby', 'Lobby'],
+  ['lobby-private', 'Private lobby'],
+  ['lobby-guest', 'Lobby, guest'],
 ]
 
 function PreviewHeader() {
@@ -505,7 +510,7 @@ export default function Preview({ mode }: { mode: string }) {
   if (setup.kind === 'rooms') return <RoomsPreview list={setup.list} />
   if (setup.kind === 'invite') return <InvitePreview to={setup.to} />
   if (setup.kind === 'move') return <MovePreview to={setup.to} />
-  if (setup.kind === 'lobby') return <LobbyPreview />
+  if (setup.kind === 'lobby') return <LobbyPreview me={setup.me} isPublic={setup.isPublic} />
   if (setup.kind === 'over') return <OverPreview variant={setup.variant} />
   return <TablePreview players={setup.players} {...setup.options} />
 }

@@ -5,7 +5,14 @@ import { roomLink } from '../room/roomLink.ts'
 export const COPIED_MS = 3_000
 
 // Which room this is and how to get someone else in, over the lobby's table.
-export function RoomLine({ room }: { room: RoomView['room'] }) {
+interface RoomLineProps {
+  room: RoomView['room']
+  // For the host alone, who may change who can find it.
+  onSetPublic?: (isPublic: boolean) => void
+  busy?: boolean
+}
+
+export function RoomLine({ room, onSetPublic, busy = false }: RoomLineProps) {
   const [copy, setCopy] = useState<'ready' | 'copied' | 'refused'>('ready')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -28,7 +35,32 @@ export function RoomLine({ room }: { room: RoomView['room'] }) {
     <header className="lobby-room">
       <div className="lobby-room-name">
         <h2>{room.name}</h2>
-        <p>{room.isPublic ? 'Public room' : 'Private room'}</p>
+        {onSetPublic ? (
+          <>
+            <p className="room-about">
+              {room.isPublic
+                ? 'In the public list. Anyone can join.'
+                : 'Hidden from the list. Only the code or link gets you in.'}
+            </p>
+            <div className="room-switch" role="group" aria-label="Who can find this room">
+              {[true, false].map((isPublic) => (
+                <button
+                  key={String(isPublic)}
+                  type="button"
+                  aria-pressed={room.isPublic === isPublic}
+                  aria-disabled={busy || undefined}
+                  onClick={() => {
+                    if (!busy && room.isPublic !== isPublic) onSetPublic(isPublic)
+                  }}
+                >
+                  {isPublic ? 'Public' : 'Private'}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p>{room.isPublic ? 'Public room' : 'Private room'}</p>
+        )}
       </div>
       <div className="lobby-room-code">
         <p>

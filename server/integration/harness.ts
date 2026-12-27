@@ -70,6 +70,7 @@ type Name =
   | 'start'
   | 'lobby'
   | 'kitty'
+  | 'host'
   | 'view'
   | 'heartbeat'
   | 'action'

@@ -33,6 +33,7 @@ function open(db: Sql | TransactionSql) {
 export async function createRoom(
   sql: Sql,
   creator: Creator,
+  isPublic = true,
   pick?: (n: number) => number,
 ): Promise<{ version: number }> {
   return sql.begin(async (tx) => {
@@ -49,7 +50,8 @@ export async function createRoom(
       rooms.map((r) => r.name as string),
     )
     const [room] = await tx`
-      insert into rooms (id, code, name, version) values (${id}, ${code}, ${name}, 1)
+      insert into rooms (id, code, name, is_public, version)
+      values (${id}, ${code}, ${name}, ${isPublic}, 1)
       returning version`
     await tx`
       insert into people (id, room_id, nickname, token_hash, status, seat_order)

@@ -71,6 +71,16 @@ export function kittyErrorText(error: unknown): string {
   return 'The table can’t be reached. Try again.'
 }
 
+export function publicErrorText(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'not-host') return 'Only the host can change who finds the room.'
+    if (error.code === 'game-running') return 'A game has already started.'
+    if (error.status === 503) return 'The table is busy. Try again in a moment.'
+    if (error.status <= 500) return 'Something went wrong at the table. Try again.'
+  }
+  return 'The table can’t be reached. Try again.'
+}
+
 export function backErrorText(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'not-host') return 'Only the host can take everyone back to the lobby.'

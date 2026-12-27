@@ -153,7 +153,7 @@ test('create stores its token like join, and join names a room by its code', asy
   expect(tokens.token()).toBe('fresh')
   await api.join('Fox', 'KTRWM')
   expect(fetchImpl.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
-    ['/api/create', { nickname: 'Fox' }],
+    ['/api/create', { nickname: 'Fox', isPublic: true }],
     ['/api/join', { nickname: 'Fox', code: 'KTRWM' }],
   ])
 })

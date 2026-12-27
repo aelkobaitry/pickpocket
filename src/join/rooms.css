@@ -256,6 +256,39 @@
   margin-top: 8px;
 }
 
+.create-choices {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.create-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  cursor: pointer;
+}
+
+.create-choice > input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  outline: none;
+}
+
+.create-choice > span > * {
+  display: block;
+  line-height: 1.25;
+}
+
+.create-choice b {
+  font-size: 1.1rem;
+}
+
 /* Your room, under a question about leaving it. */
 .behind {
   display: contents;

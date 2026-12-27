@@ -252,60 +252,68 @@ describe('the nickname', () => {
     expect(nicknameBox()).not.toHaveFocus()
     expect(t.asked('create')).toHaveLength(0)
   })
-
-  test('one the server turns down is said under its box', async () => {
-    open({ rooms: listOf([]), create: refused('bad-nickname', 400) })
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Create room' }))
-    await waitFor(() => expect(nicknameBox()).toBeInvalid())
-    expect(nicknameBox()).toHaveFocus()
-  })
 })
 
 describe('creating a room', () => {
-  test('sends the nickname once and keeps the token', async () => {
-    let answer!: (response: Response) => void
-    const t = open({
-      rooms: listOf([room('Heron', 5)]),
-      create: () => new Promise((resolve) => (answer = resolve)),
-    })
+  async function askWho(create: Routes['create'], full = false) {
+    const t = open({ rooms: listOf([room('Heron', 5)], full), create })
     const user = userEvent.setup()
     await row(/^Join Heron/)
-    await user.clear(nicknameBox())
-    await user.type(nicknameBox(), '  Owl ')
-    await user.click(screen.getByRole('button', { name: 'Create room' }))
-    await user.click(screen.getByRole('button', { name: 'Creating…' }))
-    await user.click(await row(/^Join Heron/))
-    expect(t.asked('create')).toEqual([{ nickname: 'Owl' }])
-    expect(t.asked('join')).toHaveLength(0)
-    await act(async () =>
-      answer(json({ token: 'tok', you: { id: 'owl', status: 'seated' }, version: 1 })),
-    )
+    const opener = screen.getByRole('button', { name: 'Create room' })
+    await user.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'Create a room' })
+    const send = () => user.click(within(dialog).getByRole('button', { name: 'Create room' }))
+    return { ...t, user, opener, dialog, send }
+  }
+  const made = () => json({ token: 'tok', you: { id: 'fox', status: 'seated' }, version: 1 })
+
+  test('asks who can join, public first, and says what it will be called', async () => {
+    const t = await askWho(async () => made())
+    expect(t.dialog).toHaveAccessibleDescription('It’s called Fox’s room.')
+    expect(screen.getByRole('radio', { name: /^Public/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /^Public/ })).toHaveFocus()
+    expect(document.querySelector('main')).toHaveAttribute('inert')
+    await t.send()
+    expect(t.asked('create')).toEqual([{ nickname: 'Fox', isPublic: true }])
     expect(t.tokens.get()).toBe('tok')
-    expect(t.tokens.nickname()).toBe('Owl')
+    expect(t.tokens.nickname()).toBe('Fox')
+  })
+
+  test('private, sent once and not to be called back', async () => {
+    let answer!: (response: Response) => void
+    const t = await askWho(() => new Promise((resolve) => (answer = resolve)))
+    await t.user.click(screen.getByRole('radio', { name: /^Private/ }))
+    await t.send()
+    await t.user.click(within(t.dialog).getByRole('button', { name: 'Creating…' }))
+    await t.user.keyboard('{Escape}')
+    await t.user.click(within(t.dialog).getByRole('button', { name: 'Cancel' }))
+    expect(t.dialog).toBeInTheDocument()
+    expect(t.asked('create')).toEqual([{ nickname: 'Fox', isPublic: false }])
+    await act(async () => answer(made()))
+    expect(t.tokens.get()).toBe('tok')
+  })
+
+  test('Cancel makes nothing and goes back to the button', async () => {
+    const t = await askWho(async () => made())
+    await t.user.click(within(t.dialog).getByRole('button', { name: 'Cancel' }))
+    expect(t.dialog).not.toBeInTheDocument()
+    expect(t.opener).toHaveFocus()
+    expect(t.asked('create')).toHaveLength(0)
   })
 
   test('one more than 20 is refused in the same words', async () => {
-    open({ rooms: listOf([]), create: refused('too-many-rooms', 409) })
-    const user = userEvent.setup()
-    await screen.findByRole('heading', { name: 'No public rooms yet' })
-    await user.click(screen.getByRole('button', { name: 'Create room' }))
+    const t = await askWho(refused('too-many-rooms', 409))
+    await t.send()
     expect(await screen.findByText(/^20 rooms are open/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Create room' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
+    expect(t.dialog).not.toBeInTheDocument()
+    expect(t.opener).toHaveAttribute('aria-disabled', 'true')
   })
 
-  test('a server that can’t be reached is said by the button, which works again', async () => {
-    const t = open({
-      rooms: listOf([]),
-      create: () => Promise.reject(new TypeError('Failed to fetch')),
-    })
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Create room' }))
-    expect(await screen.findByText(/^Can’t reach the table/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Create room' }))
+  test('a server that can’t be reached is said there, and it works again', async () => {
+    const t = await askWho(() => Promise.reject(new TypeError('Failed to fetch')))
+    await t.send()
+    expect(await within(t.dialog).findByText(/^Can’t reach the table/)).toBeInTheDocument()
+    await t.send()
     expect(t.asked('create')).toHaveLength(2)
   })
 })

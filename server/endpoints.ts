@@ -12,6 +12,7 @@ import {
   removeKitty,
   removePerson,
   roomView,
+  setPublic,
   startGame,
   takeAction,
 } from './room.js'
@@ -32,8 +33,10 @@ export async function join(sql: Sql, input: ApiInput): Promise<ApiResult> {
 
 export async function create(sql: Sql, input: ApiInput): Promise<ApiResult> {
   const { token, joiner } = newcomer(input)
+  const { isPublic = true } = input.body
+  if (typeof isPublic !== 'boolean') throw new ApiError(400, 'bad-request')
   try {
-    const { version } = await createRoom(sql, joiner)
+    const { version } = await createRoom(sql, joiner, isPublic)
     return ok({ token, you: { id: joiner.id, status: 'seated' }, version })
   } catch (error) {
     throw insertError(error)
@@ -75,6 +78,14 @@ export async function kitty(sql: Sql, input: ApiInput): Promise<ApiResult> {
     throw new ApiError(400, 'bad-request')
   }
   const result = await runLocked(sql, required(input), (d) => removeKitty(d, remove))
+  return ok({ version: result.version })
+}
+
+// What a host does to the room itself, all behind one function: the plan allows only 12.
+export async function host(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const { isPublic } = input.body
+  if (typeof isPublic !== 'boolean') throw new ApiError(400, 'bad-request')
+  const result = await runLocked(sql, required(input), (d) => setPublic(d, isPublic))
   return ok({ version: result.version })
 }
 

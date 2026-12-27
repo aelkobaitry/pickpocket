@@ -119,6 +119,30 @@
   letter-spacing: 0.14em;
 }
 
+.room-about {
+  display: none;
+}
+
+.room-switch {
+  display: flex;
+  flex: none;
+  width: max-content;
+  padding: 3px;
+}
+
+.room-switch > button {
+  min-height: 44px;
+  padding: 0 13px;
+  font-weight: 700;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.room-switch > button[aria-disabled] {
+  cursor: default;
+}
+
 .room-link {
   flex: 0 0 100%;
 }
@@ -171,5 +195,17 @@
 
   .lobby-room .room-link {
     margin-top: 8px;
+  }
+
+  .room-about {
+    display: block;
+  }
+
+  .room-switch {
+    margin-top: 12px;
+  }
+
+  .lobby-actions > .lobby-about {
+    display: none;
   }
 }

@@ -8,8 +8,9 @@ import { useHowToPlay } from '../rules/useHowToPlay.tsx'
 import { AddKitty } from './AddKitty.tsx'
 import { RemoveKitty } from './RemoveKitty.tsx'
 import { RoomLine } from './RoomLine.tsx'
-import { countsText, describeLobby, startErrorText, youText } from './lobbyText.ts'
+import { countsText, describeLobby, publicErrorText, startErrorText, youText } from './lobbyText.ts'
 import type { LobbySummary } from './lobbyText.ts'
+import { useHostChange } from './useHostChange.ts'
 import { useKitties } from './useKitties.ts'
 import { useLeave } from './useLeave.ts'
 import { useRoomPress } from './useRoomPress.ts'
@@ -28,20 +29,39 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
     clearError,
   } = useRoomPress(view.version, api.start, startErrorText)
   const kitties = useKitties(view.version)
+  const shared = useHostChange(view.version, publicErrorText)
   const add = useRef<HTMLButtonElement>(null)
-  const busy = pending || leaving || kitties.pending
+  const busy = pending || leaving || kitties.pending || shared.pending
   const rules = useHowToPlay()
+
+  // One line says what went wrong last, whatever was pressed.
+  function clearErrors() {
+    clearError()
+    kitties.clearError()
+    shared.clearError()
+  }
 
   return (
     <>
       <main className="app-shell stone join-screen lobby lobby-round" inert={rules.open}>
-        <RoomLine room={view.room} />
+        <RoomLine
+          room={view.room}
+          busy={busy}
+          onSetPublic={
+            lobby.isHost
+              ? (isPublic) => {
+                  clearErrors()
+                  void shared.send(() => api.setPublic(isPublic))
+                }
+              : undefined
+          }
+        />
         <div className="lobby-table">
           <SeatList
             lobby={lobby}
             busy={busy}
             onRemove={(id) => {
-              clearError()
+              clearErrors()
               void kitties.remove(id)
               add.current?.focus()
             }}
@@ -64,6 +84,11 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
             {lobby.isHost ? (
               <>
                 <p>You’re the host.</p>
+                {view.room.code && (
+                  <p className="lobby-about">
+                    {view.room.isPublic ? 'Anyone can join from the list' : 'Hidden from the list'}
+                  </p>
+                )}
                 {lobby.blocker && <p id="start-blocker">{lobby.blocker}</p>}
                 <button
                   type="button"
@@ -71,7 +96,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
                   disabled={!lobby.canStart || busy}
                   aria-describedby={lobby.blocker ? 'start-blocker' : undefined}
                   onClick={() => {
-                    kitties.clearError()
+                    clearErrors()
                     void start()
                   }}
                 >
@@ -81,7 +106,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
                   ref={add}
                   off={!lobby.canAddKitty || busy}
                   onAdd={() => {
-                    clearError()
+                    clearErrors()
                     void kitties.add()
                   }}
                 />
@@ -97,7 +122,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
               </>
             )}
             <p className="form-error" role="alert">
-              {startError ?? kitties.error ?? leaveError}
+              {startError ?? kitties.error ?? shared.error ?? leaveError}
             </p>
           </section>
         </div>
@@ -108,8 +133,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
             className="button button-small"
             disabled={busy}
             onClick={() => {
-              clearError()
-              kitties.clearError()
+              clearErrors()
               void leave()
             }}
           >

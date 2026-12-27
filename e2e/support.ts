@@ -29,6 +29,14 @@ export async function resetRoom(request: APIRequestContext): Promise<void> {
   expect(new URL(reply.url()).hostname).toBe('127.0.0.1')
 }
 
+// From the list, with a nickname filled in.
+export async function createRoom(page: Page, who?: 'Private'): Promise<void> {
+  await page.getByRole('button', { name: 'Create room' }).click({ timeout: 15_000 })
+  const dialog = page.getByRole('dialog', { name: 'Create a room' })
+  if (who) await dialog.getByRole('radio', { name: who }).check()
+  await dialog.getByRole('button', { name: 'Create room' }).click({ timeout: 15_000 })
+}
+
 // Goes in at the first room of the list, or makes one when there is none.
 export async function enter(page: Page, nickname: string): Promise<void> {
   await page.goto('/')
@@ -37,7 +45,7 @@ export async function enter(page: Page, nickname: string): Promise<void> {
   const rows = page.locator('.room-row')
   const none = page.getByRole('heading', { name: 'No public rooms yet' })
   await expect(rows.first().or(none)).toBeVisible()
-  if (await none.isVisible()) await page.getByRole('button', { name: 'Create room' }).click()
+  if (await none.isVisible()) await createRoom(page)
   else await rows.first().click()
   await expect(box).toHaveCount(0)
 }
