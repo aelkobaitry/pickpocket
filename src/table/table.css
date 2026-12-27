@@ -929,6 +929,20 @@ button.card:focus-visible {
   }
 }
 
+/* A kitty's cat takes room its name needs, so on a phone the line reaches a little past the seat. */
+@media (max-width: 767px), (max-height: 599px) {
+  .seat[data-kitty] .seat-label {
+    max-width: calc(100% + 16px);
+    margin-inline: -8px;
+  }
+
+  .seat[data-kitty] .cat-icon {
+    width: 0.88em;
+    height: 0.88em;
+    margin-right: 0.18em;
+  }
+}
+
 /* Your hand: cards overlap just enough to fit the row. A big hand shrinks its cards until each
    shows at least 28% of itself; that fits about 28 cards on a 360px phone. */
 
@@ -1573,6 +1587,15 @@ button.card:focus-visible {
   /* Room for the shield badge, in place of the card in front that a phone leaves out. */
   .seat[data-shielded] {
     max-width: 10.5rem;
+  }
+
+  .seat[data-kitty] {
+    max-width: 11rem;
+  }
+
+  .seat[data-kitty] .seat-label {
+    max-width: 100%;
+    margin-inline: 0;
   }
 
   .table-status {

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { ApiError } from './live/index.js'
@@ -41,6 +41,16 @@ test('shows the game name and the connection state from the live room', () => {
 })
 
 describe('join screen', () => {
+  test('a kitty at the table has a cat by its name', () => {
+    const { room, connect } = fakeDeps()
+    render(<App connect={connect} />)
+    act(() => room.push(withPeople([person('Fox'), person('Cleo', { kitty: true })])))
+    const rows = within(screen.getByRole('list', { name: 'Seated' })).getAllByRole('listitem')
+    expect(within(rows[0]).queryByRole('img')).not.toBeInTheDocument()
+    expect(within(rows[1]).getByRole('img', { name: 'Kitty' })).toBeInTheDocument()
+    expect(rows[1]).toHaveTextContent('Cleo')
+  })
+
   test('shows who is at the table, how many watch, and offers a seat', () => {
     const { room, connect } = fakeDeps()
     render(<App connect={connect} />)

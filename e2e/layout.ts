@@ -1127,6 +1127,42 @@ export async function seatMarks(
 }
 
 // Runs in the page, like auditPage.
+function catsPage({ kitties }: { kitties: number }): string[] {
+  const problems: string[] = []
+  const cats = [...document.querySelectorAll('.cat-icon')]
+  if (cats.length !== kitties) problems.push(`${cats.length} cats show, expected ${kitties}`)
+  for (const cat of cats) {
+    const name = cat.closest<HTMLElement>('.seat-name')
+    if (!name) {
+      problems.push('a cat stands beside no name')
+      continue
+    }
+    const c = cat.getBoundingClientRect()
+    const n = name.getBoundingClientRect()
+    const text = document.createRange()
+    text.selectNodeContents(name)
+    text.setStartAfter(cat)
+    const t = text.getBoundingClientRect()
+    if (c.width < 14 || c.height < 14) {
+      problems.push(`${name.textContent}'s cat is ${c.width}x${c.height}`)
+    }
+    if (c.left < n.left - 1 || c.right > Math.min(n.right, t.left) + 1) {
+      problems.push(`${name.textContent}'s cat isn't whole, left of the name`)
+    }
+    if (name.scrollWidth > name.clientWidth) {
+      problems.push(`${name.textContent} is cut off beside its cat`)
+    }
+  }
+  return problems
+}
+
+// Every kitty has its cat, with the whole name after it.
+export async function catsByNames(page: Page, size: Size, kitties: number): Promise<string[]> {
+  const problems = await page.evaluate(catsPage, { kitties })
+  return problems.map((problem) => `${size.name}: ${problem}`)
+}
+
+// Runs in the page, like auditPage.
 function chatPage(): string[] {
   const problems: string[] = []
   const shown = (el: Element) => {

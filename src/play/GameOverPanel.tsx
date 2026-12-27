@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import type { PlayerView } from '../game/index.js'
 import type { RoomView } from '../live/index.js'
 import type { LobbySummary } from '../lobby/lobbyText.ts'
 import type { RoomPress } from '../lobby/useRoomPress.ts'
+import { CatIcon } from '../room/CatIcon.tsx'
 import { nextGameSummary, resultSummary } from './overText.ts'
 
 type You = NonNullable<RoomView['you']>
@@ -10,13 +11,14 @@ type You = NonNullable<RoomView['you']>
 interface GameOverPanelProps {
   game: PlayerView
   names: Readonly<Record<string, string>>
+  kitties: readonly string[]
   lobby: LobbySummary
   you: You
   // Takes everyone back to the lobby, where the next game starts. The host's alone.
   back: RoomPress
 }
 
-export function GameOverPanel({ game, names, lobby, you, back }: GameOverPanelProps) {
+export function GameOverPanel({ game, names, kitties, lobby, you, back }: GameOverPanelProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const button = useRef<HTMLButtonElement>(null)
 
@@ -40,7 +42,16 @@ export function GameOverPanel({ game, names, lobby, you, back }: GameOverPanelPr
       <ol className="over-order" aria-label="Finishing order">
         {result.rows.map((row) => (
           <li key={row.key} data-won={row.won || undefined} data-you={row.you || undefined}>
-            <span className="over-place">{row.place}</span> {row.names}
+            <span className="over-place">{row.place}</span>{' '}
+            {row.seats.map((seat, i) => (
+              <Fragment key={seat.id}>
+                {i > 0 && (i === row.seats.length - 1 ? ' and ' : ', ')}
+                <span className="over-name">
+                  {kitties.includes(seat.id) && <CatIcon label="Kitty" />}
+                  {seat.name}
+                </span>
+              </Fragment>
+            ))}
           </li>
         ))}
       </ol>
