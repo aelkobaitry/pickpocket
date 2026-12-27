@@ -32,7 +32,6 @@ export type Seat = Pick<Person, 'id' | 'status' | 'seatOrder' | 'away' | 'kitty'
 
 export interface Room {
   id: string
-  // Null for the main room only.
   code: string
   name: string
   isPublic: boolean

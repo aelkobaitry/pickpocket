@@ -62,6 +62,8 @@ describe.skipIf(!DATABASE_URL)('a database from release 2.2', () => {
 
   it('leaves nothing behind when the new code comes first', async () => {
     await expectOldTabStartsAfresh()
+    // Its check-ins find nothing due and say so; the next view above is what ends it.
+    expect((await call(db.sql, 'heartbeat', tokens[0])).status).toBe(200)
     // No rooms yet: these fail for as long as the schema is on its way, and only then.
     expect((await call(db.sql, 'rooms')).status).toBe(500)
     expect((await call(db.sql, 'create', null, { nickname: 'Owl' })).status).toBe(500)
@@ -77,6 +79,9 @@ describe.skipIf(!DATABASE_URL)('a database from release 2.2', () => {
     expect(await db.sql`select id from rooms`).toHaveLength(0)
     expect(await db.sql`select id from people`).toHaveLength(0)
     await expectOldTabStartsAfresh()
+    for (const name of ['heartbeat', 'tick'] as const) {
+      expect(await call(db.sql, name, tokens[0])).toEqual(FORGOTTEN)
+    }
   })
 
   // The statements release 2.2 sends, copied from its server/cycle.ts.

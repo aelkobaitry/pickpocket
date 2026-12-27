@@ -26,7 +26,7 @@ Publishing the release is the whole step, and only the owner does it. An agent g
 1. It refuses a tag not named as above, a commit on neither `main` nor a `hotfix/` branch, and one that doesn't contain what is live now.
 2. It waits for the commit's CI, up to 75 minutes, and refuses it unless every job passed.
 3. It moves `production` forward to that commit, never by force. Vercel and Supabase deploy from there.
-4. It waits until the live site serves that commit and `/api/rooms` answers, then until the live Supabase project reports success.
+4. It waits until the live site serves that commit, then until the live Supabase project reports success, then until `/api/rooms` answers.
 5. It marks the release as the latest one.
 
 **If any of that fails, the release is marked as a pre-release**, so the one GitHub calls "Latest" is always the last that went live in full. The failed run, under **Actions**, says why in its summary and says whether the live game changed: up to step 3 it hasn't. What to do next depends on that:
@@ -34,6 +34,7 @@ Publishing the release is the whole step, and only the owner does it. An agent g
 - **`production` hadn't moved:** once the cause is gone, **Re-run all jobs** on that run tries the same commit again. If the code has to change, publish a new release from the fixed commit, with the next number.
 - **`production` had moved, but Vercel's build failed:** a re-run alone deploys nothing. Redeploy it in Vercel, then re-run to check.
 - **A migration failed:** fix it on `main` and publish the next release.
+- **The game's server doesn't answer:** the newest production deployment's logs in Vercel say why.
 
 Never re-run the run of an older release: it is refused, but that release is then marked as a pre-release. Publish one release at a time: with a third one while two are under way, GitHub drops the one that waits without marking it.
 
@@ -53,7 +54,7 @@ values ('main', 'MMMMM', 'The old room', false)
 on conflict (id) do nothing;
 ```
 
-Running it twice does no harm, and `server/integration/upgrade.test.ts` runs it as it stands here. Everyone then starts afresh in the one room, and games in the rooms of release 3 are lost. Tabs still open on release 3 have to be reloaded. Going forward again needs nothing: release 3 treats the old room like any private one.
+Running it twice does no harm, and `server/integration/upgrade.test.ts` runs it as it stands here. Everyone then starts afresh in the one room, and games in the rooms of release 3 are lost. Tabs still open on release 3 have to be opened again at the game's front address. Going forward again needs nothing: release 3 treats the old room like any private one.
 
 ## An urgent fix
 

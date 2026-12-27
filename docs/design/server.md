@@ -55,7 +55,7 @@ Migrations reach the live database through the Supabase GitHub integration (its 
 
 `server/rooms.ts` creates and lists rooms, `server/roomCode.ts` makes their codes and names. The rules are in [Rooms](rooms.md).
 
-**Create.** One transaction: take an advisory lock, so people creating rooms take turns; delete the rooms that aren't open any more; count the rest and refuse at 20 (`409 too-many-rooms`); then insert the room, at version 1, and its maker, seated. The name is "<nickname>’s room", with 2, 3 and so on after it while a room has that name in any case. The code is five letters, drawn again if a room has it. The limit counts private rooms and not `main`. The transaction locks several room rows, but every other one locks a single room and then waits for no other room, so they can't deadlock.
+**Create.** One transaction: take an advisory lock, so people creating rooms take turns; delete the rooms that aren't open any more; count the rest and refuse at 20 (`409 too-many-rooms`); then insert the room, at version 1, and its maker, seated. The name is "<nickname>’s room", with 2, 3 and so on after it while a room has that name in any case. The code is five letters, drawn again if a room has it. The limit counts private rooms too. The transaction locks several room rows, but every other one locks a single room and then waits for no other room, so they can't deadlock.
 
 **Open.** A room is open while a person in it, not a kitty and not someone who left, was seen in the last 2 minutes. A room that isn't is closed for everyone, even if its row is still there: it is not in the list or the count, its code answers `404 room-not-open` like a code no room has, and its own people get `401 unknown-token`.
 

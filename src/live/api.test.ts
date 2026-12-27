@@ -16,16 +16,6 @@ test('sends the token as a bearer header', async () => {
   expect(init?.body).toBe('{}')
 })
 
-test('fetches the view without a token as a watcher', async () => {
-  const fetchImpl = fakeFetch(200, { version: 1 })
-  const api = createApi({ token: () => null, fetchImpl })
-  await api.view()
-  const [url, init] = fetchImpl.mock.calls[0]
-  expect(url).toBe('/api/view')
-  expect(init?.method).toBe('GET')
-  expect(init?.headers).toEqual({})
-})
-
 test('skips the heartbeat without a token', async () => {
   const fetchImpl = fakeFetch(200, { version: 1 })
   const api = createApi({ token: () => null, fetchImpl })

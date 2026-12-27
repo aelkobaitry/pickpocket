@@ -6,7 +6,7 @@ import type { RoomPress } from '../lobby/useRoomPress.ts'
 import { CatIcon } from '../room/CatIcon.tsx'
 import { nextGameSummary, resultSummary } from './overText.ts'
 
-type You = NonNullable<RoomView['you']>
+type You = RoomView['you']
 
 interface GameOverPanelProps {
   game: PlayerView

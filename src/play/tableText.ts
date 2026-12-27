@@ -1,6 +1,6 @@
 import type { RoomView } from '../live/index.js'
 
-type You = NonNullable<RoomView['you']>
+type You = RoomView['you']
 
 // seatNames covers every seat from the start; people is the fallback for an older server reply.
 export function namesOf(view: RoomView): Record<string, string> {
