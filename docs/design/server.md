@@ -39,7 +39,7 @@ The database is on Supabase's free plan, so a room keeps only what a live game n
 - **Everyone closed the tab.** No request comes, so the last game and its people wait, a few KB, until anyone next opens the page. That one request plays the game out, deletes everyone stale and clears the game. That is the `main` room; for the others see Rooms nobody closed.
 - **Broadcasts** go over REST without `persist`, so Realtime stores nothing in `realtime.messages`.
 
-What fills the free plan first is data sent out of the database, not space: every `view`, `heartbeat` and `tick` reads the whole game.
+What fills the free plan first is data sent out of the database, not space: every `view` reads the whole game. `heartbeat` and `tick`, which come far more often, read a few fields of it (see Request cycle).
 
 **Rooms nobody closed.** When everyone in a created room closed the tab, no request comes to close it, so its row stays: a few KB. The next `create` deletes every such room (see Rooms). At most 20 rooms are open at once, so what is left behind is bounded too, with no scheduled job.
 
@@ -91,7 +91,9 @@ The `postgres` npm package (added in T-12) over `POSTGRES_URL`, Supabase's trans
 
 Writes (`join`, `leave`, `start`, `lobby`, `kitty`, `action`) always run the locked cycle. `view`, `heartbeat` and `tick` start with the read path and take the room lock only when they have something to save, so the many polls and heartbeats don't queue on the room row.
 
-**Read path** (`view`, `heartbeat`, `tick`):
+**Check-ins** (`heartbeat`, `tick`). `checkIn` reads only what decides whether something is due (`selectGlance`): the version, the game's rules, its phase's kind, `deadline` and `kittyAt`, each seat's away mark, and the room's `people` with their flags. Postgres takes those out of the JSON, so the game never leaves the database. `isDue` in `server/room.ts` then says whether the read path below would change anything; `server/checkIn.test.ts` compares the two over a set of games and people. If so, it runs the locked cycle; if not, it does step 3 and returns the version. It misses one case, a game of the current rules holding a card only newer code knows (a rollback across a new card): the next `view` clears that.
+
+**Read path** (`view`):
 
 1. One read-only repeatable-read transaction (`begin isolation level repeatable read read only`) selects the room row (`main`, or the one the caller's token is in) and that room's `people`, so both come from one snapshot. A token in no room is a `401` here. No lock is taken. The `people` select also returns, per row, `last_seen < statement_timestamp() - interval '20 seconds'` and `last_seen < statement_timestamp() - interval '2 minutes'` (see Clock). Right after it returns, `now = Date.now()`.
 2. Authenticate; the caller counts as just seen. Run `game = advance(game, now)` and the presence rules in memory.
