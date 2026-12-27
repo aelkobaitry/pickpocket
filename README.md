@@ -17,7 +17,7 @@ The same rules are in the game: press **How to play** on the first screen or in 
 - A private room is not in the list; its code or link gets people in. The host can switch it in the lobby.
 - In the lobby the host can remove a player with the × on their seat. They can't rejoin that room.
 - The lobby shows the room's code, and **Copy link** gives a link that opens the room.
-- A room closes when its last player leaves. If everyone in it closes the page, it waits 10 minutes in the lobby and 2 minutes during a game.
+- A room closes when its last player leaves. If everyone in it closes the page, it waits 10 minutes in the lobby, and 2 minutes during a game or on its results.
 
 ### Setting up
 

@@ -472,6 +472,28 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       expect((await call(db.sql, 'view', fox.token)).status).toBe(401)
     })
 
+    it('waits 2 minutes on the results, and 10 again after Back to lobby', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      await joinAs(db.sql, 'Owl', fox.code)
+      await call(db.sql, 'start', fox.token)
+      await db.sql`update rooms set game = jsonb_set(game, '{phase}', ${db.sql.json({
+        kind: 'over',
+        winners: [fox.id],
+        tie: false,
+      })})`
+      await quiet(fox.code, '121 seconds')
+      expect(await names()).toEqual([])
+      expect((await call(db.sql, 'join', null, { nickname: 'Cat', code: fox.code })).status).toBe(
+        404,
+      )
+
+      await quiet(fox.code, '0 seconds')
+      expect((await call(db.sql, 'lobby', fox.token)).status).toBe(200)
+      await quiet(fox.code, '9 minutes')
+      expect(await names()).toEqual(['Fox’s room'])
+      expect((await viewOf(fox.token)).room.people).toHaveLength(2)
+    })
+
     it('is over with only a kitty, or someone who just left the game, still fresh', async () => {
       const notOpen = { status: 404, body: { error: 'room-not-open' } }
       const fox = await createAs(db.sql, 'Fox')
