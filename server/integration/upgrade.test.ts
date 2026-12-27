@@ -49,6 +49,8 @@ describe.skipIf(!DATABASE_URL)('a database from release 2.2', () => {
       },
     })
     expect((await call(older.sql, 'view')).status).toBe(200)
+    expect((await call(older.sql, 'heartbeat', fox.token)).status).toBe(200)
+    expect((await call(older.sql, 'tick')).status).toBe(200)
     expect((await call(older.sql, 'leave', fox.token)).status).toBe(200)
   })
 
