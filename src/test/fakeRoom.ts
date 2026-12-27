@@ -1,6 +1,14 @@
 import { vi } from 'vitest'
 import { createApi } from '../live/index.js'
-import type { ChannelStatus, LiveRoom, LiveState, RoomView, TokenStore } from '../live/index.js'
+import type {
+  ChannelStatus,
+  LiveRoom,
+  LiveState,
+  Removal,
+  RemovedFrom,
+  RoomView,
+  TokenStore,
+} from '../live/index.js'
 import type { Card, PlayerView } from '../game/index.js'
 import type { RoomDeps } from '../room/context.ts'
 
@@ -83,6 +91,8 @@ export function fakeGame(
 export function fakeTokens(initial: string | null = null): TokenStore {
   let token = initial
   let nickname: string | null = null
+  let removals: Removal[] = []
+  let removedFrom: string | null = null
   const listeners = new Set<() => void>()
   return {
     get: () => token,
@@ -95,6 +105,15 @@ export function fakeTokens(initial: string | null = null): TokenStore {
       token = null
       for (const listener of listeners) listener()
     }),
+    remove: vi.fn((sent: string, room: RemovedFrom) => {
+      removals = [...removals, { token: sent, ...room }]
+      if (token !== sent) return
+      removedFrom = room.name
+      token = null
+      for (const listener of listeners) listener()
+    }),
+    removals: () => removals,
+    removedFrom: () => removedFrom,
     nickname: () => nickname,
     setNickname: vi.fn((next: string) => {
       nickname = next
@@ -136,6 +155,8 @@ export function fakeDeps(token: string | null = null) {
     token: tokens.get,
     setToken: tokens.set,
     clearToken: tokens.clear,
+    onRemoved: tokens.remove,
+    removed: () => tokens.removals().map((r) => r.token),
     fetchImpl,
   })
   const deps: RoomDeps = { api, room, tokens }

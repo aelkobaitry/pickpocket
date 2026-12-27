@@ -104,7 +104,7 @@ test('connectBrowser wires the api to the saved token and the live room', async 
   vi.stubGlobal('fetch', fetchImpl)
   const deps = connectBrowser()
   const noteVersion = vi.spyOn(deps.room, 'noteVersion')
-  await deps.api.join('Fox')
+  await deps.api.join('Fox', 'KTRWM')
   expect(localStorage.getItem(TOKEN_KEY)).toBe('tok')
   expect(deps.tokens.get()).toBe('tok')
   expect(noteVersion).toHaveBeenCalledWith(5)

@@ -282,7 +282,7 @@ describe('kitties', () => {
     const full = [...seated(2), ...['Yoda', 'Cleo', 'Skye', 'Leia'].map(kitty)]
     act(() => t.room.push(room(full, 'Fox')))
     expect(addButton()).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(4)
+    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(5)
     act(() => t.room.push(room(full.slice(0, 4), 'Owl', { version: 2 })))
     expect(screen.queryByRole('button', { name: /kitty|^Remove / })).not.toBeInTheDocument()
     expect(screen.getAllByText('kitty')).toHaveLength(2)
@@ -365,5 +365,85 @@ describe('while a game runs', () => {
     const kitties = seated(3).map((p) => ({ ...p, kitty: true as const }))
     act(() => t.room.push(room([...kitties, person('Elk')], 'Elk', { hostId: 'elk', game })))
     expect(screen.getByRole('heading', { name: /^Lobby:/ })).toBeInTheDocument()
+  })
+})
+
+describe('removing a player', () => {
+  const ask = async (people: PersonView[], routes = {}) => {
+    const t = setup({ host: async () => json({ version: 2 }), ...routes })
+    const user = userEvent.setup()
+    act(() => t.room.push(room(people, 'Fox')))
+    await user.click(screen.getByRole('button', { name: 'Remove Cat' }))
+    return { ...t, user, dialog: screen.getByRole('dialog', { name: 'Remove Cat?' }) }
+  }
+
+  test('asks first, then sends them away', async () => {
+    const t = await ask([...seated(3), person('Elk', 'watching')])
+    expect(t.dialog).toHaveAccessibleDescription(
+      'Cat goes back to the room list and can’t rejoin this room. The next person watching gets the seat.',
+    )
+    expect(document.querySelector('main')).toHaveAttribute('inert')
+    expect(screen.getByRole('button', { name: 'Keep Cat' })).toHaveFocus()
+    expect(t.fetchImpl).not.toHaveBeenCalled()
+    await t.user.click(within(t.dialog).getByRole('button', { name: 'Remove Cat' }))
+    expect(JSON.parse(String(t.fetchImpl.mock.calls[0][1]!.body))).toEqual({ remove: 'cat' })
+    expect(t.dialog).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add kitty' })).toHaveFocus()
+    // Nothing more until the lobby shows it.
+    expect(screen.getByRole('button', { name: 'Remove Owl' })).toBeDisabled()
+    act(() => t.room.push(room(seated(2), 'Fox', { version: 2 })))
+    expect(screen.getByRole('button', { name: 'Remove Owl' })).toBeEnabled()
+  })
+
+  test('says nothing of a next person when nobody waits, and Keep changes nothing', async () => {
+    const t = await ask(seated(3))
+    expect(t.dialog).toHaveAccessibleDescription(
+      'Cat goes back to the room list and can’t rejoin this room.',
+    )
+    await t.user.click(screen.getByRole('button', { name: 'Keep Cat' }))
+    expect(t.dialog).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove Cat' })).toHaveFocus()
+    expect(t.fetchImpl).not.toHaveBeenCalled()
+  })
+
+  test('the question goes when they leave by themselves', async () => {
+    const t = await ask(seated(3))
+    act(() => t.room.push(room(seated(2), 'Fox', { version: 2 })))
+    expect(t.dialog).not.toBeInTheDocument()
+    expect(document.querySelector('main')).not.toHaveAttribute('inert')
+  })
+
+  test('a refusal is said in the lobby', async () => {
+    const t = await ask(seated(3), { host: async () => json({ error: 'not-seated' }, 409) })
+    await t.user.click(within(t.dialog).getByRole('button', { name: 'Remove Cat' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('That player has already left')
+  })
+
+  test('is for the host, and never offered on their own seat', () => {
+    const t = setup()
+    act(() => t.room.push(room(seated(3), 'Fox')))
+    const names = () =>
+      screen.queryAllByRole('button', { name: /^Remove / }).map((b) => b.getAttribute('aria-label'))
+    expect(names()).toEqual(['Remove Owl', 'Remove Cat'])
+    act(() => t.room.push(room(seated(3), 'Owl', { version: 2 })))
+    expect(names()).toEqual([])
+  })
+
+  test('the one removed lands on the list, which says so and leaves that room out', async () => {
+    const mine = { code: 'KTRWM', name: 'Fox’s room', host: 'Fox', seats: 1, playing: false }
+    const other = { ...mine, code: 'CDFGH', name: 'Heron’s room', host: 'Heron' }
+    const t = setup({
+      view: async () =>
+        json({ error: 'removed', room: { code: 'KTRWM', name: 'Fox’s room' } }, 403),
+      rooms: async () => json({ rooms: [mine, other], full: false }),
+    })
+    act(() => t.room.push(room(seated(3), 'Cat')))
+    await act(() => t.deps.api.view().catch(() => {}))
+    expect(
+      screen.getByText('The host removed you from Fox’s room. You can join any other room.'),
+    ).toHaveFocus()
+    expect(await screen.findByRole('button', { name: /^Join Heron’s room/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Join Fox’s room/ })).not.toBeInTheDocument()
+    expect(t.room.stop).toHaveBeenCalled()
   })
 })

@@ -59,10 +59,10 @@ test('join stores the new token, then reports the version', async () => {
   const reply = { token: 'fresh', you: { id: 'p1', status: 'seated' }, version: 9 }
   const fetchImpl = fakeFetch(200, reply)
   const api = createApi({ ...tokens, onVersion, fetchImpl })
-  await expect(api.join('Fox')).resolves.toEqual(reply)
+  await expect(api.join('Fox', 'KTRWM')).resolves.toEqual(reply)
   const [url, init] = fetchImpl.mock.calls[0]
   expect(url).toBe('/api/join')
-  expect(init?.body).toBe('{"nickname":"Fox"}')
+  expect(init?.body).toBe('{"nickname":"Fox","code":"KTRWM"}')
   expect(init?.headers).toEqual({ 'content-type': 'application/json' })
   expect(tokens.setToken).toHaveBeenCalledWith('fresh')
   expect(onVersion).toHaveBeenCalledWith(9)
@@ -210,5 +210,32 @@ describe('moving to another room', () => {
     const api = createApi({ ...tokens, fetchImpl })
     await api.move('Fox', 'KTRWM')
     expect(tokens.token()).toBe('new')
+  })
+})
+
+describe('after a host removed you', () => {
+  const room = { code: 'KTRWM', name: 'Fox’s room' }
+
+  test('the token is handed over with the room it was for', async () => {
+    const onRemoved = vi.fn()
+    const clearToken = vi.fn()
+    const fetchImpl = fakeFetch(403, { error: 'removed', room })
+    const api = createApi({ token: () => 'mine', onRemoved, clearToken, fetchImpl })
+    await expect(api.heartbeat()).rejects.toMatchObject({ code: 'removed' })
+    expect(onRemoved).toHaveBeenCalledExactlyOnceWith('mine', room)
+    expect(clearToken).not.toHaveBeenCalled()
+  })
+
+  test('a join sends the tokens from before, and a refused one removes nobody again', async () => {
+    const onRemoved = vi.fn()
+    const fetchImpl = fakeFetch(403, { error: 'removed', room })
+    const api = createApi({ token: () => 'now', removed: () => ['old'], onRemoved, fetchImpl })
+    await expect(api.join('Fox', 'KTRWM')).rejects.toMatchObject({ code: 'removed' })
+    expect(JSON.parse(String(fetchImpl.mock.calls[0][1]?.body))).toEqual({
+      nickname: 'Fox',
+      code: 'KTRWM',
+      removed: ['old'],
+    })
+    expect(onRemoved).not.toHaveBeenCalled()
   })
 })

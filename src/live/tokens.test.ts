@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest'
-import { NICKNAME_KEY, TOKEN_KEY, createTokenStore } from './tokens.js'
+import { describe, expect, test } from 'vitest'
+import { NICKNAME_KEY, REMOVED_KEY, TOKEN_KEY, createTokenStore } from './tokens.js'
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial))
@@ -94,4 +94,38 @@ test('follows token changes made in another tab while listened to', () => {
   second.set('later')
   events.dispatchEvent(new StorageEvent('storage', { key: TOKEN_KEY }))
   expect(first.get()).toBeNull()
+})
+
+describe('a token a host took away', () => {
+  const room = { code: 'KTRWM', name: 'Fox’s room' }
+
+  test('is forgotten, but kept aside with its room, for other tabs and after a reload too', () => {
+    const shared = memoryStorage({ [TOKEN_KEY]: 'mine' })
+    const first = createTokenStore(shared, new EventTarget())
+    first.remove('mine', room)
+    first.remove('mine', room)
+    expect(first.get()).toBeNull()
+    expect(first.removals()).toEqual([{ token: 'mine', ...room }])
+    expect(first.removedFrom()).toBe('Fox’s room')
+    const later = createTokenStore(shared, new EventTarget())
+    expect(later.removals()).toEqual(first.removals())
+    expect(later.removedFrom()).toBeNull()
+    first.set('next')
+    expect(first.removedFrom()).toBeNull()
+  })
+
+  test('keeps only the newest twenty', () => {
+    const tokens = createTokenStore(memoryStorage(), null)
+    for (let i = 0; i < 25; i++) tokens.remove(`t${i}`, room)
+    expect(tokens.removals()).toHaveLength(20)
+    expect(tokens.removals().at(0)!.token).toBe('t5')
+  })
+
+  test.each(['nonsense', '{}', 'null', '[1, null, {"token": 1}]'])(
+    'a saved list of %s counts as none',
+    (saved) => {
+      const tokens = createTokenStore(memoryStorage({ [REMOVED_KEY]: saved }), null)
+      expect(tokens.removals()).toEqual([])
+    },
+  )
 })

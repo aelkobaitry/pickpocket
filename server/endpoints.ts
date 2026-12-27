@@ -9,6 +9,8 @@ import {
   addKitty,
   addPerson,
   backToLobby,
+  refuseRemoved,
+  removeGuest,
   removeKitty,
   removePerson,
   roomView,
@@ -16,6 +18,7 @@ import {
   startGame,
   takeAction,
 } from './room.js'
+import type { Draft } from './room.js'
 import { parseRoomCode } from './roomCode.js'
 import { createRoom, findRoom, listRooms } from './rooms.js'
 import { hashToken, newSeed, newToken } from './token.js'
@@ -23,8 +26,12 @@ import { hashToken, newSeed, newToken } from './token.js'
 export async function join(sql: Sql, input: ApiInput): Promise<ApiResult> {
   const { token, joiner } = newcomer(input)
   const code = roomCode(input)
+  const removed = removedTokens(input)
   try {
-    const result = await runLocked(sql, { kind: 'joiner', code }, (d) => addPerson(d, joiner))
+    const result = await runLocked(sql, { kind: 'joiner', code }, (d) => {
+      refuseRemoved(d, removed)
+      return addPerson(d, joiner)
+    })
     return ok({ token, you: { id: joiner.id, status: result.value }, version: result.version })
   } catch (error) {
     throw insertError(error)
@@ -83,9 +90,13 @@ export async function kitty(sql: Sql, input: ApiInput): Promise<ApiResult> {
 
 // What a host does to the room itself, all behind one function: the plan allows only 12.
 export async function host(sql: Sql, input: ApiInput): Promise<ApiResult> {
-  const { isPublic } = input.body
-  if (typeof isPublic !== 'boolean') throw new ApiError(400, 'bad-request')
-  const result = await runLocked(sql, required(input), (d) => setPublic(d, isPublic))
+  const { isPublic, remove } = input.body
+  let change: (d: Draft) => void
+  if (typeof isPublic === 'boolean' && remove === undefined) change = (d) => setPublic(d, isPublic)
+  else if (isPublic !== undefined || typeof remove !== 'string' || remove.length > MAX_ID_LENGTH) {
+    throw new ApiError(400, 'bad-request')
+  } else change = (d) => removeGuest(d, remove)
+  const result = await runLocked(sql, required(input), change)
   return ok({ version: result.version })
 }
 
@@ -130,6 +141,13 @@ function newcomer(input: ApiInput) {
   const token = newToken()
   const joiner = { id: crypto.randomUUID(), nickname, tokenHash: hashToken(token) }
   return { token, joiner }
+}
+
+// The tokens this browser had when hosts removed it. It sends a few dozen at most.
+function removedTokens(input: ApiInput): Uint8Array[] {
+  const { removed = [] } = input.body
+  if (!Array.isArray(removed) || removed.length > 50) throw new ApiError(400, 'bad-request')
+  return removed.filter((t): t is string => typeof t === 'string').map(hashToken)
 }
 
 // Null without one: a page from before rooms had codes joins the main room.

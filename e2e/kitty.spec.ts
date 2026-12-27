@@ -124,18 +124,18 @@ async function lobbyFits(page: Page, testInfo: TestInfo): Promise<string[]> {
       ]
   for (const size of sizes) {
     await page.setViewportSize(size)
-    const parts = ['h1', '.button', '.lobby-seats li', '.kitty-remove']
+    const parts = ['h1', '.button', '.lobby-seats li', '.seat-remove']
     problems.push(
       ...(await audit(page, size, {
         required: parts,
-        counts: { '.kitty-remove': 5 },
+        counts: { '.seat-remove': 5 },
         inView: parts,
         apart: ['h1', '.button', '.lobby-seats li'],
         pageScrolls: true,
         touch: !!testInfo.project.use.isMobile,
       })),
     )
-    for (const remove of await page.locator('.kitty-remove').all()) {
+    for (const remove of await page.locator('.seat-remove').all()) {
       await remove.click({ ...CLICK, trial: true })
     }
     await screenshot(page, testInfo, `kitty-lobby-${size.width}x${size.height}`)

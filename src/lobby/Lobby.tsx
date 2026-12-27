@@ -1,14 +1,15 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { RoomView } from '../live/index.js'
+import type { PersonView, RoomView } from '../live/index.js'
 import { CatIcon } from '../room/CatIcon.tsx'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
 import { useRoom } from '../room/context.ts'
 import { useHowToPlay } from '../rules/useHowToPlay.tsx'
 import { AddKitty } from './AddKitty.tsx'
-import { RemoveKitty } from './RemoveKitty.tsx'
+import { RemoveButton } from './RemoveButton.tsx'
+import { RemoveQuestion } from './RemoveQuestion.tsx'
 import { RoomLine } from './RoomLine.tsx'
-import { countsText, describeLobby, publicErrorText, startErrorText, youText } from './lobbyText.ts'
+import { countsText, describeLobby, hostErrorText, startErrorText, youText } from './lobbyText.ts'
 import type { LobbySummary } from './lobbyText.ts'
 import { useHostChange } from './useHostChange.ts'
 import { useKitties } from './useKitties.ts'
@@ -29,10 +30,20 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
     clearError,
   } = useRoomPress(view.version, api.start, startErrorText)
   const kitties = useKitties(view.version)
-  const shared = useHostChange(view.version, publicErrorText)
+  const shared = useHostChange(view.version, hostErrorText)
   const add = useRef<HTMLButtonElement>(null)
   const busy = pending || leaving || kitties.pending || shared.pending
   const rules = useHowToPlay()
+  // Whom the host is asked about removing. Someone who leaves meanwhile takes the question along.
+  const [asked, setAsked] = useState<string | null>(null)
+  const guest = lobby.isHost ? lobby.seated.find((person) => person.id === asked) : undefined
+  // The × that was pressed goes with its seat.
+  const removed = useRef(false)
+  useEffect(() => {
+    if (guest || !removed.current) return
+    removed.current = false
+    add.current?.focus()
+  }, [guest])
 
   // One line says what went wrong last, whatever was pressed.
   function clearErrors() {
@@ -43,7 +54,10 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
 
   return (
     <>
-      <main className="app-shell stone join-screen lobby lobby-round" inert={rules.open}>
+      <main
+        className="app-shell stone join-screen lobby lobby-round"
+        inert={rules.open || guest !== undefined}
+      >
         <RoomLine
           room={view.room}
           busy={busy}
@@ -60,9 +74,11 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
           <SeatList
             lobby={lobby}
             busy={busy}
-            onRemove={(id) => {
+            canSendAway={view.room.code !== null}
+            onRemove={(person) => {
+              if (!person.kitty) return setAsked(person.id)
               clearErrors()
-              void kitties.remove(id)
+              void kitties.remove(person.id)
               add.current?.focus()
             }}
           />
@@ -142,6 +158,19 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
         </footer>
       </main>
       {rules.dialog}
+      {guest && (
+        <RemoveQuestion
+          nickname={guest.nickname}
+          nextInLine={lobby.waiting + lobby.watching > 0}
+          onKeep={() => setAsked(null)}
+          onRemove={() => {
+            clearErrors()
+            removed.current = true
+            setAsked(null)
+            void shared.send(() => api.removePerson(guest.id))
+          }}
+        />
+      )}
     </>
   )
 }
@@ -149,10 +178,12 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
 interface SeatListProps {
   lobby: LobbySummary
   busy: boolean
-  onRemove: (id: string) => void
+  // The room from before there were several keeps nobody out.
+  canSendAway: boolean
+  onRemove: (person: PersonView) => void
 }
 
-function SeatList({ lobby, busy, onRemove }: SeatListProps) {
+function SeatList({ lobby, busy, canSendAway, onRemove }: SeatListProps) {
   const { seated, you, host } = lobby
   const mine = Math.max(
     0,
@@ -180,8 +211,8 @@ function SeatList({ lobby, busy, onRemove }: SeatListProps) {
             {person.id === you.id && <span className="tag">you</span>}
             {person.away && <span className="tag">away</span>}
             {person.kitty && <span className="tag tag-kitty">kitty</span>}
-            {person.kitty && lobby.isHost && (
-              <RemoveKitty kitty={person} disabled={busy} onRemove={onRemove} />
+            {lobby.isHost && person.id !== you.id && (person.kitty || canSendAway) && (
+              <RemoveButton person={person} disabled={busy} onRemove={onRemove} />
             )}
           </li>
         )

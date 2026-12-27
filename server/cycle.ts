@@ -5,7 +5,7 @@ import type { GameState } from '../src/game/index.js'
 import { broadcastVersion } from './broadcast.js'
 import { ApiError } from './errors.js'
 import { isKittyHash } from './kitty.js'
-import { applyPresence, draftOf, hasChanges, settle } from './room.js'
+import { applyPresence, draftOf, hasChanges, removedError, settle } from './room.js'
 import type { Draft, Person, Room, Status } from './room.js'
 import { hashToken } from './token.js'
 
@@ -47,17 +47,21 @@ export async function runLocked<T>(
       if (result.saved) await announce(result.draft.room.id, result.version)
       return result
     } catch (error) {
-      if (!isRetryable(error)) throw error
+      if (!isRetryable(error)) throw await whyGone(sql, auth, error)
       if (attempt >= MAX_RETRIES) throw new ApiError(503, 'busy')
     }
   }
 }
 
 export async function readOrLock(sql: Sql, auth: Auth): Promise<CycleResult<undefined>> {
-  const loaded = await sql.begin('isolation level repeatable read read only', async (tx) => {
-    const room = await selectRoom(tx, auth, false)
-    return { room, people: await selectPeople(tx, room, auth) }
-  })
+  const loaded = await sql
+    .begin('isolation level repeatable read read only', async (tx) => {
+      const room = await selectRoom(tx, auth, false)
+      return { room, people: await selectPeople(tx, room, auth) }
+    })
+    .catch(async (error: unknown) => {
+      throw await whyGone(sql, auth, error)
+    })
   const now = clock.now()
   const me = authenticate(loaded.people, auth)
   const draft = draftOf(loaded.room, loaded.people, me?.id ?? null, hiddenOf(auth))
@@ -93,12 +97,15 @@ async function lockedAttempt<T>(
   }
   if (draft.room.game) draft.room.game = trimLog(draft.room.game)
 
-  // Named only when it changes, so everything else still saves where the column isn't there yet.
+  // Named only when they change, so everything else still saves where the columns aren't there yet.
   const listed =
     draft.room.isPublic === room.isPublic ? tx`` : tx`is_public = ${draft.room.isPublic},`
+  const removed =
+    draft.room.removed === room.removed ? tx`` : tx`removed = ${json(tx, draft.room.removed)},`
   const saved = await tx`
     update rooms set
       ${listed}
+      ${removed}
       game = ${json(tx, draft.room.game)},
       seat_names = ${json(tx, draft.room.seatNames)},
       game_number = ${draft.room.gameNumber},
@@ -135,6 +142,19 @@ async function writePeople(tx: TransactionSql, d: Draft): Promise<void> {
   }
 }
 
+// A token no room knows may be one a host sent away, whose browser then says so.
+async function whyGone(sql: Sql, auth: Auth, error: unknown): Promise<unknown> {
+  const hash = tokenHash(auth)
+  if (!hash || !(error instanceof ApiError) || error.code !== 'unknown-token') return error
+  const [room] = await sql`
+    select code, name from rooms where removed ? ${hash.toString('hex')}`.catch((e: unknown) => {
+    // Undefined column: the database is still on its way to this release.
+    if ((e as { code?: string }).code === '42703') return []
+    throw e
+  })
+  return room ? removedError({ code: room.code, name: room.name }) : error
+}
+
 // What this caller hears when there is no such room, or nobody is left in it.
 function noRoom(auth: Auth): Error {
   if (auth.kind === 'joiner' && auth.code !== null) return new ApiError(404, 'room-not-open')
@@ -161,6 +181,7 @@ async function selectRoom(db: Db, auth: Auth, lock: boolean): Promise<Room> {
     code: (row.code as string | null | undefined) ?? null,
     name: (row.name as string | null | undefined) ?? null,
     isPublic: (row.is_public as boolean | undefined) ?? true,
+    removed: (row.removed as string[] | undefined) ?? [],
     version: Number(row.version),
     game: (row.game as GameState | null) ?? null,
     seatNames: (row.seat_names as Record<string, string> | null) ?? null,
