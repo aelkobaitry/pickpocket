@@ -13,9 +13,8 @@ export interface Polled<T> {
   refresh(): void
 }
 
-// For the screens outside a room, which open no live connection: how many rooms there can be rests on
-// how many of those the free plan gives. Asks only while the page is showing. ask must keep its
-// identity between renders, since a new one starts over; null asks nothing.
+// A room's line or the list, without a live connection: the free plan has only so many. Asks while the
+// page is showing. ask keeps its identity between renders; a new one starts over, null asks nothing.
 export function usePolled<T extends object | string>(ask: (() => Promise<T>) | null): Polled<T> {
   const [answer, setAnswer] = useState<T | null>(null)
   const [misses, setMisses] = useState(0)
@@ -72,6 +71,9 @@ export function usePolled<T extends object | string>(ask: (() => Promise<T>) | n
       stopped = true
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisibility)
+      setAnswer(null)
+      setMisses(0)
+      setRefreshing(false)
     }
   }, [ask])
 
@@ -80,5 +82,7 @@ export function usePolled<T extends object | string>(ask: (() => Promise<T>) | n
     askNow.current()
   }, [])
 
+  // The state above is cleared a moment after ask goes.
+  if (!ask) return { answer: null, down: false, refreshing: false, refresh }
   return { answer, down: misses > (answer === null ? 0 : 1), refreshing, refresh }
 }

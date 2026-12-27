@@ -7,7 +7,7 @@
   },
   "rewrites": [
     {
-      "source": "/r/:code",
+      "source": "/r/(.*)",
       "destination": "/index.html"
     }
   ],

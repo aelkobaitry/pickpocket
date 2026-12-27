@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import App from '../App'
 import type { RoomSummary, RoomView } from '../live/index.js'
 import { fakeDeps, fakeView } from '../test/fakeRoom'
+import { POLL_ROOMS_MS } from './usePolled'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const refused = (code: string, status: number) => async () => json({ error: code }, status)
@@ -98,6 +99,26 @@ describe('opening a room’s link', () => {
     expect(await screen.findByRole('heading', { name: 'This room isn’t open' })).toBeInTheDocument()
   })
 
+  test('keeps the invitation while the connection is lost', async () => {
+    vi.useFakeTimers()
+    try {
+      let up = true
+      open({
+        'rooms?code=CDFGH': async () => {
+          if (!up) throw new TypeError('Failed to fetch')
+          return json(heron)
+        },
+      })
+      const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+      await later(0)
+      up = false
+      await later(3 * POLL_ROOMS_MS)
+      expect(screen.getByRole('button', { name: 'Join Heron’s room' })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('with no connection can be tried again', async () => {
     let up = false
     const t = open({
@@ -110,6 +131,7 @@ describe('opening a room’s link', () => {
     up = true
     await t.user.click(again)
     expect(await screen.findByRole('button', { name: 'Join Heron’s room' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Your nickname' })).toHaveFocus()
   })
 
   test('asks for a nickname, and for another when it is taken', async () => {
@@ -177,6 +199,22 @@ describe('opening a link while in a room', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(t.tokens.get()).toBe('old')
     expect(t.asked('leave')).toHaveLength(0)
+  })
+
+  test('one that closes as you press says so', async () => {
+    let closed = false
+    const t = await inMine({
+      'rooms?code=CDFGH': async () =>
+        closed ? json({ error: 'room-not-open' }, 404) : json(heron),
+      join: async () => {
+        closed = true
+        return json({ error: 'room-not-open' }, 404)
+      },
+    })
+    await t.user.click(await screen.findByRole('button', { name: 'Leave and join' }))
+    const dialog = await screen.findByRole('dialog', { name: 'That room isn’t open' })
+    expect(within(dialog).getByRole('button', { name: 'Stay here' })).toHaveFocus()
+    expect(t.tokens.get()).toBe('old')
   })
 
   test('to a closed one says so and leaves you where you are', async () => {

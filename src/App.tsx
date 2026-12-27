@@ -25,7 +25,7 @@ function Screen() {
 
   // Nothing is asked until the server has said what is there: your own room matters more.
   const other = useRoomByCode(view?.you && !arrived ? code : null)
-  const asked = code === null ? null : other.answer
+  const asked = other.answer
 
   if (!token) return code ? <InviteScreen code={code} onSeeRooms={settle} /> : <RoomsScreen />
   // A saved token: the next view says whose it is, or a 401 clears it and the room list returns.

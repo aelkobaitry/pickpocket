@@ -21,8 +21,8 @@ export function MoveQuestion({ from, you, to, onStay, onClosed }: MoveQuestionPr
   const { join, joining, question } = useJoin(
     api.move,
     ({ why, text }) => {
+      setError(text)
       if (why === 'closed') onClosed()
-      else setError(text)
     },
     onStay,
   )
@@ -44,7 +44,7 @@ export function MoveQuestion({ from, you, to, onStay, onClosed }: MoveQuestionPr
   if (question) return question
   if (to === 'closed') {
     return (
-      <Dialog title="That room isn’t open" onClose={onStay} describedBy="move-text">
+      <Dialog key="closed" title="That room isn’t open" onClose={onStay} describedBy="move-text">
         <p id="move-text" className="dialog-text">
           {CLOSED_TEXT}
         </p>

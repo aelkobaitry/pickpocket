@@ -72,11 +72,12 @@ export function noRoomText(code: string): string {
 // What going to another room costs, and what it gets you there.
 export function moveText(to: RoomSummary, seated: boolean): string {
   const cost = seated ? 'gives up your seat here' : 'takes you out of this one'
-  const there = to.playing
-    ? `${to.name} has a game on, so you’d watch until it ends`
-    : to.seats >= MAX_SEATS
+  const there =
+    to.seats >= MAX_SEATS
       ? `${to.name} is full, so you’d watch until a seat frees up`
-      : `${to.name} has ${to.seats} of ${MAX_SEATS} seats taken`
+      : to.playing
+        ? `${to.name} has a game on, so you’d watch until it ends`
+        : `${to.name} has ${to.seats} of ${MAX_SEATS} seats taken`
   return `You can be in one room at a time. Joining ${to.name} ${cost}, and ${there}.`
 }
 

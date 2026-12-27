@@ -298,7 +298,7 @@
 
   .nickname input,
   .code-input,
-  .room-link input {
+  .room-link > input {
     color: var(--on-felt);
     background: rgb(60 58 82 / 0.86);
     border-color: transparent;
@@ -430,6 +430,15 @@
     align-content: stretch;
     grid-template-columns: minmax(0, 44rem);
     grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  /* Named, since the room's line above them is not always there or not in the grid. */
+  .lobby-table {
+    grid-row: 2;
+  }
+
+  .lobby-foot {
+    grid-row: 3;
   }
 
   .room-code {

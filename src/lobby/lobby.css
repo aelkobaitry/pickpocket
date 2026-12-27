@@ -91,7 +91,7 @@
 .lobby-room h2 {
   min-width: 0;
   margin: 0;
-  font-size: 1.75rem;
+  font-size: clamp(1.4rem, 7vw, 1.75rem);
   line-height: 1.05;
   overflow-wrap: anywhere;
 }
@@ -103,6 +103,7 @@
 .lobby-room-code {
   display: flex;
   flex: 1 1 14rem;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -119,7 +120,7 @@
 }
 
 .room-link {
-  flex: 1 1 100%;
+  flex: 0 0 100%;
 }
 
 .room-link input {
@@ -168,8 +169,7 @@
     margin-top: 8px;
   }
 
-  .room-link {
-    flex: 0 1 20rem;
-    margin-left: auto;
+  .lobby-room .room-link {
+    margin-top: 8px;
   }
 }

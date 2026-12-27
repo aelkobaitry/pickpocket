@@ -156,7 +156,7 @@ test('a code and a link bring friends in, and a link asks before you leave your 
     await box.fill('aeiou')
     await box.press('Enter')
     await expect(friend.getByText(/^No open room has the code AEIOU\./)).toBeVisible(SOON)
-    await expect(box).toHaveValue('AEIOU')
+    await expect(box).toHaveValue('aeiou')
     await screenshot(friend, testInfo, 'rooms-wrong-code')
     await box.fill(code.toLowerCase())
     await box.press('Enter')

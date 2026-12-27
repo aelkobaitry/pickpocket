@@ -26,6 +26,7 @@ interface Problem {
 
 // The Enter code dialog: the code being tried, if any, and why the last one didn't work.
 interface Entering {
+  typed: string
   trying: string | null
   error: string | null
 }
@@ -51,6 +52,7 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
     ({ why, text }) => {
       if (entering) {
         setEntering({
+          typed: entering.typed,
           trying: null,
           error: why === 'closed' && entering.trying ? noRoomText(entering.trying) : text,
         })
@@ -123,14 +125,14 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
   }
 
   // Asked for first, since the question about a taken nickname names the room.
-  async function enterCode(code: string) {
-    setEntering({ trying: code, error: null })
+  async function enterCode(typed: string, code: string) {
+    setEntering({ typed, trying: code, error: null })
     try {
       const room = await api.room(code)
       await join(room, cleanNickname(nickname))
     } catch (error) {
       const text = isError(error, 'room-not-open') ? noRoomText(code) : joinErrorText(error)
-      setEntering({ trying: null, error: text })
+      setEntering({ typed, trying: null, error: text })
     }
   }
 
@@ -181,7 +183,7 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
               onClick={() => {
                 if (busy || chosenNickname() === null) return
                 setProblem(null)
-                setEntering({ trying: null, error: null })
+                setEntering({ typed: '', trying: null, error: null })
               }}
             >
               Enter code
@@ -230,12 +232,11 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
       {!rules.open && question}
       {entering && !question && (
         <EnterCode
+          typed={entering.typed}
           busy={busy}
           error={entering.error}
-          onEnter={(code) => void enterCode(code)}
-          onChange={() => {
-            if (entering.error) setEntering({ trying: null, error: null })
-          }}
+          onEnter={(code) => void enterCode(entering.typed, code)}
+          onType={(typed) => setEntering({ typed, trying: null, error: null })}
           onClose={() => setEntering(null)}
         />
       )}

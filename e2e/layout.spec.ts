@@ -372,7 +372,24 @@ test('the lobby fits', async ({ page, isMobile }, testInfo) => {
     await page.goto('/previews/lobby')
     await expect(page.getByRole('heading', { name: '4 of 6 are here' })).toBeVisible()
     problems.push(...(await audit(page, size, lobbyChecks(!!isMobile))))
+    // The table takes the space there is, and the foot only its buttons.
+    const foot = await page.locator('.lobby-foot').boundingBox()
+    if (foot!.height > 60) problems.push(`${size.name}: the foot is ${foot!.height}px high`)
     await screenshot(page, testInfo, `layout-lobby-${size.width}x${size.height}`)
+
+    await page.evaluate('navigator.clipboard.writeText = () => Promise.reject(new Error())')
+    await page.getByRole('button', { name: 'Copy link' }).click()
+    await expect(page.getByRole('textbox', { name: 'Link to this room' })).toBeFocused()
+    const { required, ...checks } = lobbyChecks(!!isMobile)
+    const link = '.room-link input'
+    problems.push(
+      ...(await audit(
+        page,
+        { ...size, name: `link ${size.name}` },
+        { ...checks, required: [...required, link], apart: [...checks.apart, link] },
+      )),
+    )
+    await screenshot(page, testInfo, `layout-lobby-link-${size.width}x${size.height}`)
   }
   expect(problems).toEqual([])
 })

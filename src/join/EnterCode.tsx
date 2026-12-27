@@ -3,17 +3,16 @@ import type { FormEvent } from 'react'
 import { Dialog } from '../dialog/Dialog.tsx'
 
 interface EnterCodeProps {
+  typed: string
   busy: boolean
   // Why the last code didn't work.
   error: string | null
   onEnter: (code: string) => void
-  // Typing again, so what was wrong no longer holds.
-  onChange: () => void
+  onType: (typed: string) => void
   onClose: () => void
 }
 
-export function EnterCode({ busy, error, onEnter, onChange, onClose }: EnterCodeProps) {
-  const [code, setCode] = useState('')
+export function EnterCode({ typed, busy, error, onEnter, onType, onClose }: EnterCodeProps) {
   const [empty, setEmpty] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const problem = empty ? 'Type the code first.' : error
@@ -22,6 +21,7 @@ export function EnterCode({ busy, error, onEnter, onChange, onClose }: EnterCode
     event.preventDefault()
     if (busy) return
     input.current?.focus()
+    const code = typed.replace(/[\s-]/g, '').toUpperCase()
     setEmpty(code === '')
     if (code !== '') onEnter(code)
   }
@@ -39,11 +39,10 @@ export function EnterCode({ busy, error, onEnter, onChange, onClose }: EnterCode
         <input
           ref={input}
           className="code-input"
-          value={code}
+          value={typed}
           onChange={(event) => {
-            setCode(event.target.value.toUpperCase().replace(/[\s-]/g, ''))
             setEmpty(false)
-            onChange()
+            onType(event.target.value)
           }}
           readOnly={busy}
           autoComplete="off"

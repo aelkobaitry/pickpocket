@@ -42,19 +42,19 @@ export function RoomLine({ room }: { room: RoomView['room'] }) {
         <button type="button" className="button button-small" onClick={() => void copyLink()}>
           {copy === 'copied' ? 'Link copied' : 'Copy link'}
         </button>
+        {copy === 'refused' && (
+          <p className="room-link">
+            Copy it from here:{' '}
+            <input
+              readOnly
+              autoFocus
+              value={roomLink(code)}
+              aria-label="Link to this room"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          </p>
+        )}
       </div>
-      {copy === 'refused' && (
-        <p className="room-link">
-          Copy it from here:{' '}
-          <input
-            readOnly
-            autoFocus
-            value={roomLink(code)}
-            aria-label="Link to this room"
-            onFocus={(event) => event.currentTarget.select()}
-          />
-        </p>
-      )}
     </header>
   )
 }

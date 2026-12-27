@@ -510,7 +510,7 @@ describe('a code', () => {
         'No open room has the code KTRWN. Check the letters, or the room may have closed.',
       ),
     )
-    expect(t.box).toHaveValue('KTRWN')
+    expect(t.box).toHaveValue('ktrwn')
     expect(t.box).toBeInvalid()
     await t.user.type(t.box, '{Backspace}')
     expect(t.box).toBeValid()
@@ -524,6 +524,22 @@ describe('a code', () => {
     await waitFor(() =>
       expect(t.box).toHaveAccessibleDescription(/^No open room has the code KTRWM/),
     )
+  })
+
+  test('is still there when the room closes while another nickname is asked for', async () => {
+    let closed = false
+    const t = await askCode({
+      ...found(room('Owl', 2)),
+      join: async () =>
+        closed ? json({ error: 'room-not-open' }, 404) : json({ error: 'nickname-taken' }, 409),
+    })
+    await t.user.type(t.box, 'ktrwm{Enter}')
+    const taken = await screen.findByRole('dialog', { name: 'Pick another nickname' })
+    closed = true
+    await t.user.click(within(taken).getByRole('button', { name: 'Join' }))
+    const box = await screen.findByRole('textbox', { name: 'Code' })
+    expect(box).toHaveValue('ktrwm')
+    expect(box).toHaveAccessibleDescription(/^No open room has the code KTRWM/)
   })
 
   test('that can’t be asked about says why, and works again', async () => {

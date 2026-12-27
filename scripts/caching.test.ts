@@ -21,5 +21,5 @@ test('browsers keep built files for good, and nothing else, so a release still r
 })
 
 test('a room’s link opens the game, and nothing else is answered with its page', () => {
-  expect(rewrites).toEqual([{ source: '/r/:code', destination: '/index.html' }])
+  expect(rewrites).toEqual([{ source: '/r/(.*)', destination: '/index.html' }])
 })

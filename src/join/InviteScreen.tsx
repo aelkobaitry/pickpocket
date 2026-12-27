@@ -32,8 +32,10 @@ export function InviteScreen({ code, onSeeRooms }: InviteScreenProps) {
     if (why === 'nickname') {
       setProblem(text)
       input.current?.focus()
-    } else if (why === 'closed') refresh()
-    else setError(text)
+      return
+    }
+    setError(text)
+    if (why === 'closed') refresh()
   })
   const busy = joining !== null
 
@@ -50,10 +52,25 @@ export function InviteScreen({ code, onSeeRooms }: InviteScreenProps) {
     </button>
   )
 
-  if (down) {
+  // Try again goes away once it works, and would leave the focus nowhere.
+  const triedAgain = useRef(false)
+  useEffect(() => {
+    if (room === null || !triedAgain.current) return
+    triedAgain.current = false
+    input.current?.focus()
+  }, [room])
+
+  // Once the invitation shows it stays, so a lost connection doesn't take the box from someone typing.
+  if (down && room === null) {
     return (
       <Frame>
-        <RoomsDown refreshing={refreshing} onRetry={refresh} />
+        <RoomsDown
+          refreshing={refreshing}
+          onRetry={() => {
+            triedAgain.current = true
+            refresh()
+          }}
+        />
         {seeRooms()}
       </Frame>
     )
