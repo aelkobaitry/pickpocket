@@ -20,7 +20,7 @@ describe('serve', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('no-store')
     expect(await res.json()).toEqual({ ok: true })
-    expect(seen).toEqual({ token: 'tok', body: { nickname: 'Ace' }, hidden: false })
+    expect(seen).toMatchObject({ token: 'tok', body: { nickname: 'Ace' }, hidden: false })
   })
 
   it('treats an empty body as {}', async () => {
@@ -29,7 +29,17 @@ describe('serve', () => {
       seen = input
       return { status: 200, body: {} }
     })
-    expect(seen).toEqual({ token: null, body: {}, hidden: false })
+    expect(seen).toMatchObject({ token: null, body: {}, hidden: false })
+  })
+
+  it('passes what the address asks for', async () => {
+    let code: string | null = null
+    const request = new Request('https://example.test/api/x?code=ktrwm')
+    await serve(request, 'GET', async (input) => {
+      code = input.query.get('code')
+      return { status: 200, body: {} }
+    })
+    expect(code).toBe('ktrwm')
   })
 
   it('reads the hidden-tab header', async () => {

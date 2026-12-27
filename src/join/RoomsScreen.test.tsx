@@ -4,7 +4,7 @@ import type { RoomSummary } from '../live/index.js'
 import { RoomProvider } from '../room/RoomProvider'
 import { fakeDeps } from '../test/fakeRoom'
 import { RoomsScreen } from './RoomsScreen'
-import { LIST_POLL_MS } from './useRoomList'
+import { POLL_ROOMS_MS } from './usePolled'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const refused = (code: string, status: number) => async () => json({ error: code }, status)
@@ -104,18 +104,18 @@ describe('keeping the list fresh', () => {
     const t = open({ rooms: listOf([]) })
     await settle()
     expect(t.asked('rooms')).toHaveLength(1)
-    await later(LIST_POLL_MS - 1)
+    await later(POLL_ROOMS_MS - 1)
     expect(t.asked('rooms')).toHaveLength(1)
     await later(1)
     expect(t.asked('rooms')).toHaveLength(2)
 
     show('hidden')
-    await later(10 * LIST_POLL_MS)
+    await later(10 * POLL_ROOMS_MS)
     expect(t.asked('rooms')).toHaveLength(2)
     show('visible')
     await settle()
     expect(t.asked('rooms')).toHaveLength(3)
-    await later(LIST_POLL_MS)
+    await later(POLL_ROOMS_MS)
     expect(t.asked('rooms')).toHaveLength(4)
   })
 
@@ -124,14 +124,14 @@ describe('keeping the list fresh', () => {
     const t = open({ rooms: () => new Promise((resolve) => (answer = resolve)) })
     show('hidden')
     answer(json({ rooms: [], full: false }))
-    await later(10 * LIST_POLL_MS)
+    await later(10 * POLL_ROOMS_MS)
     expect(t.asked('rooms')).toHaveLength(1)
   })
 
   test('opened in a hidden tab, it waits until the page shows', async () => {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     const t = open({ rooms: listOf([]) })
-    await later(10 * LIST_POLL_MS)
+    await later(10 * POLL_ROOMS_MS)
     expect(t.asked('rooms')).toHaveLength(0)
     show('visible')
     await settle()
@@ -144,7 +144,7 @@ describe('keeping the list fresh', () => {
     show('visible')
     await settle()
     expect(t.asked('rooms')).toHaveLength(2)
-    await later(LIST_POLL_MS)
+    await later(POLL_ROOMS_MS)
     expect(t.asked('rooms')).toHaveLength(3)
   })
 
@@ -157,7 +157,7 @@ describe('keeping the list fresh', () => {
     const heron = json({ rooms: [room('Heron', 5)], full: false })
     answers[0](heron.clone())
     await settle()
-    await later(LIST_POLL_MS)
+    await later(POLL_ROOMS_MS)
     fireEvent.click(screen.getByRole('button', { name: /^Join Heron/ }))
     await settle()
     expect(screen.getByText('That room just closed.')).toBeInTheDocument()
@@ -174,7 +174,7 @@ describe('keeping the list fresh', () => {
     const t = open({ rooms: listOf([]) })
     await settle()
     cleanup()
-    await later(10 * LIST_POLL_MS)
+    await later(10 * POLL_ROOMS_MS)
     expect(t.asked('rooms')).toHaveLength(1)
   })
 
@@ -188,13 +188,13 @@ describe('keeping the list fresh', () => {
     })
     await settle()
     up = false
-    await later(LIST_POLL_MS)
+    await later(POLL_ROOMS_MS)
     expect(screen.getByRole('button', { name: /^Join Heron/ })).toBeInTheDocument()
-    await later(LIST_POLL_MS)
+    await later(POLL_ROOMS_MS)
     expect(screen.getByRole('status')).toHaveTextContent('Can’t reach the rooms.')
     expect(screen.queryByRole('button', { name: /^Join Heron/ })).not.toBeInTheDocument()
     up = true
-    await later(LIST_POLL_MS)
+    await later(POLL_ROOMS_MS)
     expect(screen.getByRole('button', { name: /^Join Heron/ })).toBeInTheDocument()
   })
 })
@@ -339,7 +339,8 @@ describe('joining a room', () => {
     })
     const user = userEvent.setup()
     await user.click(await row(/^Join Heron/))
-    expect(await screen.findByText('That room just closed.')).toHaveFocus()
+    const shown = await screen.findByText('That room just closed.')
+    await waitFor(() => expect(shown).toHaveFocus())
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /^Join Heron/ })).not.toBeInTheDocument(),
     )
@@ -350,7 +351,8 @@ describe('joining a room', () => {
     open({ rooms: listOf([room('Heron', 5)]), join: refused('busy', 503) })
     const user = userEvent.setup()
     await user.click(await row(/^Join Heron/))
-    expect(await screen.findByText('The table is busy. Try again in a moment.')).toHaveFocus()
+    const shown = await screen.findByText('The table is busy. Try again in a moment.')
+    await waitFor(() => expect(shown).toHaveFocus())
     expect(await row(/^Join Heron/)).not.toHaveAttribute('aria-disabled')
   })
 })
@@ -373,7 +375,7 @@ describe('a nickname someone in the room already has', () => {
     )
     expect(t.dialog).toHaveAccessibleDescription('Someone in Heron’s room is already called Fox.')
     expect(document.querySelector('main')).toHaveAttribute('inert')
-    expect(t.box).toHaveFocus()
+    await waitFor(() => expect(t.box).toHaveFocus())
     expect(t.box).toHaveValue('Fox')
     await t.user.clear(t.box)
     await t.user.type(t.box, 'Owl{Enter}')
@@ -453,7 +455,8 @@ describe('a nickname someone in the room already has', () => {
     )
     closed = true
     await t.user.type(t.box, '2{Enter}')
-    expect(await screen.findByText('That room just closed.')).toHaveFocus()
+    const shown = await screen.findByText('That room just closed.')
+    await waitFor(() => expect(shown).toHaveFocus())
     expect(t.dialog).not.toBeInTheDocument()
   })
 
@@ -466,5 +469,107 @@ describe('a nickname someone in the room already has', () => {
     await t.user.type(t.box, '2{Enter}')
     expect(await within(t.dialog).findByText(/^The table is busy/)).toBeInTheDocument()
     expect(t.box).toHaveValue('Fox2')
+  })
+})
+
+describe('a code', () => {
+  async function askCode(routes: Routes) {
+    const t = open({ rooms: listOf([room('Heron', 5)]), ...routes })
+    const user = userEvent.setup()
+    const button = screen.getByRole('button', { name: 'Enter code' })
+    await user.click(button)
+    const dialog = screen.getByRole('dialog', { name: 'Enter a code' })
+    return { ...t, user, button, box: within(dialog).getByRole('textbox', { name: 'Code' }) }
+  }
+  const found = (answer: RoomSummary) => ({ 'rooms?code=KTRWM': async () => json(answer) })
+
+  test('opens its room, in any case and with spaces', async () => {
+    const t = await askCode({
+      ...found(room('Owl', 2)),
+      join: async () => json({ token: 'tok', you: { id: 'fox', status: 'seated' }, version: 2 }),
+    })
+    expect(t.box).toHaveFocus()
+    await t.user.type(t.box, 'kt rwm{Enter}')
+    await waitFor(() => expect(t.tokens.get()).toBe('tok'))
+    expect(t.asked('join')).toEqual([{ nickname: 'Fox', code: 'Owl-code' }])
+  })
+
+  test('needs a nickname first', async () => {
+    open({ rooms: listOf([]) }, null)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Enter code' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(nicknameBox()).toHaveFocus()
+    expect(nicknameBox()).toHaveAccessibleDescription('Type a nickname first.')
+  })
+
+  test('that opens no room keeps what was typed', async () => {
+    const t = await askCode({ 'rooms?code=KTRWN': refused('room-not-open', 404) })
+    await t.user.click(screen.getByRole('button', { name: 'Join' }))
+    expect(t.box).toHaveAccessibleDescription('Type the code first.')
+    await t.user.type(t.box, 'ktrwn{Enter}')
+    await waitFor(() =>
+      expect(t.box).toHaveAccessibleDescription(
+        'No open room has the code KTRWN. Check the letters, or the room may have closed.',
+      ),
+    )
+    expect(t.box).toHaveValue('ktrwn')
+    expect(t.box).toBeInvalid()
+    await t.user.type(t.box, '{Backspace}')
+    expect(t.box).toBeValid()
+    await t.user.keyboard('{Escape}')
+    expect(t.button).toHaveFocus()
+  })
+
+  test('of a room that closes at the last moment says the same', async () => {
+    const t = await askCode({ ...found(room('Owl', 2)), join: refused('room-not-open', 404) })
+    await t.user.type(t.box, 'ktrwm{Enter}')
+    await waitFor(() =>
+      expect(t.box).toHaveAccessibleDescription(/^No open room has the code KTRWM/),
+    )
+  })
+
+  test('is still there when the room closes while another nickname is asked for', async () => {
+    let closed = false
+    const t = await askCode({
+      ...found(room('Owl', 2)),
+      join: async () =>
+        closed ? json({ error: 'room-not-open' }, 404) : json({ error: 'nickname-taken' }, 409),
+    })
+    await t.user.type(t.box, 'ktrwm{Enter}')
+    const taken = await screen.findByRole('dialog', { name: 'Pick another nickname' })
+    closed = true
+    await t.user.click(within(taken).getByRole('button', { name: 'Join' }))
+    const box = await screen.findByRole('textbox', { name: 'Code' })
+    expect(box).toHaveValue('ktrwm')
+    expect(box).toHaveAccessibleDescription(/^No open room has the code KTRWM/)
+  })
+
+  test('that can’t be asked about says why, and works again', async () => {
+    const t = await askCode({ 'rooms?code=KTRWM': refused('busy', 503) })
+    await t.user.type(t.box, 'ktrwm{Enter}')
+    await waitFor(() => expect(t.box).toHaveAccessibleDescription(/^The table is busy/))
+    expect(screen.getByRole('button', { name: 'Join' })).not.toHaveAttribute('aria-disabled')
+  })
+
+  test('of a room where the nickname is taken asks for another, naming the room', async () => {
+    const t = await askCode({ ...found(room('Owl', 2)), join: refused('nickname-taken', 409) })
+    await t.user.type(t.box, 'ktrwm{Enter}')
+    const dialog = await screen.findByRole('dialog', { name: 'Pick another nickname' })
+    expect(dialog).toHaveTextContent('Someone in Owl’s room is already called Fox.')
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    await t.user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(t.button).toHaveFocus()
+    await t.user.click(t.button)
+    expect(screen.getByRole('dialog', { name: 'Enter a code' })).toBeInTheDocument()
+  })
+
+  test('still opens a room when there can be no more', async () => {
+    open({ rooms: listOf([room('Heron', 5)], true) })
+    const user = userEvent.setup()
+    await screen.findByText(/^20 rooms are open/)
+    await user.click(screen.getByRole('button', { name: 'Enter code' }))
+    expect(screen.getByRole('dialog', { name: 'Enter a code' })).toBeInTheDocument()
   })
 })

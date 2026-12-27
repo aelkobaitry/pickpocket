@@ -7,6 +7,7 @@ import { useRoom } from '../room/context.ts'
 import { useHowToPlay } from '../rules/useHowToPlay.tsx'
 import { AddKitty } from './AddKitty.tsx'
 import { RemoveKitty } from './RemoveKitty.tsx'
+import { RoomLine } from './RoomLine.tsx'
 import { countsText, describeLobby, startErrorText, youText } from './lobbyText.ts'
 import type { LobbySummary } from './lobbyText.ts'
 import { useKitties } from './useKitties.ts'
@@ -34,6 +35,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
   return (
     <>
       <main className="app-shell stone join-screen lobby lobby-round" inert={rules.open}>
+        <RoomLine room={view.room} />
         <div className="lobby-table">
           <SeatList
             lobby={lobby}

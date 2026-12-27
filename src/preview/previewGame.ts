@@ -590,6 +590,8 @@ export type PreviewSetup =
   | { kind: 'how-to-play' }
   | { kind: 'lobby' }
   | { kind: 'rooms'; list: PreviewRoomList }
+  | { kind: 'invite'; to: RoomSummary | null }
+  | { kind: 'move'; to: RoomSummary }
   | { kind: 'table'; players: number; options: PreviewOptions }
   | { kind: 'over'; variant: PreviewOver }
 
@@ -634,6 +636,12 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'counter') return table(4, { counter: true })
   if (mode === 'marks') return table(6, { marks: true })
   if (mode === 'lobby') return { kind: 'lobby' }
+  if (mode === 'invite') return { kind: 'invite', to: listed('CDFGH', 'Heron', 3) }
+  if (mode === 'invite-watch') {
+    return { kind: 'invite', to: listed('CDFGH', LONGEST, 6, { playing: true }) }
+  }
+  if (mode === 'invite-closed') return { kind: 'invite', to: null }
+  if (mode === 'move') return { kind: 'move', to: listed('CDFGH', 'Heron', 3) }
   if (mode === 'rooms' || mode === 'rooms-empty' || mode === 'rooms-20' || mode === 'rooms-down')
     return { kind: 'rooms', list: mode }
   if (mode === 'pair') return table(4, { pair: true })

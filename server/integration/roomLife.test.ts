@@ -227,6 +227,24 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       expect((await list()).rooms).toEqual([{ ...line, playing: false }])
     })
 
+    it('finds one room by its code, private ones too', async () => {
+      await createAs(db.sql, 'Owl')
+      const fox = await createAs(db.sql, 'Fox')
+      await joinAs(db.sql, 'Cat', fox.code)
+      await db.sql`update rooms set is_public = false where code = ${fox.code}`
+      const find = (code: string) => call(db.sql, 'rooms', null, { code })
+      const found = { code: fox.code, name: 'Fox’s room', host: 'Fox', seats: 2, playing: false }
+      for (const typed of [fox.code, ` ${fox.code.toLowerCase()} `]) {
+        expect(await find(typed)).toEqual({ status: 200, body: found })
+      }
+      const notOpen = { status: 404, body: { error: 'room-not-open' } }
+      for (const wrong of ['', 'AAAAA', fox.code.slice(1), 'main']) {
+        expect(await find(wrong)).toEqual(notOpen)
+      }
+      await quiet(fox.code)
+      expect(await find(fox.code)).toEqual(notOpen)
+    })
+
     it('names the host the room itself names', async () => {
       const fox = await createAs(db.sql, 'Fox')
       const owl = await joinAs(db.sql, 'Owl', fox.code)
