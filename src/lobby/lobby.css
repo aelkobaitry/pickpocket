@@ -178,7 +178,8 @@
   .lobby-room-name,
   .lobby-room-code {
     display: block;
-    flex: 0 1 22rem;
+    /* Short of the seat across from you, which is 152px wide in the middle. */
+    flex: 0 1 min(22rem, 50% - 92px);
   }
 
   .lobby-room-code {
@@ -212,5 +213,12 @@
 
   .lobby-actions > .lobby-about {
     display: none;
+  }
+}
+
+/* In a laptop's short window the two high seats start right under the corners. */
+@media (min-width: 900px) and (min-height: 600px) and (max-height: 679px) {
+  .lobby-round > .lobby-room {
+    top: 16px;
   }
 }
