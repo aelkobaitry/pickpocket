@@ -79,7 +79,8 @@ describe('opening a room’s link', () => {
 
   test('of a room that isn’t open says so, and leads to the list', async () => {
     const t = open({ 'rooms?code=CDFGH': refused('room-not-open', 404) })
-    expect(await screen.findByRole('heading', { name: 'This room isn’t open' })).toHaveFocus()
+    const shown = await screen.findByRole('heading', { name: 'This room isn’t open' })
+    await waitFor(() => expect(shown).toHaveFocus())
     await t.user.click(screen.getByRole('button', { name: 'See public rooms' }))
     expect(await screen.findByRole('heading', { name: 'No public rooms yet' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/')
@@ -131,7 +132,9 @@ describe('opening a room’s link', () => {
     up = true
     await t.user.click(again)
     expect(await screen.findByRole('button', { name: 'Join Heron’s room' })).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Your nickname' })).toHaveFocus()
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Your nickname' })).toHaveFocus(),
+    )
   })
 
   test('asks for a nickname, and for another when it is taken', async () => {
@@ -171,7 +174,7 @@ describe('opening a link while in a room', () => {
     )
     expect(document.querySelector('.behind')).toHaveAttribute('inert')
     const stay = within(dialog).getByRole('button', { name: 'Stay here' })
-    expect(stay).toHaveFocus()
+    await waitFor(() => expect(stay).toHaveFocus())
     await t.user.click(stay)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(document.querySelector('.behind')).not.toHaveAttribute('inert')
@@ -213,7 +216,9 @@ describe('opening a link while in a room', () => {
     })
     await t.user.click(await screen.findByRole('button', { name: 'Leave and join' }))
     const dialog = await screen.findByRole('dialog', { name: 'That room isn’t open' })
-    expect(within(dialog).getByRole('button', { name: 'Stay here' })).toHaveFocus()
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Stay here' })).toHaveFocus(),
+    )
     expect(t.tokens.get()).toBe('old')
   })
 
