@@ -42,6 +42,8 @@ export interface Room {
   isPublic: boolean
   // Hex token hashes of the people its host removed.
   removed: readonly string[]
+  // Who made it, here or not.
+  makerId: string | null
   version: number
   game: GameState | null
   seatNames: Record<string, string> | null
@@ -178,6 +180,7 @@ const NO_ROOM: Room = {
   name: '',
   isPublic: false,
   removed: [],
+  makerId: null,
   version: 0,
   game: null,
   seatNames: null,
@@ -271,6 +274,8 @@ export function removeGuest(d: Draft, id: string): void {
   requireHostBetweenGames(d)
   const guest = d.people.find((p) => p.id === id && p.status === 'seated' && !p.kitty)
   if (!guest?.tokenHash || guest.id === d.meId) throw new ApiError(409, 'not-seated')
+  // Whoever takes over as host while they are away can't put them out of their own room.
+  if (guest.id === d.room.makerId) throw new ApiError(409, 'made-the-room')
   d.room.removed = [...d.room.removed, tokenHex(guest.tokenHash)]
   remove(d, (p) => p.id === id)
 }
@@ -374,6 +379,7 @@ export function roomView(d: Draft, version: number, now: number): RoomView {
         isHost: p.id === host,
         away: p.away || (isRunning(game) && !!game.seats.find((s) => s.id === p.id)?.away),
         ...(p.kitty ? { kitty: true as const } : {}),
+        ...(p.id === d.room.makerId ? { madeRoom: true as const } : {}),
       })),
       hostId: host,
       gameNumber: d.room.gameNumber,

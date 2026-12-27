@@ -15,7 +15,7 @@ The same rules are in the game: press **How to play** on the first screen or in 
 - The host, the player seated longest, presses **Start the game** once at least 2 are seated.
 - If a game is already on, you get a seat in the next one. If all 6 seats are taken, you watch, and get a seat when one frees up.
 - A private room is not in the list; its code or link gets people in. The host can switch it in the lobby.
-- In the lobby the host can remove a player with the × on their seat. They can't rejoin that room.
+- In the lobby the host can remove a player with the × on their seat. They can't rejoin that room. Nobody can remove the person who made the room.
 - The lobby shows the room's code, and **Copy link** gives a link that opens the room.
 - A room closes when its last player leaves. If everyone in it closes the page, it waits 10 minutes in the lobby and 2 minutes during a game.
 

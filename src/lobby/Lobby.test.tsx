@@ -451,6 +451,15 @@ describe('removing a player', () => {
     expect(t.fetchImpl).not.toHaveBeenCalled()
   })
 
+  test('whoever made the room has no ×, when someone else is the host', () => {
+    const t = setup()
+    const [fox, ...others] = seated(3)
+    const people = [{ ...fox, madeRoom: true as const }, ...others]
+    act(() => t.room.push(room(people, 'Owl', { hostId: 'owl' })))
+    expect(screen.queryByRole('button', { name: 'Remove Fox' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove Cat' })).toBeEnabled()
+  })
+
   test('the question goes when they leave by themselves', async () => {
     const t = await ask(seated(3))
     act(() => t.room.push(room(seated(2), 'Fox', { version: 2 })))

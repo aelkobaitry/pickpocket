@@ -21,6 +21,8 @@ export interface PersonView {
   away: boolean
   // A bot the host added in the lobby.
   kitty?: true
+  // The one person no host can remove.
+  madeRoom?: true
 }
 
 export interface RoomView {

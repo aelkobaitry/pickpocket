@@ -206,6 +206,7 @@ async function selectRoom(db: Db, auth: Auth, lock: boolean): Promise<Room> {
     name: row.name as string,
     isPublic: row.is_public as boolean,
     removed: row.removed as string[],
+    makerId: (row.maker as string | null | undefined) ?? null,
     version: Number(row.version),
     game: (row.game as GameState | null) ?? null,
     seatNames: (row.seat_names as Record<string, string> | null) ?? null,

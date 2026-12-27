@@ -76,6 +76,7 @@ export function hostErrorText(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'not-host') return 'Only the host can do that.'
     if (error.code === 'not-seated') return 'That player has already left their seat.'
+    if (error.code === 'made-the-room') return 'They made this room, so they can’t be removed.'
     if (error.code === 'game-running') return 'A game has already started.'
     if (error.status === 503) return 'The table is busy. Try again in a moment.'
     if (error.status <= 500) return 'Something went wrong at the table. Try again.'

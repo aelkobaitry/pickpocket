@@ -209,7 +209,7 @@ function SeatList({ lobby, busy, onRemove }: SeatListProps) {
             {person.id === you.id && <span className="tag">you</span>}
             {person.away && <span className="tag">away</span>}
             {person.kitty && <span className="tag tag-kitty">kitty</span>}
-            {lobby.isHost && person.id !== you.id && (
+            {lobby.isHost && person.id !== you.id && !person.madeRoom && (
               <RemoveButton person={person} disabled={busy} onRemove={onRemove} />
             )}
           </li>

@@ -14,7 +14,7 @@ Changing any of these needs the owner's word.
 6. A room starts public. The host can switch it between public and private, in the lobby only.
 7. A private room is not in the list. Its short code or its link gets you in.
 8. A room has no other settings.
-9. The host can remove someone, in the lobby only.
+9. The host can remove someone, in the lobby only. Nobody can remove the person who made the room, even when someone else has become the host.
 10. A room closes as soon as its last player leaves. Spectators take the seats of players who leave, so a room closes when no real person is left in it. Kitties don't count. If everyone just closes the tab, it closes 10 minutes later in the lobby, so a host has time to send the link, and 2 minutes later once a game has started.
 11. You're in one room at a time. Reopening the game takes you back to your room.
 12. At most 20 rooms are open at once, private ones included. The reason is the free plan's 200 live connections.
@@ -38,6 +38,7 @@ Filled in while designing. They stand unless the owner changes them, so each sho
 - A link opens a screen of its own: a nickname and one Join button.
 - Opening another room's link while you're in a room asks before you leave.
 - Removing a person asks first. A kitty goes at once, as today.
+- Whoever made the room is protected in the seat they made it with. If they leave and join again, they are like anyone else.
 - Only people in seats can be removed. The lobby doesn't list watchers by name.
 - The game screen shows neither the code nor the room's name.
 
@@ -110,7 +111,7 @@ Suggestions, except where marked **must**. The builder may find something better
 
 **Removing `main` in release 3.** The owner wants it done before release 3. The owner accepted the two costs: a game in progress in the old room ends when the release goes live, and going back to 2.2 means putting the old room back first. T-100 therefore owes: tabs left open on 2.2 start afresh (2.2 can't reload itself, so they reach the room list once someone reloads them), the minutes in which code and database switch over leave no lasting errors, and `docs/releases.md` has a written, tested step that restores the old room for a rollback to 2.2. If it breaks something worse than those two costs, stop and ask.
 
-**New columns** on `rooms`, roughly: `code` (unique), `name`, `is_public`, `removed` (token hashes). `created_at` is there already.
+**New columns** on `rooms`, roughly: `code` (unique), `name`, `is_public`, `removed` (token hashes), `maker` (a person id). `created_at` is there already.
 
 **Closing.** Delete the room's row in the same transaction that leaves no real person in it; its people go with it by the foreign key. Tabs still holding a token get `401` and land on the list. Nobody visits a room whose tabs were all closed, so:
 
