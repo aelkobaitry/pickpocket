@@ -126,7 +126,7 @@ export function createApi({
     async move(nickname: string, code: string) {
       const old = token()
       const reply = await enter('join', joinBody(nickname, code))
-      // The seat left behind frees itself 2 minutes later if this never arrives.
+      // The seat left behind frees itself after a while if this never arrives.
       if (old) await request<VersionReply>('leave', 'POST', {}, old).catch(() => {})
       return reply
     },

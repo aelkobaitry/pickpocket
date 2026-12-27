@@ -15,7 +15,7 @@ Changing any of these needs the owner's word.
 7. A private room is not in the list. Its short code or its link gets you in.
 8. A room has no other settings.
 9. The host can remove someone, in the lobby only.
-10. A room closes as soon as its last player leaves. Spectators take the seats of players who leave, so a room closes when no real person is left in it. Kitties don't count. If everyone just closes the tab, it closes 2 minutes later.
+10. A room closes as soon as its last player leaves. Spectators take the seats of players who leave, so a room closes when no real person is left in it. Kitties don't count. If everyone just closes the tab, it closes 10 minutes later in the lobby, so a host has time to send the link, and 2 minutes later once a game has started.
 11. You're in one room at a time. Reopening the game takes you back to your room.
 12. At most 20 rooms are open at once, private ones included. The reason is the free plan's 200 live connections.
 
@@ -114,9 +114,9 @@ Suggestions, except where marked **must**. The builder may find something better
 
 **Closing.** Delete the room's row in the same transaction that leaves no real person in it; its people go with it by the foreign key. Tabs still holding a token get `401` and land on the list. Nobody visits a room whose tabs were all closed, so:
 
-- the list leaves out any room with no real person seen in the last 2 minutes, and so does the count of 20
+- the list leaves out any room with no real person seen in the last 10 minutes, or 2 once a game has started, and so does the count of 20
 - creating a room deletes those rooms first
-- opening such a room by code answers "not open", and a person coming back with their token after 2 minutes finds it closed too
+- opening such a room by code answers "not open", and a person coming back with their token after that finds it closed too
 
 **A running game with no real player left.** Today only a game with a kitty in it is cleared when its people have left or been quiet for 2 minutes (`dropKittyGame`). Decision 10 needs that for every game, with the spectators then seated. `docs/design/server.md` says "Games without kitties are unchanged": update it.
 

@@ -33,7 +33,8 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
   const names = async () => (await list()).rooms.map((r) => r.name)
   const roomExists = async (code: string) =>
     (await db.sql`select 1 from rooms where code = ${code}`).length === 1
-  const quiet = (code: string, ago = '121 seconds') =>
+  // By default for longer than a lobby waits.
+  const quiet = (code: string, ago = '601 seconds') =>
     db.sql`
       update people set last_seen = statement_timestamp() - ${ago}::interval
       where room_id = (select id from rooms where code = ${code})`
@@ -155,7 +156,7 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       expect((await call(db.sql, 'create', null, { nickname: 'Fox' })).status).toBe(409)
 
       await db.sql`
-        update people set last_seen = statement_timestamp() - interval '121 seconds'
+        update people set last_seen = statement_timestamp() - interval '601 seconds'
         where room_id in ('full-0', 'full-7')`
       expect((await list()).full).toBe(false)
       expect((await call(db.sql, 'create', null, { nickname: 'Fox' })).status).toBe(200)
@@ -373,10 +374,10 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       await call(db.sql, 'kitty', owl.token, { add: true })
       await quiet(fox.code)
       await db.sql`
-        update people set last_seen = statement_timestamp() - interval '121 seconds'
+        update people set last_seen = statement_timestamp() - interval '601 seconds'
         where id = ${owl.id}`
       expect(await names()).toEqual([])
-      await quiet(owl.code, '90 seconds')
+      await quiet(owl.code, '9 minutes')
       expect(await names()).toEqual(['Owl’s room'])
     })
   })
@@ -431,14 +432,14 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       }
     })
 
-    it('is over for its people too once nobody was seen for 2 minutes', async () => {
+    it('is over for its people too once nobody was seen for 10 minutes', async () => {
       const fox = await createAs(db.sql, 'Fox')
       const owl = await joinAs(db.sql, 'Owl', fox.code)
-      await quiet(fox.code, '90 seconds')
+      await quiet(fox.code, '9 minutes')
       expect((await call(db.sql, 'heartbeat', fox.token)).status).toBe(200)
       // Fox is back, so the room lives on, without Owl.
       await db.sql`
-        update people set last_seen = statement_timestamp() - interval '121 seconds'
+        update people set last_seen = statement_timestamp() - interval '601 seconds'
         where id = ${owl.id}`
       expect((await viewOf(fox.token)).room.people.map((p) => p.nickname)).toEqual(['Fox'])
 
@@ -447,6 +448,28 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       for (const name of ['view', 'heartbeat', 'tick', 'start', 'leave'] as const) {
         expect(await call(db.sql, name, fox.token)).toEqual(unknown)
       }
+    })
+
+    it('waits in the lobby for a host who is away sending the link, seat and all', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      await quiet(fox.code, '9 minutes')
+      expect(await names()).toEqual(['Fox’s room'])
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      expect((await viewOf(owl.token)).room.hostId).toBe(owl.id)
+      const back = await viewOf(fox.token)
+      expect(back.room.hostId).toBe(fox.id)
+      expect(back.room.people.map((p) => p.nickname)).toEqual(['Fox', 'Owl'])
+    })
+
+    it('waits 2 minutes, not 10, once a game is on', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      await joinAs(db.sql, 'Owl', fox.code)
+      await call(db.sql, 'start', fox.token)
+      await quiet(fox.code, '90 seconds')
+      expect(await names()).toEqual(['Fox’s room'])
+      await quiet(fox.code, '121 seconds')
+      expect(await names()).toEqual([])
+      expect((await call(db.sql, 'view', fox.token)).status).toBe(401)
     })
 
     it('is over with only a kitty, or someone who just left the game, still fresh', async () => {

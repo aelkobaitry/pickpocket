@@ -2,7 +2,7 @@ import type { Sql, TransactionSql } from 'postgres'
 import type { RoomSummary, RoomsReply } from '../src/live/protocol.js'
 import { ApiError } from './errors.js'
 import { KITTY_MARK } from './kitty.js'
-import { MAX_SEATS, hostId } from './room.js'
+import { MAX_SEATS, QUIET_LOBBY, QUIET_PLAYING, hostId } from './room.js'
 import type { Seat } from './room.js'
 import { newRoomCode, newRoomName } from './roomCode.js'
 
@@ -18,15 +18,16 @@ export interface Creator {
   tokenHash: Uint8Array
 }
 
-// A room is open while a person in it was seen in the last 2 minutes. When everyone closed the tab no
-// request comes to close it, so the list and the count leave it out and the next create deletes it.
+// A room is open while it still waits for a person in it. When everyone closed the tab no request comes
+// to close it, so the list and the count leave it out and the next create deletes it.
 function open(db: Sql | TransactionSql) {
-  return db`exists (
+  const seenWithin = (quiet: string) => db`exists (
     select from people p
     where p.room_id = rooms.id
       and substring(p.token_hash from 1 for ${KITTY_MARK.length}::int) <> ${KITTY_MARK}
-      and p.last_seen >= statement_timestamp() - interval '2 minutes'
+      and p.last_seen >= statement_timestamp() - ${quiet}::interval
   )`
+  return db`(${seenWithin(QUIET_PLAYING)} or rooms.game is null and ${seenWithin(QUIET_LOBBY)})`
 }
 
 export async function createRoom(

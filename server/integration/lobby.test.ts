@@ -183,7 +183,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
   })
 
   describe('presence', () => {
-    it('deletes people gone for 2 minutes and moves the host after 20 seconds', async () => {
+    it('deletes people gone for 10 minutes and moves the host after 20 seconds', async () => {
       const host = await joinAs(db.sql, 'host')
       const second = await joinAs(db.sql, 'second')
       await joinAs(db.sql, 'third')
@@ -191,7 +191,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       const gone = await joinAs(db.sql, 'gone')
       expect(await statusOf(gone.id)).toBe('watching')
 
-      await db.sql`update people set last_seen = statement_timestamp() - interval '3 minutes' where id = ${gone.id}`
+      await db.sql`update people set last_seen = statement_timestamp() - interval '11 minutes' where id = ${gone.id}`
       await db.sql`update people set last_seen = statement_timestamp() - interval '30 seconds' where id = ${host.id}`
       const before = await version()
       const view = await call(db.sql, 'view', second.token)
@@ -215,7 +215,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       const people = []
       for (let i = 0; i < 6; i++) people.push(await joinAs(db.sql, `p${i}`))
       const watcher = await joinAs(db.sql, 'watcher')
-      await db.sql`update people set last_seen = statement_timestamp() - interval '3 minutes' where id = ${people[0].id}`
+      await db.sql`update people set last_seen = statement_timestamp() - interval '11 minutes' where id = ${people[0].id}`
       await call(db.sql, 'heartbeat', watcher.token)
       expect(await statusOf(people[0].id)).toBeUndefined()
       expect(await statusOf(watcher.id)).toBe('seated')
