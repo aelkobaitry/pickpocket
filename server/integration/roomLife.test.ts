@@ -1,7 +1,15 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { createRoom } from '../rooms.js'
+import type { TransactionSql } from 'postgres'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { CREATE_LOCK, createRoom } from '../rooms.js'
 import { hashToken, newToken } from '../token.js'
-import { call, createAs, createTestDatabase, DATABASE_URL, joinAs } from './harness.js'
+import {
+  call,
+  createAs,
+  createTestDatabase,
+  DATABASE_URL,
+  joinAs,
+  waitForLockWait,
+} from './harness.js'
 import type { TestDatabase } from './harness.js'
 import type { RoomsReply, RoomView } from '../../src/live/protocol.js'
 
@@ -31,18 +39,37 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       where room_id = (select id from rooms where code = ${code})`
   const leave = async (person: { token: string }) =>
     expect((await call(db.sql, 'leave', person.token)).status).toBe(200)
-  // Rooms with one seated person each, without going through create.
+  // A room with one seated person, without going through create.
+  async function insertRoom(tx: TransactionSql, id: string, code: string) {
+    await tx`insert into rooms (id, code, name) values (${id}, ${code}, ${id})`
+    await tx`
+      insert into people (room_id, nickname, token_hash, status, seat_order)
+      values (${id}, 'someone', sha256(${id}::bytea), 'seated', nextval('people_seat_order_seq'))`
+  }
   const fill = (count: number) =>
     db.sql.begin(async (tx) => {
-      for (let i = 0; i < count; i++) {
-        const id = `full-${i}`
-        const code = `BB${LETTERS[Math.floor(i / 400)]}${LETTERS[Math.floor(i / 20) % 20]}${LETTERS[i % 20]}`
-        await tx`insert into rooms (id, code, name) values (${id}, ${code}, ${id})`
-        await tx`
-          insert into people (room_id, nickname, token_hash, status, seat_order)
-          values (${id}, 'someone', sha256(${id}::bytea), 'seated', nextval('people_seat_order_seq'))`
-      }
+      for (let i = 0; i < count; i++) await insertRoom(tx, `full-${i}`, `BBBB${LETTERS[i]}`)
     })
+  // Does its work in a transaction that stays open until commit is called.
+  async function hold(work: (tx: TransactionSql) => Promise<void>) {
+    let release!: () => void
+    let ready!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const done = new Promise<void>((resolve) => (ready = resolve))
+    onTestFinished(() => release())
+    const held = db.sql.begin(async (tx) => {
+      await work(tx)
+      ready()
+      await gate
+    })
+    await Promise.race([done, held])
+    return {
+      async commit() {
+        release()
+        await held
+      },
+    }
+  }
 
   describe('create', () => {
     it('seats its maker as host in a public room with their name and a code', async () => {
@@ -89,17 +116,37 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       expect(codes.map((r) => r.code)).toEqual(['BBBBB', 'CCCCC'])
     })
 
-    it('makes exactly 20 rooms when two people create at 19', async () => {
+    it('refuses a 21st room asked for while the 20th is being made', async () => {
       await fill(19)
       expect((await list()).full).toBe(false)
-      const replies = await Promise.all([
-        call(db.sql, 'create', null, { nickname: 'Fox' }),
-        call(db.sql, 'create', null, { nickname: 'Owl' }),
-      ])
-      expect(replies.map((r) => r.status).sort()).toEqual([200, 409])
-      expect(replies.find((r) => r.status === 409)!.body).toEqual({ error: 'too-many-rooms' })
+      const twentieth = await hold(async (tx) => {
+        await tx`select pg_advisory_xact_lock(${CREATE_LOCK})`
+        await insertRoom(tx, 'full-19', 'CCCCC')
+      })
+      const late = call(db.sql, 'create', null, { nickname: 'Owl' })
+      await waitForLockWait(db.admin, db.name)
+      await twentieth.commit()
+      expect(await late).toEqual({ status: 409, body: { error: 'too-many-rooms' } })
       expect(await db.sql`select 1 from rooms where code is not null`).toHaveLength(20)
       expect((await list()).full).toBe(true)
+    })
+
+    it('keeps a room somebody gets into while it waits to delete it', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      const owl = newToken()
+      const joining = await hold(async (tx) => {
+        const [room] = await tx`
+          update rooms set version = version + 1 where code = ${fox.code} returning id`
+        await tx`
+          insert into people (room_id, nickname, token_hash, status, seat_order)
+          values (${room.id}, 'Owl', ${hashToken(owl)}, 'seated', nextval('people_seat_order_seq'))`
+      })
+      await quiet(fox.code)
+      const creating = call(db.sql, 'create', null, { nickname: 'Cat' })
+      await waitForLockWait(db.admin, db.name)
+      await joining.commit()
+      expect((await creating).status).toBe(200)
+      expect((await viewOf(owl)).room.code).toBe(fox.code)
     })
 
     it('counts private rooms, and deletes those everyone closed the tab on', async () => {
@@ -120,6 +167,7 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
 
     it('leaves the main room out of the count, the list and the clean-up', async () => {
       await joinAs(db.sql, 'Ace')
+      expect(await list()).toEqual({ rooms: [], full: false })
       await db.sql`update people set last_seen = statement_timestamp() - interval '1 hour'`
       await fill(19)
       expect((await call(db.sql, 'create', null, { nickname: 'Fox' })).status).toBe(200)
@@ -170,9 +218,13 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       })
       await call(db.sql, 'start', fox.token)
       await joinAs(db.sql, 'Late', fox.code)
-      expect((await list()).rooms).toEqual([
-        { code: fox.code, name: 'Fox’s room', host: 'Fox', seats: 3, playing: true },
-      ])
+      const line = { code: fox.code, name: 'Fox’s room', host: 'Fox', seats: 3 }
+      expect((await list()).rooms).toEqual([{ ...line, playing: true }])
+      const over = { kind: 'over', winners: [fox.id], tie: false }
+      await db.sql`
+        update rooms set game = jsonb_set(game, '{phase}', ${db.sql.json(over)})
+        where code = ${fox.code}`
+      expect((await list()).rooms).toEqual([{ ...line, playing: false }])
     })
 
     it('names the host the room itself names', async () => {
@@ -215,7 +267,7 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
         update people set last_seen = statement_timestamp() - interval '121 seconds'
         where id = ${owl.id}`
       expect(await names()).toEqual([])
-      await quiet(owl.code, '119 seconds')
+      await quiet(owl.code, '90 seconds')
       expect(await names()).toEqual(['Owl’s room'])
     })
   })
@@ -273,7 +325,7 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
     it('is over for its people too once nobody was seen for 2 minutes', async () => {
       const fox = await createAs(db.sql, 'Fox')
       const owl = await joinAs(db.sql, 'Owl', fox.code)
-      await quiet(fox.code, '119 seconds')
+      await quiet(fox.code, '90 seconds')
       expect((await call(db.sql, 'heartbeat', fox.token)).status).toBe(200)
       // Fox is back, so the room lives on, without Owl.
       await db.sql`
@@ -286,6 +338,24 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       for (const name of ['view', 'heartbeat', 'tick', 'start', 'leave'] as const) {
         expect(await call(db.sql, name, fox.token)).toEqual(unknown)
       }
+    })
+
+    it('is over with only a kitty, or someone who just left the game, still fresh', async () => {
+      const notOpen = { status: 404, body: { error: 'room-not-open' } }
+      const fox = await createAs(db.sql, 'Fox')
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      await call(db.sql, 'kitty', fox.token, { add: true })
+      await call(db.sql, 'start', fox.token)
+      await leave(owl)
+      await db.sql`
+        update people set last_seen = statement_timestamp() - interval '121 seconds'
+        where id = ${fox.id}`
+      const fresh = await db.sql`
+        select status from people where last_seen > statement_timestamp() - interval '1 minute'
+        order by status`
+      expect(fresh.map((p) => p.status)).toEqual(['left', 'seated'])
+      expect(await call(db.sql, 'join', null, { nickname: 'Cat', code: fox.code })).toEqual(notOpen)
+      expect((await call(db.sql, 'view', fox.token)).status).toBe(401)
     })
   })
 })

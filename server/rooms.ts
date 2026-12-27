@@ -11,7 +11,7 @@ import { newRoomCode, newRoomName } from './roomCode.js'
 export const MAX_ROOMS = 20
 
 // Any number no other advisory lock uses; it makes the people creating rooms take turns.
-const CREATE_LOCK = 7_425_625
+export const CREATE_LOCK = 7_425_625
 
 export interface Creator {
   id: string
@@ -37,6 +37,8 @@ export async function createRoom(
 ): Promise<{ version: number }> {
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(${CREATE_LOCK})`
+    // Two statements: the second sees whoever got in while the first waited for the room.
+    await tx`select from rooms where id <> ${MAIN_ROOM} and not ${open(tx)} for update of rooms`
     await tx`delete from rooms where id <> ${MAIN_ROOM} and not ${open(tx)}`
     const rooms = await tx`select code, name from rooms where id <> ${MAIN_ROOM}`
     if (rooms.length >= MAX_ROOMS) throw new ApiError(409, 'too-many-rooms')

@@ -11,10 +11,13 @@ const ROOMS_MIGRATION = '20261227120000_rooms.sql'
 // Release 3 reaches the live game as code and schema separately, so each must work beside the other.
 describe.skipIf(!DATABASE_URL)('a database from release 2.2', () => {
   let db: TestDatabase
+  // Stays without the migration.
+  let older: TestDatabase
   const ids = [crypto.randomUUID(), crypto.randomUUID()]
   const tokens = ['ace-token', 'fox-token']
 
   beforeAll(async () => {
+    older = await createTestDatabase(ROOMS_MIGRATION)
     db = await createTestDatabase(ROOMS_MIGRATION)
     const game = newGame(ids, [1, 2, 3, 4], Date.now(), parseDeck(DECK_FILE))
     await db.sql`
@@ -31,9 +34,25 @@ describe.skipIf(!DATABASE_URL)('a database from release 2.2', () => {
   }, 30_000)
   afterAll(async () => {
     await db?.drop()
+    await older?.drop()
   })
 
-  it('carries its running game on', async () => {
+  it('serves the new code before the new columns arrive', async () => {
+    await call(older.sql, 'join', null, { nickname: 'Ace' })
+    const fox = (await call(older.sql, 'join', null, { nickname: 'Fox' })).body
+    const view = await call(older.sql, 'view', fox.token)
+    expect(view).toMatchObject({
+      status: 200,
+      body: {
+        room: { id: 'main', code: null, name: null, isPublic: true },
+        you: { id: fox.you.id },
+      },
+    })
+    expect((await call(older.sql, 'view')).status).toBe(200)
+    expect((await call(older.sql, 'leave', fox.token)).status).toBe(200)
+  })
+
+  it('carries its running game on after them', async () => {
     const view = (await call(db.sql, 'view', tokens[0])).body
     expect(view).toMatchObject({
       version: 41,

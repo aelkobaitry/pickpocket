@@ -147,15 +147,16 @@ async function selectRoom(db: Db, auth: Auth, lock: boolean): Promise<Room> {
     : auth.kind === 'joiner' && auth.code !== null
       ? db`code = ${auth.code}`
       : db`id = ${MAIN_ROOM}`
+  // Every column, since the ones rooms got in release 3 are missing until its migration has run.
   const [row] = await db`
-    select id, code, name, is_public, version, game, seat_names, game_number from rooms
+    select * from rooms
     where ${which} ${lock ? db`for update of rooms` : db``}`
   if (!row) throw noRoom(auth)
   return {
     id: row.id as string,
-    code: row.code as string | null,
-    name: row.name as string | null,
-    isPublic: row.is_public as boolean,
+    code: (row.code as string | null | undefined) ?? null,
+    name: (row.name as string | null | undefined) ?? null,
+    isPublic: (row.is_public as boolean | undefined) ?? true,
     version: Number(row.version),
     game: (row.game as GameState | null) ?? null,
     seatNames: (row.seat_names as Record<string, string> | null) ?? null,
