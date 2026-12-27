@@ -425,6 +425,14 @@
     width: min(100%, 15rem);
   }
 
+  /* A narrow side seat fits the word beside only the shortest names, so it goes under them all. */
+  @media (max-width: 767px), (max-height: 599px) {
+    .lobby-round .lobby-seats li[data-side] > .tag-kitty {
+      flex: 0 0 100%;
+      margin-left: 0;
+    }
+  }
+
   /* Over the middle of the kitty's cards, so the seat takes no more room. */
   .lobby-round .kitty-remove {
     position: absolute;

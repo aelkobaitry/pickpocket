@@ -1354,6 +1354,21 @@ describe('game over', () => {
     expect(screen.queryByRole('button', { name: 'Back to lobby' })).not.toBeInTheDocument()
   })
 
+  test('kitties keep their cat at the table and in the finishing order', () => {
+    const t = setup()
+    const people = NAMES.slice(0, 3).map((n) => person(n))
+    people[2] = { ...people[2], kitty: true }
+    act(() => t.room.push(room('Owl', ended('owl'), people)))
+    expect(screen.getByRole('group', { name: 'Cat, 2 cards, Kitty' })).toBeInTheDocument()
+    const rows = within(screen.getByRole('list', { name: 'Finishing order' })).getAllByRole(
+      'listitem',
+    )
+    expect(rows.map((li) => li.textContent)).toEqual(['1st Cat', '2nd Fox', '3rd You'])
+    expect(rows.map((li) => within(li).queryAllByRole('img', { name: 'Kitty' }).length)).toEqual([
+      1, 0, 0,
+    ])
+  })
+
   test('a tie names everyone in it', () => {
     const t = setup()
     const game = ended('fox', {

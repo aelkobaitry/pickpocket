@@ -1,7 +1,8 @@
 import type { PlayerView } from '../game/index.js'
 import type { LobbySummary } from '../lobby/lobbyText.ts'
 import type { RoomView } from '../live/index.js'
-import { listOf, seatList } from './playText.ts'
+import { listOf, namedSeats, seatList } from './playText.ts'
+import type { NamedSeat } from './playText.ts'
 
 type Names = Readonly<Record<string, string>>
 type You = NonNullable<RoomView['you']>
@@ -37,7 +38,7 @@ export function ordinal(n: number): string {
 export interface StandingRow {
   key: string
   place: string
-  names: string
+  seats: NamedSeat[]
   won: boolean
   you: boolean
 }
@@ -70,7 +71,7 @@ export function resultSummary(game: PlayerView, names: Names): ResultSummary | n
     rows: table.map((s) => ({
       key: s.seats.join(' '),
       place: s.seats.length > 1 ? `Tied ${ordinal(s.place)}` : ordinal(s.place),
-      names: list(s.seats),
+      seats: namedSeats(game, names, s.seats),
       won: s.won,
       you: game.you !== null && s.seats.includes(game.you),
     })),

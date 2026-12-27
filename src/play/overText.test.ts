@@ -3,9 +3,11 @@ import { describeLobby } from '../lobby/lobbyText.ts'
 import type { PersonView, RoomView, Status } from '../live/index.js'
 import { fakeGame, fakeView } from '../test/fakeRoom'
 import { nextGameSummary, ordinal, resultSummary, standings } from './overText.ts'
+import type { StandingRow } from './overText.ts'
 
 const names = { fox: 'Fox', owl: 'Owl', cat: 'Cat', elk: 'Elk' }
 const ids = Object.keys(names)
+const namesIn = (row: StandingRow) => row.seats.map((seat) => seat.name).join(', ')
 
 function over(
   you: string | null,
@@ -65,7 +67,7 @@ test('the winner reads that they won, with nothing more about their place', () =
   const result = resultSummary(over('cat', ['cat'], [['owl'], ['elk'], ['fox']]), names)
   expect(result?.headline).toBe('You won the game.')
   expect(result?.yours).toBeNull()
-  expect(result?.rows.map((r) => [r.place, r.names, r.won, r.you])).toEqual([
+  expect(result?.rows.map((r) => [r.place, namesIn(r), r.won, r.you])).toEqual([
     ['1st', 'You', true, true],
     ['2nd', 'Fox', false, false],
     ['3rd', 'Elk', false, false],
@@ -77,17 +79,17 @@ test('someone else reads who won and their own place', () => {
   const result = resultSummary(over('fox', ['cat'], [['owl', 'elk'], ['fox']]), names)
   expect(result?.headline).toBe('Cat won the game.')
   expect(result?.yours).toBe('You finished 2nd.')
-  expect(result?.rows.map((r) => `${r.place} ${r.names}`)).toEqual([
+  expect(result?.rows.map((r) => `${r.place} ${namesIn(r)}`)).toEqual([
     '1st Cat',
     '2nd You',
-    'Tied 3rd Owl and Elk',
+    'Tied 3rd Owl, Elk',
   ])
 })
 
 test('going out together reads as a tie for that place', () => {
   const result = resultSummary(over('elk', ['cat'], [['owl', 'elk'], ['fox']]), names)
   expect(result?.yours).toBe('You tied for 3rd with Owl.')
-  expect(result?.rows.at(-1)?.names).toBe('You and Owl')
+  expect(result?.rows.at(-1)?.seats.map((seat) => seat.name)).toEqual(['You', 'Owl'])
 })
 
 test('a tie for the win names everyone in it', () => {
