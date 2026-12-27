@@ -347,7 +347,8 @@ describe('joining a room', () => {
     })
     const user = userEvent.setup()
     await user.click(await row(/^Join Heron/))
-    expect(await screen.findByText('That room just closed.')).toHaveFocus()
+    const shown = await screen.findByText('That room just closed.')
+    await waitFor(() => expect(shown).toHaveFocus())
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /^Join Heron/ })).not.toBeInTheDocument(),
     )
@@ -358,7 +359,8 @@ describe('joining a room', () => {
     open({ rooms: listOf([room('Heron', 5)]), join: refused('busy', 503) })
     const user = userEvent.setup()
     await user.click(await row(/^Join Heron/))
-    expect(await screen.findByText('The table is busy. Try again in a moment.')).toHaveFocus()
+    const shown = await screen.findByText('The table is busy. Try again in a moment.')
+    await waitFor(() => expect(shown).toHaveFocus())
     expect(await row(/^Join Heron/)).not.toHaveAttribute('aria-disabled')
   })
 })
@@ -381,7 +383,7 @@ describe('a nickname someone in the room already has', () => {
     )
     expect(t.dialog).toHaveAccessibleDescription('Someone in Heron’s room is already called Fox.')
     expect(document.querySelector('main')).toHaveAttribute('inert')
-    expect(t.box).toHaveFocus()
+    await waitFor(() => expect(t.box).toHaveFocus())
     expect(t.box).toHaveValue('Fox')
     await t.user.clear(t.box)
     await t.user.type(t.box, 'Owl{Enter}')
@@ -461,7 +463,8 @@ describe('a nickname someone in the room already has', () => {
     )
     closed = true
     await t.user.type(t.box, '2{Enter}')
-    expect(await screen.findByText('That room just closed.')).toHaveFocus()
+    const shown = await screen.findByText('That room just closed.')
+    await waitFor(() => expect(shown).toHaveFocus())
     expect(t.dialog).not.toBeInTheDocument()
   })
 
