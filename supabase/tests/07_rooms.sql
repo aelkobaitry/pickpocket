@@ -1,4 +1,4 @@
--- Every room but main has a code and a name, and no two have the same code.
+-- Every room has a code and a name, and no two have the same code.
 begin;
 
 create function pg_temp.expect_error(stmt text, expected text, message_like text)
@@ -21,10 +21,8 @@ $$;
 
 do $test$
 begin
-  if not exists (
-    select from public.rooms where id = 'main' and code is null and name is null and is_public
-  ) then
-    raise exception 'the main room must have no code and no name';
+  if exists (select from public.rooms) then
+    raise exception 'the migrations must leave no room';
   end if;
 
   insert into public.rooms (id, code, name) values ('a', 'KTRWM', 'Fox’s room');
@@ -45,16 +43,16 @@ begin
     '23514', '%rooms_name_length%'
   );
   perform pg_temp.expect_error(
-    $$insert into public.rooms (id) values ('b')$$,
-    '23514', '%rooms_created_has_code_and_name%'
+    $$insert into public.rooms (id, name) values ('b', 'Owl’s room')$$,
+    '23502', '%"code"%'
   );
   perform pg_temp.expect_error(
     $$insert into public.rooms (id, code) values ('b', 'KTRWN')$$,
-    '23514', '%rooms_created_has_code_and_name%'
+    '23502', '%"name"%'
   );
   perform pg_temp.expect_error(
-    $$update public.rooms set code = 'KTRWN', name = 'Main' where id = 'main'$$,
-    '23514', '%rooms_created_has_code_and_name%'
+    $$insert into public.rooms (code, name) values ('KTRWN', 'Owl’s room')$$,
+    '23502', '%"id"%'
   );
 end
 $test$;

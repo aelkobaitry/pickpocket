@@ -142,10 +142,7 @@ async function resetRooms(response: ServerResponse): Promise<void> {
   await database.sql.begin(async (sql) => {
     const rooms = await sql`select game from rooms order by created_at, id for update`
     for (const { game } of rooms) if (game) console.log(fingerprint(game as GameState))
-    await sql`delete from rooms where id <> 'main'`
-    await sql`delete from people`
-    // The version only goes up, so a tab still open never ignores the next view.
-    await sql`update rooms set game = null, seat_names = null, version = version + 1 where id = 'main'`
+    await sql`delete from rooms`
   })
   response.writeHead(204, { 'cache-control': 'no-store' }).end()
 }

@@ -12,28 +12,26 @@ import { useRoom } from './room/context.ts'
 import type { RoomDeps } from './room/context.ts'
 import { useOpenedLink } from './room/roomLink.ts'
 
-type You = NonNullable<RoomView['you']>
-
 function Screen() {
   const { view, tokens } = useRoom()
   const token = useSyncExternalStore(tokens.listen, tokens.get)
   const { code, settle } = useOpenedLink()
-  const arrived = code !== null && !!view?.you && view.room.code === code
+  const arrived = code !== null && view?.room.code === code
   useEffect(() => {
     if (arrived) settle()
   }, [arrived, settle])
 
   // Nothing is asked until the server has said what is there: your own room matters more.
-  const other = useRoomByCode(view?.you && !arrived ? code : null)
+  const other = useRoomByCode(view && !arrived ? code : null)
   const asked = other.answer
 
   if (!token) return code ? <InviteScreen code={code} onSeeRooms={settle} /> : <RoomsScreen />
   // A saved token: the next view says whose it is, or a 401 clears it and the room list returns.
-  if (!view?.you) return <FindingSeat />
+  if (!view) return <FindingSeat />
   return (
     <>
       <div className="behind" inert={asked !== null}>
-        <InRoom view={view} you={view.you} />
+        <InRoom view={view} />
       </div>
       {asked && (
         <MoveQuestion
@@ -48,14 +46,14 @@ function Screen() {
   )
 }
 
-function InRoom({ view, you }: { view: RoomView; you: You }) {
+function InRoom({ view }: { view: RoomView }) {
   // A finished game stays on the table with its result while one of its players is still here.
   // A fresh screen each game and each room, so nothing marked in one carries into the next.
   if (view.game && (view.game.phase.kind !== 'over' || anyPlayerStayed(view, view.game))) {
     const key = `${view.room.id} ${view.room.gameNumber}`
-    return <TableScreen key={key} view={view} you={you} game={view.game} />
+    return <TableScreen key={key} view={view} you={view.you} game={view.game} />
   }
-  return <Lobby key={view.room.id} view={view} you={you} />
+  return <Lobby key={view.room.id} view={view} you={view.you} />
 }
 
 // The server clears a finished game in the save that removes its last player; this covers an older server.

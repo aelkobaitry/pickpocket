@@ -101,7 +101,8 @@ export async function host(sql: Sql, input: ApiInput): Promise<ApiResult> {
 }
 
 export async function view(sql: Sql, input: ApiInput): Promise<ApiResult> {
-  const result = await readOrLock(sql, { ...optional(input), hidden: input.hidden })
+  if (input.token === null) throw oldPage()
+  const result = await readOrLock(sql, { ...required(input), hidden: input.hidden })
   return ok(roomView(result.draft, result.version, result.now))
 }
 
@@ -118,17 +119,13 @@ export async function action(sql: Sql, input: ApiInput): Promise<ApiResult> {
 }
 
 export async function tick(sql: Sql, input: ApiInput): Promise<ApiResult> {
-  const result = await checkIn(sql, { ...optional(input), hidden: input.hidden })
+  const result = await checkIn(sql, { ...required(input), hidden: input.hidden })
   return ok({ version: result.version })
 }
 
 // Writes never pass on the hidden flag: an action, leave or start is the player at the table.
 function required(input: ApiInput) {
   return { kind: 'required', token: input.token } as const
-}
-
-function optional(input: ApiInput) {
-  return { kind: 'optional', token: input.token } as const
 }
 
 function ok(body: unknown): ApiResult {
@@ -150,10 +147,15 @@ function removedTokens(input: ApiInput): Uint8Array[] {
   return removed.filter((t): t is string => typeof t === 'string').map(hashToken)
 }
 
-// Null without one: a page from before rooms had codes joins the main room.
-function roomCode(input: ApiInput): string | null {
-  if (input.body.code === undefined) return null
+function roomCode(input: ApiInput): string {
+  if (input.body.code === undefined) throw oldPage()
   return openCode(input.body.code)
+}
+
+// A tab still open on release 2.2, which joins the one room there was and looks at it before that. It
+// says it can't reach the table, until someone reloads it.
+function oldPage(): ApiError {
+  return new ApiError(410, 'old-page')
 }
 
 function openCode(raw: unknown): string {

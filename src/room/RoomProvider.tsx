@@ -22,7 +22,7 @@ export function RoomProvider({ connect = connectBrowser, children }: RoomProvide
     return () => room.stop()
   }, [room, token])
 
-  const nickname = state.view?.you?.nickname
+  const nickname = state.view?.you.nickname
   useEffect(() => {
     if (nickname) tokens.setNickname(nickname)
   }, [nickname, tokens])

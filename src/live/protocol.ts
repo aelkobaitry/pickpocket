@@ -29,16 +29,15 @@ export interface RoomView {
   room: {
     // Names the room's live channel; no use for getting in.
     id: string
-    // Both null in the main room only.
-    code: string | null
-    name: string | null
+    code: string
+    name: string
     isPublic: boolean
     people: PersonView[]
     hostId: string | null
     gameNumber: number
     seatNames: Record<string, string> | null
   }
-  you: { id: string; nickname: string; status: Status } | null
+  you: { id: string; nickname: string; status: Status }
   game: PlayerView | null
 }
 

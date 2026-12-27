@@ -1,6 +1,5 @@
 import type { Sql, TransactionSql } from 'postgres'
 import type { RoomSummary, RoomsReply } from '../src/live/protocol.js'
-import { MAIN_ROOM } from './cycle.js'
 import { ApiError } from './errors.js'
 import { KITTY_MARK } from './kitty.js'
 import { MAX_SEATS, hostId } from './room.js'
@@ -39,9 +38,9 @@ export async function createRoom(
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(${CREATE_LOCK})`
     // Two statements: the second sees whoever got in while the first waited for the room.
-    await tx`select from rooms where id <> ${MAIN_ROOM} and not ${open(tx)} for update of rooms`
-    await tx`delete from rooms where id <> ${MAIN_ROOM} and not ${open(tx)}`
-    const rooms = await tx`select code, name from rooms where id <> ${MAIN_ROOM}`
+    await tx`select from rooms where not ${open(tx)} for update of rooms`
+    await tx`delete from rooms where not ${open(tx)}`
+    const rooms = await tx`select code, name from rooms`
     if (rooms.length >= MAX_ROOMS) throw new ApiError(409, 'too-many-rooms')
     const id = crypto.randomUUID()
     const code = newRoomCode(new Set(rooms.map((r) => r.code as string)), pick)
@@ -88,7 +87,7 @@ async function openRooms(sql: Sql, code: string | null) {
       rooms: await tx`
         select id, code, name, is_public, coalesce(game #>> '{phase,kind}', 'over') <> 'over' as playing
         from rooms
-        where id <> ${MAIN_ROOM} and ${open(tx)} ${code === null ? tx`` : tx`and code = ${code}`}
+        where ${open(tx)} ${code === null ? tx`` : tx`and code = ${code}`}
         order by created_at, id`,
       seated: await tx<(Seat & { roomId: string; nickname: string })[]>`
         select room_id as "roomId", id, nickname, status, seat_order::int as "seatOrder",

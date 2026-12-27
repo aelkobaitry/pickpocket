@@ -21,8 +21,9 @@ begin
 end
 $$;
 
+insert into public.rooms (id, code, name) values ('test', 'KTRWM', 'Fox’s room');
 insert into public.people (room_id, nickname, token_hash, status)
-values ('main', 'Someone', sha256('api-roles'::bytea), 'waiting');
+values ('test', 'Someone', sha256('api-roles'::bytea), 'waiting');
 
 do $$
 declare
@@ -37,7 +38,7 @@ begin
       'delete from public.rooms',
       'select * from public.people',
       $s$insert into public.people (room_id, nickname, token_hash, status)
-         values ('main', 'Intruder', sha256('intruder'::bytea), 'watching')$s$,
+         values ('test', 'Intruder', sha256('intruder'::bytea), 'watching')$s$,
       'update public.people set nickname = ''Changed''',
       'delete from public.people',
       'select nextval(''public.people_seat_order_seq'')'

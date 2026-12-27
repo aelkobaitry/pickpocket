@@ -48,7 +48,7 @@ const check = (conclusion: string | null, started_at: string) => ({
 const page = (sha: string) => `<meta name="commit" content="${sha}">`
 function serve(sha: string) {
   answer('page.html', page(sha))
-  answer('view.json', '{}')
+  answer('rooms.json', '{}')
 }
 
 function executable(name: string, body: string) {
@@ -104,7 +104,7 @@ jq -r "$query" "$STUB/$file"`,
   )
   executable(
     'curl',
-    'case "$*" in */api/view) cat "$STUB/view.json" ;; *) cat "$STUB/page.html" ;; esac',
+    'case "$*" in */api/rooms) cat "$STUB/rooms.json" ;; *) cat "$STUB/page.html" ;; esac',
   )
   executable('sleep', 'true')
 

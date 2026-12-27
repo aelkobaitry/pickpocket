@@ -26,7 +26,7 @@ Publishing the release is the whole step, and only the owner does it. An agent g
 1. It refuses a tag not named as above, a commit on neither `main` nor a `hotfix/` branch, and one that doesn't contain what is live now.
 2. It waits for the commit's CI, up to 75 minutes, and refuses it unless every job passed.
 3. It moves `production` forward to that commit, never by force. Vercel and Supabase deploy from there.
-4. It waits until the live site serves that commit and `/api/view` answers, then until the live Supabase project reports success.
+4. It waits until the live site serves that commit and `/api/rooms` answers, then until the live Supabase project reports success.
 5. It marks the release as the latest one.
 
 **If any of that fails, the release is marked as a pre-release**, so the one GitHub calls "Latest" is always the last that went live in full. The failed run, under **Actions**, says why in its summary and says whether the live game changed: up to step 3 it hasn't. What to do next depends on that:
@@ -44,6 +44,16 @@ Vercel and Supabase start on the move at the same time and neither waits for the
 ## Undoing a release
 
 This takes seconds, so it comes before finding the cause. On the owner's word, untick any card that came with the release, then roll the live game back in Vercel (**Instant Rollback**; the Hobby plan reaches only the deployment just before). Then fix or revert the change on `main` and release that. After a rollback Vercel puts no new deployment live by itself, so the next release's run ends with "doesn't show it": promote its deployment by hand in Vercel, which switches that back on, then re-run it. Its migrations apply when `production` moves, before that. A rollback doesn't undo a migration, and the older code clears a game saved under newer rules by itself.
+
+**From release 3 back to 2.2, put the old room back too.** Release 2.2 knows only one room, and release 3 took it out. Without it the game answers everyone with an error. In the live project's SQL Editor in Supabase, run this just before the rollback and once more right after it, since release 3 clears away a room with nobody in it whenever someone creates one:
+
+```sql
+insert into public.rooms (id, code, name, is_public)
+values ('main', 'MMMMM', 'The old room', false)
+on conflict (id) do nothing;
+```
+
+Running it twice does no harm, and `server/integration/upgrade.test.ts` runs it as it stands here. Everyone then starts afresh in the one room, and games in the rooms of release 3 are lost. Tabs still open on release 3 have to be reloaded. Going forward again needs nothing: release 3 treats the old room like any private one.
 
 ## An urgent fix
 

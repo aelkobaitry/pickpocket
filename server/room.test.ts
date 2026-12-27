@@ -679,7 +679,7 @@ describe('roomView', () => {
     const late = person('late', 'seated')
     const early = person('early', 'seated')
     const people = [person('w', 'watching'), early, late, person('x', 'waiting')]
-    const view = roomView(draftOf(room(), people, null), 8, NOW)
+    const view = roomView(draftOf(room(), people, 'w'), 8, NOW)
     expect(view.room.people.map((p) => p.id)).toEqual(['late', 'early', 'w', 'x'])
   })
 })
@@ -787,6 +787,5 @@ describe('roomView', () => {
     const view = roomView(draftOf(room(game), people, 'w'), 7, NOW)
     expect(view.game!.you).toBeNull()
     expect(view.game!.hand).toBeNull()
-    expect(roomView(draftOf(room(), people, null), 7, NOW)).toMatchObject({ you: null, game: null })
   })
 })

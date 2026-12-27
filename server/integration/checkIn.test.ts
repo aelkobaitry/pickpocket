@@ -42,7 +42,7 @@ describe.skipIf(!DATABASE_URL)('check-ins against Postgres', () => {
     db.sql`
       update people set last_seen = statement_timestamp() - ${ago}::interval where id = ${id}`
   // What the call answered, and whether a game came back from the database for it.
-  async function checkIn(name: 'heartbeat' | 'tick', token: string | null, hidden = false) {
+  async function checkIn(name: 'heartbeat' | 'tick', token: string, hidden = false) {
     gamesRead = 0
     const reply = await call(watched, name, token, {}, hidden)
     expect(reply.status).toBe(200)
@@ -63,7 +63,6 @@ describe.skipIf(!DATABASE_URL)('check-ins against Postgres', () => {
     for (const name of ['heartbeat', 'tick'] as const) {
       expect(await checkIn(name, ace.token)).toEqual({ version: view.version, readGame: false })
     }
-    expect(await checkIn('tick', null)).toMatchObject({ readGame: false })
     const people = (await viewOf(fox.token)).room.people
     expect(people.find((p) => p.id === ace.id)!.away).toBe(false)
   })

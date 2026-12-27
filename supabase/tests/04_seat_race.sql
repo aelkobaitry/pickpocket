@@ -58,15 +58,16 @@ begin
 end
 $test$;
 
+insert into public.rooms (id, code, name) values ('test', 'KTRWM', 'Fox’s room');
 insert into public.people (room_id, nickname, token_hash, status, seat_order)
-select 'main', 'Race' || i, sha256(convert_to('race' || i, 'UTF8')), 'seated',
+select 'test', 'Race' || i, sha256(convert_to('race' || i, 'UTF8')), 'seated',
   nextval('public.people_seat_order_seq')
 from generate_series(1, 5) as i;
 
 -- Promotion from the waiting list is the path the server takes between games.
 insert into public.people (room_id, nickname, token_hash, status)
-values ('main', 'LateA', sha256('late-a'::bytea), 'waiting'),
-  ('main', 'LateB', sha256('late-b'::bytea), 'waiting');
+values ('test', 'LateA', sha256('late-a'::bytea), 'waiting'),
+  ('test', 'LateB', sha256('late-b'::bytea), 'waiting');
 
 call seat_race_test.race(
   $$update public.people set status = 'seated', seat_order = nextval('public.people_seat_order_seq')
@@ -79,12 +80,12 @@ delete from public.people where nickname in ('LateA', 'LateB');
 
 call seat_race_test.race(
   $$insert into public.people (room_id, nickname, token_hash, status, seat_order)
-    values ('main', 'LateA', sha256('late-a'::bytea), 'seated', nextval('public.people_seat_order_seq'))$$,
+    values ('test', 'LateA', sha256('late-a'::bytea), 'seated', nextval('public.people_seat_order_seq'))$$,
   $$insert into public.people (room_id, nickname, token_hash, status, seat_order)
-    values ('main', 'LateB', sha256('late-b'::bytea), 'seated', nextval('public.people_seat_order_seq'))$$
+    values ('test', 'LateB', sha256('late-b'::bytea), 'seated', nextval('public.people_seat_order_seq'))$$
 );
 
-delete from public.people;
+delete from public.rooms;
 drop procedure seat_race_test.race;
 drop extension dblink;
 drop schema seat_race_test;

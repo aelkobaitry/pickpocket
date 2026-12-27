@@ -76,7 +76,7 @@ move() {
 site_has_it() {
   local page
   page=$(curl -fsS --max-time 20 "$site/") && [[ "$page" == *"content=\"$sha\""* ]] &&
-    curl -fsS --max-time 20 -o /dev/null "$site/api/view"
+    curl -fsS --max-time 20 -o /dev/null "$site/api/rooms"
 }
 
 # Both Supabase projects report as "Supabase Preview" on the same commit, and the test one did so when

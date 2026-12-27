@@ -1,5 +1,7 @@
 begin;
 
+insert into public.rooms (id, code, name) values ('test', 'KTRWM', 'Fox’s room');
+
 create function pg_temp.expect_error(stmt text, expected text, message_like text default '%')
 returns void
 language plpgsql
@@ -24,7 +26,7 @@ language sql
 as $$
   insert into public.people (room_id, nickname, token_hash, status, seat_order)
   values (
-    'main',
+    'test',
     nickname,
     sha256(convert_to(nickname || clock_timestamp()::text || random()::text, 'UTF8')),
     status,
@@ -56,17 +58,17 @@ begin
   -- Tokens: a 32-byte hash, unique, and absent only for someone who left mid-game.
   perform pg_temp.expect_error(
     $$insert into public.people (room_id, nickname, token_hash, status)
-      values ('main', 'Short', '\x00'::bytea, 'waiting')$$,
+      values ('test', 'Short', '\x00'::bytea, 'waiting')$$,
     '23514', '%people_token_hash_length%'
   );
   perform pg_temp.expect_error(
     $$insert into public.people (room_id, nickname, token_hash, status)
-      select 'main', 'Copy', token_hash, 'waiting' from public.people where nickname = 'Alice'$$,
+      select 'test', 'Copy', token_hash, 'waiting' from public.people where nickname = 'Alice'$$,
     '23505', '%people_token_hash_key%'
   );
   perform pg_temp.expect_error(
     $$insert into public.people (room_id, nickname, token_hash, status)
-      values ('main', 'NoToken', null, 'waiting')$$,
+      values ('test', 'NoToken', null, 'waiting')$$,
     '23514', '%people_left_has_no_token%'
   );
   perform pg_temp.expect_error(
