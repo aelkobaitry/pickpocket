@@ -156,6 +156,7 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
     version: 1,
     serverNow: PREVIEW_NOW,
     room: {
+      id: 'main',
       people: people.map((p) => ({ ...p, isHost: p.id === hostId, away: false })),
       hostId,
       gameNumber: 3,
@@ -296,7 +297,7 @@ function previewRoom(nicknames: string[], me: string | null, kitties: string[] =
   const view: RoomView = {
     version: 1,
     serverNow: PREVIEW_NOW,
-    room: { people, hostId: 'p1', gameNumber: 0, seatNames: null },
+    room: { id: 'main', people, hostId: 'p1', gameNumber: 0, seatNames: null },
     you: you ? { id: you.id, nickname: you.nickname, status: you.status } : null,
     game: null,
   }

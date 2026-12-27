@@ -39,25 +39,23 @@ describe('broadcastConfig', () => {
 })
 
 describe('postVersion', () => {
-  test('posts only the version to the public room channel', async () => {
+  test("posts only the version, to the room's own channel", async () => {
     const fetchImpl = fakeFetch(new Response(null, { status: 202 }))
-    await postVersion(42, config, fetchImpl)
+    await postVersion('r1', 42, config, fetchImpl)
     expect(fetchImpl).toHaveBeenCalledOnce()
     const [url, init] = fetchImpl.mock.calls[0]
     expect(url).toBe('https://example.supabase.co/realtime/v1/api/broadcast')
     expect(init?.method).toBe('POST')
     expect(init?.headers).toEqual({ apikey: 'sb_secret_test', 'content-type': 'application/json' })
     expect(JSON.parse(init?.body as string)).toEqual({
-      messages: [
-        { topic: 'room:main', event: 'version', payload: { version: 42 }, private: false },
-      ],
+      messages: [{ topic: 'room:r1', event: 'version', payload: { version: 42 }, private: false }],
     })
     expect(init?.signal).toBeInstanceOf(AbortSignal)
   })
 
   test('throws on an error status', async () => {
     await expect(
-      postVersion(1, config, fakeFetch(new Response('no', { status: 401 }))),
+      postVersion('r1', 1, config, fakeFetch(new Response('no', { status: 401 }))),
     ).rejects.toThrow('broadcast answered 401')
   })
 
@@ -68,7 +66,7 @@ describe('postVersion', () => {
           init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
         }),
     )
-    await expect(postVersion(1, config, hanging, 20)).rejects.toThrow()
+    await expect(postVersion('r1', 1, config, hanging, 20)).rejects.toThrow()
   })
 })
 
@@ -76,20 +74,20 @@ describe('broadcastVersion', () => {
   test('logs a failure without the key and never throws', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const failing = fakeFetch(new TypeError('fetch failed'))
-    await expect(broadcastVersion(7, config, failing)).resolves.toBeUndefined()
+    await expect(broadcastVersion('r1', 7, config, failing)).resolves.toBeUndefined()
     expect(log).toHaveBeenCalledOnce()
     expect(JSON.stringify(log.mock.calls)).not.toContain(config.key)
   })
 
   test('logs an error status', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    await broadcastVersion(7, config, fakeFetch(new Response(null, { status: 500 })))
+    await broadcastVersion('r1', 7, config, fakeFetch(new Response(null, { status: 500 })))
     expect(log.mock.calls[0].join(' ')).toContain('500')
   })
 
   test('does nothing without a config', async () => {
     const fetchImpl = fakeFetch(new Response(null, { status: 202 }))
-    await broadcastVersion(7, null, fetchImpl)
+    await broadcastVersion('r1', 7, null, fetchImpl)
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 })

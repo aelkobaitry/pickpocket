@@ -1,4 +1,5 @@
-export const BROADCAST_TOPIC = 'room:main'
+import { roomTopic } from '../src/live/protocol.js'
+
 export const BROADCAST_EVENT = 'version'
 export const BROADCAST_TIMEOUT_MS = 1500
 
@@ -17,6 +18,7 @@ export function broadcastConfig(env: Env = process.env): BroadcastConfig | null 
 }
 
 export async function postVersion(
+  roomId: string,
   version: number,
   config: BroadcastConfig,
   fetchImpl: typeof fetch = fetch,
@@ -28,7 +30,7 @@ export async function postVersion(
     headers: { apikey: config.key, 'content-type': 'application/json' },
     body: JSON.stringify({
       messages: [
-        { topic: BROADCAST_TOPIC, event: BROADCAST_EVENT, payload: { version }, private: false },
+        { topic: roomTopic(roomId), event: BROADCAST_EVENT, payload: { version }, private: false },
       ],
     }),
     signal: AbortSignal.timeout(timeoutMs),
@@ -40,6 +42,7 @@ let warnedUnset = false
 
 // Never throws: browsers fall back to polling, so a lost broadcast only slows them down.
 export async function broadcastVersion(
+  roomId: string,
   version: number,
   config: BroadcastConfig | null = broadcastConfig(),
   fetchImpl: typeof fetch = fetch,
@@ -53,7 +56,7 @@ export async function broadcastVersion(
     return
   }
   try {
-    await postVersion(version, config, fetchImpl)
+    await postVersion(roomId, version, config, fetchImpl)
   } catch (error) {
     console.error('broadcast failed', describe(error))
   }

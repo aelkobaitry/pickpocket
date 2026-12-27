@@ -40,6 +40,7 @@ function person(id: string, status: Status, extra: Partial<Person> = {}): Person
 
 function room(game: GameState | null = null): Room {
   return {
+    id: 'main',
     version: 7,
     game,
     seatNames: game ? Object.fromEntries(game.seats.map((s) => [s.id, s.id])) : null,

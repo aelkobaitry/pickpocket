@@ -28,6 +28,7 @@ export interface Person {
 }
 
 export interface Room {
+  id: string
   version: number
   game: GameState | null
   seatNames: Record<string, string> | null
@@ -274,6 +275,7 @@ export function roomView(d: Draft, version: number, now: number): RoomView {
     version,
     serverNow: now,
     room: {
+      id: d.room.id,
       people: [...players, ...others].map((p) => ({
         id: p.id,
         nickname: p.nickname,

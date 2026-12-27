@@ -1,6 +1,6 @@
 import type { Subscribe } from './liveRoom.js'
+import { roomTopic } from './protocol.js'
 
-export const ROOM_TOPIC = 'room:main'
 export const VERSION_EVENT = 'version'
 
 type Env = Record<string, unknown>
@@ -19,7 +19,7 @@ export function supabaseSubscribe(env: Env = import.meta.env): Subscribe | null 
   const url = text(env.VITE_SUPABASE_URL)
   const key = text(env.VITE_SUPABASE_PUBLISHABLE_KEY) ?? text(env.VITE_SUPABASE_ANON_KEY)
   if (!url || !key) return null
-  return ({ onVersion, onStatus }) => {
+  return (roomId, { onVersion, onStatus }) => {
     // removeChannel is async, so the old channel's CLOSED can arrive after a restart.
     let active = true
     let leave = () => {}
@@ -31,9 +31,9 @@ export function supabaseSubscribe(env: Env = import.meta.env): Subscribe | null 
           params: { apikey: key },
           accessToken: async () => key,
         })
-        // No private config: room:main is a public channel that needs no signed-in user.
+        // No private config: a room's channel is public and needs no signed-in user.
         const channel = client
-          .channel(ROOM_TOPIC)
+          .channel(roomTopic(roomId))
           .on('broadcast', { event: VERSION_EVENT }, (message) => {
             if (active) onVersion(message.payload)
           })

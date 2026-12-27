@@ -14,6 +14,7 @@ export const HIDDEN_PAUSE_MS = 30_000
 export interface LiveView {
   version: number
   serverNow: number
+  room: { id: string }
   game: { phase: PhaseView } | null
 }
 
@@ -27,7 +28,7 @@ export interface ChannelHandlers {
   onStatus(status: Exclude<ChannelStatus, 'off' | 'connecting'>): void
 }
 
-export type Subscribe = (handlers: ChannelHandlers) => () => void
+export type Subscribe = (roomId: string, handlers: ChannelHandlers) => () => void
 
 export interface Timers {
   setTimeout(callback: () => void, ms: number): unknown
@@ -146,6 +147,8 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
   let lastFetchAt = -Infinity
   let debounceAt = Infinity
   let tickDeadline: number | null = null
+  // The room whose channel is open, and how to leave it.
+  let followed: { id: string; leave: () => void } | null = null
   let cleanups: (() => void)[] = []
 
   const shown = () => state.view?.version ?? -Infinity
@@ -197,12 +200,14 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
       .fetchView()
       .then((view) => {
         if (!current(gen)) return
-        if (view.version < shown()) {
+        // Each room counts its own versions, so only two views of one room compare.
+        if (view.room.id === state.view?.room.id && view.version < shown()) {
           if (state.error !== null) emit({ error: null })
           return
         }
         offset = view.serverNow - (sentAt + now()) / 2
         emit({ view, error: null })
+        follow(view.room.id, gen)
         scheduleTick()
       })
       .catch((error: unknown) => {
@@ -215,6 +220,32 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
         if (!paused) poll.set(pollDelay(), load)
         want(wantedDuringFetch, !replyWantedDuringFetch)
       })
+  }
+
+  function follow(id: string, gen: number): void {
+    if (!options.subscribe || followed?.id === id) return
+    followed?.leave()
+    const mine = { id, leave: () => {} }
+    followed = mine
+    emit({ channel: 'connecting' })
+    const live = () => current(gen) && followed === mine
+    mine.leave = options.subscribe(id, {
+      onVersion: (payload) => {
+        const version = (payload as { version?: unknown } | null)?.version
+        if (live() && typeof version === 'number' && Number.isFinite(version)) want(version, true)
+      },
+      onStatus: (status) => {
+        if (!live()) return
+        const was = state.channel
+        emit({ channel: status })
+        // Broadcasts sent while the channel was down are lost.
+        if (status === 'SUBSCRIBED') want()
+        // The poll set while subscribed is the slow one, too slow for an open countdown.
+        else if (was === 'SUBSCRIBED' && pollDelay() === WINDOW_POLL_MS) {
+          if (!fetching && !paused) poll.set(pollDelay(), load)
+        }
+      },
+    })
   }
 
   function noteVersion(version: number): void {
@@ -287,31 +318,8 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
     start() {
       if (running) return
       running = true
-      const gen = ++generation
-      if (options.subscribe) {
-        emit({ channel: 'connecting' })
-        cleanups.push(
-          options.subscribe({
-            onVersion: (payload) => {
-              const version = (payload as { version?: unknown } | null)?.version
-              if (current(gen) && typeof version === 'number' && Number.isFinite(version)) {
-                want(version, true)
-              }
-            },
-            onStatus: (status) => {
-              if (!current(gen)) return
-              const was = state.channel
-              emit({ channel: status })
-              // Broadcasts sent while the channel was down are lost.
-              if (status === 'SUBSCRIBED') want()
-              // The poll set while subscribed is the slow one, too slow for an open countdown.
-              else if (was === 'SUBSCRIBED' && pollDelay() === WINDOW_POLL_MS) {
-                if (!fetching && !paused) poll.set(pollDelay(), load)
-              }
-            },
-          }),
-        )
-      }
+      generation++
+      if (options.subscribe) emit({ channel: 'connecting' })
       if (visibility) {
         cleanups.push(visibility.onChange(onVisibility))
         if (visibility.hidden()) onVisibility()
@@ -327,6 +335,8 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
       for (const timer of [debounce, poll, beat, tickTimer, hideTimer]) timer.clear()
       for (const cleanup of cleanups) cleanup()
       cleanups = []
+      followed?.leave()
+      followed = null
       tickDeadline = null
       paused = false
       emit({ channel: 'off' })
