@@ -353,7 +353,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
 
     it('reruns on a serialization failure and gives up with busy', async () => {
       let attempts = 0
-      const result = await runLocked(db.sql, { kind: 'none', room: 'main' }, () => {
+      const result = await runLocked(db.sql, { kind: 'joiner', code: null }, () => {
         attempts++
         if (attempts === 1) throw Object.assign(new Error('conflict'), { code: '40001' })
         return 'done'
@@ -362,7 +362,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       expect(attempts).toBe(2)
 
       attempts = 0
-      const busy = await runLocked(db.sql, { kind: 'none', room: 'main' }, () => {
+      const busy = await runLocked(db.sql, { kind: 'joiner', code: null }, () => {
         attempts++
         throw Object.assign(new Error('deadlock'), { code: '40P01' })
       }).catch((error: unknown) => error)

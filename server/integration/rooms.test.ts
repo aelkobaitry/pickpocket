@@ -9,14 +9,20 @@ import {
   onTestFinished,
   vi,
 } from 'vitest'
-import { runLocked } from '../cycle.js'
-import { addPerson } from '../room.js'
-import { hashToken, newToken } from '../token.js'
-import { call, createTestDatabase, DATABASE_URL, joinAs, waitForLockWait } from './harness.js'
+import {
+  call,
+  createAs,
+  createTestDatabase,
+  DATABASE_URL,
+  joinAs,
+  waitForLockWait,
+} from './harness.js'
 import type { TestDatabase } from './harness.js'
 
 describe.skipIf(!DATABASE_URL)('several rooms against Postgres', () => {
   let db: TestDatabase
+  // The room joinOther opens for its first person and lets the next ones into.
+  let code: string
 
   beforeAll(async () => {
     db = await createTestDatabase()
@@ -26,7 +32,7 @@ describe.skipIf(!DATABASE_URL)('several rooms against Postgres', () => {
   })
   beforeEach(async () => {
     await db.reset()
-    await db.sql`insert into rooms (id) values ('other')`
+    code = ''
   })
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -34,16 +40,17 @@ describe.skipIf(!DATABASE_URL)('several rooms against Postgres', () => {
   })
 
   async function joinOther(nickname: string): Promise<{ token: string; id: string }> {
-    const token = newToken()
-    const id = crypto.randomUUID()
-    const joiner = { id, nickname, tokenHash: hashToken(token) }
-    await runLocked(db.sql, { kind: 'none', room: 'other' }, (d) => addPerson(d, joiner))
-    return { token, id }
+    if (code !== '') return joinAs(db.sql, nickname, code)
+    const made = await createAs(db.sql, nickname)
+    code = made.code
+    return made
   }
 
   const everythingIn = async (room: string) => ({
-    room: await db.sql`select * from rooms where id = ${room}`,
-    people: await db.sql`select * from people where room_id = ${room} order by id`,
+    room: await db.sql`select * from rooms where coalesce(code, id) = ${room}`,
+    people: await db.sql`
+      select people.* from people join rooms on rooms.id = room_id
+      where coalesce(code, rooms.id) = ${room} order by people.id`,
   })
 
   async function playIn(join: (nickname: string) => Promise<{ token: string; id: string }>) {
@@ -78,13 +85,13 @@ describe.skipIf(!DATABASE_URL)('several rooms against Postgres', () => {
     const other = await playIn(joinOther)
     expect(await everythingIn('main')).toEqual(mainBefore)
 
-    const otherBefore = await everythingIn('other')
+    const otherBefore = await everythingIn(code)
     expect(otherBefore.people).toHaveLength(2)
     expect(await call(db.sql, 'leave', main.guest.token)).toMatchObject({ status: 200 })
     expect(await call(db.sql, 'leave', main.host.token)).toMatchObject({ status: 200 })
-    expect(await everythingIn('other')).toEqual(otherBefore)
+    expect(await everythingIn(code)).toEqual(otherBefore)
     expect(await call(db.sql, 'view', other.host.token)).toMatchObject({
-      body: { room: { id: 'other', gameNumber: 1 }, you: { nickname: 'Ace' } },
+      body: { room: { code, gameNumber: 1 }, you: { nickname: 'Ace' } },
     })
   })
 
@@ -93,15 +100,15 @@ describe.skipIf(!DATABASE_URL)('several rooms against Postgres', () => {
     const theirs = await joinOther('Ace')
     const roomOf = async (token: string | null) => {
       const { room, you } = (await call(db.sql, 'view', token)).body
-      return { id: room.id, people: room.people.map((p: { id: string }) => p.id), you: you?.id }
+      return { code: room.code, people: room.people.map((p: { id: string }) => p.id), you: you?.id }
     }
-    expect(await roomOf(mine.token)).toEqual({ id: 'main', people: [mine.id], you: mine.id })
+    expect(await roomOf(mine.token)).toEqual({ code: null, people: [mine.id], you: mine.id })
     expect(await roomOf(theirs.token)).toEqual({
-      id: 'other',
+      code,
       people: [theirs.id],
       you: theirs.id,
     })
-    expect(await roomOf(null)).toEqual({ id: 'main', people: [mine.id], you: undefined })
+    expect(await roomOf(null)).toEqual({ code: null, people: [mine.id], you: undefined })
   })
 
   it('hosts and seats each room on its own', async () => {
@@ -125,11 +132,13 @@ describe.skipIf(!DATABASE_URL)('several rooms against Postgres', () => {
     )
     await joinAs(db.sql, 'Ace')
     await joinAs(db.sql, 'Fox')
-    await joinOther('Owl')
+    const owl = await joinOther('Owl')
+    await joinOther('Cat')
+    const { id } = (await call(db.sql, 'view', owl.token)).body.room
     expect(sent).toEqual([
       ['room:main', 1],
       ['room:main', 2],
-      ['room:other', 1],
+      [`room:${id}`, 2],
     ])
   })
 
@@ -159,11 +168,11 @@ describe.skipIf(!DATABASE_URL)('several rooms against Postgres', () => {
     onTestFinished(() => release())
     const holding = new Promise<void>((resolve) => (locked = resolve))
     const holder = db.sql.begin(async (tx) => {
-      await tx`select version from rooms where id = 'other' for update`
+      await tx`select version from rooms where code = ${code} for update`
       locked()
       await gate
       await tx`delete from people where id = ${theirs.id}`
-      await tx`update rooms set version = version + 1 where id = 'other'`
+      await tx`update rooms set version = version + 1 where code = ${code}`
     })
     await holding
     // An action, since the other writes would miss their person later on and answer 401 anyway.
@@ -173,6 +182,6 @@ describe.skipIf(!DATABASE_URL)('several rooms against Postgres', () => {
     release()
     await holder
     expect(await queued).toEqual({ status: 401, body: { error: 'unknown-token' } })
-    expect((await db.sql`select version from rooms where id = 'other'`)[0].version).toBe('2')
+    expect((await db.sql`select version from rooms where code = ${code}`)[0].version).toBe('2')
   })
 })

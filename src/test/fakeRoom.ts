@@ -8,7 +8,16 @@ export function fakeView(overrides: Partial<RoomView> = {}): RoomView {
   return {
     version: 1,
     serverNow: 0,
-    room: { id: 'main', people: [], hostId: null, gameNumber: 0, seatNames: null },
+    room: {
+      id: 'r1',
+      code: 'KTRWM',
+      name: 'Fox’s room',
+      isPublic: true,
+      people: [],
+      hostId: null,
+      gameNumber: 0,
+      seatNames: null,
+    },
     you: null,
     game: null,
     ...overrides,

@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres'
 import { MAX_ID_LENGTH, parsePlayerAction } from './action.js'
-import { MAIN_ROOM, readOrLock, runLocked } from './cycle.js'
+import { readOrLock, runLocked } from './cycle.js'
 import { readDeck } from './deck.js'
 import { ApiError } from './errors.js'
 import type { ApiInput, ApiResult } from './http.js'
@@ -15,22 +15,33 @@ import {
   startGame,
   takeAction,
 } from './room.js'
+import { parseRoomCode } from './roomCode.js'
+import { createRoom, listRooms } from './rooms.js'
 import { hashToken, newSeed, newToken } from './token.js'
 
 export async function join(sql: Sql, input: ApiInput): Promise<ApiResult> {
-  const nickname = normalizeNickname(input.body.nickname)
-  if (nickname === null) throw new ApiError(400, 'bad-nickname')
-  const token = newToken()
-  const id = crypto.randomUUID()
-  const joiner = { id, nickname, tokenHash: hashToken(token) }
+  const { token, joiner } = newcomer(input)
+  const code = roomCode(input)
   try {
-    const result = await runLocked(sql, { kind: 'none', room: MAIN_ROOM }, (d) =>
-      addPerson(d, joiner),
-    )
-    return ok({ token, you: { id, status: result.value }, version: result.version })
+    const result = await runLocked(sql, { kind: 'joiner', code }, (d) => addPerson(d, joiner))
+    return ok({ token, you: { id: joiner.id, status: result.value }, version: result.version })
   } catch (error) {
     throw insertError(error)
   }
+}
+
+export async function create(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const { token, joiner } = newcomer(input)
+  try {
+    const { version } = await createRoom(sql, joiner)
+    return ok({ token, you: { id: joiner.id, status: 'seated' }, version })
+  } catch (error) {
+    throw insertError(error)
+  }
+}
+
+export async function rooms(sql: Sql): Promise<ApiResult> {
+  return ok(await listRooms(sql))
 }
 
 export async function leave(sql: Sql, input: ApiInput): Promise<ApiResult> {
@@ -98,6 +109,22 @@ function optional(input: ApiInput) {
 
 function ok(body: unknown): ApiResult {
   return { status: 200, body }
+}
+
+function newcomer(input: ApiInput) {
+  const nickname = normalizeNickname(input.body.nickname)
+  if (nickname === null) throw new ApiError(400, 'bad-nickname')
+  const token = newToken()
+  const joiner = { id: crypto.randomUUID(), nickname, tokenHash: hashToken(token) }
+  return { token, joiner }
+}
+
+// Null without one: a page from before rooms had codes joins the main room.
+function roomCode(input: ApiInput): string | null {
+  if (input.body.code === undefined) return null
+  const code = parseRoomCode(input.body.code)
+  if (code === null) throw new ApiError(404, 'room-not-open')
+  return code
 }
 
 function insertError(error: unknown): unknown {

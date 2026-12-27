@@ -27,8 +27,15 @@ export interface Person {
   kitty: boolean
 }
 
+// What the host rule looks at.
+export type Seat = Pick<Person, 'id' | 'status' | 'seatOrder' | 'away' | 'kitty'>
+
 export interface Room {
   id: string
+  // Null for the main room only.
+  code: string | null
+  name: string | null
+  isPublic: boolean
   version: number
   game: GameState | null
   seatNames: Record<string, string> | null
@@ -96,7 +103,7 @@ export function seatOf(game: GameState | null, id: string | null): string | null
   return game && id !== null && game.seats.some((s) => s.id === id) ? id : null
 }
 
-export function hostId(people: readonly Person[]): string | null {
+export function hostId(people: readonly Seat[]): string | null {
   const seated = bySeatOrder(people.filter((p) => p.status === 'seated' && !p.kitty))
   return (seated.find((p) => !p.away) ?? seated[0])?.id ?? null
 }
@@ -128,7 +135,7 @@ export function applyPresence(d: Draft, now: number): void {
 }
 
 export function settle(d: Draft): void {
-  dropKittyGame(d)
+  dropDesertedGame(d)
   if (isRunning(d.room.game)) return
   remove(d, (p) => p.status === 'left' || (p.status === 'seated' && p.stale))
   clearAbandonedGame(d)
@@ -276,6 +283,9 @@ export function roomView(d: Draft, version: number, now: number): RoomView {
     serverNow: now,
     room: {
       id: d.room.id,
+      code: d.room.code,
+      name: d.room.name,
+      isPublic: d.room.isPublic,
       people: [...players, ...others].map((p) => ({
         id: p.id,
         nickname: p.nickname,
@@ -310,10 +320,10 @@ function setGame(d: Draft, game: GameState): void {
   d.roomChanged = true
 }
 
-// Kitties would play on alone for minutes, holding the table from whoever comes next.
-function dropKittyGame(d: Draft): void {
+// Bots would play on alone for minutes, holding the table from the people watching.
+function dropDesertedGame(d: Draft): void {
   const game = d.room.game
-  if (!isRunning(game) || !game.seats.some((s) => s.kitty)) return
+  if (!isRunning(game)) return
   const playing = (p: Person) => !p.kitty && p.status !== 'left' && !p.stale
   if (!d.people.some((p) => playing(p) && seatOf(game, p.id))) clearGame(d)
 }
@@ -349,6 +359,6 @@ function nextSeatOrder(d: Draft): number {
   return Math.max(0, ...d.people.map((p) => p.seatOrder ?? 0)) + 1
 }
 
-function bySeatOrder(people: Person[]): Person[] {
+function bySeatOrder<P extends Seat>(people: P[]): P[] {
   return people.slice().sort((a, b) => (a.seatOrder ?? 0) - (b.seatOrder ?? 0))
 }

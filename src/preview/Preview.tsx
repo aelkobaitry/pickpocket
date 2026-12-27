@@ -32,6 +32,7 @@ import { reconcileOrder } from '../table/handOrder.ts'
 import {
   PREVIEW_FIRST_TARGET,
   PREVIEW_NOW,
+  PREVIEW_ROOM,
   previewGame,
   previewMotion,
   previewOver,
@@ -156,7 +157,7 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
     version: 1,
     serverNow: PREVIEW_NOW,
     room: {
-      id: 'main',
+      ...PREVIEW_ROOM,
       people: people.map((p) => ({ ...p, isHost: p.id === hostId, away: false })),
       hostId,
       gameNumber: 3,
@@ -298,7 +299,7 @@ function previewRoom(nicknames: string[], me: string | null, kitties: string[] =
   const view: RoomView = {
     version: 1,
     serverNow: PREVIEW_NOW,
-    room: { id: 'main', people, hostId: 'p1', gameNumber: 0, seatNames: null },
+    room: { ...PREVIEW_ROOM, people, hostId: 'p1', gameNumber: 0, seatNames: null },
     you: you ? { id: you.id, nickname: you.nickname, status: you.status } : null,
     game: null,
   }

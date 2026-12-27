@@ -247,6 +247,7 @@ const PREVIEW_MARKS: Partial<typeof NO_MARKS>[] = [
   {},
 ]
 export const PREVIEW_NOW = 1_000_000
+export const PREVIEW_ROOM = { id: 'r1', code: 'KTRWM', name: 'Fox’s room', isPublic: true }
 
 function previewWindow(ids: string[]): PlayerView['phase'] {
   return {

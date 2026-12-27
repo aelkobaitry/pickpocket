@@ -4,14 +4,14 @@ export const KITTY_NAMES = ['Yoda', 'Patchie', 'Skye', 'Tumble', 'Cleo', 'Leia']
 
 // A kitty's row has no token. This stands in for its hash, since the table wants 32 unique bytes:
 // a fixed mark, which no real token can be found to hash to, then random ones.
-const MARK = Buffer.from('pickpocket-kitty')
+export const KITTY_MARK = Buffer.from('pickpocket-kitty')
 
 export function kittyHash(): Uint8Array {
-  return Buffer.concat([MARK, randomBytes(32 - MARK.length)])
+  return Buffer.concat([KITTY_MARK, randomBytes(32 - KITTY_MARK.length)])
 }
 
 export function isKittyHash(hash: Uint8Array | null): boolean {
-  return hash !== null && MARK.equals(hash.subarray(0, MARK.length))
+  return hash !== null && KITTY_MARK.equals(hash.subarray(0, KITTY_MARK.length))
 }
 
 // roll is from 0 up to 1. Null once everyone in the room has taken every name.

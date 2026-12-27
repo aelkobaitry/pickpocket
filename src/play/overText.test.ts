@@ -127,7 +127,7 @@ function next(people: PersonView[], me: string, game: PlayerView) {
   const you = people.find((p) => p.id === me)!
   const view: RoomView = fakeView({
     room: {
-      id: 'main',
+      ...fakeView().room,
       people,
       hostId: people.find((p) => p.status === 'seated')?.id ?? null,
       gameNumber: 1,
