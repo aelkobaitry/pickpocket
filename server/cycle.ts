@@ -11,14 +11,15 @@ import { hashToken } from './token.js'
 
 export const MAX_RETRIES = 3
 
-// The room for everyone who doesn't name one: the only one until people can create their own.
+// The one shared room from before people created their own. A join without a code, and a view or tick
+// without a token, still mean it.
 export const MAIN_ROOM = 'main'
 
 // Integration tests replace now to move game time without sleeping.
 export const clock = { now: (): number => Date.now() }
 
 export type Auth =
-  | { kind: 'none'; room: string }
+  | { kind: 'joiner'; code: string | null }
   | { kind: 'required'; token: string | null; hidden?: boolean }
   | { kind: 'optional'; token: string | null; hidden?: boolean }
 
@@ -55,7 +56,7 @@ export async function runLocked<T>(
 export async function readOrLock(sql: Sql, auth: Auth): Promise<CycleResult<undefined>> {
   const loaded = await sql.begin('isolation level repeatable read read only', async (tx) => {
     const room = await selectRoom(tx, auth, false)
-    return { room, people: await selectPeople(tx, room.id) }
+    return { room, people: await selectPeople(tx, room, auth) }
   })
   const now = clock.now()
   const me = authenticate(loaded.people, auth)
@@ -77,7 +78,7 @@ async function lockedAttempt<T>(
 ): Promise<CycleResult<T>> {
   const room = await selectRoom(tx, auth, true)
   const now = clock.now()
-  const people = await selectPeople(tx, room.id)
+  const people = await selectPeople(tx, room, auth)
   const me = authenticate(people, auth)
   if (me) await tx`update people set last_seen = statement_timestamp() where id = ${me.id}`
 
@@ -86,6 +87,10 @@ async function lockedAttempt<T>(
   const value = change(draft, now)
   settle(draft)
   if (!hasChanges(draft)) return { version: room.version, draft, now, value, saved: false }
+  if (room.id !== MAIN_ROOM && draft.people.length === 0) {
+    await tx`delete from rooms where id = ${room.id}`
+    return { version: room.version, draft, now, value, saved: false }
+  }
   if (draft.room.game) draft.room.game = trimLog(draft.room.game)
 
   const saved = await tx`
@@ -126,29 +131,31 @@ async function writePeople(tx: TransactionSql, d: Draft): Promise<void> {
   }
 }
 
-// Null when only the token can say which room it is.
-function roomAsked(auth: Auth): string | null {
-  if (auth.kind === 'none') return auth.room
-  return auth.kind === 'optional' && auth.token === null ? MAIN_ROOM : null
+// What this caller hears when there is no such room, or nobody is left in it.
+function noRoom(auth: Auth): Error {
+  if (auth.kind === 'joiner' && auth.code !== null) return new ApiError(404, 'room-not-open')
+  if (tokenHash(auth)) return new ApiError(401, 'unknown-token')
+  return new Error('The room row is missing')
 }
 
 // A token is in one room at most. Looking it up locks no people row, and the person may be gone once
 // the room lock is held: authenticate checks again.
 async function selectRoom(db: Db, auth: Auth, lock: boolean): Promise<Room> {
-  const asked = roomAsked(auth)
-  const id =
-    asked === null
-      ? db`(select room_id from people where token_hash = ${tokenHash(auth)})`
-      : db`${asked}`
+  const hash = tokenHash(auth)
+  const which = hash
+    ? db`id = (select room_id from people where token_hash = ${hash})`
+    : auth.kind === 'joiner' && auth.code !== null
+      ? db`code = ${auth.code}`
+      : db`id = ${MAIN_ROOM}`
   const [row] = await db`
-    select id, version, game, seat_names, game_number from rooms
-    where id = ${id} ${lock ? db`for update of rooms` : db``}`
-  if (!row) {
-    if (asked === null) throw new ApiError(401, 'unknown-token')
-    throw new Error('The room row is missing')
-  }
+    select id, code, name, is_public, version, game, seat_names, game_number from rooms
+    where ${which} ${lock ? db`for update of rooms` : db``}`
+  if (!row) throw noRoom(auth)
   return {
     id: row.id as string,
+    code: row.code as string | null,
+    name: row.name as string | null,
+    isPublic: row.is_public as boolean,
     version: Number(row.version),
     game: (row.game as GameState | null) ?? null,
     seatNames: (row.seat_names as Record<string, string> | null) ?? null,
@@ -156,15 +163,15 @@ async function selectRoom(db: Db, auth: Auth, lock: boolean): Promise<Room> {
   }
 }
 
-async function selectPeople(db: Db, roomId: string): Promise<Person[]> {
+async function selectPeople(db: Db, room: Room, auth: Auth): Promise<Person[]> {
   const rows = await db`
     select id, nickname, token_hash, status, seat_order,
       last_seen < statement_timestamp() - interval '20 seconds' as away,
       last_seen < statement_timestamp() - interval '2 minutes' as stale
     from people
-    where room_id = ${roomId}
+    where room_id = ${room.id}
     order by joined_at, id`
-  return rows.map((r) => {
+  const people = rows.map((r) => {
     const tokenHash = (r.token_hash as Buffer | null) ?? null
     const kitty = isKittyHash(tokenHash)
     return {
@@ -178,22 +185,29 @@ async function selectPeople(db: Db, roomId: string): Promise<Person[]> {
       kitty,
     }
   })
+  // Everyone closed the tab 2 minutes ago, so it closed then, for them too.
+  const here = (p: Person) => !p.kitty && p.status !== 'left' && !p.stale
+  if (room.id !== MAIN_ROOM && !people.some(here)) throw noRoom(auth)
+  return people
 }
 
+// Null for a caller who needs no token and sent none.
 function tokenHash(auth: Auth): Buffer | null {
-  return auth.kind !== 'none' && auth.token ? hashToken(auth.token) : null
+  if (auth.kind === 'joiner' || (auth.kind === 'optional' && auth.token === null)) return null
+  if (!auth.token) throw new ApiError(401, 'unknown-token')
+  return hashToken(auth.token)
 }
 
 function authenticate(people: readonly Person[], auth: Auth): Person | null {
-  if (roomAsked(auth) !== null) return null
   const hash = tokenHash(auth)
-  const me = hash && people.find((p) => p.tokenHash !== null && hash.equals(p.tokenHash))
-  if (me) return me
-  throw new ApiError(401, 'unknown-token')
+  if (!hash) return null
+  const me = people.find((p) => p.tokenHash !== null && hash.equals(p.tokenHash))
+  if (!me) throw new ApiError(401, 'unknown-token')
+  return me
 }
 
 function hiddenOf(auth: Auth): boolean {
-  return auth.kind !== 'none' && auth.hidden === true
+  return auth.kind !== 'joiner' && auth.hidden === true
 }
 
 function json(tx: TransactionSql, value: object | null) {

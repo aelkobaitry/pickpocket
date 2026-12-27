@@ -29,6 +29,10 @@ export interface RoomView {
   room: {
     // Names the room's live channel; no use for getting in.
     id: string
+    // Both null in the main room only.
+    code: string | null
+    name: string | null
+    isPublic: boolean
     people: PersonView[]
     hostId: string | null
     gameNumber: number
@@ -40,6 +44,22 @@ export interface RoomView {
 
 // Set to 1 on requests from a background tab: they keep the seat but don't mark it back.
 export const HIDDEN_HEADER = 'x-pickpocket-hidden'
+
+// One line of the public list. seats counts kitties, since a kitty holds a seat.
+export interface RoomSummary {
+  code: string
+  name: string
+  host: string
+  seats: number
+  playing: boolean
+}
+
+export interface RoomsReply {
+  // The ones to sit down in first, then those playing or full.
+  rooms: RoomSummary[]
+  // As many rooms are open, private ones included, as there can be.
+  full: boolean
+}
 
 // The live channel that carries one room's version numbers.
 export function roomTopic(roomId: string): string {

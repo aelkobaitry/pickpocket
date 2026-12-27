@@ -19,7 +19,8 @@ export interface TestDatabase {
 }
 
 // Each test file gets its own database, so files can run in parallel.
-export async function createTestDatabase(): Promise<TestDatabase> {
+// Up to a certain migration, a test can stand on the schema an earlier release left.
+export async function createTestDatabase(before?: string): Promise<TestDatabase> {
   const admin = createSql(DATABASE_URL!, { max: 2 })
   const name = `pickpocket_test_${crypto.randomUUID().replaceAll('-', '')}`
   await admin.unsafe(`create database ${name}`)
@@ -32,7 +33,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   const sql = createSql(url.toString(), { max: 20 })
   const dir = joinPath(import.meta.dirname, '../../supabase/migrations')
   for (const file of readdirSync(dir)
-    .filter((f) => f.endsWith('.sql'))
+    .filter((f) => f.endsWith('.sql') && (before === undefined || f < before))
     .sort()) {
     await sql.file(joinPath(dir, file))
   }
@@ -62,7 +63,17 @@ export interface Reply {
 }
 
 type Name =
-  'join' | 'leave' | 'start' | 'lobby' | 'kitty' | 'view' | 'heartbeat' | 'action' | 'tick'
+  | 'join'
+  | 'create'
+  | 'rooms'
+  | 'leave'
+  | 'start'
+  | 'lobby'
+  | 'kitty'
+  | 'view'
+  | 'heartbeat'
+  | 'action'
+  | 'tick'
 
 export async function call(
   sql: Sql,
@@ -71,7 +82,7 @@ export async function call(
   body: object = {},
   hidden = false,
 ): Promise<Reply> {
-  const method = name === 'view' ? 'GET' : 'POST'
+  const method = name === 'view' || name === 'rooms' ? 'GET' : 'POST'
   const headers: Record<string, string> = token === null ? {} : { authorization: `Bearer ${token}` }
   if (hidden) headers[HIDDEN_HEADER] = '1'
   const request = new Request(`https://pickpocket.test/api/${name}`, {
@@ -83,8 +94,22 @@ export async function call(
   return { status: response.status, body: await response.json() }
 }
 
-export async function joinAs(sql: Sql, nickname: string): Promise<{ token: string; id: string }> {
-  const reply = await call(sql, 'join', null, { nickname })
+export async function createAs(
+  sql: Sql,
+  nickname: string,
+): Promise<{ token: string; id: string; code: string }> {
+  const reply = await call(sql, 'create', null, { nickname })
+  if (reply.status !== 200) throw new Error(`create by ${nickname}: ${JSON.stringify(reply.body)}`)
+  const { token, you } = reply.body
+  return { token, id: you.id, code: (await call(sql, 'view', token)).body.room.code }
+}
+
+export async function joinAs(
+  sql: Sql,
+  nickname: string,
+  code?: string,
+): Promise<{ token: string; id: string }> {
+  const reply = await call(sql, 'join', null, { nickname, code })
   if (reply.status !== 200) throw new Error(`join ${nickname}: ${JSON.stringify(reply.body)}`)
   return { token: reply.body.token, id: reply.body.you.id }
 }

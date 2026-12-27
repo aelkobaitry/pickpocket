@@ -40,7 +40,10 @@ function person(id: string, status: Status, extra: Partial<Person> = {}): Person
 
 function room(game: GameState | null = null): Room {
   return {
-    id: 'main',
+    id: 'r1',
+    code: 'KTRWM',
+    name: 'Fox’s room',
+    isPublic: true,
     version: 7,
     game,
     seatNames: game ? Object.fromEntries(game.seats.map((s) => [s.id, s.id])) : null,
@@ -473,10 +476,26 @@ describe('clearing a finished game', () => {
     expect(kept.room.game).toBe(current)
   })
 
-  it('keeps a running game nobody is at, and changes nothing with no game', () => {
-    const running = draftOf(room(newGame(['s0', 's1', 's2'], SEED, NOW, DECK)), [], null)
-    settle(running)
-    expect(running.room.game).not.toBeNull()
+  it('clears a running game once its last player leaves, and seats the people watching', () => {
+    const game = newGame(['s0', 's1', 's2'], SEED, NOW, DECK)
+    const people = [
+      person('s0', 'seated'),
+      person('s1', 'left'),
+      person('s2', 'seated', { stale: true }),
+      person('w', 'waiting'),
+      person('x', 'watching'),
+    ]
+    const d = draftOf(room(game), people, 's0')
+    removePerson(d, NOW)
+    settle(d)
+    expect(d.room.game).toBeNull()
+    expect(d.people.map((p) => [p.id, p.status])).toEqual([
+      ['w', 'seated'],
+      ['x', 'seated'],
+    ])
+  })
+
+  it('changes nothing with no game', () => {
     const empty = draftOf(room(), [], null)
     applyPresence(empty, NOW)
     expect(hasChanges(empty)).toBe(false)

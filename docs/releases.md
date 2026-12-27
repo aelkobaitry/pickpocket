@@ -5,7 +5,7 @@
 | `main`       | The test site, a Vercel preview at the branch's own address, behind a Vercel sign-in, and the test database's migrations | A pull request per piece of work, merged when checks pass |
 | `production` | The live game, https://pickpocket-seven.vercel.app, and the live database's migrations                                   | Only by the owner publishing a release on GitHub          |
 
-There are two Supabase projects, `pickpocket` (live) and `pickpocket-test`. Vercel gives the live one's variables to Production only and the test one's to Preview only, so nothing on the test site, or on a pull request's preview, touches the live game. All previews share the test database and its one room. Each project applies the migrations of its own branch. A preview of a pull request with a new migration runs without it until the pull request merges to `main`.
+There are two Supabase projects, `pickpocket` (live) and `pickpocket-test`. Vercel gives the live one's variables to Production only and the test one's to Preview only, so nothing on the test site, or on a pull request's preview, touches the live game. All previews share the test database and its rooms. Each project applies the migrations of its own branch. A preview of a pull request with a new migration runs without it until the pull request merges to `main`.
 
 ## Release names
 

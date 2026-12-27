@@ -42,7 +42,10 @@ const kitty = (nickname: string) =>
 
 function room(game: GameState | null = null): Room {
   return {
-    id: 'main',
+    id: 'r1',
+    code: 'KTRWM',
+    name: 'Fox’s room',
+    isPublic: true,
     version: 1,
     game,
     seatNames: game ? Object.fromEntries(game.seats.map((s) => [s.id, s.id])) : null,
@@ -200,15 +203,6 @@ describe('kitties in the room', () => {
     const back = draftOf(room(game), people, 'ace')
     applyPresence(back, NOW)
     expect(back.room.game).not.toBeNull()
-  })
-
-  it('a game without kitties still plays on for people who left', () => {
-    const game = newGame(['ace', 'bea'], SEED, NOW, DECK)
-    const people = [person('ace'), person('bea', 'left'), person('late', 'watching')]
-    const d = draftOf(room(game), people, 'ace')
-    removePerson(d, NOW)
-    settle(d)
-    expect(d.room.game).not.toBeNull()
   })
 
   it('don’t hold a finished game on the table', () => {
