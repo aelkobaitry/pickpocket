@@ -210,3 +210,10 @@
     display: none;
   }
 }
+
+/* In a laptop's short window the two high seats start right under the corners. */
+@media (min-width: 900px) and (min-height: 600px) and (max-height: 679px) {
+  .lobby-round > .lobby-room {
+    top: 16px;
+  }
+}
