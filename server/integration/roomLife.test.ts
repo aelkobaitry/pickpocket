@@ -248,6 +248,39 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       expect((await viewOf(late.token)).room.people).toHaveLength(4)
     })
 
+    it('never sends away whoever made the room, even once someone else is the host', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      const cat = await joinAs(db.sql, 'Cat', fox.code)
+      await quiet(fox.code, '30 seconds')
+      const seen = await viewOf(owl.token)
+      expect(seen.room.hostId).toBe(owl.id)
+      const makers = seen.room.people.filter((p) => p.madeRoom)
+      expect(makers.map((p) => p.id)).toEqual([fox.id])
+
+      const refused = { status: 409, body: { error: 'made-the-room' } }
+      expect(await remove(owl, fox.id)).toEqual(refused)
+      expect((await remove(owl, cat.id)).status).toBe(200)
+      const back = await viewOf(fox.token)
+      expect(back.room.hostId).toBe(fox.id)
+      expect(back.room.people.map((p) => p.nickname)).toEqual(['Fox', 'Owl'])
+    })
+
+    it('keeps the maker’s room open when someone else starts a game there and leaves', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      await quiet(fox.code, '3 minutes')
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      expect((await call(db.sql, 'start', owl.token)).status).toBe(200)
+      await leave(owl)
+      expect(await names()).toEqual(['Fox’s room'])
+      const back = await viewOf(fox.token)
+      expect(back).toMatchObject({
+        game: null,
+        room: { hostId: fox.id },
+        you: { status: 'seated' },
+      })
+    })
+
     it('forgets them with the room', async () => {
       const fox = await createAs(db.sql, 'Fox')
       const owl = await joinAs(db.sql, 'Owl', fox.code)

@@ -28,6 +28,8 @@ export interface Person {
   away: boolean
   // last_seen longer ago than QUIET_LOBBY, or QUIET_PLAYING from the start of a game to Back to lobby
   stale: boolean
+  // The same, by QUIET_LOBBY alone.
+  staleInLobby: boolean
   // A bot the host sat down: always seated, never away or stale.
   kitty: boolean
 }
@@ -42,6 +44,8 @@ export interface Room {
   isPublic: boolean
   // Hex token hashes of the people its host removed.
   removed: readonly string[]
+  // Who made it, here or not.
+  makerId: string | null
   version: number
   game: GameState | null
   seatNames: Record<string, string> | null
@@ -78,7 +82,9 @@ export function draftOf(
 ): Draft {
   return {
     room: { ...room },
-    people: people.map((p) => (p.id === meId ? { ...p, away: false, stale: false } : { ...p })),
+    people: people.map((p) =>
+      p.id === meId ? { ...p, away: false, stale: false, staleInLobby: false } : { ...p },
+    ),
     meId,
     meHidden,
     roomChanged: false,
@@ -178,6 +184,7 @@ const NO_ROOM: Room = {
   name: '',
   isPublic: false,
   removed: [],
+  makerId: null,
   version: 0,
   game: null,
   seatNames: null,
@@ -231,6 +238,7 @@ export function addPerson(
     seatOrder: status === 'seated' ? nextSeatOrder(d) : null,
     away: false,
     stale: false,
+    staleInLobby: false,
     kitty: false,
   })
   d.inserts.push({ ...joiner, status })
@@ -249,7 +257,14 @@ export function addKitty(d: Draft, id: string, roll: number): void {
   )
   if (nickname === null) throw new ApiError(409, 'no-kitty-left')
   const kitty: NewPerson = { id, nickname, tokenHash: kittyHash(), status: 'seated' }
-  d.people.push({ ...kitty, seatOrder: nextSeatOrder(d), away: false, stale: false, kitty: true })
+  d.people.push({
+    ...kitty,
+    seatOrder: nextSeatOrder(d),
+    away: false,
+    stale: false,
+    staleInLobby: false,
+    kitty: true,
+  })
   d.inserts.push(kitty)
 }
 
@@ -271,6 +286,8 @@ export function removeGuest(d: Draft, id: string): void {
   requireHostBetweenGames(d)
   const guest = d.people.find((p) => p.id === id && p.status === 'seated' && !p.kitty)
   if (!guest?.tokenHash || guest.id === d.meId) throw new ApiError(409, 'not-seated')
+  // Whoever takes over as host while they are away can't put them out of their own room.
+  if (guest.id === d.room.makerId) throw new ApiError(409, 'made-the-room')
   d.room.removed = [...d.room.removed, tokenHex(guest.tokenHash)]
   remove(d, (p) => p.id === id)
 }
@@ -374,6 +391,7 @@ export function roomView(d: Draft, version: number, now: number): RoomView {
         isHost: p.id === host,
         away: p.away || (isRunning(game) && !!game.seats.find((s) => s.id === p.id)?.away),
         ...(p.kitty ? { kitty: true as const } : {}),
+        ...(p.id === d.room.makerId ? { madeRoom: true as const } : {}),
       })),
       hostId: host,
       gameNumber: d.room.gameNumber,
@@ -406,7 +424,11 @@ function dropDesertedGame(d: Draft): void {
   const game = d.room.game
   if (!isRunning(game)) return
   const playing = (p: Person) => !p.kitty && p.status !== 'left' && !p.stale
-  if (!d.people.some((p) => playing(p) && seatOf(game, p.id))) clearGame(d)
+  if (d.people.some((p) => playing(p) && seatOf(game, p.id))) return
+  clearGame(d)
+  // Someone who took over can start a game and leave it, which must not close the maker's lobby early.
+  const maker = d.people.find((p) => p.id === d.room.makerId)
+  if (maker) maker.stale = maker.staleInLobby
 }
 
 // Same rule as the client's results screen: people who weren't in the game see the lobby either way.

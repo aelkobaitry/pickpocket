@@ -22,6 +22,7 @@ const room = (game: GameState | null): Room => ({
   name: 'Fox’s room',
   isPublic: true,
   removed: [],
+  makerId: null,
   version: 1,
   game,
   seatNames: game && {},
@@ -36,6 +37,7 @@ const person = (id: string, status: Status, order: number): Person => ({
   tokenHash: status === 'left' ? null : new Uint8Array(32),
   away: false,
   stale: false,
+  staleInLobby: false,
   kitty: false,
 })
 

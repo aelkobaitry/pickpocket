@@ -50,8 +50,8 @@ export async function createRoom(
       rooms.map((r) => r.name as string),
     )
     const [room] = await tx`
-      insert into rooms (id, code, name, is_public, version)
-      values (${id}, ${code}, ${name}, ${isPublic}, 1)
+      insert into rooms (id, code, name, is_public, maker, version)
+      values (${id}, ${code}, ${name}, ${isPublic}, ${creator.id}, 1)
       returning version`
     await tx`
       insert into people (id, room_id, nickname, token_hash, status, seat_order)

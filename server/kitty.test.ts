@@ -33,6 +33,7 @@ function person(id: string, status: Status = 'seated', extra: Partial<Person> = 
     tokenHash: status === 'left' ? null : new Uint8Array(32),
     away: false,
     stale: false,
+    staleInLobby: false,
     kitty: false,
     ...extra,
   }
@@ -47,6 +48,7 @@ function room(game: GameState | null = null): Room {
     name: 'Fox’s room',
     isPublic: true,
     removed: [],
+    makerId: null,
     version: 1,
     game,
     seatNames: game ? Object.fromEntries(game.seats.map((s) => [s.id, s.id])) : null,
