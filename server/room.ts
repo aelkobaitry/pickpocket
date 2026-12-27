@@ -28,6 +28,8 @@ export interface Person {
   away: boolean
   // last_seen longer ago than QUIET_LOBBY, or QUIET_PLAYING from the start of a game to Back to lobby
   stale: boolean
+  // The same, by QUIET_LOBBY alone.
+  staleInLobby: boolean
   // A bot the host sat down: always seated, never away or stale.
   kitty: boolean
 }
@@ -80,7 +82,9 @@ export function draftOf(
 ): Draft {
   return {
     room: { ...room },
-    people: people.map((p) => (p.id === meId ? { ...p, away: false, stale: false } : { ...p })),
+    people: people.map((p) =>
+      p.id === meId ? { ...p, away: false, stale: false, staleInLobby: false } : { ...p },
+    ),
     meId,
     meHidden,
     roomChanged: false,
@@ -234,6 +238,7 @@ export function addPerson(
     seatOrder: status === 'seated' ? nextSeatOrder(d) : null,
     away: false,
     stale: false,
+    staleInLobby: false,
     kitty: false,
   })
   d.inserts.push({ ...joiner, status })
@@ -252,7 +257,14 @@ export function addKitty(d: Draft, id: string, roll: number): void {
   )
   if (nickname === null) throw new ApiError(409, 'no-kitty-left')
   const kitty: NewPerson = { id, nickname, tokenHash: kittyHash(), status: 'seated' }
-  d.people.push({ ...kitty, seatOrder: nextSeatOrder(d), away: false, stale: false, kitty: true })
+  d.people.push({
+    ...kitty,
+    seatOrder: nextSeatOrder(d),
+    away: false,
+    stale: false,
+    staleInLobby: false,
+    kitty: true,
+  })
   d.inserts.push(kitty)
 }
 
@@ -412,7 +424,11 @@ function dropDesertedGame(d: Draft): void {
   const game = d.room.game
   if (!isRunning(game)) return
   const playing = (p: Person) => !p.kitty && p.status !== 'left' && !p.stale
-  if (!d.people.some((p) => playing(p) && seatOf(game, p.id))) clearGame(d)
+  if (d.people.some((p) => playing(p) && seatOf(game, p.id))) return
+  clearGame(d)
+  // Someone who took over can start a game and leave it, which must not close the maker's lobby early.
+  const maker = d.people.find((p) => p.id === d.room.makerId)
+  if (maker) maker.stale = maker.staleInLobby
 }
 
 // Same rule as the client's results screen: people who weren't in the game see the lobby either way.

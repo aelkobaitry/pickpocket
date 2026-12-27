@@ -247,7 +247,8 @@ async function selectPeople(
   const rows = await db`
     select id, nickname, token_hash, status, seat_order,
       last_seen < statement_timestamp() - interval '20 seconds' as away,
-      last_seen < statement_timestamp() - ${quiet}::interval as stale
+      last_seen < statement_timestamp() - ${quiet}::interval as stale,
+      last_seen < statement_timestamp() - ${QUIET_LOBBY}::interval as stale_in_lobby
     from people
     where room_id = ${room.id}
     order by joined_at, id`
@@ -262,6 +263,7 @@ async function selectPeople(
       tokenHash,
       away: !kitty && (r.away as boolean),
       stale: !kitty && (r.stale as boolean),
+      staleInLobby: !kitty && (r.stale_in_lobby as boolean),
       kitty,
     }
   })

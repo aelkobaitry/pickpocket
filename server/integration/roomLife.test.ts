@@ -266,6 +266,21 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       expect(back.room.people.map((p) => p.nickname)).toEqual(['Fox', 'Owl'])
     })
 
+    it('keeps the maker’s room open when someone else starts a game there and leaves', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      await quiet(fox.code, '3 minutes')
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      expect((await call(db.sql, 'start', owl.token)).status).toBe(200)
+      await leave(owl)
+      expect(await names()).toEqual(['Fox’s room'])
+      const back = await viewOf(fox.token)
+      expect(back).toMatchObject({
+        game: null,
+        room: { hostId: fox.id },
+        you: { status: 'seated' },
+      })
+    })
+
     it('forgets them with the room', async () => {
       const fox = await createAs(db.sql, 'Fox')
       const owl = await joinAs(db.sql, 'Owl', fox.code)
