@@ -125,7 +125,7 @@ Suggestions, except where marked **must**. The builder may find something better
 
 **Refreshing the list.** Poll about every 5 seconds while the page is visible, stop when it's hidden, fetch at once when it shows again. **Don't open a live connection on the list or the invite screen:** the 200 connections are what the cap of 20 rests on.
 
-**Live updates.** One topic per room, `room:<id>`, using an id the browser gets from the server with its view. `ROOM_TOPIC` in `src/live/supabaseChannel.ts` and `BROADCAST_TOPIC` in `server/broadcast.ts` are both fixed to `room:main` today. Leaving one room and joining another has to close the old channel and forget the old room's version: a new room starts at version 0, and `liveRoom.ts` ignores any view older than the one it shows.
+**Live updates.** One topic per room, `room:<id>`, using an id the browser gets from the server with its view. Leaving one room and joining another has to close the old channel and forget the old room's version: a new room starts at version 0, and `liveRoom.ts` ignores any view older than the one it shows.
 
 **Moving between rooms.** Join the new room first, then leave the old one with the old token. If the join is refused (nickname taken, room closed), the person still has their seat.
 

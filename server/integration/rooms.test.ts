@@ -1,4 +1,14 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest'
 import { runLocked } from '../cycle.js'
 import { addPerson } from '../room.js'
 import { hashToken, newToken } from '../token.js'
@@ -128,6 +138,7 @@ describe.skipIf(!DATABASE_URL)('several rooms against Postgres', () => {
     let release!: () => void
     let locked!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
+    onTestFinished(() => release())
     const holding = new Promise<void>((resolve) => (locked = resolve))
     const holder = db.sql.begin(async (tx) => {
       await tx`select version from rooms where id = 'main' for update`
@@ -145,6 +156,7 @@ describe.skipIf(!DATABASE_URL)('several rooms against Postgres', () => {
     let release!: () => void
     let locked!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
+    onTestFinished(() => release())
     const holding = new Promise<void>((resolve) => (locked = resolve))
     const holder = db.sql.begin(async (tx) => {
       await tx`select version from rooms where id = 'other' for update`
@@ -154,7 +166,9 @@ describe.skipIf(!DATABASE_URL)('several rooms against Postgres', () => {
       await tx`update rooms set version = version + 1 where id = 'other'`
     })
     await holding
-    const queued = call(db.sql, 'leave', theirs.token)
+    // An action, since the other writes would miss their person later on and answer 401 anyway.
+    const action = { type: 'arrange', order: ['c1'] }
+    const queued = call(db.sql, 'action', theirs.token, { action })
     await waitForLockWait(db.admin, db.name)
     release()
     await holder

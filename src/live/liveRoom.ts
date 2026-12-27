@@ -4,6 +4,7 @@ import type { VersionReply } from './protocol.js'
 
 export const POLL_MS = 15_000
 export const WINDOW_POLL_MS = 1_200
+export const FIRST_VIEW_RETRY_MS = 5_000
 export const HEARTBEAT_MS = 5_000
 export const TICK_DELAY_MS = 250
 export const TICK_RETRY_MS = 1_000
@@ -158,6 +159,8 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
   // Without broadcasts, a cancel card played elsewhere would show only on the next poll, after the 7 s
   // window may have closed; a choice has everyone waiting on the pickers the same way.
   function pollDelay(): number {
+    // Nothing to show yet, and no channel to say when the server is back.
+    if (!state.view) return FIRST_VIEW_RETRY_MS
     const phase = state.view?.game?.phase
     const timed = phase?.kind === 'window' || phase?.kind === 'choice'
     const open = timed && phase.deadline > serverNow()
@@ -207,7 +210,7 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
         }
         offset = view.serverNow - (sentAt + now()) / 2
         emit({ view, error: null })
-        follow(view.room.id, gen)
+        follow(view.room.id)
         scheduleTick()
       })
       .catch((error: unknown) => {
@@ -222,13 +225,14 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
       })
   }
 
-  function follow(id: string, gen: number): void {
-    if (!options.subscribe || followed?.id === id) return
+  function follow(id: string): void {
+    // After a rollback, a server from before rooms names none: the open channel is still the right one.
+    if (!options.subscribe || !id || followed?.id === id) return
     followed?.leave()
     const mine = { id, leave: () => {} }
     followed = mine
     emit({ channel: 'connecting' })
-    const live = () => current(gen) && followed === mine
+    const live = () => followed === mine
     mine.leave = options.subscribe(id, {
       onVersion: (payload) => {
         const version = (payload as { version?: unknown } | null)?.version

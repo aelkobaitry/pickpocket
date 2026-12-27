@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
+  FIRST_VIEW_RETRY_MS,
   HEARTBEAT_MS,
   HIDDEN_PAUSE_MS,
   HINT_GAP_MS,
@@ -104,14 +105,14 @@ describe('view fetching', () => {
     expect(t.fetchView).toHaveBeenCalledTimes(3)
   })
 
-  test('keeps polling after a failed fetch', async () => {
-    const t = setup()
+  test('tries again after 5 s while there is no view to show', async () => {
+    const t = setup({ token: false })
     t.fetchView.mockRejectedValueOnce(new Error('offline'))
     t.room.start()
     await advance(0)
     expect(t.onError).toHaveBeenCalledOnce()
     expect(t.room.getState().view).toBeNull()
-    await advance(POLL_MS)
+    await advance(FIRST_VIEW_RETRY_MS)
     expect(t.room.getState().view?.version).toBe(1)
   })
 
@@ -450,6 +451,17 @@ describe('moving to another room', () => {
     t.channel().onVersion({ version: 2 })
     await advance(HINT_GAP_MS)
     expect(t.room.getState().view?.version).toBe(2)
+  })
+
+  test('keeps its channel when a server from before rooms names none', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    t.fetchView.mockResolvedValueOnce({ ...t.viewOf(), room: {} as LiveView['room'] })
+    await advance(POLL_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+    expect(t.subscribe).toHaveBeenCalledOnce()
+    expect(t.unsubscribe).not.toHaveBeenCalled()
   })
 
   test('ignores what the old channel still says', async () => {
