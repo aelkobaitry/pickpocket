@@ -258,8 +258,8 @@ async function watchForceFields(page: Page, sizes: Size[], testInfo: TestInfo) {
 }
 
 function lobbyChecks(touch: boolean) {
-  const parts = ['h1', '.button', '.lobby-seats li', '.lobby-fan']
-  return { required: parts, inView: parts, apart: parts.slice(0, 3), pageScrolls: true, touch }
+  const parts = ['h1', '.button', '.lobby-seats li', '.lobby-room h2', '.room-code', '.lobby-fan']
+  return { required: parts, inView: parts, apart: parts.slice(0, 5), pageScrolls: true, touch }
 }
 
 const ROW_PARTS = ['.room-group h2', '.room-row']
@@ -317,6 +317,53 @@ test('asking for another nickname fits', async ({ page, isMobile }, testInfo) =>
   }
   expect(problems).toEqual([])
 })
+
+test('entering a code fits, a wrong one too', async ({ page, isMobile }, testInfo) => {
+  const problems: string[] = []
+  for (const size of isMobile ? [...PHONE_SIZES, NARROW_SIDE] : DESKTOP_SIZES) {
+    await page.setViewportSize(size)
+    await page.goto('/previews/rooms')
+    await page.getByRole('button', { name: 'Enter code' }).click()
+    await page.getByRole('textbox', { name: 'Code' }).fill('ktrwn')
+    await page.getByRole('textbox', { name: 'Code' }).press('Enter')
+    await expect(page.getByText(/^No open room has the code KTRWN/)).toBeVisible()
+    const inside = ['.dialog', '.dialog .button', '.dialog input', '.dialog .form-error']
+    const checks = { required: inside, inView: inside, apart: inside.slice(1), pageScrolls: true }
+    problems.push(
+      ...(await audit(page, size, { ...checks, touch: !!isMobile, touchIn: '.dialog' })),
+    )
+    await screenshot(page, testInfo, `layout-enter-code-${size.width}x${size.height}`)
+  }
+  expect(problems).toEqual([])
+})
+
+const LINK_SCREENS: [mode: string, parts: string[]][] = [
+  ['invite', ['h1', '.invite-text', 'input', '.button']],
+  ['invite-watch', ['h1', '.invite-text', 'input', '.button']],
+  ['invite-closed', ['h1', '.invite-closed', '.button']],
+  ['move', ['.dialog > *', '.dialog .button']],
+]
+for (const [mode, parts] of LINK_SCREENS) {
+  test(`preview ${mode} fits`, async ({ page, isMobile }, testInfo) => {
+    const problems: string[] = []
+    for (const size of isMobile ? [...PHONE_SIZES, NARROW_SIDE] : COMPUTER_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto(`/previews/${mode}`)
+      await expect(page.locator(parts.at(-1)!).first()).toBeVisible()
+      const checks = { required: parts, inView: parts, pageScrolls: true, touch: !!isMobile }
+      const apart = mode === 'move' ? ['.dialog > *'] : parts
+      problems.push(
+        ...(await audit(page, size, {
+          ...checks,
+          apart,
+          touchIn: mode === 'move' ? '.dialog' : undefined,
+        })),
+      )
+      await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
+    }
+    expect(problems).toEqual([])
+  })
+}
 
 test('the lobby fits', async ({ page, isMobile }, testInfo) => {
   const problems: string[] = []

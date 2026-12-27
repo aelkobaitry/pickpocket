@@ -16,7 +16,7 @@ import {
   takeAction,
 } from './room.js'
 import { parseRoomCode } from './roomCode.js'
-import { createRoom, listRooms } from './rooms.js'
+import { createRoom, findRoom, listRooms } from './rooms.js'
 import { hashToken, newSeed, newToken } from './token.js'
 
 export async function join(sql: Sql, input: ApiInput): Promise<ApiResult> {
@@ -40,8 +40,10 @@ export async function create(sql: Sql, input: ApiInput): Promise<ApiResult> {
   }
 }
 
-export async function rooms(sql: Sql): Promise<ApiResult> {
-  return ok(await listRooms(sql))
+// The public list, or the one room a code names, private or not.
+export async function rooms(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const code = input.query.get('code')
+  return ok(code === null ? await listRooms(sql) : await findRoom(sql, openCode(code)))
 }
 
 export async function leave(sql: Sql, input: ApiInput): Promise<ApiResult> {
@@ -122,7 +124,11 @@ function newcomer(input: ApiInput) {
 // Null without one: a page from before rooms had codes joins the main room.
 function roomCode(input: ApiInput): string | null {
   if (input.body.code === undefined) return null
-  const code = parseRoomCode(input.body.code)
+  return openCode(input.body.code)
+}
+
+function openCode(raw: unknown): string {
+  const code = parseRoomCode(raw)
   if (code === null) throw new ApiError(404, 'room-not-open')
   return code
 }

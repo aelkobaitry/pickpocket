@@ -36,7 +36,7 @@ export const RULE_SECTIONS: readonly RuleSection[] = [
     title: 'The table',
     lines: [
       `Pickpocket is for ${minPlayers} to ${maxPlayers} players. Each game has a room of its own, named after whoever made it.`,
-      `Pick a nickname, then create a room or join one from the list. The host, the player seated longest, starts the game once ${minPlayers} are seated.`,
+      `Pick a nickname, then create a room, join one from the list or enter a friend’s code. The host, the player seated longest, starts the game once ${minPlayers} are seated.`,
       `If a game is on, you get a seat in the next one. If all ${maxPlayers} seats are taken, you watch until one frees up.`,
       'A room closes when its last player leaves.',
     ],

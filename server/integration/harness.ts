@@ -85,7 +85,9 @@ export async function call(
   const method = name === 'view' || name === 'rooms' ? 'GET' : 'POST'
   const headers: Record<string, string> = token === null ? {} : { authorization: `Bearer ${token}` }
   if (hidden) headers[HIDDEN_HEADER] = '1'
-  const request = new Request(`https://pickpocket.test/api/${name}`, {
+  // A GET has no body, so what it is given goes in the address.
+  const query = method === 'GET' ? `?${new URLSearchParams(body as Record<string, string>)}` : ''
+  const request = new Request(`https://pickpocket.test/api/${name}${query}`, {
     method,
     headers,
     body: method === 'POST' ? JSON.stringify(body) : undefined,

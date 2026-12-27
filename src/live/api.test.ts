@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { ApiError, createApi } from './api.js'
 
 function fakeFetch(status: number, body: unknown) {
@@ -164,4 +164,51 @@ test('reads the room list', async () => {
   await expect(api.rooms()).resolves.toEqual({ rooms: [], full: false })
   expect(fetchImpl.mock.calls[0][0]).toBe('/api/rooms')
   expect(fetchImpl.mock.calls[0][1]?.method).toBe('GET')
+})
+
+test('asks for one room by its code', async () => {
+  const fetchImpl = fakeFetch(200, { name: 'Fox’s room' })
+  const api = createApi({ token: () => 'mine', fetchImpl })
+  await api.room('K T/')
+  const [url, init] = fetchImpl.mock.calls[0]
+  expect(url).toBe('/api/rooms?code=K%20T%2F')
+  expect(init?.headers).toEqual({})
+})
+
+describe('moving to another room', () => {
+  test('joins it first, then leaves the old one with the old token', async () => {
+    const tokens = store('old')
+    const reply = { token: 'new', you: { id: 'p2', status: 'seated' }, version: 1 }
+    const fetchImpl = fakeFetch(200, reply)
+    const api = createApi({ ...tokens, fetchImpl })
+    await expect(api.move('Fox', 'KTRWM')).resolves.toEqual(reply)
+    const sent = fetchImpl.mock.calls.map(([url, init]) => [
+      url,
+      new Headers(init?.headers).get('authorization'),
+    ])
+    expect(sent.map(([url]) => url)).toEqual(['/api/join', '/api/leave'])
+    expect(sent[1][1]).toBe('Bearer old')
+    expect(tokens.token()).toBe('new')
+  })
+
+  test('keeps the seat you have when the other room refuses', async () => {
+    const tokens = store('old')
+    const fetchImpl = fakeFetch(409, { error: 'nickname-taken' })
+    const api = createApi({ ...tokens, fetchImpl })
+    await expect(api.move('Fox', 'KTRWM')).rejects.toMatchObject({ code: 'nickname-taken' })
+    expect(tokens.token()).toBe('old')
+    expect(fetchImpl).toHaveBeenCalledOnce()
+  })
+
+  test('is done even if leaving the old one fails', async () => {
+    const tokens = store('old')
+    const fetchImpl = vi.fn<typeof fetch>(async (url) =>
+      String(url).endsWith('join')
+        ? new Response(JSON.stringify({ token: 'new', you: {}, version: 1 }))
+        : new Response('{"error":"unknown-token"}', { status: 401 }),
+    )
+    const api = createApi({ ...tokens, fetchImpl })
+    await api.move('Fox', 'KTRWM')
+    expect(tokens.token()).toBe('new')
+  })
 })

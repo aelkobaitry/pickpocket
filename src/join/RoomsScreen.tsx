@@ -1,14 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError } from '../live/index.js'
-import type { RoomSummary } from '../live/index.js'
+import type { RoomSummary, RoomsReply } from '../live/index.js'
 import { useRoom } from '../room/context.ts'
 import { useHowToPlay } from '../rules/useHowToPlay.tsx'
+import { EnterCode } from './EnterCode.tsx'
 import { JoinFan } from './JoinFan.tsx'
 import { NicknameField } from './NicknameField.tsx'
-import { NicknameTaken } from './NicknameTaken.tsx'
 import { RoomRows } from './RoomRows.tsx'
-import { ROOMS_FULL, cleanNickname, joinErrorText, nicknameProblem } from './joinText.ts'
-import { useRoomList } from './useRoomList.ts'
+import { RoomsDown } from './RoomsDown.tsx'
+import {
+  ROOMS_FULL,
+  cleanNickname,
+  isError,
+  joinErrorText,
+  nicknameProblem,
+  noRoomText,
+} from './joinText.ts'
+import { useJoin } from './useJoin.tsx'
+import { useRoomList } from './useRooms.ts'
 
 // What went wrong, shown by what was pressed: the nickname box, Create room or the list.
 interface Problem {
@@ -16,26 +24,51 @@ interface Problem {
   text: string
 }
 
-const isCode = (error: unknown, code: string) => error instanceof ApiError && error.code === code
+// The Enter code dialog: the code being tried, if any, and why the last one didn't work.
+interface Entering {
+  trying: string | null
+  error: string | null
+}
 
 export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {}) {
   const { api, tokens } = useRoom()
   const list = useRoomList()
   const [nickname, setNickname] = useState(() => tokens.nickname() ?? '')
   const [problem, setProblem] = useState<Problem | null>(null)
-  const [pending, setPending] = useState<'create' | { join: string } | null>(null)
-  const [taken, setTaken] = useState<{ room: RoomSummary; nickname: string } | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [entering, setEntering] = useState<Entering | null>(null)
+  // The answer that was showing when the server refused one room more: the next one knows better.
+  const [refusedAt, setRefusedAt] = useState<RoomsReply | null | undefined>(undefined)
   const input = useRef<HTMLInputElement>(null)
+  const codeButton = useRef<HTMLButtonElement>(null)
   const listNote = useRef<HTMLParagraphElement>(null)
   const listBox = useRef<HTMLDivElement>(null)
   const triedAgain = useRef(false)
+  const wasEntering = useRef(false)
   const rules = useHowToPlay(rulesOpen)
-  const busy = pending !== null
+  const { join, joining, question } = useJoin(
+    api.join,
+    ({ why, text }) => {
+      if (entering) {
+        setEntering({
+          trying: null,
+          error: why === 'closed' && entering.trying ? noRoomText(entering.trying) : text,
+        })
+      } else if (why === 'nickname') badNickname(text)
+      else {
+        setProblem({ at: 'list', text })
+        if (why === 'closed') list.refresh()
+      }
+    },
+    () => setEntering(null),
+  )
+  const busy = creating || joining !== null || !!entering?.trying
+  const full = list.answer?.full || refusedAt === list.answer
 
   // The row pressed may be gone, or far down a long list from the note above it.
   useEffect(() => {
-    if (problem?.at === 'list' && !taken) listNote.current?.focus()
-  }, [problem, taken])
+    if (problem?.at === 'list') listNote.current?.focus()
+  }, [problem])
 
   // Try again goes away once it works, and would leave the focus nowhere.
   useEffect(() => {
@@ -43,6 +76,12 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
     triedAgain.current = false
     listBox.current?.focus()
   }, [list.down])
+
+  // The question about a taken nickname can stand between the dialog and its button.
+  useEffect(() => {
+    if (wasEntering.current && !entering) codeButton.current?.focus()
+    wasEntering.current = entering !== null
+  }, [entering])
 
   function badNickname(text: string): void {
     setProblem({ at: 'nickname', text })
@@ -56,10 +95,10 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
   }
 
   async function create() {
-    if (busy || list.full) return
+    if (busy || full) return
     const chosen = chosenNickname()
     if (chosen === null) return
-    setPending('create')
+    setCreating(true)
     setProblem(null)
     try {
       // The token this saves takes this screen away.
@@ -68,44 +107,38 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
       return
     } catch (error) {
       const text = joinErrorText(error)
-      if (isCode(error, 'too-many-rooms')) list.noteFull()
-      else if (isCode(error, 'bad-nickname')) badNickname(text)
+      if (isError(error, 'too-many-rooms')) setRefusedAt(list.answer)
+      else if (isError(error, 'bad-nickname')) badNickname(text)
       else setProblem({ at: 'create', text })
     }
-    setPending(null)
-  }
-
-  async function join(room: RoomSummary, chosen: string) {
-    setPending({ join: room.code })
-    setProblem(null)
-    try {
-      await api.join(chosen, room.code)
-      tokens.setNickname(chosen)
-      return
-    } catch (error) {
-      const text = joinErrorText(error)
-      if (isCode(error, 'nickname-taken')) setTaken({ room, nickname: chosen })
-      else if (isCode(error, 'room-not-open')) {
-        setTaken(null)
-        setProblem({ at: 'list', text })
-        list.refresh()
-      } else if (isCode(error, 'bad-nickname') && !taken) badNickname(text)
-      else setProblem({ at: 'list', text })
-    }
-    setPending(null)
+    setCreating(false)
   }
 
   function pick(room: RoomSummary) {
     if (busy) return
     const chosen = chosenNickname()
-    if (chosen !== null) void join(room, chosen)
+    if (chosen === null) return
+    setProblem(null)
+    void join(room, chosen)
+  }
+
+  // Asked for first, since the question about a taken nickname names the room.
+  async function enterCode(code: string) {
+    setEntering({ trying: code, error: null })
+    try {
+      const room = await api.room(code)
+      await join(room, cleanNickname(nickname))
+    } catch (error) {
+      const text = isError(error, 'room-not-open') ? noRoomText(code) : joinErrorText(error)
+      setEntering({ trying: null, error: text })
+    }
   }
 
   return (
     <>
       <main
         className="app-shell stone rooms-screen"
-        inert={rules.open || taken !== null}
+        inert={rules.open || question !== null || entering !== null}
         aria-busy={busy}
       >
         <div className="rooms-side">
@@ -129,17 +162,31 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
               }
             }}
           />
-          <div className="rooms-create">
+          <div className="rooms-ways">
             <button
               type="button"
               className="button button-primary"
-              aria-disabled={busy || list.full || undefined}
-              aria-describedby={list.full ? 'rooms-full' : undefined}
+              aria-disabled={busy || full || undefined}
+              aria-describedby={full ? 'rooms-full' : undefined}
               onClick={() => void create()}
             >
-              {pending === 'create' ? 'Creating…' : 'Create room'}
+              {creating ? 'Creating…' : 'Create room'}
             </button>
-            {list.full && (
+            <button
+              ref={codeButton}
+              type="button"
+              className="button"
+              aria-haspopup="dialog"
+              aria-disabled={busy || undefined}
+              onClick={() => {
+                if (busy || chosenNickname() === null) return
+                setProblem(null)
+                setEntering({ trying: null, error: null })
+              }}
+            >
+              Enter code
+            </button>
+            {full && (
               <p id="rooms-full" className="note" role="status">
                 {ROOMS_FULL}
               </p>
@@ -151,59 +198,45 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
           {rules.button}
         </div>
         <div ref={listBox} className="rooms-list" role="region" aria-label="Rooms" tabIndex={-1}>
-          {problem?.at === 'list' && !taken && (
+          {problem?.at === 'list' && (
             <p ref={listNote} className="note" tabIndex={-1}>
               {problem.text}
             </p>
           )}
           {list.down ? (
-            <div className="rooms-box">
-              <p role="status">Can’t reach the rooms. Check your connection.</p>
-              <button
-                type="button"
-                className="button"
-                aria-disabled={list.refreshing || undefined}
-                onClick={() => {
-                  if (list.refreshing) return
-                  triedAgain.current = true
-                  list.refresh()
-                }}
-              >
-                {list.refreshing ? 'Trying again…' : 'Try again'}
-              </button>
-            </div>
-          ) : list.rooms === null ? (
+            <RoomsDown
+              refreshing={list.refreshing}
+              onRetry={() => {
+                triedAgain.current = true
+                list.refresh()
+              }}
+            />
+          ) : list.answer === null ? (
             <div className="rooms-box">
               <p role="status">Looking for rooms…</p>
             </div>
-          ) : list.rooms.length === 0 ? (
+          ) : list.answer.rooms.length === 0 ? (
             <div className="rooms-box">
               <h2>No public rooms yet</h2>
-              <p>Create one and it shows up here for everyone.</p>
+              <p>Create one and it shows up here for everyone, or enter a friend’s code.</p>
             </div>
           ) : (
-            <RoomRows
-              rooms={list.rooms}
-              joining={typeof pending === 'object' && pending ? pending.join : null}
-              busy={busy}
-              onPick={pick}
-            />
+            <RoomRows rooms={list.answer.rooms} joining={joining} busy={busy} onPick={pick} />
           )}
         </div>
       </main>
       {rules.dialog}
       {/* How to play may have been opened while the answer was on its way. */}
-      {taken && !rules.open && (
-        <NicknameTaken
-          room={taken.room}
-          taken={taken.nickname}
+      {!rules.open && question}
+      {entering && !question && (
+        <EnterCode
           busy={busy}
-          error={problem?.text ?? null}
-          onJoin={(chosen) => void join(taken.room, chosen)}
-          onClose={() => {
-            setTaken(null)
-            setProblem(null)
+          error={entering.error}
+          onEnter={(code) => void enterCode(code)}
+          onChange={() => {
+            if (entering.error) setEntering({ trying: null, error: null })
           }}
+          onClose={() => setEntering(null)}
         />
       )}
     </>

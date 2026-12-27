@@ -118,3 +118,90 @@ test('a room that closes just before you press it says so and leaves the list', 
     await context.close()
   }
 })
+
+test('a code and a link bring friends in, and a link asks before you leave your room', async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(120_000)
+  const contexts: BrowserContext[] = []
+  async function another(): Promise<Page> {
+    const context = await newContextLike(browser, page, testInfo, baseURL!)
+    contexts.push(context)
+    const other = await context.newPage()
+    guard(other, unexpected)
+    return other
+  }
+
+  try {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await listWith(page, 'Fox')
+    await page.getByRole('button', { name: 'Create room' }).click(CLICK)
+    await expect(page.getByRole('heading', { name: 'Fox’s room' })).toBeVisible(SOON)
+    const code = (await page.locator('.room-code').textContent())!
+    expect(code).toMatch(/^[B-DF-HJ-NP-TV-XZ]{5}$/)
+    await page.getByRole('button', { name: 'Copy link' }).click(CLICK)
+    await expect(page.getByRole('button', { name: 'Link copied' })).toBeVisible(SOON)
+    const link = await page.evaluate<string>('navigator.clipboard.readText()')
+    expect(link).toBe(`${baseURL}/r/${code}`)
+    await screenshot(page, testInfo, 'rooms-lobby')
+
+    const friend = await another()
+    await listWith(friend, 'Owl')
+    await friend.getByRole('button', { name: 'Enter code' }).click(CLICK)
+    const box = friend.getByRole('textbox', { name: 'Code' })
+    await expect(box).toBeFocused()
+    // Vowels are in no code.
+    await box.fill('aeiou')
+    await box.press('Enter')
+    await expect(friend.getByText(/^No open room has the code AEIOU\./)).toBeVisible(SOON)
+    await expect(box).toHaveValue('AEIOU')
+    await screenshot(friend, testInfo, 'rooms-wrong-code')
+    await box.fill(code.toLowerCase())
+    await box.press('Enter')
+    await expect(friend.getByText('You’re seated as Owl.')).toBeVisible(SOON)
+    await expect(friend.getByRole('heading', { name: 'Fox’s room' })).toBeVisible()
+
+    const guest = await another()
+    await guest.goto(link)
+    await expect(guest.getByText('2 of 6 seats taken')).toBeVisible(SOON)
+    await guest.getByRole('textbox', { name: 'Your nickname' }).fill('Elk')
+    await screenshot(guest, testInfo, 'rooms-invite')
+    await guest.getByRole('button', { name: 'Join Fox’s room' }).click(CLICK)
+    await expect(guest.getByText('You’re seated as Elk.')).toBeVisible(SOON)
+    await expect(guest).toHaveURL('/')
+    await guest.reload()
+    await expect(guest.getByText('You’re seated as Elk.')).toBeVisible(SOON)
+
+    const fourth = await another()
+    await listWith(fourth, 'Yak')
+    await fourth.getByRole('button', { name: 'Create room' }).click(CLICK)
+    await expect(fourth.getByRole('heading', { name: 'Yak’s room' })).toBeVisible(SOON)
+    const left = (await fourth.locator('.room-code').textContent())!
+    const question = fourth.getByRole('dialog', { name: 'Leave Yak’s room?' })
+    await fourth.goto(link)
+    await expect(question).toContainText('Fox’s room has 3 of 6 seats taken', SOON)
+    await screenshot(fourth, testInfo, 'rooms-move')
+    await question.getByRole('button', { name: 'Stay here' }).click(CLICK)
+    await expect(question).toHaveCount(0)
+    await expect(fourth).toHaveURL('/')
+    await expect(fourth.getByText('You’re seated as Yak.')).toBeVisible()
+
+    await fourth.goto(link)
+    await question.getByRole('button', { name: 'Leave and join' }).click(CLICK)
+    await expect(fourth.getByRole('heading', { name: 'Fox’s room' })).toBeVisible(SOON)
+    await expect(fourth.getByRole('heading', { name: '4 of 6 are here' })).toBeVisible(SOON)
+
+    // Its last player gone, the room they left has closed.
+    const late = await another()
+    await late.goto(`/r/${left}`)
+    await expect(late.getByRole('heading', { name: 'This room isn’t open' })).toBeVisible(SOON)
+    await screenshot(late, testInfo, 'rooms-link-closed')
+    await late.getByRole('button', { name: 'See public rooms' }).click(CLICK)
+    await expect(late.getByRole('button', { name: /^Join Fox’s room, / })).toBeVisible(SOON)
+    await expect(late).toHaveURL('/')
+  } finally {
+    for (const context of contexts) await context.close()
+  }
+})

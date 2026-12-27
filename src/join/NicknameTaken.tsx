@@ -6,7 +6,7 @@ import { NicknameField } from './NicknameField.tsx'
 import { cleanNickname, nicknameProblem } from './joinText.ts'
 
 interface NicknameTakenProps {
-  room: RoomSummary
+  room: Pick<RoomSummary, 'name'>
   // The nickname someone else has there.
   taken: string
   busy: boolean

@@ -3,7 +3,8 @@ import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 
 const root = resolve(import.meta.dirname, '..')
-const { headers } = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8')) as {
+const { headers, rewrites } = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8')) as {
+  rewrites: { source: string; destination: string }[]
   headers: { source: string; headers: { key: string; value: string }[] }[]
 }
 
@@ -17,4 +18,8 @@ test('browsers keep built files for good, and nothing else, so a release still r
   // Vite puts a hash of the contents in the name of all it writes there. A file copied in from
   // public/ would keep its name when it changed, and browsers would keep the old one.
   expect(existsSync(join(root, 'public/assets'))).toBe(false)
+})
+
+test('a room’s link opens the game, and nothing else is answered with its page', () => {
+  expect(rewrites).toEqual([{ source: '/r/:code', destination: '/index.html' }])
 })

@@ -5,6 +5,7 @@ import { bearerToken } from './token.js'
 export interface ApiInput {
   token: string | null
   body: Record<string, unknown>
+  query: URLSearchParams
   hidden: boolean
 }
 
@@ -27,7 +28,8 @@ export async function serve(
     const token = bearerToken(request.headers.get('authorization'))
     const body = method === 'POST' ? await readBody(request) : {}
     const hidden = request.headers.get(HIDDEN_HEADER) === '1'
-    const result = await endpoint({ token, body, hidden })
+    const query = new URL(request.url).searchParams
+    const result = await endpoint({ token, body, query, hidden })
     return json(result.status, result.body)
   } catch (error) {
     if (error instanceof ApiError) {

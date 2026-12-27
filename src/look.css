@@ -231,9 +231,16 @@
     margin-left: calc(var(--card-w) * -0.55);
   }
 
-  /* A phone needs the height for the list. */
+  /* A phone needs the height for the list; an invitation has none. */
   @media (min-width: 800px) and (min-height: 600px) {
     .join-fan {
+      display: flex;
+    }
+  }
+
+  @media (min-height: 600px) {
+    .invite-screen > .join-fan {
+      --card-w: clamp(92px, 30vw, 132px);
       display: flex;
     }
   }
@@ -289,19 +296,20 @@
     color: var(--on-felt-soft);
   }
 
-  .nickname input {
+  .nickname input,
+  .code-input,
+  .room-link input {
     color: var(--on-felt);
     background: rgb(60 58 82 / 0.86);
     border-color: transparent;
     border-radius: 12px;
   }
 
-  .nickname input[aria-invalid='true'] {
+  :is(.nickname input, .code-input)[aria-invalid='true'] {
     border-color: var(--bad);
   }
 
-  .rooms-screen .form-error,
-  .dialog .form-error {
+  :is(.rooms-screen, .invite-screen, .dialog) .form-error {
     color: var(--bad);
   }
 
@@ -313,13 +321,20 @@
     position: fixed;
   }
 
-  .rooms-create > .button,
+  .rooms-ways > .button-primary,
+  .invite-screen .button-primary,
   .dialog-actions > .button-primary {
     font-size: 1.25rem;
   }
 
+  .invite-text > b {
+    color: var(--on-felt);
+  }
+
   .room-group h2,
-  .rooms-box h2 {
+  .rooms-box h2,
+  .invite-closed > h2,
+  .lobby-room h2 {
     font-family: var(--font-card);
   }
 
@@ -414,7 +429,11 @@
     --lobby-seat: 84px;
     align-content: stretch;
     grid-template-columns: minmax(0, 44rem);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .room-code {
+    color: var(--on-felt);
   }
 
   .lobby-table {

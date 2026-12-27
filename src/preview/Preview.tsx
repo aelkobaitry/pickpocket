@@ -20,9 +20,11 @@ import {
 } from '../play/playText.ts'
 import { describeLobby } from '../lobby/lobbyText.ts'
 import { Lobby } from '../lobby/Lobby.tsx'
+import { InviteScreen } from '../join/InviteScreen.tsx'
+import { MoveQuestion } from '../join/MoveQuestion.tsx'
 import { RoomsScreen } from '../join/RoomsScreen.tsx'
 import { createApi, createTokenStore } from '../live/index.js'
-import type { RoomView, RoomsReply } from '../live/index.js'
+import type { RoomSummary, RoomView, RoomsReply } from '../live/index.js'
 import { RoomContext } from '../room/context.ts'
 import type { RoomHandle } from '../room/context.ts'
 import { Card, CardStack, Pile, Table, seatingFor, turnText } from '../table/index.ts'
@@ -329,6 +331,9 @@ function RoomsPreview({ list, rulesOpen }: { list: PreviewRoomList; rulesOpen?: 
     const answer = (path: string): Response => {
       if (!rooms) throw new TypeError('preview')
       if (path === '/api/rooms') return Response.json(rooms satisfies RoomsReply)
+      if (path.startsWith('/api/rooms?')) {
+        return Response.json({ error: 'room-not-open' }, { status: 404 })
+      }
       if (path === '/api/create') return Response.json({ error: 'busy' }, { status: 503 })
       return Response.json({ error: 'nickname-taken' }, { status: 409 })
     }
@@ -340,6 +345,44 @@ function RoomsPreview({ list, rulesOpen }: { list: PreviewRoomList; rulesOpen?: 
     <RoomContext.Provider value={room}>
       <PreviewHeader />
       <RoomsScreen rulesOpen={rulesOpen} />
+    </RoomContext.Provider>
+  )
+}
+
+// What the link of a room opens; without one the room has closed.
+function InvitePreview({ to }: { to: RoomSummary | null }) {
+  const [room] = useState(() => {
+    const handle = previewRoom([], null, [], async () =>
+      to ? Response.json(to) : Response.json({ error: 'room-not-open' }, { status: 404 }),
+    )
+    handle.tokens.setNickname('Wren')
+    return handle
+  })
+  return (
+    <RoomContext.Provider value={room}>
+      <PreviewHeader />
+      <InviteScreen code="CDFGH" onSeeRooms={() => {}} />
+    </RoomContext.Provider>
+  )
+}
+
+// The link of another room, opened from the lobby of yours.
+function MovePreview({ to }: { to: RoomSummary }) {
+  const [room] = useState(() => previewRoom(['Wren', 'Otter'], 'Wren'))
+  const view = room.view!
+  return (
+    <RoomContext.Provider value={room}>
+      <PreviewHeader />
+      <div className="behind" inert>
+        <Lobby view={view} you={view.you!} />
+      </div>
+      <MoveQuestion
+        from={view.room}
+        you={view.you!}
+        to={to}
+        onStay={() => {}}
+        onClosed={() => {}}
+      />
     </RoomContext.Provider>
   )
 }
@@ -433,6 +476,10 @@ const LINKS = [
   ['rooms-empty', 'No rooms'],
   ['rooms-20', '20 rooms'],
   ['rooms-down', 'Rooms, no connection'],
+  ['invite', 'Invitation'],
+  ['invite-watch', 'Invited to a game'],
+  ['invite-closed', 'Link of a closed room'],
+  ['move', 'Leave for another room'],
   ['lobby', 'Lobby'],
 ]
 
@@ -456,6 +503,8 @@ export default function Preview({ mode }: { mode: string }) {
     return <MotionPreview script={setup.script} players={setup.players} />
   if (setup.kind === 'how-to-play') return <RoomsPreview list="rooms" rulesOpen />
   if (setup.kind === 'rooms') return <RoomsPreview list={setup.list} />
+  if (setup.kind === 'invite') return <InvitePreview to={setup.to} />
+  if (setup.kind === 'move') return <MovePreview to={setup.to} />
   if (setup.kind === 'lobby') return <LobbyPreview />
   if (setup.kind === 'over') return <OverPreview variant={setup.variant} />
   return <TablePreview players={setup.players} {...setup.options} />

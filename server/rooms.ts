@@ -61,43 +61,57 @@ export async function createRoom(
 
 // Never reads a whole game: this is asked for every few seconds by everyone on the list.
 export async function listRooms(sql: Sql): Promise<RoomsReply> {
-  const { rooms, seated } = await sql.begin(
-    'isolation level repeatable read read only',
-    async (tx) => ({
-      rooms: await tx`
-        select id, code, name, is_public, coalesce(game #>> '{phase,kind}', 'over') <> 'over' as playing
-        from rooms
-        where id <> ${MAIN_ROOM} and ${open(tx)}
-        order by created_at, id`,
-      seated: await tx<(Seat & { roomId: string; nickname: string })[]>`
-        select room_id as "roomId", id, nickname, status, seat_order::int as "seatOrder",
-          substring(token_hash from 1 for ${KITTY_MARK.length}::int) = ${KITTY_MARK} as kitty,
-          last_seen < statement_timestamp() - interval '20 seconds' as away
-        from people
-        where status = 'seated'`,
-    }),
-  )
-  const summaries = rooms
-    .filter((room) => room.is_public)
-    .flatMap((room): RoomSummary[] => {
-      const people = seated.filter((p) => p.roomId === room.id)
-      const first = hostId(people)
-      const host = people.find((p) => p.id === first)
-      if (!host) return []
-      return [
-        {
-          code: room.code,
-          name: room.name,
-          host: host.nickname,
-          seats: people.length,
-          playing: room.playing,
-        },
-      ]
-    })
+  const rooms = await openRooms(sql, null)
+  const summaries = rooms.filter((room) => room.isPublic).flatMap((room) => room.summary)
   const joinable = (room: RoomSummary) => !room.playing && room.seats < MAX_SEATS
   // The sort is stable, so rooms that tie stay oldest first.
   summaries.sort(
     (a, b) => Number(joinable(b)) - Number(joinable(a)) || (joinable(a) ? b.seats - a.seats : 0),
   )
   return { rooms: summaries, full: rooms.length >= MAX_ROOMS }
+}
+
+export async function findRoom(sql: Sql, code: string): Promise<RoomSummary> {
+  const room = (await openRooms(sql, code)).flatMap(({ summary }) => summary).at(0)
+  if (!room) throw new ApiError(404, 'room-not-open')
+  return room
+}
+
+// Every open room, oldest first, or only the one with this code. The summary is empty for a room nobody
+// sits in, which only lasts until its next request seats someone.
+async function openRooms(sql: Sql, code: string | null) {
+  const { rooms, seated } = await sql.begin(
+    'isolation level repeatable read read only',
+    async (tx) => ({
+      rooms: await tx`
+        select id, code, name, is_public, coalesce(game #>> '{phase,kind}', 'over') <> 'over' as playing
+        from rooms
+        where id <> ${MAIN_ROOM} and ${open(tx)} ${code === null ? tx`` : tx`and code = ${code}`}
+        order by created_at, id`,
+      seated: await tx<(Seat & { roomId: string; nickname: string })[]>`
+        select room_id as "roomId", id, nickname, status, seat_order::int as "seatOrder",
+          substring(token_hash from 1 for ${KITTY_MARK.length}::int) = ${KITTY_MARK} as kitty,
+          last_seen < statement_timestamp() - interval '20 seconds' as away
+        from people
+        where status = 'seated'
+          ${code === null ? tx`` : tx`and room_id in (select id from rooms where code = ${code})`}`,
+    }),
+  )
+  return rooms.map((room) => {
+    const people = seated.filter((p) => p.roomId === room.id)
+    const first = hostId(people)
+    const host = people.find((p) => p.id === first)
+    const summary: RoomSummary[] = host
+      ? [
+          {
+            code: room.code,
+            name: room.name,
+            host: host.nickname,
+            seats: people.length,
+            playing: room.playing,
+          },
+        ]
+      : []
+    return { isPublic: room.is_public as boolean, summary }
+  })
 }

@@ -1,5 +1,5 @@
 import { HIDDEN_HEADER } from './protocol.js'
-import type { ClientAction, JoinReply, RoomsReply, VersionReply } from './protocol.js'
+import type { ClientAction, JoinReply, RoomSummary, RoomsReply, VersionReply } from './protocol.js'
 
 export class ApiError extends Error {
   readonly status: number
@@ -46,9 +46,13 @@ export function createApi({
   fetchImpl = (...args) => fetch(...args),
   base = '',
 }: ApiOptions) {
-  async function request<T>(path: string, method: 'GET' | 'POST', body?: object): Promise<T> {
+  async function request<T>(
+    path: string,
+    method: 'GET' | 'POST',
+    body?: object,
+    sent: string | null = token(),
+  ): Promise<T> {
     const headers: Record<string, string> = {}
-    const sent = token()
     if (sent) headers.authorization = `Bearer ${sent}`
     if (body) headers['content-type'] = 'application/json'
     if (hidden()) headers[HIDDEN_HEADER] = '1'
@@ -94,6 +98,17 @@ export function createApi({
     rooms: () => request<RoomsReply>('rooms', 'GET'),
     create: (nickname: string) => enter('create', { nickname }),
     join: (nickname: string, code?: string) => enter('join', { nickname, code }),
+    // The room a code names, private or not.
+    room: (code: string) =>
+      request<RoomSummary>(`rooms?code=${encodeURIComponent(code)}`, 'GET', undefined, null),
+    // In before out: refused by the new room, the person keeps the seat they have.
+    async move(nickname: string, code: string) {
+      const old = token()
+      const reply = await enter('join', { nickname, code })
+      // The seat left behind frees itself 2 minutes later if this never arrives.
+      if (old) await request<VersionReply>('leave', 'POST', {}, old).catch(() => {})
+      return reply
+    },
     async leave() {
       const sent = token()
       const reply = await write<VersionReply>('leave', {})

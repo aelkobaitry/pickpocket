@@ -51,6 +51,35 @@ export function watchOnly(room: RoomSummary): boolean {
   return room.playing || room.seats >= MAX_SEATS
 }
 
+export function isError(error: unknown, code: string): boolean {
+  return error instanceof ApiError && error.code === code
+}
+
+export function seatsText(room: RoomSummary): string {
+  if (room.playing) return 'A game is on'
+  if (room.seats >= MAX_SEATS) return `All ${MAX_SEATS} seats are taken`
+  return `${room.seats} of ${MAX_SEATS} seats taken`
+}
+
+export const CLOSED_TITLE = 'This room isn’t open'
+export const CLOSED_TEXT =
+  'It may have closed when everyone left, or the link may be missing a letter.'
+
+export function noRoomText(code: string): string {
+  return `No open room has the code ${code}. Check the letters, or the room may have closed.`
+}
+
+// What going to another room costs, and what it gets you there.
+export function moveText(to: RoomSummary, seated: boolean): string {
+  const cost = seated ? 'gives up your seat here' : 'takes you out of this one'
+  const there = to.playing
+    ? `${to.name} has a game on, so you’d watch until it ends`
+    : to.seats >= MAX_SEATS
+      ? `${to.name} is full, so you’d watch until a seat frees up`
+      : `${to.name} has ${to.seats} of ${MAX_SEATS} seats taken`
+  return `You can be in one room at a time. Joining ${to.name} ${cost}, and ${there}.`
+}
+
 // The whole row said at once, since the pips and the short words are for looking at.
 export function roomLabel(room: RoomSummary): string {
   const parts = [

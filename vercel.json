@@ -5,6 +5,12 @@
       "includeFiles": "config/deck.json"
     }
   },
+  "rewrites": [
+    {
+      "source": "/r/:code",
+      "destination": "/index.html"
+    }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",

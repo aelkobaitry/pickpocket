@@ -68,3 +68,108 @@
   opacity: 0.65;
   cursor: default;
 }
+
+/* The room's own line. */
+.lobby-room {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  text-align: left;
+}
+
+.lobby-room-name {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lobby-room h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.lobby-room-name > p {
+  flex: none;
+}
+
+.lobby-room-code {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lobby-room-code > .button {
+  font-size: 0.95rem;
+}
+
+.room-code {
+  margin-left: 0.2em;
+  font-size: 1.4rem;
+  letter-spacing: 0.14em;
+}
+
+.room-link {
+  flex: 1 1 100%;
+}
+
+.room-link input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.8rem;
+  font: inherit;
+  border: 2px solid;
+}
+
+/* With width to spare it stands in the corners, so the seats keep all their room. */
+@media (min-width: 900px) and (min-height: 600px) {
+  .lobby-round > .lobby-room {
+    position: absolute;
+    top: 28px;
+    right: 40px;
+    left: 40px;
+    align-items: flex-start;
+    pointer-events: none;
+  }
+
+  .lobby-room > * {
+    pointer-events: auto;
+  }
+
+  .lobby-room-name,
+  .lobby-room-code {
+    display: block;
+    flex: 0 1 20rem;
+  }
+
+  .lobby-room-code {
+    text-align: right;
+  }
+
+  .lobby-room h2 {
+    font-size: 2.25rem;
+  }
+
+  .room-code {
+    font-size: 1.9rem;
+  }
+
+  .lobby-room-name > p,
+  .lobby-room-code > .button {
+    margin-top: 8px;
+  }
+
+  .room-link {
+    flex: 0 1 20rem;
+    margin-left: auto;
+  }
+}
