@@ -1,10 +1,11 @@
 import type { Card as CardData } from '../game/index.js'
 import { TARGET_ASK_ID } from '../play/targetText.ts'
+import { CatIcon } from '../room/CatIcon.tsx'
 import { Card } from './Card.tsx'
 import { CardFan } from './CardFan.tsx'
 import { cardLook, plural } from './cardLook.ts'
 import { ShieldBadge, TurnCoin } from './SeatBadges.tsx'
-import { frontCount, seatTags, shieldTag } from './seating.ts'
+import { KITTY_TAG, frontCount, seatTags, shieldTag } from './seating.ts'
 import type { SeatMarks } from './seating.ts'
 import type { Targets } from './Table.tsx'
 
@@ -31,7 +32,7 @@ export function Seat({
   ...marks
 }: SeatProps) {
   const tags = seatTags(marks)
-  const hidden = ['Their turn', 'Your turn', shieldTag()]
+  const hidden = ['Their turn', 'Your turn', KITTY_TAG, shieldTag()]
   const shown = tags.filter((tag) => !hidden.includes(tag))
   const aim = id !== undefined && targets?.ids.includes(id) ? { id, targets } : null
   return (
@@ -48,6 +49,7 @@ export function Seat({
       data-no-draw={marks.noDraw || undefined}
       data-extra-turns={marks.extraTurns || undefined}
       data-you={marks.you || undefined}
+      data-kitty={marks.kitty || undefined}
       data-front={inFront.length > 0 || undefined}
       data-aim={targets ? (aim ? 'yes' : 'no') : undefined}
       style={frontCount(inFront)}
@@ -57,7 +59,10 @@ export function Seat({
         <InFront cards={inFront} arriving={arriving} />
       </div>
       <span className="seat-label">
-        <span className="seat-name">{name}</span>
+        <span className="seat-name">
+          {marks.kitty && <CatIcon />}
+          {name}
+        </span>
         <TurnCoin seat={id} on={!!marks.turn} />
       </span>
       {(marks.shielded || shown.length > 0) && (
@@ -75,7 +80,7 @@ export function Seat({
           type="button"
           className="seat-target"
           data-target-id={aim.id}
-          aria-label={`${name}, ${plural(count)}`}
+          aria-label={[name, plural(count), ...(marks.kitty ? [KITTY_TAG] : [])].join(', ')}
           aria-describedby={TARGET_ASK_ID}
           disabled={aim.targets.busy}
           onClick={() => aim.targets.pick(aim.id)}

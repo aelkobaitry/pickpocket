@@ -4,6 +4,8 @@ import type { Card, LogEntry, PlayedView, PlayerView } from '../game/index.js'
 import { forceFieldScript, forceFieldsScript, motionScript, stolenScript } from './motionScript.ts'
 
 export const PREVIEW_NAMES = ['Wren', 'Magpie', 'Fox', 'Raven', 'Otter', 'Badger', 'Heron', 'Lynx']
+// Magpie's seat, whose turn it is, gets one of the longest names, with the turn coin after it.
+const PREVIEW_KITTIES = ['Patchie', 'Tumble', 'Skye', 'Yoda', 'Cleo']
 const COUNTS = [7, 5, 8, 3, 0]
 // The starting pool's cards, so a switched-off card never shows in a table preview's hands.
 const POOL: Readonly<Record<string, number>> = deckFile.cards
@@ -25,6 +27,8 @@ const FULL_ART_AT = HAND.indexOf('giant-shield')
 export interface PreviewGame {
   game: PlayerView
   names: Record<string, string>
+  // The seats bots play, by id.
+  kitties?: string[]
 }
 
 export type PreviewChoice =
@@ -65,6 +69,8 @@ export interface PreviewOptions {
   discardShown?: number
   // Your turn has just started: you drew and have a card to play.
   yours?: boolean
+  // Everyone but you is a kitty.
+  kitties?: boolean
 }
 
 export function previewGame(
@@ -85,6 +91,7 @@ export function previewGame(
     nextCount,
     discardShown,
     yours = false,
+    kitties = false,
   }: PreviewOptions = {},
 ) {
   const ids = Array.from({ length: players }, (_, i) => `p${i}`)
@@ -189,8 +196,10 @@ export function previewGame(
     const played = game.phase.played
     game.log.push({ at: 9, type: 'play', ...played }, ...(CHOICE_LOGS[choice]?.(ids) ?? []))
   }
-  const names = Object.fromEntries(ids.map((id, i) => [id, PREVIEW_NAMES[i]]))
-  return { game, names } satisfies PreviewGame
+  const names = Object.fromEntries(
+    ids.map((id, i) => [id, kitties && i > 0 ? PREVIEW_KITTIES[i - 1] : PREVIEW_NAMES[i]]),
+  )
+  return { game, names, kitties: kitties ? ids.slice(1) : [] } satisfies PreviewGame
 }
 
 const card = (id: string, kind: string): Card => ({ id, kind })
@@ -589,6 +598,8 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'lobby') return { kind: 'lobby' }
   if (mode === 'pair') return table(4, { pair: true })
   if (mode === 'target') return table(6, { target: true })
+  if (mode === 'kitties') return table(6, { kitties: true })
+  if (mode === 'kitties-target') return table(6, { kitties: true, target: true })
   if (mode === 'combo') return table(4, { combo: true })
   if (mode === 'more') return table(4, { more: true })
   if (mode === 'retreat') return table(4, { retreat: true })

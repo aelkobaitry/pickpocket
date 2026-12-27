@@ -52,6 +52,14 @@ test('a seat is marked away from the room as well as from the game', () => {
   expect(seatingFor(game, { names: NAMES }).opponents[1].away).toBe(false)
 })
 
+test('a kitty is marked from the room, ahead of its other marks', () => {
+  const game = fakeGame(['a', 'b', 'c'], 'a', { turn: { seat: 'b', bonusPlays: 0 } })
+  const [b, c] = seatingFor(game, { names: NAMES, kitties: ['b'] }).opponents
+  expect(seatTags(b)).toEqual(['Kitty', 'Their turn'])
+  expect(c.kitty).toBe(false)
+  expect(seatTags(c)).toEqual([])
+})
+
 test('the turn line names whose turn it is', () => {
   const game = fakeGame(['a', 'b', 'c'], 'a')
   expect(turnText(game, seatingFor(game, { names: NAMES }))).toBe('Your turn')

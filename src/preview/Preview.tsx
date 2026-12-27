@@ -51,7 +51,7 @@ const CARD_ROWS: { size: CardSize; w?: string; label: string }[] = [
 ]
 
 function TablePreview(props: Parameters<typeof previewGame>[1] & { players: number }) {
-  const { game, names } = previewGame(props.players, props)
+  const { game, names, kitties } = previewGame(props.players, props)
   const answers = answerCardIds(game)
   // Arranging works here too, kept in the page only.
   const [order, setOrder] = useState<string[] | null>(null)
@@ -62,7 +62,7 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
           game.hand.map((card) => card.id),
         ).map((id) => game.hand!.find((card) => card.id === id)!)
       : game.hand
-  const seating = seatingFor(game, { names })
+  const seating = seatingFor(game, { names, kitties })
   const asked =
     props.pair || props.combo || props.target
       ? askedPlay(game, props.combo ? PREVIEW_FIRST_TARGET : undefined)
@@ -174,6 +174,7 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
           <GameOverPanel
             game={game}
             names={names}
+            kitties={[]}
             lobby={describeLobby(view, you)}
             you={you}
             back={{ pending: false, error: null, press: async () => {}, clearError() {} }}
@@ -380,6 +381,8 @@ const LINKS = [
   ['pair', 'Dual Wield'],
   ['target', 'Pick a player'],
   ['combo', 'Two players'],
+  ['kitties', 'Kitties'],
+  ['kitties-target', 'Pick a kitty'],
   ['marks', 'Seat marks'],
   ['choice', 'Take a card'],
   ['give', 'Give a card'],

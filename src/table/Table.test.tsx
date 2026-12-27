@@ -45,6 +45,23 @@ test('a player sees the others around the table, the piles and their own hand', 
   expect(screen.getByRole('group', { name: 'Cat, 7 cards, You' })).toHaveTextContent('Cat7 cards')
 })
 
+test('a kitty has a cat by its name, and a person has none', () => {
+  const game = fakeGame(IDS, 'c')
+  render(
+    <Table
+      game={game}
+      seating={seatingFor(game, { names: NAMES, kitties: ['b'] })}
+      targets={{ ids: ['a', 'b'], busy: false, pick() {} }}
+    />,
+  )
+  const owl = screen.getByRole('group', { name: 'Owl, 7 cards, Kitty' })
+  // The seat's label already says it, so the cat itself is only for the eye.
+  expect(owl.querySelector('.seat-name > .cat-icon')).toHaveAttribute('aria-hidden', 'true')
+  expect(owl.querySelector('.seat-tags')).toBeNull()
+  expect(within(owl).getByRole('button', { name: 'Owl, 7 cards, Kitty' })).toBeEnabled()
+  expect(document.querySelectorAll('.cat-icon')).toHaveLength(1)
+})
+
 test('the table names no host: that belongs to the lobby', () => {
   const game = fakeGame(IDS, 'c')
   renderTable(game, { names: NAMES })

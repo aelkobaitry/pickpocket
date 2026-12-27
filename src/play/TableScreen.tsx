@@ -23,11 +23,12 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const names = namesOf(view)
   const left = view.room.people.filter((p) => p.status === 'left').map((p) => p.id)
   const away = view.room.people.filter((p) => p.away).map((p) => p.id)
+  const kitties = view.room.people.filter((p) => p.kitty).map((p) => p.id)
   const spectators = view.room.people.filter(
     (p) => p.status === 'waiting' || p.status === 'watching',
   ).length
   const playing = game.you !== null
-  const seating = seatingFor(game, { names, left, away })
+  const seating = seatingFor(game, { names, left, away, kitties })
   const play = usePlay(game)
   const alibi = useAlibi(game)
   const choice = useChoice(game)
@@ -81,6 +82,7 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
             <GameOverPanel
               game={game}
               names={names}
+              kitties={kitties}
               lobby={describeLobby(view, you)}
               you={you}
               back={back}

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../live/index.js'
+import { CatIcon } from '../room/CatIcon.tsx'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
 import { useHowToPlay } from '../rules/useHowToPlay.tsx'
 import { useRoom } from '../room/context.ts'
@@ -117,6 +118,7 @@ function TableInfo({ table }: { table: TableSummary }) {
         <ul className="seat-list" aria-label={gameOn ? 'Playing' : 'Seated'}>
           {players.map((person) => (
             <li key={person.id}>
+              {person.kitty && <CatIcon label="Kitty" />}
               {person.nickname}
               {person.isHost && <span className="tag">host</span>}
               {person.status === 'left' ? (

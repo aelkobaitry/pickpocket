@@ -677,6 +677,11 @@ button.card[aria-disabled='true'] {
   background: var(--card);
 }
 
+/* A cat never ends a line with its name on the next. */
+.over-name {
+  white-space: nowrap;
+}
+
 .over-order > li[data-won] .over-place {
   background: var(--gold);
 }
