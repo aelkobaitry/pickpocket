@@ -141,7 +141,7 @@ export interface Glance {
   seats: Pick<GameSeat, 'id' | 'away'>[]
 }
 
-// Whether applyPresence would change anything, told from a glance. One case is left to the next view:
+// Whether applyPresence would change anything, told from a glance. One case is left to the next view or deadline:
 // a game of the current rules holding a card only newer code knows, which no glance shows.
 export function isDue(
   game: Glance | null,

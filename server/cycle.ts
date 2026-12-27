@@ -197,7 +197,7 @@ async function selectGlance(
         'kittyAt', game #> '{phase,kittyAt}'
       ),
       'seats', (
-        select jsonb_agg(jsonb_build_object('id', s -> 'id', 'away', s -> 'away'))
+        select coalesce(jsonb_agg(jsonb_build_object('id', s -> 'id', 'away', s -> 'away')), '[]')
         from jsonb_path_query(game, '$.seats[*]') as s
       )
     ) end as glance

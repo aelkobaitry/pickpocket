@@ -9,7 +9,7 @@ import type { RoomView } from '../../src/live/protocol.js'
 describe.skipIf(!DATABASE_URL)('check-ins against Postgres', () => {
   let db: TestDatabase
   let watched: Sql
-  let queries: string[] = []
+  let gamesRead = 0
   const realNow = clock.now
   let now = 1_000_000
 
@@ -17,7 +17,14 @@ describe.skipIf(!DATABASE_URL)('check-ins against Postgres', () => {
     db = await createTestDatabase()
     const url = new URL(DATABASE_URL!)
     url.pathname = `/${db.name}`
-    watched = createSql(url.toString(), { debug: (_id, query) => void queries.push(query) })
+    watched = createSql(url.toString(), {
+      transform: {
+        row: (row) => {
+          if ('game' in row) gamesRead++
+          return row
+        },
+      },
+    })
   }, 30_000)
   afterAll(async () => {
     clock.now = realNow
@@ -34,13 +41,12 @@ describe.skipIf(!DATABASE_URL)('check-ins against Postgres', () => {
   const lastSeen = (id: string, ago: string) =>
     db.sql`
       update people set last_seen = statement_timestamp() - ${ago}::interval where id = ${id}`
-  // What the call answered, and whether it read whole rows of rooms, games included.
+  // What the call answered, and whether a game came back from the database for it.
   async function checkIn(name: 'heartbeat' | 'tick', token: string | null, hidden = false) {
-    queries = []
+    gamesRead = 0
     const reply = await call(watched, name, token, {}, hidden)
     expect(reply.status).toBe(200)
-    const readGame = queries.some((q) => /select \*\s+from rooms/.test(q))
-    return { version: reply.body.version as number, readGame }
+    return { version: reply.body.version as number, readGame: gamesRead > 0 }
   }
 
   async function game(kitties = 0) {
@@ -60,6 +66,17 @@ describe.skipIf(!DATABASE_URL)('check-ins against Postgres', () => {
     expect(await checkIn('tick', null)).toMatchObject({ readGame: false })
     const people = (await viewOf(fox.token)).room.people
     expect(people.find((p) => p.id === ace.id)!.away).toBe(false)
+  })
+
+  it('never reads a finished game', async () => {
+    const { ace, view } = await game()
+    await db.sql`
+      update rooms set game = jsonb_set(game, '{phase}', ${db.sql.json({ kind: 'over', winners: [ace.id], tie: false })})
+      where code = ${ace.code}`
+    expect(await checkIn('heartbeat', ace.token)).toEqual({
+      version: view.version,
+      readGame: false,
+    })
   })
 
   it('plays a turn that ran out', async () => {
