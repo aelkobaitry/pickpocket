@@ -57,7 +57,8 @@ Words in quotes are the exact text. Existing texts (nickname errors, start and k
 - Empty: "No public rooms yet" and "Create one and it shows up here for everyone, or enter a friend's code."
 - 20 rooms: Create room turns grey and does nothing, with "20 rooms are open, and that's the most the game can hold. Join one, or try again when one closes." Joining and codes still work. The server has the last word, so the same text also answers a refused create.
 - No connection: "Can't reach the rooms. Check your connection." and "Try again".
-- A room can fill, start or close between two refreshes. If it's full or playing, you go in to watch. If it closed, refresh the list and say "That room just closed.".
+- A room can fill, start or close between two refreshes. If it's full or playing, you go in to watch. If it closed, refresh the list and say "That room just closed."
+- Before the first answer: "Looking for rooms…". While a press is on its way: "Creating…" on the button, "Joining" on the row.
 
 ### Create a room
 

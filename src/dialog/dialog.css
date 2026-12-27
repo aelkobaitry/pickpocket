@@ -28,6 +28,10 @@
   line-height: 1.1;
 }
 
+.dialog > form {
+  margin-top: 12px;
+}
+
 .dialog:focus {
   outline: none;
 }

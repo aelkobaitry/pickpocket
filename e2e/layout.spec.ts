@@ -262,41 +262,66 @@ function lobbyChecks(touch: boolean) {
   return { required: parts, inView: parts, apart: parts.slice(0, 3), pageScrolls: true, touch }
 }
 
-// Each preview with what it must show, and the part that says it has its answer.
 const ROW_PARTS = ['.room-group h2', '.room-row']
+// Each room list with what it must show, and the part that says it has its answer.
 const ROOM_LISTS: [mode: string, parts: string[], sign: string][] = [
   ['rooms', ROW_PARTS, '.room-row[data-watch] >> nth=0'],
   ['rooms-20', [...ROW_PARTS, '#rooms-full'], '#rooms-full'],
   ['rooms-empty', ['.rooms-box'], '.rooms-box h2'],
   ['rooms-down', ['.rooms-box > p'], '.rooms-box > .button'],
 ]
+// A small phone on its side, where a room's name has the least room of all.
+const NARROW_SIDE = { name: 'landscape 667x375', width: 667, height: 375 }
 
-test('the room list and the lobby fit', async ({ page, isMobile, request }, testInfo) => {
-  await resetRoom(request)
-  const problems: string[] = []
-  for (const size of isMobile ? PHONE_SIZES : COMPUTER_SIZES) {
-    await page.setViewportSize(size)
-    for (const [mode, parts, sign] of ROOM_LISTS) {
+for (const [mode, parts, sign] of ROOM_LISTS) {
+  test(`preview ${mode} fits`, async ({ page, isMobile }, testInfo) => {
+    const problems: string[] = []
+    for (const size of isMobile ? [...PHONE_SIZES, NARROW_SIDE] : COMPUTER_SIZES) {
+      await page.setViewportSize(size)
       await page.goto(`/previews/${mode}`)
       await expect(page.locator(sign)).toBeVisible()
       const all = ['h1', '.button', 'input', ...parts]
       const checks = { required: all, inView: all, apart: all, pageScrolls: true }
-      const at = { ...size, name: `${mode} ${size.name}` }
-      problems.push(...(await audit(page, at, { ...checks, touch: !!isMobile })))
+      // The cards are for a screen with room to spare.
+      const fans = isMobile ? 0 : 1
+      problems.push(
+        ...(await audit(page, size, {
+          ...checks,
+          counts: { '.join-fan': fans },
+          touch: !!isMobile,
+        })),
+      )
+      const thin = await page
+        .locator('.room-who')
+        .evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width < 120).length)
+      if (thin > 0) problems.push(`${size.name}: ${thin} names have under 120px`)
       await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
     }
+    expect(problems).toEqual([])
+  })
+}
 
+test('asking for another nickname fits', async ({ page, isMobile }, testInfo) => {
+  const problems: string[] = []
+  for (const size of isMobile ? [...PHONE_SIZES, NARROW_SIDE] : DESKTOP_SIZES) {
+    await page.setViewportSize(size)
     await page.goto('/previews/rooms')
     await page.locator('.room-row').first().click()
     await expect(page.getByRole('dialog', { name: 'Pick another nickname' })).toBeVisible()
     const inside = ['.dialog', '.dialog .button', '.dialog input']
-    const dialog = { required: inside, inView: inside, apart: inside.slice(1), pageScrolls: true }
-    const over = { ...size, name: `nickname taken ${size.name}` }
+    const checks = { required: inside, inView: inside, apart: inside.slice(1), pageScrolls: true }
     problems.push(
-      ...(await audit(page, over, { ...dialog, touch: !!isMobile, touchIn: '.dialog' })),
+      ...(await audit(page, size, { ...checks, touch: !!isMobile, touchIn: '.dialog' })),
     )
     await screenshot(page, testInfo, `layout-nickname-taken-${size.width}x${size.height}`)
+  }
+  expect(problems).toEqual([])
+})
 
+test('the lobby fits', async ({ page, isMobile }, testInfo) => {
+  const problems: string[] = []
+  for (const size of isMobile ? PHONE_SIZES : COMPUTER_SIZES) {
+    await page.setViewportSize(size)
     await page.goto('/previews/lobby')
     await expect(page.getByRole('heading', { name: '4 of 6 are here' })).toBeVisible()
     problems.push(...(await audit(page, size, lobbyChecks(!!isMobile))))

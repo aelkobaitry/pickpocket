@@ -19,7 +19,6 @@ describe('nicknameProblem', () => {
 describe('joinErrorText', () => {
   test.each([
     [new ApiError(400, 'bad-nickname'), /can’t be used/],
-    [new ApiError(409, 'nickname-taken'), /already called Fox/],
     [new ApiError(409, 'room-full'), /room is full/],
     [new ApiError(404, 'room-not-open'), /^That room just closed\.$/],
     [new ApiError(409, 'too-many-rooms'), /^20 rooms are open/],
@@ -28,7 +27,7 @@ describe('joinErrorText', () => {
     [new ApiError(502, 'unknown'), /Can’t reach the table/],
     [new TypeError('Failed to fetch'), /Can’t reach the table/],
   ])('%s', (error, text) => {
-    expect(joinErrorText(error, 'Fox')).toMatch(text)
+    expect(joinErrorText(error)).toMatch(text)
   })
 
   test('leave errors', () => {

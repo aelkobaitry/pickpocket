@@ -81,7 +81,7 @@ A kitty is never the host.
 
 ## Authentication
 
-`join` makes a token from 32 bytes of `crypto.getRandomValues`, base64url, returned once and kept in the browser's `localStorage`. Only `sha256(token)` (32 bytes) is stored. Every other endpoint needs `Authorization: Bearer <token>`; the server hashes it and looks up `people.token_hash`, which finds both the person and their room, so no request with a token names a room. Unknown or missing token: `401 {error: 'unknown-token'}` and the browser shows the join screen with the old nickname filled in. `view` and `tick` are the exceptions: with no `Authorization` header `view` answers as a watcher would see the `main` room (`you: null`), `tick` still runs advance and presence, and neither updates anybody's `last_seen`; a header with an unknown token is still a `401`.
+`join` makes a token from 32 bytes of `crypto.getRandomValues`, base64url, returned once and kept in the browser's `localStorage`. Only `sha256(token)` (32 bytes) is stored. Every other endpoint needs `Authorization: Bearer <token>`; the server hashes it and looks up `people.token_hash`, which finds both the person and their room, so no request with a token names a room. Unknown or missing token: `401 {error: 'unknown-token'}` and the browser shows the room list with the old nickname filled in. `view` and `tick` are the exceptions: with no `Authorization` header `view` answers as a watcher would see the `main` room (`you: null`), `tick` still runs advance and presence, and neither updates anybody's `last_seen`; a header with an unknown token is still a `401`.
 
 ## Database access
 

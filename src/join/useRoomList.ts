@@ -47,16 +47,16 @@ export function useRoomList(): RoomList {
       loading = true
       api
         .rooms()
-        .then(
-          (reply) => {
-            if (stopped) return
-            setState(reply)
-            setMisses(0)
-          },
-          () => {
-            if (!stopped) setMisses((n) => n + 1)
-          },
-        )
+        .then((reply) => {
+          // Such as a page in place of an answer, from a server without the list.
+          if (!Array.isArray(reply?.rooms)) throw new TypeError('not a room list')
+          if (stopped) return
+          setState(reply)
+          setMisses(0)
+        })
+        .catch(() => {
+          if (!stopped) setMisses((n) => n + 1)
+        })
         .finally(() => {
           if (stopped) return
           loading = false

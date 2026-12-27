@@ -12,10 +12,6 @@
   display: contents;
 }
 
-.rooms-side > .join-fan {
-  display: none;
-}
-
 .rooms-side > h1 {
   margin-bottom: 14px;
   text-align: center;
@@ -62,7 +58,6 @@
 .rooms-create > .button {
   width: 100%;
   min-height: 54px;
-  font-size: 1.25rem;
 }
 
 .note {
@@ -84,6 +79,7 @@
   scroll-margin-top: 1rem;
 }
 
+.rooms-list:focus,
 .rooms-list > .note:focus {
   outline: none;
 }
@@ -181,22 +177,21 @@
   text-align: center;
 }
 
+/* The columns share what there is, so a phone on its side still has room for a room's name. */
 @media (min-width: 800px), (min-width: 640px) and (max-height: 500px) {
   .rooms-screen {
-    grid-template-columns: minmax(16rem, 24rem) minmax(0, 39.5rem);
+    grid-template-columns: minmax(0, 24fr) minmax(0, 39.5fr);
     align-items: start;
     column-gap: clamp(1.5rem, 5vw, 4rem);
-    padding-block: max(clamp(1rem, 5.5vh, 2.75rem), env(safe-area-inset-top))
-      max(1rem, env(safe-area-inset-bottom));
+    padding: max(clamp(1rem, 5.5vh, 2.75rem), env(safe-area-inset-top))
+      max(1rem, calc(50% - 33.75rem), env(safe-area-inset-right))
+      max(1rem, env(safe-area-inset-bottom))
+      max(1rem, calc(50% - 33.75rem), env(safe-area-inset-left));
   }
 
   .rooms-side {
     display: grid;
     container-type: inline-size;
-  }
-
-  .rooms-side > .join-fan {
-    display: flex;
   }
 
   .rooms-side > .rules-open {

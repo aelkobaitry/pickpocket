@@ -24,13 +24,10 @@ export function nicknameProblem(raw: string): string | null {
   return null
 }
 
-export function joinErrorText(error: unknown, nickname: string): string {
+export function joinErrorText(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'bad-nickname') {
       return `That nickname can’t be used. Pick 1 to ${NICKNAME_MAX} characters with no hidden characters.`
-    }
-    if (error.code === 'nickname-taken') {
-      return `Someone here is already called ${nickname}. Pick another nickname.`
     }
     if (error.code === 'room-not-open') return 'That room just closed.'
     if (error.code === 'too-many-rooms') return ROOMS_FULL

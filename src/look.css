@@ -200,7 +200,7 @@
 
   @media (min-width: 800px), (min-width: 640px) and (max-height: 500px) {
     .rooms-side > h1 {
-      font-size: clamp(3rem, 18.4cqi, 4.4rem);
+      font-size: clamp(2.4rem, 18.4cqi, 4.4rem);
     }
   }
 
@@ -216,8 +216,8 @@
 
   /* A hand of real cards over the name, so the first screen already looks like the game. */
   .join-fan {
-    --card-w: clamp(92px, 30vw, 132px);
-    display: flex;
+    --card-w: 132px;
+    display: none;
     justify-content: center;
     margin-bottom: 1.1rem;
   }
@@ -231,10 +231,10 @@
     margin-left: calc(var(--card-w) * -0.55);
   }
 
-  /* A phone on its side needs the height for the form. */
-  @media (max-height: 599px) {
+  /* A phone needs the height for the list. */
+  @media (min-width: 800px) and (min-height: 600px) {
     .join-fan {
-      display: none;
+      display: flex;
     }
   }
 
@@ -306,6 +306,17 @@
   }
 
   /* The room list: open rooms lit in violet, those you can only watch in grey. */
+
+  /* The stones hold still behind a list of any length. */
+  .rooms-screen::before,
+  .rooms-screen::after {
+    position: fixed;
+  }
+
+  .rooms-create > .button,
+  .dialog-actions > .button-primary {
+    font-size: 1.25rem;
+  }
 
   .room-group h2,
   .rooms-box h2 {

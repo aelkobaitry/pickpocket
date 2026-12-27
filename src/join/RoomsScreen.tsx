@@ -27,6 +27,8 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
   const [taken, setTaken] = useState<{ room: RoomSummary; nickname: string } | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const listNote = useRef<HTMLParagraphElement>(null)
+  const listBox = useRef<HTMLDivElement>(null)
+  const triedAgain = useRef(false)
   const rules = useHowToPlay(rulesOpen)
   const busy = pending !== null
 
@@ -34,6 +36,13 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
   useEffect(() => {
     if (problem?.at === 'list' && !taken) listNote.current?.focus()
   }, [problem, taken])
+
+  // Try again goes away once it works, and would leave the focus nowhere.
+  useEffect(() => {
+    if (list.down || !triedAgain.current) return
+    triedAgain.current = false
+    listBox.current?.focus()
+  }, [list.down])
 
   function badNickname(text: string): void {
     setProblem({ at: 'nickname', text })
@@ -58,7 +67,7 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
       tokens.setNickname(chosen)
       return
     } catch (error) {
-      const text = joinErrorText(error, chosen)
+      const text = joinErrorText(error)
       if (isCode(error, 'too-many-rooms')) list.noteFull()
       else if (isCode(error, 'bad-nickname')) badNickname(text)
       else setProblem({ at: 'create', text })
@@ -74,7 +83,7 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
       tokens.setNickname(chosen)
       return
     } catch (error) {
-      const text = joinErrorText(error, chosen)
+      const text = joinErrorText(error)
       if (isCode(error, 'nickname-taken')) setTaken({ room, nickname: chosen })
       else if (isCode(error, 'room-not-open')) {
         setTaken(null)
@@ -141,7 +150,7 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
           </div>
           {rules.button}
         </div>
-        <div className="rooms-list">
+        <div ref={listBox} className="rooms-list" role="region" aria-label="Rooms" tabIndex={-1}>
           {problem?.at === 'list' && !taken && (
             <p ref={listNote} className="note" tabIndex={-1}>
               {problem.text}
@@ -155,7 +164,9 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
                 className="button"
                 aria-disabled={list.refreshing || undefined}
                 onClick={() => {
-                  if (!list.refreshing) list.refresh()
+                  if (list.refreshing) return
+                  triedAgain.current = true
+                  list.refresh()
                 }}
               >
                 {list.refreshing ? 'Trying again…' : 'Try again'}
@@ -181,7 +192,8 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
         </div>
       </main>
       {rules.dialog}
-      {taken && (
+      {/* How to play may have been opened while the answer was on its way. */}
+      {taken && !rules.open && (
         <NicknameTaken
           room={taken.room}
           taken={taken.nickname}
