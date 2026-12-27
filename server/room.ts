@@ -11,6 +11,11 @@ export const MAX_SEATS = 6
 export const MIN_PLAYERS = 2
 export const MAX_PEOPLE = 50
 
+// How long someone can be quiet before their place goes. A phone freezes the page while its owner sends
+// the room's link, so a lobby waits longer; at a game the others would be waiting.
+export const QUIET_PLAYING = '2 minutes'
+export const QUIET_LOBBY = '10 minutes'
+
 export type { PersonView, RoomView, Status }
 
 export interface Person {
@@ -21,7 +26,7 @@ export interface Person {
   tokenHash: Uint8Array | null
   // last_seen more than 20 seconds ago, by the database clock; only shown, never speeds up play
   away: boolean
-  // last_seen more than 2 minutes ago
+  // last_seen longer ago than QUIET_LOBBY, or QUIET_PLAYING from the start of a game to Back to lobby
   stale: boolean
   // A bot the host sat down: always seated, never away or stale.
   kitty: boolean

@@ -15,7 +15,7 @@ Changing any of these needs the owner's word.
 7. A private room is not in the list. Its short code or its link gets you in.
 8. A room has no other settings.
 9. The host can remove someone, in the lobby only.
-10. A room closes as soon as its last player leaves. Spectators take the seats of players who leave, so a room closes when no real person is left in it. Kitties don't count. If everyone just closes the tab, it closes 2 minutes later.
+10. A room closes as soon as its last player leaves. Spectators take the seats of players who leave, so a room closes when no real person is left in it. Kitties don't count. If everyone just closes the tab, it closes 10 minutes later in the lobby, so a host has time to send the link, and 2 minutes later once a game has started.
 11. You're in one room at a time. Reopening the game takes you back to your room.
 12. At most 20 rooms are open at once, private ones included. The reason is the free plan's 200 live connections.
 
@@ -114,9 +114,9 @@ Suggestions, except where marked **must**. The builder may find something better
 
 **Closing.** Delete the room's row in the same transaction that leaves no real person in it; its people go with it by the foreign key. Tabs still holding a token get `401` and land on the list. Nobody visits a room whose tabs were all closed, so:
 
-- the list leaves out any room with no real person seen in the last 2 minutes, and so does the count of 20
+- the list leaves out any room with no real person seen in the last 10 minutes, or 2 once a game has started, and so does the count of 20
 - creating a room deletes those rooms first
-- opening such a room by code answers "not open", and a person coming back with their token after 2 minutes finds it closed too
+- opening such a room by code answers "not open", and a person coming back with their token after that finds it closed too
 
 **A running game with no real player left.** Today only a game with a kitty in it is cleared when its people have left or been quiet for 2 minutes (`dropKittyGame`). Decision 10 needs that for every game, with the spectators then seated. `docs/design/server.md` says "Games without kitties are unchanged": update it.
 
@@ -168,7 +168,7 @@ The order of T-97 and T-98 matters: a private room without a code would have no 
 All deterministic, by the owner's rule in `CLAUDE.md`: no sleeps, no retries. `clock.now` moves the game's time. `last_seen` uses the database's clock, so set the row's `last_seen` back rather than waiting 2 minutes. `chance.ts` fixes deals but leaves token bytes random; give codes their randomness as an argument, so a test can force two alike.
 
 - **T-93:** two rooms side by side: a join, start, action and tick in one never changes the other's version, people or game. A token from room A never sees room B. Two people with the same nickname in different rooms. It needs no migration: the tables already take several rooms.
-- **T-94:** the last person leaving closes the room, with and without kitties, in the lobby and mid-game. Spectators are seated when every player leaves, with and without kitties. Two creations at 19 rooms make exactly 20. Rooms quiet for 2 minutes leave the list and the count. A second "room 2", and a code that comes up twice. The list's answer holds no code of a private room and no game. It brings the new columns, so also: a database migrated from release 2.2 with a game running in `main` carries on, and release 2.2's queries still work on the new schema.
+- **T-94:** the last person leaving closes the room, with and without kitties, in the lobby and mid-game. Spectators are seated when every player leaves, with and without kitties. Two creations at 19 rooms make exactly 20. Rooms quiet for too long leave the list and the count. A second "room 2", and a code that comes up twice. The list's answer holds no code of a private room and no game. It brings the new columns, so also: a database migrated from release 2.2 with a game running in `main` carries on, and release 2.2's queries still work on the new schema.
 - **T-95:** a turn that ran out is still played on the next check-in. A player who left is still marked and played for. A kitty still moves. A quiet watcher is still dropped after 2 minutes and the seat filled. A player coming back is still marked back, and a hidden tab still isn't. Plus one comparison: for a set of fixed game states, the light check says "nothing due" only where the full path changes nothing. Count that `game` isn't selected when nothing is due.
 - **T-96:** list, empty, 20 rooms, no connection, room closed on press, nickname missing and taken, watch a running game, leave back to the list, reopen into your room. Two browsers in two rooms. No live connection on the list. `scripts/e2e-server.ts` (reset, rig and pass name `main`) follows. Rows and headings in `layout.spec.ts` at the three phone sizes and on a computer, with 20 rooms and the longest names.
 - **T-97:** right, wrong and lower-case codes, a link to an open, full, playing and closed room, a link while in another room (stay, and leave), a refused join keeping the old seat, and Copy link with the clipboard refused.

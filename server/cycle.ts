@@ -5,7 +5,16 @@ import type { GameState } from '../src/game/index.js'
 import { broadcastVersion } from './broadcast.js'
 import { ApiError } from './errors.js'
 import { isKittyHash } from './kitty.js'
-import { applyPresence, draftOf, hasChanges, isDue, removedError, settle } from './room.js'
+import {
+  QUIET_LOBBY,
+  QUIET_PLAYING,
+  applyPresence,
+  draftOf,
+  hasChanges,
+  isDue,
+  removedError,
+  settle,
+} from './room.js'
 import type { Draft, Glance, Person, Room, Status } from './room.js'
 import { hashToken } from './token.js'
 
@@ -51,7 +60,7 @@ export async function readOrLock(sql: Sql, auth: Auth): Promise<CycleResult<unde
   const loaded = await sql
     .begin('isolation level repeatable read read only', async (tx) => {
       const room = await selectRoom(tx, auth, false)
-      return { room, people: await selectPeople(tx, room.id, auth) }
+      return { room, people: await selectPeople(tx, room, auth) }
     })
     .catch(async (error: unknown) => {
       throw await whyGone(sql, auth, error)
@@ -71,7 +80,7 @@ export async function checkIn(sql: Sql, auth: Auth): Promise<{ version: number }
   const loaded = await sql
     .begin('isolation level repeatable read read only', async (tx) => {
       const room = await selectGlance(tx, auth)
-      return { room, people: await selectPeople(tx, room.id, auth) }
+      return { room, people: await selectPeople(tx, room, auth) }
     })
     .catch(async (error: unknown) => {
       throw await whyGone(sql, auth, error)
@@ -98,7 +107,7 @@ async function lockedAttempt<T>(
 ): Promise<CycleResult<T>> {
   const room = await selectRoom(tx, auth, true)
   const now = clock.now()
-  const people = await selectPeople(tx, room.id, auth)
+  const people = await selectPeople(tx, room, auth)
   const me = authenticate(people, auth)
   if (me) await tx`update people set last_seen = statement_timestamp() where id = ${me.id}`
 
@@ -228,13 +237,18 @@ async function selectGlance(
   return { id: row.id, version: Number(row.version), game: row.glance }
 }
 
-async function selectPeople(db: Db, roomId: string, auth: Auth): Promise<Person[]> {
+async function selectPeople(
+  db: Db,
+  room: { id: string; game: object | null },
+  auth: Auth,
+): Promise<Person[]> {
+  const quiet = room.game ? QUIET_PLAYING : QUIET_LOBBY
   const rows = await db`
     select id, nickname, token_hash, status, seat_order,
       last_seen < statement_timestamp() - interval '20 seconds' as away,
-      last_seen < statement_timestamp() - interval '2 minutes' as stale
+      last_seen < statement_timestamp() - ${quiet}::interval as stale
     from people
-    where room_id = ${roomId}
+    where room_id = ${room.id}
     order by joined_at, id`
   const people = rows.map((r) => {
     const tokenHash = (r.token_hash as Buffer | null) ?? null
@@ -250,7 +264,7 @@ async function selectPeople(db: Db, roomId: string, auth: Auth): Promise<Person[
       kitty,
     }
   })
-  // Everyone closed the tab 2 minutes ago, so it closed then, for them too.
+  // Everyone closed the tab longer ago than the room waits, so it closed then, for them too.
   const here = (p: Person) => !p.kitty && p.status !== 'left' && !p.stale
   if (!people.some(here)) throw noRoom(auth)
   return people

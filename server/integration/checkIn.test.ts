@@ -131,7 +131,10 @@ describe.skipIf(!DATABASE_URL)('check-ins against Postgres', () => {
     const ace = await createAs(db.sql, 'Ace')
     const guests = []
     for (let i = 0; i < 6; i++) guests.push(await joinAs(db.sql, `g${i}`, ace.code))
-    await lastSeen(guests[0].id, '121 seconds')
+    await lastSeen(guests[0].id, '9 minutes')
+    await checkIn('heartbeat', ace.token)
+    expect((await viewOf(guests[5].token)).you!.status).toBe('watching')
+    await lastSeen(guests[0].id, '601 seconds')
     await checkIn('heartbeat', ace.token)
     expect((await viewOf(guests[5].token)).you!.status).toBe('seated')
   })
