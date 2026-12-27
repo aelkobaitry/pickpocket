@@ -4,7 +4,7 @@ export const TOKEN_KEY = 'pickpocket.token'
 export const NICKNAME_KEY = 'pickpocket.nickname'
 
 export const REMOVED_KEY = 'pickpocket.removed'
-// Only as many as the server takes; rooms don't last long enough to need more.
+// Rooms don't last long enough to need more, and the server takes no more than 50.
 const REMOVED_MAX = 20
 
 export interface Removal extends RemovedFrom {
@@ -71,8 +71,9 @@ export function createTokenStore(
   const listeners = new Set<() => void>()
   const adopt = (next: string | null) => {
     if (next === token) return
+    // Another tab may have been the one that heard it, which saves it before it drops the token.
+    removedFrom = (next === null && removals.find((r) => r.token === token)?.name) || null
     token = next
-    if (next !== null) removedFrom = null
     for (const listener of listeners) listener()
   }
   // Fires in the other tabs only, after one of them saves or clears the token.
@@ -99,7 +100,6 @@ export function createTokenStore(
         removals = [...removals, { token: sent, code, name }].slice(-REMOVED_MAX)
         write(REMOVED_KEY, JSON.stringify(removals))
       }
-      if (token === sent) removedFrom = name
       clear(sent)
     },
     removals: () => removals,

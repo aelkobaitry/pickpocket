@@ -240,6 +240,7 @@ test('a private room stays out of the list until its host opens it', async ({
     await expect(none).toBeVisible(SOON)
 
     await friend.goto(`/r/${code}`)
+    await friend.getByRole('textbox', { name: 'Your nickname' }).fill('Owl')
     await friend.getByRole('button', { name: 'Join Fox’s room' }).click(CLICK)
     await expect(friend.getByText('You’re seated as Owl.')).toBeVisible(SOON)
     // Only the host may switch it.

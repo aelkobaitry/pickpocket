@@ -114,6 +114,20 @@ describe('a token a host took away', () => {
     expect(first.removedFrom()).toBeNull()
   })
 
+  test('is said in the other tab too, whichever of them heard it', () => {
+    const shared = memoryStorage({ [TOKEN_KEY]: 'mine' })
+    const events = new EventTarget()
+    const first = createTokenStore(shared, new EventTarget())
+    const second = createTokenStore(shared, events)
+    second.listen(() => {})
+    first.remove('mine', room)
+    for (const key of [REMOVED_KEY, TOKEN_KEY]) {
+      events.dispatchEvent(new StorageEvent('storage', { key }))
+    }
+    expect(second.get()).toBeNull()
+    expect(second.removedFrom()).toBe('Fox’s room')
+  })
+
   test('keeps only the newest twenty', () => {
     const tokens = createTokenStore(memoryStorage(), null)
     for (let i = 0; i < 25; i++) tokens.remove(`t${i}`, room)

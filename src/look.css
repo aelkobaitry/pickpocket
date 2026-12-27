@@ -590,7 +590,7 @@
     }
   }
 
-  /* Over the middle of the kitty's cards, so the seat takes no more room. */
+  /* Over the middle of the seat's cards, so the seat takes no more room. */
   .lobby-round .seat-remove {
     position: absolute;
     top: calc(var(--card-w-small) * 1.05 - 22px);

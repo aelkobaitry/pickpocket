@@ -143,7 +143,7 @@ function newcomer(input: ApiInput) {
   return { token, joiner }
 }
 
-// The tokens this browser had when hosts removed it. It sends a few dozen at most.
+// The tokens this browser had when hosts removed it. It keeps 20.
 function removedTokens(input: ApiInput): Uint8Array[] {
   const { removed = [] } = input.body
   if (!Array.isArray(removed) || removed.length > 50) throw new ApiError(400, 'bad-request')

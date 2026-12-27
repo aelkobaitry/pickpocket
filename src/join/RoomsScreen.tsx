@@ -48,6 +48,7 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
   const codeButton = useRef<HTMLButtonElement>(null)
   const [removedFrom] = useState(() => tokens.removedFrom())
   const listNote = useRef<HTMLParagraphElement>(null)
+  const removedNote = useRef<HTMLParagraphElement>(null)
   const listBox = useRef<HTMLDivElement>(null)
   const triedAgain = useRef(false)
   const wasEntering = useRef(false)
@@ -79,7 +80,7 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
 
   // Said to a screen reader first of all, since nothing here was pressed.
   useEffect(() => {
-    if (removedFrom) listNote.current?.focus()
+    if (removedFrom) removedNote.current?.focus()
   }, [removedFrom])
 
   // Try again goes away once it works, and would leave the focus nowhere.
@@ -95,7 +96,6 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
     wasEntering.current = entering !== null
   }, [entering])
 
-  const note = problem?.at === 'list' ? problem.text : removedFrom ? removedText(removedFrom) : null
   // A room that won't have you back is gone from your list.
   const shut = new Set(tokens.removals().map((r) => r.code))
   const rooms = list.answer?.rooms.filter((room) => !shut.has(room.code)) ?? []
@@ -216,10 +216,15 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
           </div>
           {rules.button}
         </div>
+        {removedFrom && problem?.at !== 'list' && (
+          <p ref={removedNote} className="note rooms-removed" tabIndex={-1}>
+            {removedText(removedFrom)}
+          </p>
+        )}
         <div ref={listBox} className="rooms-list" role="region" aria-label="Rooms" tabIndex={-1}>
-          {note && (
+          {problem?.at === 'list' && (
             <p ref={listNote} className="note" tabIndex={-1}>
-              {note}
+              {problem.text}
             </p>
           )}
           {list.down ? (

@@ -269,7 +269,7 @@ const ROOM_LISTS: [mode: string, parts: string[], sign: string][] = [
   ['rooms-20', [...ROW_PARTS, '#rooms-full'], '#rooms-full'],
   ['rooms-empty', ['.rooms-box'], '.rooms-box h2'],
   ['rooms-down', ['.rooms-box > p'], '.rooms-box > .button'],
-  ['removed', [...ROW_PARTS, '.rooms-list > .note'], '.room-row[data-watch] >> nth=0'],
+  ['removed', [...ROW_PARTS, '.rooms-removed'], '.room-row[data-watch] >> nth=0'],
 ]
 // A small phone on its side, where a room's name has the least room of all.
 const NARROW_SIDE = { name: 'landscape 667x375', width: 667, height: 375 }
@@ -379,6 +379,23 @@ test('asking about removing a player fits', async ({ page, isMobile }, testInfo)
       ...(await audit(page, size, { ...checks, touch: !!isMobile, touchIn: '.dialog' })),
     )
     await screenshot(page, testInfo, `layout-remove-${size.width}x${size.height}`)
+    // The dialog says the name four times, and it can be this wide; a short screen then scrolls it.
+    await page.locator('.dialog').evaluate((dialog, name) => {
+      const texts = document.createTreeWalker(dialog, NodeFilter.SHOW_TEXT)
+      while (texts.nextNode()) {
+        const text = texts.currentNode
+        text.nodeValue = text.nodeValue!.replace('Magpie', name)
+      }
+    }, 'W'.repeat(16))
+    problems.push(
+      ...(await audit(page, size, {
+        ...checks,
+        inView: ['.dialog'],
+        touch: !!isMobile,
+        touchIn: '.dialog',
+      })),
+    )
+    await screenshot(page, testInfo, `layout-remove-long-${size.width}x${size.height}`)
   }
   expect(problems).toEqual([])
 })
@@ -395,9 +412,9 @@ test('creating a room fits', async ({ page, isMobile }, testInfo) => {
     // The whole choice takes the press, not only its dot.
     problems.push(...(await audit(page, size, { ...checks, touch: false })))
     const low = await page
-      .locator('.create-choice')
+      .locator('.create-choice, .dialog .button')
       .evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 44).length)
-    if (low > 0) problems.push(`${size.name}: ${low} choices are under 44px high`)
+    if (low > 0) problems.push(`${size.name}: ${low} choices or buttons are under 44px high`)
     await screenshot(page, testInfo, `layout-create-room-${size.width}x${size.height}`)
   }
   expect(problems).toEqual([])
@@ -410,7 +427,12 @@ for (const mode of ['lobby-private', 'lobby-guest']) {
       await page.setViewportSize(size)
       await page.goto(`/previews/${mode}`)
       await expect(page.getByRole('heading', { name: '4 of 6 are here' })).toBeVisible()
-      problems.push(...(await audit(page, size, lobbyChecks(!!isMobile))))
+      const checks = lobbyChecks(!!isMobile)
+      // Only the host has the switch, and hidden from the list its line is the longest.
+      const more = mode === 'lobby-private' ? ['.room-switch', '.room-about'] : []
+      const apart = [...checks.apart, ...more.slice(0, isMobile ? 1 : 2)]
+      problems.push(...(await audit(page, size, { ...checks, apart })))
+      await expect(page.locator('.room-switch')).toHaveCount(more.length > 0 ? 1 : 0)
       await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
     }
     expect(problems).toEqual([])

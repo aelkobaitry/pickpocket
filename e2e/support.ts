@@ -30,10 +30,9 @@ export async function resetRoom(request: APIRequestContext): Promise<void> {
 }
 
 // From the list, with a nickname filled in.
-export async function createRoom(page: Page, who?: 'Private'): Promise<void> {
+export async function createRoom(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Create room' }).click({ timeout: 15_000 })
   const dialog = page.getByRole('dialog', { name: 'Create a room' })
-  if (who) await dialog.getByRole('radio', { name: who }).check()
   await dialog.getByRole('button', { name: 'Create room' }).click({ timeout: 15_000 })
 }
 

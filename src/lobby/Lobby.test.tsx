@@ -303,6 +303,51 @@ describe('kitties', () => {
   })
 })
 
+describe('public or private', () => {
+  const pushed = (version: number, isPublic: boolean, me = 'Fox') => {
+    const view = room(seated(2), me, { version })
+    return { ...view, room: { ...view.room, isPublic } }
+  }
+  const half = (name: string) => screen.getByRole('button', { name })
+
+  test('the host switches it, once per press, and it moves with the view', async () => {
+    const t = setup({ host: async () => json({ version: 2 }) })
+    const user = userEvent.setup()
+    act(() => t.room.push(pushed(1, true)))
+    expect(half('Public')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(half('Public'))
+    expect(t.fetchImpl).not.toHaveBeenCalled()
+    await user.click(half('Private'))
+    await user.click(half('Private'))
+    expect(t.fetchImpl).toHaveBeenCalledOnce()
+    expect(String(t.fetchImpl.mock.calls[0][0])).toBe('/api/host')
+    expect(JSON.parse(String(t.fetchImpl.mock.calls[0][1]!.body))).toEqual({ isPublic: false })
+    expect(half('Private')).toHaveAttribute('aria-disabled', 'true')
+    act(() => t.room.push(pushed(2, false)))
+    expect(half('Private')).toHaveAttribute('aria-pressed', 'true')
+    expect(half('Private')).not.toHaveAttribute('aria-disabled')
+  })
+
+  test('a guest reads which it is and has no switch', () => {
+    const t = setup()
+    act(() => t.room.push(pushed(1, false, 'Owl')))
+    expect(screen.getByText('Private room')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Who can find this room' })).not.toBeInTheDocument()
+  })
+
+  test.each([
+    [403, 'not-host', 'Only the host can'],
+    [503, 'busy', 'The table is busy. Try again in a moment.'],
+  ])('a %i %s is shown in plain words', async (status, code, text) => {
+    const t = setup({ host: async () => json({ error: code }, status) })
+    const user = userEvent.setup()
+    act(() => t.room.push(pushed(1, true)))
+    await user.click(half('Private'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    expect(half('Private')).not.toHaveAttribute('aria-disabled')
+  })
+})
+
 describe('while a game runs', () => {
   const ids = ['fox', 'owl', 'cat']
 
@@ -411,6 +456,16 @@ describe('removing a player', () => {
     act(() => t.room.push(room(seated(2), 'Fox', { version: 2 })))
     expect(t.dialog).not.toBeInTheDocument()
     expect(document.querySelector('main')).not.toHaveAttribute('inert')
+    expect(screen.getByRole('button', { name: 'Add kitty' })).toHaveFocus()
+  })
+
+  test('the question goes when someone else is the host, and stays gone', async () => {
+    const t = await ask(seated(3))
+    act(() => t.room.push(room(seated(3), 'Fox', { hostId: 'owl', version: 2 })))
+    expect(t.dialog).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+    act(() => t.room.push(room(seated(3), 'Fox', { version: 3 })))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   test('a refusal is said in the lobby', async () => {

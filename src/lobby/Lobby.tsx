@@ -37,13 +37,16 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
   // Whom the host is asked about removing. Someone who leaves meanwhile takes the question along.
   const [asked, setAsked] = useState<string | null>(null)
   const guest = lobby.isHost ? lobby.seated.find((person) => person.id === asked) : undefined
-  // The × that was pressed goes with its seat.
+  const heading = useRef<HTMLHeadingElement>(null)
+  // The × that was pressed may be gone with its seat, so the focus goes on from there.
+  const goOn = () => (add.current ?? heading.current)?.focus()
   const removed = useRef(false)
   useEffect(() => {
-    if (guest || !removed.current) return
+    if (guest || (asked === null && !removed.current)) return
     removed.current = false
-    add.current?.focus()
-  }, [guest])
+    setAsked(null)
+    goOn()
+  }, [asked, guest])
 
   // One line says what went wrong last, whatever was pressed.
   function clearErrors() {
@@ -83,7 +86,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
             }}
           />
           <section className="panel lobby-actions" aria-labelledby="lobby-heading">
-            <h1 id="lobby-heading">
+            <h1 id="lobby-heading" ref={heading} tabIndex={-1}>
               <span className="visually-hidden">Lobby:</span> {hereText(lobby)}
             </h1>
             <ConnectionLine />

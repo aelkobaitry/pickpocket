@@ -323,8 +323,6 @@ function previewRoom(
   }
 }
 
-// The room list, with a nickname filled in that someone in every room already has, so pressing a room
-// opens the dialog that asks for another. Without a list the server can't be reached.
 interface RoomsPreviewProps {
   list: PreviewRoomList
   rulesOpen?: boolean
@@ -332,6 +330,8 @@ interface RoomsPreviewProps {
   removed?: boolean
 }
 
+// The room list, with a nickname filled in that someone in every room already has, so pressing a room
+// opens the dialog that asks for another. Without a list the server can't be reached.
 function RoomsPreview({ list, rulesOpen, removed }: RoomsPreviewProps) {
   const [room] = useState(() => {
     const rooms = previewRooms(list)
