@@ -163,9 +163,19 @@ export function listOf(parts: string[]): string {
   return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
 }
 
-export function seatList(game: PlayerView, names: Names, ids: readonly string[]): string {
+export interface NamedSeat {
+  id: string
+  name: string
+}
+
+// You first, then the others as they come.
+export function namedSeats(game: PlayerView, names: Names, ids: readonly string[]): NamedSeat[] {
   const ordered = [...ids].sort((a, b) => Number(b === game.you) - Number(a === game.you))
-  return listOf(ordered.map((id, i) => nameOf(game, names, id, i === 0)))
+  return ordered.map((id, i) => ({ id, name: nameOf(game, names, id, i === 0) }))
+}
+
+export function seatList(game: PlayerView, names: Names, ids: readonly string[]): string {
+  return listOf(namedSeats(game, names, ids).map((seat) => seat.name))
 }
 
 const cardName = (kind: string) => cardLook(kind).name
