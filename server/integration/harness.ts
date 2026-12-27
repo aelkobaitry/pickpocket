@@ -45,9 +45,7 @@ export async function createTestDatabase(before?: string): Promise<TestDatabase>
     resetChance,
     async reset() {
       resetChance()
-      await sql`delete from people`
-      await sql`delete from rooms where id <> 'main'`
-      await sql`update rooms set version = 0, game = null, seat_names = null, game_number = 0`
+      await sql`delete from rooms`
     },
     async drop() {
       await sql.end()
@@ -107,11 +105,18 @@ export async function createAs(
   return { token, id: you.id, code: (await call(sql, 'view', token)).body.room.code }
 }
 
+// Without a code, into the test's one room, which the first to join makes.
 export async function joinAs(
   sql: Sql,
   nickname: string,
   code?: string,
 ): Promise<{ token: string; id: string }> {
+  if (code === undefined) {
+    const rooms = await sql`select code from rooms`
+    if (rooms.length > 1) throw new Error(`${rooms.length} rooms: say which one ${nickname} joins`)
+    if (rooms.length === 0) return createAs(sql, nickname)
+    code = rooms[0].code as string
+  }
   const reply = await call(sql, 'join', null, { nickname, code })
   if (reply.status !== 200) throw new Error(`join ${nickname}: ${JSON.stringify(reply.body)}`)
   return { token: reply.body.token, id: reply.body.you.id }

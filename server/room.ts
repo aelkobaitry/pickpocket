@@ -32,9 +32,8 @@ export type Seat = Pick<Person, 'id' | 'status' | 'seatOrder' | 'away' | 'kitty'
 
 export interface Room {
   id: string
-  // Null for the main room only.
-  code: string | null
-  name: string | null
+  code: string
+  name: string
   isPublic: boolean
   // Hex token hashes of the people its host removed.
   removed: readonly string[]
@@ -170,8 +169,8 @@ export function isDue(
 
 const NO_ROOM: Room = {
   id: '',
-  code: null,
-  name: null,
+  code: '',
+  name: '',
   isPublic: false,
   removed: [],
   version: 0,
@@ -257,8 +256,6 @@ export function removeKitty(d: Draft, id: string): void {
 
 export function setPublic(d: Draft, isPublic: boolean): void {
   requireHostBetweenGames(d)
-  // The main room is in no list and has no code to get in by.
-  if (d.room.code === null) throw new ApiError(400, 'bad-request')
   if (d.room.isPublic === isPublic) return
   d.room.isPublic = isPublic
   d.roomChanged = true
@@ -267,7 +264,6 @@ export function setPublic(d: Draft, isPublic: boolean): void {
 // Someone in a seat, sent away for good. A person watching has no seat to free.
 export function removeGuest(d: Draft, id: string): void {
   requireHostBetweenGames(d)
-  if (d.room.code === null) throw new ApiError(400, 'bad-request')
   const guest = d.people.find((p) => p.id === id && p.status === 'seated' && !p.kitty)
   if (!guest?.tokenHash || guest.id === d.meId) throw new ApiError(409, 'not-seated')
   d.room.removed = [...d.room.removed, tokenHex(guest.tokenHash)]
@@ -277,7 +273,7 @@ export function removeGuest(d: Draft, id: string): void {
 const tokenHex = (hash: Uint8Array) => Buffer.from(hash).toString('hex')
 
 // What a removed person hears, here or on the way back in.
-export function removedError(room: { code: string | null; name: string | null }): ApiError {
+export function removedError(room: { code: string; name: string }): ApiError {
   return new ApiError(403, 'removed', undefined, { room: { code: room.code, name: room.name } })
 }
 
@@ -357,7 +353,7 @@ export function roomView(d: Draft, version: number, now: number): RoomView {
   const others = d.people
     .filter((p) => !seatIds.includes(p.id))
     .sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)))
-  const me = d.people.find((p) => p.id === d.meId)
+  const me = requireMe(d)
   return {
     version,
     serverNow: now,
@@ -378,7 +374,7 @@ export function roomView(d: Draft, version: number, now: number): RoomView {
       gameNumber: d.room.gameNumber,
       seatNames: d.room.seatNames ? { ...d.room.seatNames } : null,
     },
-    you: me ? { id: me.id, nickname: me.nickname, status: me.status } : null,
+    you: { id: me.id, nickname: me.nickname, status: me.status },
     game: game ? viewFor(game, seatOf(game, d.meId)) : null,
   }
 }

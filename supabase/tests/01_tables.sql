@@ -6,10 +6,11 @@ begin
   if to_regclass('public.rooms') is null or to_regclass('public.people') is null then
     raise exception 'rooms and people tables must exist';
   end if;
+  insert into public.rooms (id, code, name) values ('test', 'KTRWM', 'Fox’s room');
   if not exists (
-    select from public.rooms where id = 'main' and version = 0 and game is null and seat_names is null
+    select from public.rooms where version = 0 and game is null and seat_names is null and is_public
   ) then
-    raise exception 'the main room must exist with version 0, no game and no seat names';
+    raise exception 'a new room must be public, with version 0, no game and no seat names';
   end if;
 end
 $$;
@@ -80,16 +81,16 @@ $$;
 do $$
 begin
   begin
-    update public.rooms set game = '{}' where id = 'main';
+    update public.rooms set game = '{}' where id = 'test';
     raise exception 'a game without seat names was saved';
   exception when check_violation then
   end;
   begin
-    update public.rooms set game = '{}', seat_names = '[]' where id = 'main';
+    update public.rooms set game = '{}', seat_names = '[]' where id = 'test';
     raise exception 'seat names that are not an object were saved';
   exception when check_violation then
   end;
-  update public.rooms set game = '{}', seat_names = '{"a": "Alice"}' where id = 'main';
+  update public.rooms set game = '{}', seat_names = '{"a": "Alice"}' where id = 'test';
 end
 $$;
 

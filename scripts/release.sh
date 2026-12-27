@@ -75,9 +75,10 @@ move() {
 
 site_has_it() {
   local page
-  page=$(curl -fsS --max-time 20 "$site/") && [[ "$page" == *"content=\"$sha\""* ]] &&
-    curl -fsS --max-time 20 -o /dev/null "$site/api/view"
+  page=$(curl -fsS --max-time 20 "$site/") && [[ "$page" == *"content=\"$sha\""* ]]
 }
+
+server_answers() { curl -fsS --max-time 20 -o /dev/null "$site/api/rooms"; }
 
 # Both Supabase projects report as "Supabase Preview" on the same commit, and the test one did so when
 # the commit reached main. After production moves, the live one says success, the test one skipped.
@@ -104,6 +105,11 @@ live() {
   [ "$database" = success ] ||
     stop "$site serves ${sha:0:7}, but its database changes didn't go through (Supabase: $database). Look at the live project in Supabase."
   say "The live database is up to date."
+
+  # Asked last, since it may need the new columns.
+  wait_for 20 15 server_answers ||
+    stop "$site serves ${sha:0:7} with its database changes, but the game's server doesn't answer. Look at the newest production deployment's logs in Vercel."
+  say "The game's server answers."
 }
 
 mark_latest() {

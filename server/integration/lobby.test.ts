@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { runLocked } from '../cycle.js'
 import { ApiError } from '../errors.js'
-import { call, createTestDatabase, DATABASE_URL, joinAs, waitForLockWait } from './harness.js'
+import {
+  call,
+  createAs,
+  createTestDatabase,
+  DATABASE_URL,
+  joinAs,
+  waitForLockWait,
+} from './harness.js'
 import type { TestDatabase } from './harness.js'
 import type { RoomView } from '../../src/live/protocol.js'
 
@@ -18,6 +25,11 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
     await db.reset()
   })
 
+  const codeOf = async () => (await db.sql`select code from rooms`)[0].code as string
+  // Joins like joinAs, but answers what the server said.
+  const tryJoin = async (nickname: unknown) =>
+    call(db.sql, 'join', null, { nickname, code: await codeOf() })
+
   const statusOf = async (id: string) =>
     (await db.sql`select status from people where id = ${id}`)[0]?.status as string | undefined
   const version = async () => Number((await db.sql`select version from rooms`)[0].version)
@@ -26,12 +38,13 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
 
   describe('join and view', () => {
     it('joins, returns a private token once, and shows the lobby', async () => {
-      const joined = await call(db.sql, 'join', null, { nickname: '  Ace ' })
+      const owl = await createAs(db.sql, 'Owl')
+      const joined = await tryJoin('  Ace ')
       expect(joined.status).toBe(200)
       expect(joined.body.token).toMatch(/^[A-Za-z0-9_-]{43}$/)
-      expect(joined.body).toMatchObject({ you: { status: 'seated' }, version: 1 })
+      expect(joined.body).toMatchObject({ you: { status: 'seated' }, version: 2 })
 
-      const [row] = await db.sql`select nickname, token_hash from people`
+      const [row] = await db.sql`select nickname, token_hash from people where nickname <> 'Owl'`
       expect(row.nickname).toBe('Ace')
       expect(row.token_hash).toHaveLength(32)
       expect(Buffer.from(row.token_hash).toString()).not.toContain(joined.body.token)
@@ -39,31 +52,30 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       const mine = await call(db.sql, 'view', joined.body.token)
       expect(mine.status).toBe(200)
       expect(mine.body).toMatchObject({
-        version: 1,
+        version: 2,
         you: { id: joined.body.you.id, nickname: 'Ace', status: 'seated' },
         room: {
-          hostId: joined.body.you.id,
+          hostId: owl.id,
           gameNumber: 0,
           seatNames: null,
-          people: [{ id: joined.body.you.id, nickname: 'Ace', isHost: true, away: false }],
+          people: [
+            { id: owl.id, nickname: 'Owl', isHost: true, away: false },
+            { id: joined.body.you.id, nickname: 'Ace', isHost: false, away: false },
+          ],
         },
         game: null,
       })
       expect(typeof mine.body.serverNow).toBe('number')
-
-      const anonymous = await call(db.sql, 'view')
-      expect(anonymous.body).toMatchObject({ version: 1, you: null, game: null })
-      expect(anonymous.body.room.people).toHaveLength(1)
     })
 
     it('refuses taken and bad nicknames and unknown tokens', async () => {
       await joinAs(db.sql, 'Ace')
-      expect(await call(db.sql, 'join', null, { nickname: 'ACE' })).toEqual({
+      expect(await tryJoin('ACE')).toEqual({
         status: 409,
         body: { error: 'nickname-taken' },
       })
       for (const nickname of ['', '   ', 'x'.repeat(17), 'a\u0000b', 42]) {
-        expect(await call(db.sql, 'join', null, { nickname })).toEqual({
+        expect(await tryJoin(nickname)).toEqual({
           status: 400,
           body: { error: 'bad-nickname' },
         })
@@ -71,16 +83,18 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       const unknown = { status: 401, body: { error: 'unknown-token' } }
       expect(await call(db.sql, 'view', 'x'.repeat(43))).toEqual(unknown)
       expect(await call(db.sql, 'heartbeat')).toEqual(unknown)
+      expect(await call(db.sql, 'tick')).toEqual(unknown)
       expect(await call(db.sql, 'start', 'nope')).toEqual(unknown)
       expect(await version()).toBe(1)
     })
 
     it('refuses the 51st person in the room', async () => {
+      await createAs(db.sql, 'host')
       await db.sql`
         insert into people (room_id, nickname, token_hash, status)
-        select 'main', 'p' || i, sha256(('t' || i)::bytea), 'watching'
-        from generate_series(1, 50) i`
-      expect(await call(db.sql, 'join', null, { nickname: 'late' })).toEqual({
+        select rooms.id, 'p' || i, sha256(('t' || i)::bytea), 'watching'
+        from rooms, generate_series(1, 49) i`
+      expect(await tryJoin('late')).toEqual({
         status: 409,
         body: { error: 'room-full' },
       })
@@ -119,7 +133,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
 
       const statuses = []
       for (let i = 0; i < 6; i++) {
-        statuses.push((await call(db.sql, 'join', null, { nickname: `late${i}` })).body.you.status)
+        statuses.push((await tryJoin(`late${i}`)).body.you.status)
       }
       expect(statuses).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'watching', 'watching'])
 
@@ -162,7 +176,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       })
       expect(view.body.game.seats.find((s: { id: string }) => s.id === leaver.id).away).toBe(true)
       expect(await call(db.sql, 'heartbeat', leaver.token)).toMatchObject({ status: 401 })
-      expect((await call(db.sql, 'join', null, { nickname: 'leaver' })).body).toEqual({
+      expect((await tryJoin('leaver')).body).toEqual({
         error: 'nickname-taken',
       })
     })
@@ -246,9 +260,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
   describe('concurrency', () => {
     it('seats exactly 6 when joins race at 5 seated', async () => {
       for (let i = 0; i < 5; i++) await joinAs(db.sql, `p${i}`)
-      const replies = await Promise.all(
-        Array.from({ length: 6 }, (_, i) => call(db.sql, 'join', null, { nickname: `race${i}` })),
-      )
+      const replies = await Promise.all(Array.from({ length: 6 }, (_, i) => tryJoin(`race${i}`)))
       expect(replies.every((r) => r.status === 200)).toBe(true)
       expect(replies.filter((r) => r.body.you.status === 'seated')).toHaveLength(1)
       expect(replies.filter((r) => r.body.you.status === 'watching')).toHaveLength(5)
@@ -304,16 +316,16 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       const holding = new Promise<void>((resolve) => (locked = resolve))
 
       const other = db.sql.begin(async (tx) => {
-        await tx`select version from rooms where id = 'main' for update`
+        await tx`select version from rooms for update`
         locked()
         await gate
         await tx`
           insert into people (room_id, nickname, token_hash, status)
-          values ('main', 'other', sha256('other'::bytea), 'watching')`
-        await tx`update rooms set version = version + 1 where id = 'main'`
+          select id, 'other', sha256('other'::bytea), 'watching' from rooms`
+        await tx`update rooms set version = version + 1`
       })
       await holding
-      const queued = call(db.sql, 'join', null, { nickname: 'queued' })
+      const queued = tryJoin('queued')
       await waitForLockWait(db.admin, db.name)
       release()
       await other
@@ -335,7 +347,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       const holding = new Promise<void>((resolve) => (locked = resolve))
 
       const writer = db.sql.begin(async (tx) => {
-        await tx`select version from rooms where id = 'main' for update`
+        await tx`select version from rooms for update`
         await tx`update people set nickname = nickname where id = ${me.id}`
         locked()
         await gate
@@ -352,8 +364,10 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
     })
 
     it('reruns on a serialization failure and gives up with busy', async () => {
+      await createAs(db.sql, 'host')
+      const auth = { kind: 'joiner', code: await codeOf() } as const
       let attempts = 0
-      const result = await runLocked(db.sql, { kind: 'joiner', code: null }, () => {
+      const result = await runLocked(db.sql, auth, () => {
         attempts++
         if (attempts === 1) throw Object.assign(new Error('conflict'), { code: '40001' })
         return 'done'
@@ -362,7 +376,7 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       expect(attempts).toBe(2)
 
       attempts = 0
-      const busy = await runLocked(db.sql, { kind: 'joiner', code: null }, () => {
+      const busy = await runLocked(db.sql, auth, () => {
         attempts++
         throw Object.assign(new Error('deadlock'), { code: '40P01' })
       }).catch((error: unknown) => error)

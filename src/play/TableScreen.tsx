@@ -17,7 +17,7 @@ import { useArrange } from './useArrange.ts'
 import { useChoice } from './useChoice.ts'
 import { usePlay } from './usePlay.ts'
 
-type You = NonNullable<RoomView['you']>
+type You = RoomView['you']
 
 export function TableScreen({ view, you, game }: { view: RoomView; you: You; game: PlayerView }) {
   const names = namesOf(view)

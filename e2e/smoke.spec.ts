@@ -40,12 +40,10 @@ test('opens on the room list against the local server', async ({ page }, testInf
   await screenshot(page, testInfo, 'home')
 })
 
-test('the view endpoint answers a watcher', async ({ request }) => {
+test('the view endpoint tells a page from before rooms that it is old', async ({ request }) => {
   const reply = await request.get('/api/view')
-  expect(reply.status()).toBe(200)
-  const body = await reply.json()
-  expect(body.you).toBeNull()
-  expect(body.game).toBeNull()
+  expect(reply.status()).toBe(410)
+  expect(await reply.json()).toEqual({ error: 'old-page' })
 })
 
 // What only the previews say, checked against both builds so the list can't go stale unnoticed.

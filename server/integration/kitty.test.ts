@@ -71,7 +71,9 @@ describe.skipIf(!DATABASE_URL)('kitties against Postgres', () => {
   it('never goes quiet or hosts, and leaves with the last person', async () => {
     const host = await joinAs(db.sql, 'host')
     await add(host.token)
-    await db.sql`update people set last_seen = statement_timestamp() - interval '10 minutes'`
+    await db.sql`
+      update people set last_seen = statement_timestamp() - interval '10 minutes'
+      where id <> ${host.id}`
     const view = await viewOf(host.token)
     expect(kittiesIn(view)).toMatchObject([{ away: false, isHost: false }])
     expect(view.room.hostId).toBe(host.id)
@@ -79,14 +81,12 @@ describe.skipIf(!DATABASE_URL)('kitties against Postgres', () => {
     expect(await db.sql`select 1 from people`).toHaveLength(0)
   })
 
-  it('leaving a game against kitties empties the table for a new one', async () => {
+  it('leaving a game against kitties closes the room', async () => {
     const host = await joinAs(db.sql, 'host')
     await add(host.token)
     expect((await call(db.sql, 'start', host.token)).status).toBe(200)
     await call(db.sql, 'leave', host.token)
-    const [room] = await db.sql`select game, seat_names from rooms`
-    expect(room).toEqual({ game: null, seat_names: null })
-    expect((await joinAs(db.sql, 'host')).id).not.toBe(host.id)
+    expect(await db.sql`select 1 from rooms`).toHaveLength(0)
   })
 
   it('plays a whole game against three kitties with one browser, however many ask at once', async () => {

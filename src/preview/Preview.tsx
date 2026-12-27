@@ -304,13 +304,15 @@ function previewRoom(
     ...(kitties.includes(nickname) ? { kitty: true as const } : {}),
   }))
   const you = people.find((person) => person.nickname === me)
-  const view: RoomView = {
-    version: 1,
-    serverNow: PREVIEW_NOW,
-    room: { ...PREVIEW_ROOM, people, hostId: 'p1', gameNumber: 0, seatNames: null },
-    you: you ? { id: you.id, nickname: you.nickname, status: you.status } : null,
-    game: null,
-  }
+  const view: RoomView | null = you
+    ? {
+        version: 1,
+        serverNow: PREVIEW_NOW,
+        room: { ...PREVIEW_ROOM, people, hostId: 'p1', gameNumber: 0, seatNames: null },
+        you: { id: you.id, nickname: you.nickname, status: you.status },
+        game: null,
+      }
+    : null
   return {
     view,
     status: 'SUBSCRIBED',

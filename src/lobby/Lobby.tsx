@@ -17,7 +17,7 @@ import { useLeave } from './useLeave.ts'
 import { useRoomPress } from './useRoomPress.ts'
 import { LOBBY_RING, hereText, lobbyPlace } from './lobbyPlaces.ts'
 
-type You = NonNullable<RoomView['you']>
+type You = RoomView['you']
 
 export function Lobby({ view, you }: { view: RoomView; you: You }) {
   const lobby = describeLobby(view, you)
@@ -77,7 +77,6 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
           <SeatList
             lobby={lobby}
             busy={busy}
-            canSendAway={view.room.code !== null}
             onRemove={(person) => {
               if (!person.kitty) return setAsked(person.id)
               clearErrors()
@@ -103,11 +102,9 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
             {lobby.isHost ? (
               <>
                 <p>You’re the host.</p>
-                {view.room.code && (
-                  <p className="lobby-about">
-                    {view.room.isPublic ? 'Anyone can join from the list' : 'Hidden from the list'}
-                  </p>
-                )}
+                <p className="lobby-about">
+                  {view.room.isPublic ? 'Anyone can join from the list' : 'Hidden from the list'}
+                </p>
                 {lobby.blocker && <p id="start-blocker">{lobby.blocker}</p>}
                 <button
                   type="button"
@@ -181,12 +178,10 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
 interface SeatListProps {
   lobby: LobbySummary
   busy: boolean
-  // The room from before there were several keeps nobody out.
-  canSendAway: boolean
   onRemove: (person: PersonView) => void
 }
 
-function SeatList({ lobby, busy, canSendAway, onRemove }: SeatListProps) {
+function SeatList({ lobby, busy, onRemove }: SeatListProps) {
   const { seated, you, host } = lobby
   const mine = Math.max(
     0,
@@ -214,7 +209,7 @@ function SeatList({ lobby, busy, canSendAway, onRemove }: SeatListProps) {
             {person.id === you.id && <span className="tag">you</span>}
             {person.away && <span className="tag">away</span>}
             {person.kitty && <span className="tag tag-kitty">kitty</span>}
-            {lobby.isHost && person.id !== you.id && (person.kitty || canSendAway) && (
+            {lobby.isHost && person.id !== you.id && (
               <RemoveButton person={person} disabled={busy} onRemove={onRemove} />
             )}
           </li>

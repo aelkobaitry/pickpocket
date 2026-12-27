@@ -11,17 +11,11 @@ import { hashToken } from './token.js'
 
 export const MAX_RETRIES = 3
 
-// The one shared room from before people created their own. A join without a code, and a view or tick
-// without a token, still mean it.
-export const MAIN_ROOM = 'main'
-
 // Integration tests replace now to move game time without sleeping.
 export const clock = { now: (): number => Date.now() }
 
 export type Auth =
-  | { kind: 'joiner'; code: string | null }
-  | { kind: 'required'; token: string | null; hidden?: boolean }
-  | { kind: 'optional'; token: string | null; hidden?: boolean }
+  { kind: 'joiner'; code: string } | { kind: 'required'; token: string | null; hidden?: boolean }
 
 export interface CycleResult<T> {
   version: number
@@ -113,7 +107,7 @@ async function lockedAttempt<T>(
   const value = change(draft, now)
   settle(draft)
   if (!hasChanges(draft)) return { version: room.version, draft, now, value, saved: false }
-  if (room.id !== MAIN_ROOM && draft.people.length === 0) {
+  if (draft.people.length === 0) {
     await tx`delete from rooms where id = ${room.id}`
     return { version: room.version, draft, now, value, saved: false }
   }
@@ -178,33 +172,31 @@ async function whyGone(sql: Sql, auth: Auth, error: unknown): Promise<unknown> {
 }
 
 // What this caller hears when there is no such room, or nobody is left in it.
-function noRoom(auth: Auth): Error {
-  if (auth.kind === 'joiner' && auth.code !== null) return new ApiError(404, 'room-not-open')
-  if (tokenHash(auth)) return new ApiError(401, 'unknown-token')
-  return new Error('The room row is missing')
+function noRoom(auth: Auth): ApiError {
+  return auth.kind === 'joiner'
+    ? new ApiError(404, 'room-not-open')
+    : new ApiError(401, 'unknown-token')
 }
 
 // A token is in one room at most. Looking it up locks no people row, and the person may be gone once
 // the room lock is held: authenticate checks again.
 function roomOf(db: Db, auth: Auth) {
-  const hash = tokenHash(auth)
-  if (hash) return db`id = (select room_id from people where token_hash = ${hash})`
-  if (auth.kind === 'joiner' && auth.code !== null) return db`code = ${auth.code}`
-  return db`id = ${MAIN_ROOM}`
+  if (auth.kind === 'joiner') return db`code = ${auth.code}`
+  return db`id = (select room_id from people where token_hash = ${tokenHash(auth)})`
 }
 
 async function selectRoom(db: Db, auth: Auth, lock: boolean): Promise<Room> {
-  // Every column, since the ones rooms got in release 3 are missing until its migration has run.
   const [row] = await db`
     select * from rooms
     where ${roomOf(db, auth)} ${lock ? db`for update of rooms` : db``}`
-  if (!row) throw noRoom(auth)
+  // Without a code it is the one room of release 2.2, on a database still on its way to this release.
+  if (!row?.code) throw noRoom(auth)
   return {
     id: row.id as string,
-    code: (row.code as string | null | undefined) ?? null,
-    name: (row.name as string | null | undefined) ?? null,
-    isPublic: (row.is_public as boolean | undefined) ?? true,
-    removed: (row.removed as string[] | undefined) ?? [],
+    code: row.code as string,
+    name: row.name as string,
+    isPublic: row.is_public as boolean,
+    removed: row.removed as string[],
     version: Number(row.version),
     game: (row.game as GameState | null) ?? null,
     seatNames: (row.seat_names as Record<string, string> | null) ?? null,
@@ -260,13 +252,13 @@ async function selectPeople(db: Db, roomId: string, auth: Auth): Promise<Person[
   })
   // Everyone closed the tab 2 minutes ago, so it closed then, for them too.
   const here = (p: Person) => !p.kitty && p.status !== 'left' && !p.stale
-  if (roomId !== MAIN_ROOM && !people.some(here)) throw noRoom(auth)
+  if (!people.some(here)) throw noRoom(auth)
   return people
 }
 
-// Null for a caller who needs no token and sent none.
+// Null for someone joining, who has none yet.
 function tokenHash(auth: Auth): Buffer | null {
-  if (auth.kind === 'joiner' || (auth.kind === 'optional' && auth.token === null)) return null
+  if (auth.kind === 'joiner') return null
   if (!auth.token) throw new ApiError(401, 'unknown-token')
   return hashToken(auth.token)
 }

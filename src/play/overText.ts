@@ -5,7 +5,7 @@ import { listOf, namedSeats, seatList } from './playText.ts'
 import type { NamedSeat } from './playText.ts'
 
 type Names = Readonly<Record<string, string>>
-type You = NonNullable<RoomView['you']>
+type You = RoomView['you']
 
 export interface Standing {
   place: number

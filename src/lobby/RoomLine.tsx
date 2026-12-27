@@ -16,8 +16,6 @@ export function RoomLine({ room, onSetPublic, busy = false }: RoomLineProps) {
   const [copy, setCopy] = useState<'ready' | 'copied' | 'refused'>('ready')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  // The room from before there were several has neither.
-  if (!room.code || !room.name) return null
   const { code } = room
 
   async function copyLink() {

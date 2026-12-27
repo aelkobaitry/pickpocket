@@ -7,7 +7,7 @@ import { useJoin } from './useJoin.tsx'
 
 interface MoveQuestionProps {
   from: RoomView['room']
-  you: NonNullable<RoomView['you']>
+  you: RoomView['you']
   to: RoomSummary | 'closed'
   onStay: () => void
   // The room turned out to have closed.

@@ -48,7 +48,7 @@ const check = (conclusion: string | null, started_at: string) => ({
 const page = (sha: string) => `<meta name="commit" content="${sha}">`
 function serve(sha: string) {
   answer('page.html', page(sha))
-  answer('view.json', '{}')
+  answer('rooms.json', '{}')
 }
 
 function executable(name: string, body: string) {
@@ -104,7 +104,7 @@ jq -r "$query" "$STUB/$file"`,
   )
   executable(
     'curl',
-    'case "$*" in */api/view) cat "$STUB/view.json" ;; *) cat "$STUB/page.html" ;; esac',
+    'case "$*" in */api/rooms) cat "$STUB/rooms.json" ;; *) cat "$STUB/page.html" ;; esac',
   )
   executable('sleep', 'true')
 
@@ -207,14 +207,20 @@ test('a release is live once the site serves its commit and the live database is
   expect(release('live')).toMatchObject({ ok: true })
 })
 
-test.each([
-  ['still serves the old version', () => serve(first)],
-  ["serves the page but can't answer", () => answer('page.html', page(second))],
-])('a site that %s is not live', (_, arrange) => {
-  arrange()
+test('a site that still serves the old version is not live', () => {
+  serve(first)
   const { ok, output } = release('live')
   expect(ok).toBe(false)
   expect(output).toContain("doesn't show it")
+})
+
+test('a site whose server fails is not live, even with its database done', () => {
+  answer('page.html', page(second))
+  answer('activity.json', [{ after: second, timestamp: MOVED }])
+  answer('checks.json', { check_runs: [check('success', AFTER)] })
+  const { ok, output } = release('live')
+  expect(ok).toBe(false)
+  expect(output).toContain("server doesn't answer")
 })
 
 test('a database check is only believed once production is known to have moved', () => {

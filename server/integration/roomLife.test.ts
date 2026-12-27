@@ -83,7 +83,6 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
         game: null,
       })
       expect(view.room.code).toMatch(/^[BCDFGHJKLMNPQRSTVWXZ]{5}$/)
-      expect((await call(db.sql, 'view')).body.room.people).toEqual([])
     })
 
     it('refuses a bad nickname and makes no room', async () => {
@@ -91,7 +90,7 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
         status: 400,
         body: { error: 'bad-nickname' },
       })
-      expect(await db.sql`select 1 from rooms where code is not null`).toHaveLength(0)
+      expect(await db.sql`select 1 from rooms`).toHaveLength(0)
     })
 
     it('numbers a second room of the same name, and gives the number back', async () => {
@@ -112,7 +111,7 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       const pick = () => drawn.shift()!
       await createRoom(db.sql, creator(), true, pick)
       await createRoom(db.sql, creator(), true, pick)
-      const codes = await db.sql`select code from rooms where code is not null order by code`
+      const codes = await db.sql`select code from rooms order by code`
       expect(codes.map((r) => r.code)).toEqual(['BBBBB', 'CCCCC'])
     })
 
@@ -127,7 +126,7 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       await waitForLockWait(db.admin, db.name)
       await twentieth.commit()
       expect(await late).toEqual({ status: 409, body: { error: 'too-many-rooms' } })
-      expect(await db.sql`select 1 from rooms where code is not null`).toHaveLength(20)
+      expect(await db.sql`select 1 from rooms`).toHaveLength(20)
       expect((await list()).full).toBe(true)
     })
 
@@ -163,16 +162,6 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       const left = await db.sql`select id from rooms where id in ('full-0', 'full-1', 'full-7')`
       expect(left.map((r) => r.id)).toEqual(['full-1'])
       expect(await db.sql`select 1 from people where room_id = 'full-7'`).toHaveLength(0)
-    })
-
-    it('leaves the main room out of the count, the list and the clean-up', async () => {
-      await joinAs(db.sql, 'Ace')
-      expect(await list()).toEqual({ rooms: [], full: false })
-      await db.sql`update people set last_seen = statement_timestamp() - interval '1 hour'`
-      await fill(19)
-      expect((await call(db.sql, 'create', null, { nickname: 'Fox' })).status).toBe(200)
-      expect((await list()).rooms).toHaveLength(20)
-      expect(await db.sql`select 1 from people where nickname = 'Ace'`).toHaveLength(1)
     })
   })
 
@@ -345,11 +334,6 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       expect((await call(db.sql, 'start', fox.token)).status).toBe(200)
       expect(await hide(fox.token)).toEqual({ status: 409, body: { error: 'game-running' } })
       expect(await names()).toEqual(['Fox’s room'])
-    })
-
-    it('never hides the main room', async () => {
-      const ace = await joinAs(db.sql, 'Ace')
-      expect((await call(db.sql, 'host', ace.token, { isPublic: false })).status).toBe(400)
     })
 
     it('names the host the room itself names', async () => {

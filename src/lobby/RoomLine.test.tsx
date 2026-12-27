@@ -49,11 +49,6 @@ test('a browser that refuses gets the link to copy by hand', async () => {
   expect(box.selectionEnd! - box.selectionStart!).toBe(link.length)
 })
 
-test('the room from before there were several has no line', () => {
-  const { container } = render(<RoomLine room={{ ...room, code: null, name: null }} />)
-  expect(container).toBeEmptyDOMElement()
-})
-
 test('the host can switch who finds it, but not while something is on its way', () => {
   const set = vi.fn()
   const { rerender } = render(<RoomLine room={room} onSetPublic={set} />)

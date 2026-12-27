@@ -37,7 +37,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'node scripts/e2e-server.ts',
-    url: `${baseURL}/api/view`,
+    url: `${baseURL}/api/rooms`,
     env: { E2E_PORT: String(port) },
     reuseExistingServer: false,
     timeout: 60_000,

@@ -26,7 +26,7 @@ export function fakeView(overrides: Partial<RoomView> = {}): RoomView {
       gameNumber: 0,
       seatNames: null,
     },
-    you: null,
+    you: { id: 'fox', nickname: 'Fox', status: 'seated' },
     game: null,
     ...overrides,
   }

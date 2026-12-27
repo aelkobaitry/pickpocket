@@ -5,7 +5,7 @@ import { MAX_SEATS } from '../join/joinText.ts'
 // Matches server/room.ts startGame, which has the final say.
 export const MIN_PLAYERS = 2
 
-type You = NonNullable<RoomView['you']>
+type You = RoomView['you']
 
 export interface LobbySummary {
   you: You

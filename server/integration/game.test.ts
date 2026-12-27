@@ -266,7 +266,6 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
       status: 200,
       body: { version: before },
     })
-    expect(await call(db.sql, 'tick')).toEqual({ status: 200, body: { version: before } })
     expect(await version()).toBe(before)
 
     // The timed-out player's own tick would also mark their seat back, a second save.
@@ -276,7 +275,6 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     const replies = await Promise.all([
       ...others.map((p) => call(db.sql, 'tick', p.token)),
       ...others.map((p) => call(db.sql, 'tick', p.token)),
-      call(db.sql, 'tick'),
     ])
     for (const reply of replies)
       expect(reply).toEqual({ status: 200, body: { version: before + 1 } })
@@ -493,22 +491,14 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
   const storedRoom = async () =>
     (await db.sql`select game, seat_names, game_number, version::int as version from rooms`)[0]
 
-  it('clears the finished game in the save where its last player leaves', async () => {
+  it('keeps a finished game until its last player leaves, and then closes the room', async () => {
     const players = await startWith('ace', 'bea', 'cy')
     await finishGame(players)
     for (const p of players.slice(0, 2)) expectOk(await call(db.sql, 'leave', p.token))
     expect((await storedRoom()).game).not.toBeNull()
 
-    const before = await version()
-    const reply = expectOk(await call(db.sql, 'leave', players[2].token))
-    expect(reply.body.version).toBe(before + 1)
-    expect(await storedRoom()).toMatchObject({
-      game: null,
-      seat_names: null,
-      game_number: 1,
-      version: before + 1,
-    })
-    expect(await db.sql`select id from people`).toHaveLength(0)
+    expectOk(await call(db.sql, 'leave', players[2].token))
+    expect(await db.sql`select id from rooms`).toHaveLength(0)
   })
 
   it('keeps a finished game while a player stays, and clears it once presence deletes them', async () => {
@@ -529,34 +519,6 @@ describe.skipIf(!DATABASE_URL)('game actions and timers against Postgres', () =>
     expect(cleared.room).toMatchObject({ seatNames: null, gameNumber: 1 })
     expect(await storedRoom()).toMatchObject({ game: null, seat_names: null })
     expect(await statusOf(watcher.id)).toBe('seated')
-  })
-
-  it('keeps nobody and no game once everyone has closed the tab, from the next visit on', async () => {
-    const empty = async () => {
-      expect(await storedRoom()).toMatchObject({ game: null, seat_names: null })
-      expect(await db.sql`select id from people`).toHaveLength(0)
-    }
-    const everyoneGone = () =>
-      db.sql`update people set last_seen = statement_timestamp() - interval '1 hour'`
-
-    await joinAs(db.sql, 'ace')
-    await joinAs(db.sql, 'bea')
-    await everyoneGone()
-    expectOk(await call(db.sql, 'view'))
-    await empty()
-
-    await startWith('ace', 'bea', 'cy')
-    await joinAs(db.sql, 'late')
-    await everyoneGone()
-    t += 60 * 60 * 1000
-    expectOk(await call(db.sql, 'view'))
-    await empty()
-
-    await finishGame(await startWith('ace', 'bea', 'cy'))
-    expect((await storedRoom()).game).not.toBeNull()
-    await everyoneGone()
-    expectOk(await call(db.sql, 'view'))
-    await empty()
   })
 
   it('stores only the end of a long log, and tells browsers how much is missing', async () => {
