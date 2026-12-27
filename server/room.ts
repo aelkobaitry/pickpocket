@@ -36,6 +36,8 @@ export interface Room {
   code: string | null
   name: string | null
   isPublic: boolean
+  // Hex token hashes of the people its host removed.
+  removed: readonly string[]
   version: number
   game: GameState | null
   seatNames: Record<string, string> | null
@@ -171,6 +173,7 @@ const NO_ROOM: Room = {
   code: null,
   name: null,
   isPublic: false,
+  removed: [],
   version: 0,
   game: null,
   seatNames: null,
@@ -259,6 +262,27 @@ export function setPublic(d: Draft, isPublic: boolean): void {
   if (d.room.isPublic === isPublic) return
   d.room.isPublic = isPublic
   d.roomChanged = true
+}
+
+// Someone in a seat, sent away for good. A person watching has no seat to free.
+export function removeGuest(d: Draft, id: string): void {
+  requireHostBetweenGames(d)
+  if (d.room.code === null) throw new ApiError(400, 'bad-request')
+  const guest = d.people.find((p) => p.id === id && p.status === 'seated' && !p.kitty)
+  if (!guest?.tokenHash || guest.id === d.meId) throw new ApiError(409, 'not-seated')
+  d.room.removed = [...d.room.removed, tokenHex(guest.tokenHash)]
+  remove(d, (p) => p.id === id)
+}
+
+const tokenHex = (hash: Uint8Array) => Buffer.from(hash).toString('hex')
+
+// What a removed person hears, here or on the way back in.
+export function removedError(room: { code: string | null; name: string | null }): ApiError {
+  return new ApiError(403, 'removed', undefined, { room: { code: room.code, name: room.name } })
+}
+
+export function refuseRemoved(d: Draft, hashes: readonly Uint8Array[]): void {
+  if (hashes.some((hash) => d.room.removed.includes(tokenHex(hash)))) throw removedError(d.room)
 }
 
 export function removePerson(d: Draft, now: number): void {

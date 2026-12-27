@@ -250,3 +250,69 @@ test('a private room stays out of the list until its host opens it', async ({
     await context.close()
   }
 })
+
+test('a player the host removes is told, can’t come back, and the next in line sits down', async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(120_000)
+  const contexts: BrowserContext[] = []
+  async function another(): Promise<Page> {
+    const context = await newContextLike(browser, page, testInfo, baseURL!)
+    contexts.push(context)
+    const other = await context.newPage()
+    guard(other, unexpected)
+    return other
+  }
+
+  try {
+    await listWith(page, 'Fox')
+    await createRoom(page)
+    await expect(page.getByText('You’re seated as Fox.')).toBeVisible(SOON)
+    const code = (await page.locator('.room-code').textContent())!
+    const owl = await another()
+    await owl.goto(`/r/${code}`)
+    await owl.getByRole('textbox', { name: 'Your nickname' }).fill('Owl')
+    await owl.getByRole('button', { name: 'Join Fox’s room' }).click(CLICK)
+    await expect(page.getByRole('heading', { name: '2 of 6 are here' })).toBeVisible(SOON)
+    for (const count of [
+      '3 of 6 are here',
+      '4 of 6 are here',
+      '5 of 6 are here',
+      'The table is full',
+    ]) {
+      await page.getByRole('button', { name: 'Add kitty' }).click(CLICK)
+      await expect(page.getByRole('heading', { name: count })).toBeVisible(SOON)
+    }
+    const late = await another()
+    await late.goto(`/r/${code}`)
+    await late.getByRole('textbox', { name: 'Your nickname' }).fill('Late')
+    await late.getByRole('button', { name: 'Watch Fox’s room' }).click(CLICK)
+    await expect(page.getByText('1 watching')).toBeVisible(SOON)
+    await screenshot(page, testInfo, 'rooms-host-full')
+
+    await page.getByRole('button', { name: 'Remove Owl' }).click(CLICK)
+    const question = page.getByRole('dialog', { name: 'Remove Owl?' })
+    await expect(question).toContainText('The next person watching gets the seat.')
+    await screenshot(page, testInfo, 'rooms-remove')
+    await question.getByRole('button', { name: 'Remove Owl' }).click(CLICK)
+    await expect(late.getByText('You’re seated as Late.')).toBeVisible(SOON)
+
+    const notice = 'The host removed you from Fox’s room. You can join any other room.'
+    await expect(owl.getByText(notice)).toBeVisible(SOON)
+    // Hidden from their list, though it is public.
+    await expect(owl.getByRole('heading', { name: 'No public rooms yet' })).toBeVisible(SOON)
+    await screenshot(owl, testInfo, 'rooms-removed')
+    await owl.getByRole('button', { name: 'Enter code' }).click(CLICK)
+    await owl.getByRole('textbox', { name: 'Code' }).fill(code)
+    await owl.getByRole('textbox', { name: 'Code' }).press('Enter')
+    const refused = 'The host removed you from that room, so you can’t go back in.'
+    await expect(owl.getByText(refused)).toBeVisible(SOON)
+    await owl.goto(`/r/${code}`)
+    await owl.getByRole('button', { name: 'Watch Fox’s room' }).click(CLICK)
+    await expect(owl.getByText(refused)).toBeVisible(SOON)
+  } finally {
+    for (const context of contexts) await context.close()
+  }
+})

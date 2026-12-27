@@ -33,9 +33,11 @@ export async function serve(
     return json(result.status, result.body)
   } catch (error) {
     if (error instanceof ApiError) {
-      const body = error.detail
-        ? { error: error.code, detail: error.detail }
-        : { error: error.code }
+      const body = {
+        ...error.extra,
+        error: error.code,
+        ...(error.detail ? { detail: error.detail } : {}),
+      }
       return json(error.status, body)
     }
     console.error(error)

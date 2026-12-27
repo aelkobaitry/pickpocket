@@ -54,6 +54,12 @@ export interface RoomSummary {
   playing: boolean
 }
 
+// The room a host removed this browser from, as the server says it with the error 'removed'.
+export interface RemovedFrom {
+  code: string
+  name: string
+}
+
 export interface RoomsReply {
   // The ones to sit down in first, then those playing or full.
   rooms: RoomSummary[]

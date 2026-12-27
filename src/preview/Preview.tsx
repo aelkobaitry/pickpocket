@@ -323,9 +323,16 @@ function previewRoom(
   }
 }
 
+interface RoomsPreviewProps {
+  list: PreviewRoomList
+  rulesOpen?: boolean
+  // Just after the host of another room removed you.
+  removed?: boolean
+}
+
 // The room list, with a nickname filled in that someone in every room already has, so pressing a room
 // opens the dialog that asks for another. Without a list the server can't be reached.
-function RoomsPreview({ list, rulesOpen }: { list: PreviewRoomList; rulesOpen?: boolean }) {
+function RoomsPreview({ list, rulesOpen, removed }: RoomsPreviewProps) {
   const [room] = useState(() => {
     const rooms = previewRooms(list)
     const answer = (path: string): Response => {
@@ -339,6 +346,10 @@ function RoomsPreview({ list, rulesOpen }: { list: PreviewRoomList; rulesOpen?: 
     }
     const handle = previewRoom([], null, [], async (path) => answer(String(path)))
     handle.tokens.setNickname('Wren')
+    if (removed) {
+      handle.tokens.set('gone')
+      handle.tokens.remove('gone', { code: 'BCDFG', name: 'Badger’s room' })
+    }
     return handle
   })
   return (
@@ -479,6 +490,7 @@ const LINKS = [
   ['rooms-empty', 'No rooms'],
   ['rooms-20', '20 rooms'],
   ['rooms-down', 'Rooms, no connection'],
+  ['removed', 'Removed by a host'],
   ['invite', 'Invitation'],
   ['invite-watch', 'Invited to a game'],
   ['invite-closed', 'Link of a closed room'],
@@ -507,7 +519,7 @@ export default function Preview({ mode }: { mode: string }) {
   if (setup.kind === 'motion')
     return <MotionPreview script={setup.script} players={setup.players} />
   if (setup.kind === 'how-to-play') return <RoomsPreview list="rooms" rulesOpen />
-  if (setup.kind === 'rooms') return <RoomsPreview list={setup.list} />
+  if (setup.kind === 'rooms') return <RoomsPreview list={setup.list} removed={setup.removed} />
   if (setup.kind === 'invite') return <InvitePreview to={setup.to} />
   if (setup.kind === 'move') return <MovePreview to={setup.to} />
   if (setup.kind === 'lobby') return <LobbyPreview me={setup.me} isPublic={setup.isPublic} />

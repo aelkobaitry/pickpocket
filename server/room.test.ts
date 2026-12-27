@@ -44,6 +44,7 @@ function room(game: GameState | null = null): Room {
     code: 'KTRWM',
     name: 'Fox’s room',
     isPublic: true,
+    removed: [],
     version: 7,
     game,
     seatNames: game ? Object.fromEntries(game.seats.map((s) => [s.id, s.id])) : null,

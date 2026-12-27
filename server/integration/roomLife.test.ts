@@ -200,6 +200,73 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
     })
   })
 
+  describe('removing someone', () => {
+    const remove = (host: { token: string }, id: string) =>
+      call(db.sql, 'host', host.token, { remove: id })
+    const gone = (code: string) => ({
+      status: 403,
+      body: { error: 'removed', room: { code, name: 'Fox’s room' } },
+    })
+
+    it('frees the seat for the next in line and tells the one removed why', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      for (let i = 0; i < 4; i++) await call(db.sql, 'kitty', fox.token, { add: true })
+      const late = await joinAs(db.sql, 'Late', fox.code)
+      expect((await viewOf(late.token)).you!.status).toBe('watching')
+      const before = (await viewOf(fox.token)).version
+
+      expect(await remove(fox, owl.id)).toEqual({ status: 200, body: { version: before + 1 } })
+      expect((await viewOf(late.token)).you!.status).toBe('seated')
+      for (const name of ['view', 'heartbeat', 'tick', 'start', 'leave'] as const) {
+        expect(await call(db.sql, name, owl.token)).toEqual(gone(fox.code))
+      }
+      expect(await call(db.sql, 'view', 'never-seen')).toMatchObject({ status: 401 })
+    })
+
+    it('keeps them out of that room only, whatever they call themselves', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      const cat = await createAs(db.sql, 'Cat')
+      await remove(fox, owl.id)
+      const join = (code: string, removed?: unknown) =>
+        call(db.sql, 'join', null, { nickname: 'Elk', code, removed })
+      expect(await join(fox.code, ['another', owl.token])).toEqual(gone(fox.code))
+      expect((await join(cat.code, [owl.token])).status).toBe(200)
+      // Someone new, or a browser that was cleared.
+      expect((await join(fox.code, ['another'])).status).toBe(200)
+      for (const bad of ['text', Array(51).fill('t')]) {
+        expect((await join(fox.code, bad)).status).toBe(400)
+      }
+    })
+
+    it('is for the host, between games, and for other people in seats', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      const notSeated = { status: 409, body: { error: 'not-seated' } }
+      expect(await remove(owl, fox.id)).toEqual({ status: 403, body: { error: 'not-host' } })
+      expect(await remove(fox, fox.id)).toEqual(notSeated)
+      expect(await remove(fox, 'nobody')).toEqual(notSeated)
+      await call(db.sql, 'kitty', fox.token, { add: true })
+      const kitty = (await viewOf(fox.token)).room.people.find((p) => p.kitty)!
+      expect(await remove(fox, kitty.id)).toEqual(notSeated)
+      const body = { remove: owl.id, isPublic: true }
+      expect((await call(db.sql, 'host', fox.token, body)).status).toBe(400)
+      await call(db.sql, 'start', fox.token)
+      const late = await joinAs(db.sql, 'Late', fox.code)
+      expect(await remove(fox, owl.id)).toEqual({ status: 409, body: { error: 'game-running' } })
+      expect((await viewOf(late.token)).room.people).toHaveLength(4)
+    })
+
+    it('forgets them with the room', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      await remove(fox, owl.id)
+      await leave(fox)
+      expect(await call(db.sql, 'view', owl.token)).toMatchObject({ status: 401 })
+    })
+  })
+
   describe('list', () => {
     it('shows each public room’s line, and nothing a browser shouldn’t have', async () => {
       const fox = await createAs(db.sql, 'Fox')

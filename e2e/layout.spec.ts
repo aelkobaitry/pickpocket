@@ -269,6 +269,7 @@ const ROOM_LISTS: [mode: string, parts: string[], sign: string][] = [
   ['rooms-20', [...ROW_PARTS, '#rooms-full'], '#rooms-full'],
   ['rooms-empty', ['.rooms-box'], '.rooms-box h2'],
   ['rooms-down', ['.rooms-box > p'], '.rooms-box > .button'],
+  ['removed', [...ROW_PARTS, '.rooms-removed'], '.room-row[data-watch] >> nth=0'],
 ]
 // A small phone on its side, where a room's name has the least room of all.
 const NARROW_SIDE = { name: 'landscape 667x375', width: 667, height: 375 }
@@ -364,6 +365,40 @@ for (const [mode, parts] of LINK_SCREENS) {
     expect(problems).toEqual([])
   })
 }
+
+test('asking about removing a player fits', async ({ page, isMobile }, testInfo) => {
+  const problems: string[] = []
+  for (const size of isMobile ? [...PHONE_SIZES, NARROW_SIDE] : DESKTOP_SIZES) {
+    await page.setViewportSize(size)
+    await page.goto('/previews/lobby')
+    await page.getByRole('button', { name: 'Remove Magpie' }).click()
+    await expect(page.getByRole('dialog', { name: 'Remove Magpie?' })).toBeVisible()
+    const inside = ['.dialog', '.dialog-text', '.dialog .button']
+    const checks = { required: inside, inView: inside, apart: inside.slice(1), pageScrolls: true }
+    problems.push(
+      ...(await audit(page, size, { ...checks, touch: !!isMobile, touchIn: '.dialog' })),
+    )
+    await screenshot(page, testInfo, `layout-remove-${size.width}x${size.height}`)
+    // The dialog says the name four times, and it can be this wide; a short screen then scrolls it.
+    await page.locator('.dialog').evaluate((dialog, name) => {
+      const texts = document.createTreeWalker(dialog, NodeFilter.SHOW_TEXT)
+      while (texts.nextNode()) {
+        const text = texts.currentNode
+        text.nodeValue = text.nodeValue!.replace('Magpie', name)
+      }
+    }, 'W'.repeat(16))
+    problems.push(
+      ...(await audit(page, size, {
+        ...checks,
+        inView: ['.dialog'],
+        touch: !!isMobile,
+        touchIn: '.dialog',
+      })),
+    )
+    await screenshot(page, testInfo, `layout-remove-long-${size.width}x${size.height}`)
+  }
+  expect(problems).toEqual([])
+})
 
 test('creating a room fits', async ({ page, isMobile }, testInfo) => {
   const problems: string[] = []

@@ -15,6 +15,7 @@ import {
   joinErrorText,
   nicknameProblem,
   noRoomText,
+  removedText,
 } from './joinText.ts'
 import { useJoin } from './useJoin.tsx'
 import { useRoomList } from './useRooms.ts'
@@ -45,7 +46,9 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
   const [refusedAt, setRefusedAt] = useState<RoomsReply | null | undefined>(undefined)
   const input = useRef<HTMLInputElement>(null)
   const codeButton = useRef<HTMLButtonElement>(null)
+  const [removedFrom] = useState(() => tokens.removedFrom())
   const listNote = useRef<HTMLParagraphElement>(null)
+  const removedNote = useRef<HTMLParagraphElement>(null)
   const listBox = useRef<HTMLDivElement>(null)
   const triedAgain = useRef(false)
   const wasEntering = useRef(false)
@@ -75,6 +78,11 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
     if (problem?.at === 'list') listNote.current?.focus()
   }, [problem])
 
+  // Said to a screen reader first of all, since nothing here was pressed.
+  useEffect(() => {
+    if (removedFrom) removedNote.current?.focus()
+  }, [removedFrom])
+
   // Try again goes away once it works, and would leave the focus nowhere.
   useEffect(() => {
     if (list.down || !triedAgain.current) return
@@ -87,6 +95,10 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
     if (wasEntering.current && !entering) codeButton.current?.focus()
     wasEntering.current = entering !== null
   }, [entering])
+
+  // A room that won't have you back is gone from your list.
+  const shut = new Set(tokens.removals().map((r) => r.code))
+  const rooms = list.answer?.rooms.filter((room) => !shut.has(room.code)) ?? []
 
   function badNickname(text: string): void {
     setProblem({ at: 'nickname', text })
@@ -204,6 +216,11 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
           </div>
           {rules.button}
         </div>
+        {removedFrom && problem?.at !== 'list' && (
+          <p ref={removedNote} className="note rooms-removed" tabIndex={-1}>
+            {removedText(removedFrom)}
+          </p>
+        )}
         <div ref={listBox} className="rooms-list" role="region" aria-label="Rooms" tabIndex={-1}>
           {problem?.at === 'list' && (
             <p ref={listNote} className="note" tabIndex={-1}>
@@ -222,13 +239,13 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
             <div className="rooms-box">
               <p role="status">Looking for rooms…</p>
             </div>
-          ) : list.answer.rooms.length === 0 ? (
+          ) : rooms.length === 0 ? (
             <div className="rooms-box">
               <h2>No public rooms yet</h2>
               <p>Create one and it shows up here for everyone, or enter a friend’s code.</p>
             </div>
           ) : (
-            <RoomRows rooms={list.answer.rooms} joining={joining} busy={busy} onPick={pick} />
+            <RoomRows rooms={rooms} joining={joining} busy={busy} onPick={pick} />
           )}
         </div>
       </main>

@@ -32,6 +32,8 @@ export function connectBrowser(): RoomDeps {
     token: tokens.get,
     setToken: tokens.set,
     clearToken: tokens.clear,
+    onRemoved: tokens.remove,
+    removed: () => tokens.removals().map((r) => r.token),
     onVersion: (version) => room.noteVersion(version),
   })
   const room = createBrowserLiveRoom<RoomView>(api)
@@ -55,11 +57,11 @@ export function useRoom(): RoomHandle {
   return room
 }
 
-// A 401 is not trouble: the token is cleared and the view refetched as a watcher.
+// Neither is trouble: the token is cleared, and the room list shows.
 export function troubleOf(error: unknown): 'down' | 'busy' | null {
   if (error === null || error === undefined) return null
   if (error instanceof ApiError) {
-    if (error.status === 401) return null
+    if (error.status === 401 || error.code === 'removed') return null
     if (error.status === 503) return 'busy'
   }
   return 'down'

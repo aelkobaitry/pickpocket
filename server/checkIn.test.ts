@@ -21,6 +21,7 @@ const room = (game: GameState | null): Room => ({
   code: 'KTRWM',
   name: 'Fox’s room',
   isPublic: true,
+  removed: [],
   version: 1,
   game,
   seatNames: game && {},

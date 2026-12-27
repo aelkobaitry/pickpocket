@@ -30,6 +30,9 @@ export function joinErrorText(error: unknown): string {
       return `That nickname can’t be used. Pick 1 to ${NICKNAME_MAX} characters with no hidden characters.`
     }
     if (error.code === 'room-not-open') return 'That room just closed.'
+    if (error.code === 'removed') {
+      return 'The host removed you from that room, so you can’t go back in.'
+    }
     if (error.code === 'too-many-rooms') return ROOMS_FULL
     if (error.code === 'room-full')
       return 'The room is full right now. Try again in a little while.'
@@ -59,6 +62,10 @@ export function seatsText(room: RoomSummary): string {
   if (room.playing) return 'A game is on'
   if (room.seats >= MAX_SEATS) return `All ${MAX_SEATS} seats are taken`
   return `${room.seats} of ${MAX_SEATS} seats taken`
+}
+
+export function removedText(name: string): string {
+  return `The host removed you from ${name}. You can join any other room.`
 }
 
 export const CLOSED_TITLE = 'This room isn’t open'

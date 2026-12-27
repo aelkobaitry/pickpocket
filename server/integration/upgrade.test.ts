@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs'
 import { join as joinPath } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newGame, parseDeck } from '../../src/game/index.js'
@@ -6,7 +7,9 @@ import { hashToken } from '../token.js'
 import { call, createTestDatabase, DATABASE_URL } from './harness.js'
 import type { TestDatabase } from './harness.js'
 
+// The first migration of release 3; the ones after it come along.
 const ROOMS_MIGRATION = '20261227120000_rooms.sql'
+const MIGRATIONS = joinPath(import.meta.dirname, '../../supabase/migrations')
 
 // Release 3 reaches the live game as code and schema separately, so each must work beside the other.
 describe.skipIf(!DATABASE_URL)('a database from release 2.2', () => {
@@ -30,7 +33,8 @@ describe.skipIf(!DATABASE_URL)('a database from release 2.2', () => {
         values (${ids[i]}, 'main', ${nickname}, ${hashToken(tokens[i])}, 'seated',
           nextval('people_seat_order_seq'))`
     }
-    await db.sql.file(joinPath(import.meta.dirname, '../../supabase/migrations', ROOMS_MIGRATION))
+    const release3 = readdirSync(MIGRATIONS).filter((file) => file >= ROOMS_MIGRATION)
+    for (const file of release3.sort()) await db.sql.file(joinPath(MIGRATIONS, file))
   }, 30_000)
   afterAll(async () => {
     await db?.drop()
@@ -52,6 +56,13 @@ describe.skipIf(!DATABASE_URL)('a database from release 2.2', () => {
     expect((await call(older.sql, 'heartbeat', fox.token)).status).toBe(200)
     expect((await call(older.sql, 'tick')).status).toBe(200)
     expect((await call(older.sql, 'leave', fox.token)).status).toBe(200)
+    // Nobody can have been removed yet, so a token that is gone is only unknown.
+    for (const name of ['view', 'leave'] as const) {
+      expect(await call(older.sql, name, fox.token)).toEqual({
+        status: 401,
+        body: { error: 'unknown-token' },
+      })
+    }
   })
 
   it('carries its running game on after them', async () => {

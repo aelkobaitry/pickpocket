@@ -1,5 +1,12 @@
 import { HIDDEN_HEADER } from './protocol.js'
-import type { ClientAction, JoinReply, RoomSummary, RoomsReply, VersionReply } from './protocol.js'
+import type {
+  ClientAction,
+  JoinReply,
+  RemovedFrom,
+  RoomSummary,
+  RoomsReply,
+  VersionReply,
+} from './protocol.js'
 
 export class ApiError extends Error {
   readonly status: number
@@ -21,6 +28,10 @@ export interface ApiOptions {
   setToken?(token: string | null): void
   // Called with the token a request sent once the server no longer knows it.
   clearToken?(expected: string): void
+  // Called with the token a request sent once a host has removed its person.
+  onRemoved?(sent: string, room: RemovedFrom): void
+  // The tokens this browser had in rooms it was removed from, for the server to hold a join to.
+  removed?(): string[]
   // Every write reply's version, so the live room can refetch the view.
   onVersion?(version: number): void
   // Read on every request; the server then keeps the seat without marking it back.
@@ -41,6 +52,8 @@ export function createApi({
   clearToken = (expected) => {
     if (token() === expected) setToken(null)
   },
+  onRemoved = (sent) => clearToken(sent),
+  removed = () => [],
   onVersion = () => {},
   hidden = pageHidden,
   fetchImpl = (...args) => fetch(...args),
@@ -65,10 +78,12 @@ export function createApi({
     const data = (await response.json().catch(() => null)) as {
       error?: unknown
       detail?: unknown
+      room?: RemovedFrom
     } | null
     if (!response.ok) {
       const code = typeof data?.error === 'string' ? data.error : 'unknown'
       if (response.status === 401 && code === 'unknown-token' && sent) clearToken(sent)
+      if (code === 'removed' && sent && data?.room) onRemoved(sent, data.room)
       const detail = typeof data?.detail === 'string' ? data.detail : undefined
       throw new ApiError(response.status, code, detail)
     }
@@ -81,9 +96,15 @@ export function createApi({
     return reply
   }
 
+  function joinBody(nickname: string, code: string): object {
+    const tokens = removed()
+    return tokens.length > 0 ? { nickname, code, removed: tokens } : { nickname, code }
+  }
+
   // Both answer with the token of a new person in a room.
   async function enter(path: 'create' | 'join', body: object): Promise<JoinReply> {
-    const reply = await request<JoinReply>(path, 'POST', body)
+    // Who joins or creates is someone new, whatever token is still here.
+    const reply = await request<JoinReply>(path, 'POST', body, null)
     setToken(reply.token)
     onVersion(reply.version)
     return reply
@@ -97,14 +118,14 @@ export function createApi({
       token() ? request<VersionReply>('heartbeat', 'POST', {}) : Promise.resolve(null),
     rooms: () => request<RoomsReply>('rooms', 'GET'),
     create: (nickname: string, isPublic = true) => enter('create', { nickname, isPublic }),
-    join: (nickname: string, code?: string) => enter('join', { nickname, code }),
+    join: (nickname: string, code: string) => enter('join', joinBody(nickname, code)),
     // The room a code names, private or not.
     room: (code: string) =>
       request<RoomSummary>(`rooms?code=${encodeURIComponent(code)}`, 'GET', undefined, null),
     // In before out: refused by the new room, the person keeps the seat they have.
     async move(nickname: string, code: string) {
       const old = token()
-      const reply = await enter('join', { nickname, code })
+      const reply = await enter('join', joinBody(nickname, code))
       // The seat left behind frees itself 2 minutes later if this never arrives.
       if (old) await request<VersionReply>('leave', 'POST', {}, old).catch(() => {})
       return reply
@@ -120,6 +141,7 @@ export function createApi({
     addKitty: () => write<VersionReply>('kitty', { add: true }),
     removeKitty: (id: string) => write<VersionReply>('kitty', { remove: id }),
     setPublic: (isPublic: boolean) => write<VersionReply>('host', { isPublic }),
+    removePerson: (id: string) => write<VersionReply>('host', { remove: id }),
     action: (action: ClientAction) => write<VersionReply>('action', { action }),
   }
 }
