@@ -82,6 +82,7 @@
 .lobby-room-name {
   display: flex;
   flex: 1 1 14rem;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
@@ -173,7 +174,7 @@
   .lobby-room-name,
   .lobby-room-code {
     display: block;
-    flex: 0 1 20rem;
+    flex: 0 1 22rem;
   }
 
   .lobby-room-code {

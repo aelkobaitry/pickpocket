@@ -4,7 +4,6 @@ import { roomLink } from '../room/roomLink.ts'
 
 export const COPIED_MS = 3_000
 
-// Which room this is and how to get someone else in, over the lobby's table.
 interface RoomLineProps {
   room: RoomView['room']
   // For the host alone, who may change who can find it.
@@ -12,6 +11,7 @@ interface RoomLineProps {
   busy?: boolean
 }
 
+// Which room this is and how to get someone else in, over the lobby's table.
 export function RoomLine({ room, onSetPublic, busy = false }: RoomLineProps) {
   const [copy, setCopy] = useState<'ready' | 'copied' | 'refused'>('ready')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)

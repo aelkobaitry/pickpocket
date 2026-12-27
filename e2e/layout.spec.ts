@@ -377,9 +377,9 @@ test('creating a room fits', async ({ page, isMobile }, testInfo) => {
     // The whole choice takes the press, not only its dot.
     problems.push(...(await audit(page, size, { ...checks, touch: false })))
     const low = await page
-      .locator('.create-choice')
+      .locator('.create-choice, .dialog .button')
       .evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 44).length)
-    if (low > 0) problems.push(`${size.name}: ${low} choices are under 44px high`)
+    if (low > 0) problems.push(`${size.name}: ${low} choices or buttons are under 44px high`)
     await screenshot(page, testInfo, `layout-create-room-${size.width}x${size.height}`)
   }
   expect(problems).toEqual([])
@@ -392,7 +392,12 @@ for (const mode of ['lobby-private', 'lobby-guest']) {
       await page.setViewportSize(size)
       await page.goto(`/previews/${mode}`)
       await expect(page.getByRole('heading', { name: '4 of 6 are here' })).toBeVisible()
-      problems.push(...(await audit(page, size, lobbyChecks(!!isMobile))))
+      const checks = lobbyChecks(!!isMobile)
+      // Only the host has the switch, and hidden from the list its line is the longest.
+      const more = mode === 'lobby-private' ? ['.room-switch', '.room-about'] : []
+      const apart = [...checks.apart, ...more.slice(0, isMobile ? 1 : 2)]
+      problems.push(...(await audit(page, size, { ...checks, apart })))
+      await expect(page.locator('.room-switch')).toHaveCount(more.length > 0 ? 1 : 0)
       await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
     }
     expect(problems).toEqual([])
