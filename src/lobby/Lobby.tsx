@@ -142,6 +142,7 @@ function SeatList({ lobby, busy, onRemove }: SeatListProps) {
           <li
             key={person.id}
             data-you={person.id === you.id || undefined}
+            data-side={place in FACES || undefined}
             style={{ '--place': place } as CSSProperties}
           >
             {place !== 'you' && <SeatFan place={place} />}
@@ -152,7 +153,7 @@ function SeatList({ lobby, busy, onRemove }: SeatListProps) {
             {person.id === host?.id && <span className="tag">host</span>}
             {person.id === you.id && <span className="tag">you</span>}
             {person.away && <span className="tag">away</span>}
-            {person.kitty && <span className="tag">kitty</span>}
+            {person.kitty && <span className="tag tag-kitty">kitty</span>}
             {person.kitty && lobby.isHost && (
               <RemoveKitty kitty={person} disabled={busy} onRemove={onRemove} />
             )}

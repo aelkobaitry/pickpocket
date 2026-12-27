@@ -46,8 +46,10 @@ export function GameOverPanel({ game, names, kitties, lobby, you, back }: GameOv
             {row.seats.map((seat, i) => (
               <Fragment key={seat.id}>
                 {i > 0 && (i === row.seats.length - 1 ? ' and ' : ', ')}
-                {kitties.includes(seat.id) && <CatIcon label="Kitty" />}
-                {seat.name}
+                <span className="over-name">
+                  {kitties.includes(seat.id) && <CatIcon label="Kitty" />}
+                  {seat.name}
+                </span>
               </Fragment>
             ))}
           </li>

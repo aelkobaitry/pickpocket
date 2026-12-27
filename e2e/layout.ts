@@ -1127,7 +1127,7 @@ export async function seatMarks(
 }
 
 // Runs in the page, like auditPage.
-function catsPage({ kitties, whole }: { kitties: number; whole: boolean }): string[] {
+function catsPage({ kitties }: { kitties: number }): string[] {
   const problems: string[] = []
   const cats = [...document.querySelectorAll('.cat-icon')]
   if (cats.length !== kitties) problems.push(`${cats.length} cats show, expected ${kitties}`)
@@ -1149,16 +1149,16 @@ function catsPage({ kitties, whole }: { kitties: number; whole: boolean }): stri
     if (c.left < n.left - 1 || c.right > Math.min(n.right, t.left) + 1) {
       problems.push(`${name.textContent}'s cat isn't whole, left of the name`)
     }
-    if (whole && name.scrollWidth > name.clientWidth) {
+    if (name.scrollWidth > name.clientWidth) {
       problems.push(`${name.textContent} is cut off beside its cat`)
     }
   }
   return problems
 }
 
-// Every kitty has its cat, with the whole name after it. On its side a phone cuts names short.
+// Every kitty has its cat, with the whole name after it.
 export async function catsByNames(page: Page, size: Size, kitties: number): Promise<string[]> {
-  const problems = await page.evaluate(catsPage, { kitties, whole: ringAt(size) })
+  const problems = await page.evaluate(catsPage, { kitties })
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
 
