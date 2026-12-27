@@ -236,6 +236,11 @@
     .join-fan {
       display: flex;
     }
+
+    /* Five of them, over their overlaps, are 2.8 cards wide. */
+    .rooms-side > .join-fan {
+      --card-w: min(132px, 35cqi);
+    }
   }
 
   /* Said to a screen reader only: the screen shows these another way. */

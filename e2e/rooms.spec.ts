@@ -53,7 +53,7 @@ test('two rooms go on side by side, and a game can be watched from the list', as
       second.getByRole('button', { name: 'Join Fox’s room, host Fox, 2 of 6 seats taken' }),
     ).toBeVisible(SOON)
     await second.getByRole('button', { name: 'Create room' }).click(CLICK)
-    await expect(second.getByRole('heading', { name: '1 of 6 are here' })).toBeVisible(SOON)
+    await expect(second.getByRole('heading', { name: '1 of 6 is here' })).toBeVisible(SOON)
 
     const third = await another()
     await listWith(third, 'Owl')
@@ -65,7 +65,7 @@ test('two rooms go on side by side, and a game can be watched from the list', as
 
     await page.getByRole('button', { name: 'Start the game' }).click(CLICK)
     await expect(page.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
-    await expect(second.getByRole('heading', { name: '1 of 6 are here' })).toBeVisible()
+    await expect(second.getByRole('heading', { name: '1 of 6 is here' })).toBeVisible()
 
     const watch = third
       .getByRole('region', { name: 'Playing or full' })
