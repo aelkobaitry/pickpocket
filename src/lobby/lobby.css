@@ -174,7 +174,8 @@
   .lobby-room-name,
   .lobby-room-code {
     display: block;
-    flex: 0 1 22rem;
+    /* Short of the seat across from you, which is 152px wide in the middle. */
+    flex: 0 1 min(22rem, 50% - 92px);
   }
 
   .lobby-room-code {
