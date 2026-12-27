@@ -5,8 +5,8 @@ import type { GameState } from '../src/game/index.js'
 import { broadcastVersion } from './broadcast.js'
 import { ApiError } from './errors.js'
 import { isKittyHash } from './kitty.js'
-import { applyPresence, draftOf, hasChanges, settle } from './room.js'
-import type { Draft, Person, Room, Status } from './room.js'
+import { applyPresence, draftOf, hasChanges, isDue, settle } from './room.js'
+import type { Draft, Glance, Person, Room, Status } from './room.js'
 import { hashToken } from './token.js'
 
 export const MAX_RETRIES = 3
@@ -56,19 +56,37 @@ export async function runLocked<T>(
 export async function readOrLock(sql: Sql, auth: Auth): Promise<CycleResult<undefined>> {
   const loaded = await sql.begin('isolation level repeatable read read only', async (tx) => {
     const room = await selectRoom(tx, auth, false)
-    return { room, people: await selectPeople(tx, room, auth) }
+    return { room, people: await selectPeople(tx, room.id, auth) }
   })
   const now = clock.now()
   const me = authenticate(loaded.people, auth)
   const draft = draftOf(loaded.room, loaded.people, me?.id ?? null, hiddenOf(auth))
   applyPresence(draft, now)
   if (hasChanges(draft)) return runLocked(sql, auth, () => undefined)
-  if (me) {
-    await sql`
-      update people set last_seen = statement_timestamp()
-      where id = ${me.id} and last_seen < statement_timestamp() - interval '5 seconds'`
-  }
+  if (me) await seen(sql, me)
   return { version: loaded.room.version, draft, now, value: undefined, saved: false }
+}
+
+// For a heartbeat or a tick, which answer with the version alone. They come every few seconds from
+// everyone, so the game itself is only read when it has something to do.
+export async function checkIn(sql: Sql, auth: Auth): Promise<{ version: number }> {
+  const loaded = await sql.begin('isolation level repeatable read read only', async (tx) => {
+    const room = await selectGlance(tx, auth)
+    return { room, people: await selectPeople(tx, room.id, auth) }
+  })
+  const now = clock.now()
+  const me = authenticate(loaded.people, auth)
+  if (isDue(loaded.room.game, loaded.people, me?.id ?? null, hiddenOf(auth), now)) {
+    return runLocked(sql, auth, () => undefined)
+  }
+  if (me) await seen(sql, me)
+  return { version: loaded.room.version }
+}
+
+async function seen(sql: Sql, me: Person): Promise<void> {
+  await sql`
+    update people set last_seen = statement_timestamp()
+    where id = ${me.id} and last_seen < statement_timestamp() - interval '5 seconds'`
 }
 
 async function lockedAttempt<T>(
@@ -78,7 +96,7 @@ async function lockedAttempt<T>(
 ): Promise<CycleResult<T>> {
   const room = await selectRoom(tx, auth, true)
   const now = clock.now()
-  const people = await selectPeople(tx, room, auth)
+  const people = await selectPeople(tx, room.id, auth)
   const me = authenticate(people, auth)
   if (me) await tx`update people set last_seen = statement_timestamp() where id = ${me.id}`
 
@@ -144,17 +162,18 @@ function noRoom(auth: Auth): Error {
 
 // A token is in one room at most. Looking it up locks no people row, and the person may be gone once
 // the room lock is held: authenticate checks again.
-async function selectRoom(db: Db, auth: Auth, lock: boolean): Promise<Room> {
+function roomOf(db: Db, auth: Auth) {
   const hash = tokenHash(auth)
-  const which = hash
-    ? db`id = (select room_id from people where token_hash = ${hash})`
-    : auth.kind === 'joiner' && auth.code !== null
-      ? db`code = ${auth.code}`
-      : db`id = ${MAIN_ROOM}`
+  if (hash) return db`id = (select room_id from people where token_hash = ${hash})`
+  if (auth.kind === 'joiner' && auth.code !== null) return db`code = ${auth.code}`
+  return db`id = ${MAIN_ROOM}`
+}
+
+async function selectRoom(db: Db, auth: Auth, lock: boolean): Promise<Room> {
   // Every column, since the ones rooms got in release 3 are missing until its migration has run.
   const [row] = await db`
     select * from rooms
-    where ${which} ${lock ? db`for update of rooms` : db``}`
+    where ${roomOf(db, auth)} ${lock ? db`for update of rooms` : db``}`
   if (!row) throw noRoom(auth)
   return {
     id: row.id as string,
@@ -168,13 +187,37 @@ async function selectRoom(db: Db, auth: Auth, lock: boolean): Promise<Room> {
   }
 }
 
-async function selectPeople(db: Db, room: Room, auth: Auth): Promise<Person[]> {
+// Postgres takes the few fields out, so the game never leaves the database.
+async function selectGlance(
+  db: Db,
+  auth: Auth,
+): Promise<{ id: string; version: number; game: Glance | null }> {
+  const [row] = await db`
+    select id, version, case when game is not null then jsonb_build_object(
+      'rules', game -> 'rules',
+      'phase', jsonb_build_object(
+        'kind', game #> '{phase,kind}',
+        'deadline', game #> '{phase,deadline}',
+        'kittyAt', game #> '{phase,kittyAt}'
+      ),
+      'seats', (
+        select coalesce(jsonb_agg(jsonb_build_object('id', s -> 'id', 'away', s -> 'away')), '[]')
+        from jsonb_path_query(game, '$.seats[*]') as s
+      )
+    ) end as glance
+    from rooms
+    where ${roomOf(db, auth)}`
+  if (!row) throw noRoom(auth)
+  return { id: row.id, version: Number(row.version), game: row.glance }
+}
+
+async function selectPeople(db: Db, roomId: string, auth: Auth): Promise<Person[]> {
   const rows = await db`
     select id, nickname, token_hash, status, seat_order,
       last_seen < statement_timestamp() - interval '20 seconds' as away,
       last_seen < statement_timestamp() - interval '2 minutes' as stale
     from people
-    where room_id = ${room.id}
+    where room_id = ${roomId}
     order by joined_at, id`
   const people = rows.map((r) => {
     const tokenHash = (r.token_hash as Buffer | null) ?? null
@@ -192,7 +235,7 @@ async function selectPeople(db: Db, room: Room, auth: Auth): Promise<Person[]> {
   })
   // Everyone closed the tab 2 minutes ago, so it closed then, for them too.
   const here = (p: Person) => !p.kitty && p.status !== 'left' && !p.stale
-  if (room.id !== MAIN_ROOM && !people.some(here)) throw noRoom(auth)
+  if (roomId !== MAIN_ROOM && !people.some(here)) throw noRoom(auth)
   return people
 }
 

@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres'
 import { MAX_ID_LENGTH, parsePlayerAction } from './action.js'
-import { readOrLock, runLocked } from './cycle.js'
+import { checkIn, readOrLock, runLocked } from './cycle.js'
 import { readDeck } from './deck.js'
 import { ApiError } from './errors.js'
 import type { ApiInput, ApiResult } from './http.js'
@@ -95,7 +95,7 @@ export async function view(sql: Sql, input: ApiInput): Promise<ApiResult> {
 }
 
 export async function heartbeat(sql: Sql, input: ApiInput): Promise<ApiResult> {
-  const result = await readOrLock(sql, { ...required(input), hidden: input.hidden })
+  const result = await checkIn(sql, { ...required(input), hidden: input.hidden })
   return ok({ version: result.version })
 }
 
@@ -107,7 +107,7 @@ export async function action(sql: Sql, input: ApiInput): Promise<ApiResult> {
 }
 
 export async function tick(sql: Sql, input: ApiInput): Promise<ApiResult> {
-  const result = await readOrLock(sql, { ...optional(input), hidden: input.hidden })
+  const result = await checkIn(sql, { ...optional(input), hidden: input.hidden })
   return ok({ version: result.version })
 }
 
