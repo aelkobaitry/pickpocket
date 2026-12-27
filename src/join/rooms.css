@@ -109,6 +109,8 @@
 
 .room-group ul {
   display: grid;
+  /* As wide as the list, never as the longest name. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 8px 0 0;
   padding: 0;
@@ -275,6 +277,7 @@
 
   .rooms-side {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     container-type: inline-size;
   }
 
