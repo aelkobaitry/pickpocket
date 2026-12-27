@@ -111,8 +111,12 @@ async function lockedAttempt<T>(
   }
   if (draft.room.game) draft.room.game = trimLog(draft.room.game)
 
+  // Named only when it changes, so everything else still saves where the column isn't there yet.
+  const listed =
+    draft.room.isPublic === room.isPublic ? tx`` : tx`is_public = ${draft.room.isPublic},`
   const saved = await tx`
     update rooms set
+      ${listed}
       game = ${json(tx, draft.room.game)},
       seat_names = ${json(tx, draft.room.seatNames)},
       game_number = ${draft.room.gameNumber},

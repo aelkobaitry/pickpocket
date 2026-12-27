@@ -252,6 +252,15 @@ export function removeKitty(d: Draft, id: string): void {
   remove(d, (p) => p.id === id)
 }
 
+export function setPublic(d: Draft, isPublic: boolean): void {
+  requireHostBetweenGames(d)
+  // The main room is in no list and has no code to get in by.
+  if (d.room.code === null) throw new ApiError(400, 'bad-request')
+  if (d.room.isPublic === isPublic) return
+  d.room.isPublic = isPublic
+  d.roomChanged = true
+}
+
 export function removePerson(d: Draft, now: number): void {
   const me = requireMe(d)
   if (isRunning(d.room.game) && seatOf(d.room.game, me.id)) {

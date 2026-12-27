@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { ApiError } from './live/index.js'
@@ -50,6 +50,8 @@ test('creating a room goes to its lobby, and leaving comes back to the list', as
   render(<App connect={t.connect} />)
   await user.type(screen.getByRole('textbox', { name: 'Your nickname' }), 'Fox')
   await user.click(screen.getByRole('button', { name: 'Create room' }))
+  const dialog = screen.getByRole('dialog', { name: 'Create a room' })
+  await user.click(within(dialog).getByRole('button', { name: 'Create room' }))
   expect(await screen.findByRole('heading', { name: 'Finding your seat…' })).toBeInTheDocument()
   expect(t.tokens.get()).toBe('tok')
   expect(t.room.start).toHaveBeenCalledOnce()

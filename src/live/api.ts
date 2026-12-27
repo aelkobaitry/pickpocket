@@ -96,7 +96,7 @@ export function createApi({
     heartbeat: () =>
       token() ? request<VersionReply>('heartbeat', 'POST', {}) : Promise.resolve(null),
     rooms: () => request<RoomsReply>('rooms', 'GET'),
-    create: (nickname: string) => enter('create', { nickname }),
+    create: (nickname: string, isPublic = true) => enter('create', { nickname, isPublic }),
     join: (nickname: string, code?: string) => enter('join', { nickname, code }),
     // The room a code names, private or not.
     room: (code: string) =>
@@ -119,6 +119,7 @@ export function createApi({
     backToLobby: () => write<VersionReply>('lobby', {}),
     addKitty: () => write<VersionReply>('kitty', { add: true }),
     removeKitty: (id: string) => write<VersionReply>('kitty', { remove: id }),
+    setPublic: (isPublic: boolean) => write<VersionReply>('host', { isPublic }),
     action: (action: ClientAction) => write<VersionReply>('action', { action }),
   }
 }

@@ -82,6 +82,7 @@
 .lobby-room-name {
   display: flex;
   flex: 1 1 14rem;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
@@ -119,6 +120,30 @@
   letter-spacing: 0.14em;
 }
 
+.room-about {
+  display: none;
+}
+
+.room-switch {
+  display: flex;
+  flex: none;
+  width: max-content;
+  padding: 3px;
+}
+
+.room-switch > button {
+  min-height: 44px;
+  padding: 0 13px;
+  font-weight: 700;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.room-switch > button[aria-disabled] {
+  cursor: default;
+}
+
 .room-link {
   flex: 0 0 100%;
 }
@@ -149,7 +174,8 @@
   .lobby-room-name,
   .lobby-room-code {
     display: block;
-    flex: 0 1 20rem;
+    /* Short of the seat across from you, which is 152px wide in the middle. */
+    flex: 0 1 min(22rem, 50% - 92px);
   }
 
   .lobby-room-code {
@@ -171,6 +197,18 @@
 
   .lobby-room .room-link {
     margin-top: 8px;
+  }
+
+  .room-about {
+    display: block;
+  }
+
+  .room-switch {
+    margin-top: 12px;
+  }
+
+  .lobby-actions > .lobby-about {
+    display: none;
   }
 }
 

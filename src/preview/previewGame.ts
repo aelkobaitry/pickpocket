@@ -588,7 +588,7 @@ export type PreviewSetup =
   | { kind: 'cards' }
   | { kind: 'motion'; script: MotionScript; players?: number }
   | { kind: 'how-to-play' }
-  | { kind: 'lobby' }
+  | { kind: 'lobby'; me: string; isPublic: boolean }
   | { kind: 'rooms'; list: PreviewRoomList }
   | { kind: 'invite'; to: RoomSummary | null }
   | { kind: 'move'; to: RoomSummary }
@@ -635,7 +635,9 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'window') return table(4, { window: true })
   if (mode === 'counter') return table(4, { counter: true })
   if (mode === 'marks') return table(6, { marks: true })
-  if (mode === 'lobby') return { kind: 'lobby' }
+  if (mode === 'lobby') return { kind: 'lobby', me: 'Wren', isPublic: true }
+  if (mode === 'lobby-private') return { kind: 'lobby', me: 'Wren', isPublic: false }
+  if (mode === 'lobby-guest') return { kind: 'lobby', me: 'Magpie', isPublic: false }
   if (mode === 'invite') return { kind: 'invite', to: listed('CDFGH', 'Heron', 3) }
   if (mode === 'invite-watch') {
     return { kind: 'invite', to: listed('CDFGH', LONGEST, 6, { playing: true }) }

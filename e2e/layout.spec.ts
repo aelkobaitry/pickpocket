@@ -365,13 +365,54 @@ for (const [mode, parts] of LINK_SCREENS) {
   })
 }
 
+test('creating a room fits', async ({ page, isMobile }, testInfo) => {
+  const problems: string[] = []
+  for (const size of isMobile ? [...PHONE_SIZES, NARROW_SIDE] : DESKTOP_SIZES) {
+    await page.setViewportSize(size)
+    await page.goto('/previews/rooms')
+    await page.getByRole('button', { name: 'Create room' }).click()
+    await expect(page.getByRole('radio', { name: 'Public' })).toBeFocused()
+    const inside = ['.dialog', '.dialog .button', '.create-choice']
+    const checks = { required: inside, inView: inside, apart: inside.slice(1), pageScrolls: true }
+    // The whole choice takes the press, not only its dot.
+    problems.push(...(await audit(page, size, { ...checks, touch: false })))
+    const low = await page
+      .locator('.create-choice, .dialog .button')
+      .evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 44).length)
+    if (low > 0) problems.push(`${size.name}: ${low} choices or buttons are under 44px high`)
+    await screenshot(page, testInfo, `layout-create-room-${size.width}x${size.height}`)
+  }
+  expect(problems).toEqual([])
+})
+
+for (const mode of ['lobby-private', 'lobby-guest']) {
+  test(`preview ${mode} fits`, async ({ page, isMobile }, testInfo) => {
+    const problems: string[] = []
+    for (const size of isMobile ? PHONE_SIZES : COMPUTER_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto(`/previews/${mode}`)
+      await expect(page.getByRole('heading', { name: '4 of 6 are here' })).toBeVisible()
+      const checks = lobbyChecks(!!isMobile)
+      // Only the host has the switch, and hidden from the list its line is the longest.
+      const more = mode === 'lobby-private' ? ['.room-switch', '.room-about'] : []
+      const apart = [...checks.apart, ...more.slice(0, isMobile ? 1 : 2)]
+      problems.push(...(await audit(page, size, { ...checks, apart })))
+      await expect(page.locator('.room-switch')).toHaveCount(more.length > 0 ? 1 : 0)
+      await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
+    }
+    expect(problems).toEqual([])
+  })
+}
+
 test('the lobby fits', async ({ page, isMobile }, testInfo) => {
   const problems: string[] = []
   for (const size of isMobile ? PHONE_SIZES : COMPUTER_SIZES) {
     await page.setViewportSize(size)
     await page.goto('/previews/lobby')
     await expect(page.getByRole('heading', { name: '4 of 6 are here' })).toBeVisible()
-    problems.push(...(await audit(page, size, lobbyChecks(!!isMobile))))
+    const { apart, ...whole } = lobbyChecks(!!isMobile)
+    const apartHere = [...apart, '.room-switch']
+    problems.push(...(await audit(page, size, { ...whole, apart: apartHere })))
     // The table takes the space there is, and the foot only its buttons.
     const foot = await page.locator('.lobby-foot').boundingBox()
     if (foot!.height > 60) problems.push(`${size.name}: the foot is ${foot!.height}px high`)

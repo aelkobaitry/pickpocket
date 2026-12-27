@@ -1,8 +1,6 @@
-import { useState } from 'react'
-import { ApiError } from '../live/index.js'
-import type { VersionReply } from '../live/index.js'
 import { useRoom } from '../room/context.ts'
 import { kittyErrorText } from './lobbyText.ts'
+import { useHostChange } from './useHostChange.ts'
 
 export interface KittyControls {
   pending: boolean
@@ -14,27 +12,10 @@ export interface KittyControls {
 
 export function useKitties(version: number): KittyControls {
   const { api } = useRoom()
-  const [sending, setSending] = useState(false)
-  // The buttons wait for the view that shows the change, so a quick second tap counts the new seat.
-  const [changedAt, setChangedAt] = useState(0)
-  const [error, setError] = useState<string | null>(null)
-
-  async function send(change: () => Promise<VersionReply>) {
-    setSending(true)
-    setError(null)
-    try {
-      setChangedAt((await change()).version)
-    } catch (caught) {
-      if (!(caught instanceof ApiError && caught.status === 401)) setError(kittyErrorText(caught))
-    }
-    setSending(false)
-  }
-
+  const { send, ...rest } = useHostChange(version, kittyErrorText)
   return {
-    pending: sending || version < changedAt,
-    error,
+    ...rest,
     add: () => send(api.addKitty),
     remove: (id) => send(() => api.removeKitty(id)),
-    clearError: () => setError(null),
   }
 }

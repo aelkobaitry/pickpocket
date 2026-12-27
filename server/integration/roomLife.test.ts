@@ -110,8 +110,8 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       })
       const drawn = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1]
       const pick = () => drawn.shift()!
-      await createRoom(db.sql, creator(), pick)
-      await createRoom(db.sql, creator(), pick)
+      await createRoom(db.sql, creator(), true, pick)
+      await createRoom(db.sql, creator(), true, pick)
       const codes = await db.sql`select code from rooms where code is not null order by code`
       expect(codes.map((r) => r.code)).toEqual(['BBBBB', 'CCCCC'])
     })
@@ -243,6 +243,46 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       }
       await quiet(fox.code)
       expect(await find(fox.code)).toEqual(notOpen)
+    })
+
+    it('leaves a private room out until its host opens it', async () => {
+      const made = await call(db.sql, 'create', null, { nickname: 'Fox', isPublic: false })
+      const { token } = made.body
+      const code = (await viewOf(token)).room.code!
+      const owl = await joinAs(db.sql, 'Owl', code)
+      expect((await viewOf(owl.token)).room.isPublic).toBe(false)
+      expect(await names()).toEqual([])
+      const before = (await viewOf(token)).version
+
+      const set = (isPublic: unknown, by = token) => call(db.sql, 'host', by, { isPublic })
+      expect(await set(true)).toEqual({ status: 200, body: { version: before + 1 } })
+      expect(await names()).toEqual(['Fox’s room'])
+      // Nothing to change, so nobody fetches the view again.
+      expect(await set(true)).toEqual({ status: 200, body: { version: before + 1 } })
+      expect((await set(false)).body).toEqual({ version: before + 2 })
+      expect(await names()).toEqual([])
+    })
+
+    it('lets only the host switch it, and only between games', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      const hide = (token: string | null) => call(db.sql, 'host', token, { isPublic: false })
+      expect(await hide(owl.token)).toEqual({ status: 403, body: { error: 'not-host' } })
+      expect(await hide(null)).toEqual({ status: 401, body: { error: 'unknown-token' } })
+      for (const body of [{}, { isPublic: 'no' }]) {
+        expect((await call(db.sql, 'host', fox.token, body)).status).toBe(400)
+      }
+      expect((await call(db.sql, 'create', null, { nickname: 'Cat', isPublic: 1 })).status).toBe(
+        400,
+      )
+      expect((await call(db.sql, 'start', fox.token)).status).toBe(200)
+      expect(await hide(fox.token)).toEqual({ status: 409, body: { error: 'game-running' } })
+      expect(await names()).toEqual(['Fox’s room'])
+    })
+
+    it('never hides the main room', async () => {
+      const ace = await joinAs(db.sql, 'Ace')
+      expect((await call(db.sql, 'host', ace.token, { isPublic: false })).status).toBe(400)
     })
 
     it('names the host the room itself names', async () => {

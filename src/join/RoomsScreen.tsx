@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RoomSummary, RoomsReply } from '../live/index.js'
 import { useRoom } from '../room/context.ts'
 import { useHowToPlay } from '../rules/useHowToPlay.tsx'
+import { CreateRoom } from './CreateRoom.tsx'
 import { EnterCode } from './EnterCode.tsx'
 import { JoinFan } from './JoinFan.tsx'
 import { NicknameField } from './NicknameField.tsx'
@@ -18,9 +19,9 @@ import {
 import { useJoin } from './useJoin.tsx'
 import { useRoomList } from './useRooms.ts'
 
-// What went wrong, shown by what was pressed: the nickname box, Create room or the list.
+// What went wrong, shown by the nickname box or over the list.
 interface Problem {
-  at: 'nickname' | 'create' | 'list'
+  at: 'nickname' | 'list'
   text: string
 }
 
@@ -37,6 +38,8 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
   const [nickname, setNickname] = useState(() => tokens.nickname() ?? '')
   const [problem, setProblem] = useState<Problem | null>(null)
   const [creating, setCreating] = useState(false)
+  // The dialog that asks who can join, open while this isn't null.
+  const [making, setMaking] = useState<{ nickname: string; error: string | null } | null>(null)
   const [entering, setEntering] = useState<Entering | null>(null)
   // The answer that was showing when the server refused one room more: the next one knows better.
   const [refusedAt, setRefusedAt] = useState<RoomsReply | null | undefined>(undefined)
@@ -96,22 +99,20 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
     return found ? null : cleanNickname(nickname)
   }
 
-  async function create() {
-    if (busy || full) return
-    const chosen = chosenNickname()
-    if (chosen === null) return
+  async function create(chosen: string, isPublic: boolean) {
     setCreating(true)
-    setProblem(null)
+    setMaking({ nickname: chosen, error: null })
     try {
       // The token this saves takes this screen away.
-      await api.create(chosen)
+      await api.create(chosen, isPublic)
       tokens.setNickname(chosen)
       return
     } catch (error) {
       const text = joinErrorText(error)
-      if (isError(error, 'too-many-rooms')) setRefusedAt(list.answer)
-      else if (isError(error, 'bad-nickname')) badNickname(text)
-      else setProblem({ at: 'create', text })
+      if (isError(error, 'too-many-rooms')) {
+        setMaking(null)
+        setRefusedAt(list.answer)
+      } else setMaking({ nickname: chosen, error: text })
     }
     setCreating(false)
   }
@@ -140,7 +141,7 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
     <>
       <main
         className="app-shell stone rooms-screen"
-        inert={rules.open || question !== null || entering !== null}
+        inert={rules.open || question !== null || entering !== null || making !== null}
         aria-busy={busy}
       >
         <div className="rooms-side">
@@ -170,9 +171,16 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
               className="button button-primary"
               aria-disabled={busy || full || undefined}
               aria-describedby={full ? 'rooms-full' : undefined}
-              onClick={() => void create()}
+              aria-haspopup="dialog"
+              onClick={() => {
+                if (busy || full) return
+                const chosen = chosenNickname()
+                if (chosen === null) return
+                setProblem(null)
+                setMaking({ nickname: chosen, error: null })
+              }}
             >
-              {creating ? 'Creating…' : 'Create room'}
+              Create room
             </button>
             <button
               ref={codeButton}
@@ -193,9 +201,6 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
                 {ROOMS_FULL}
               </p>
             )}
-            <p className="form-error" role="alert">
-              {problem?.at === 'create' && problem.text}
-            </p>
           </div>
           {rules.button}
         </div>
@@ -230,6 +235,15 @@ export function RoomsScreen({ rulesOpen = false }: { rulesOpen?: boolean } = {})
       {rules.dialog}
       {/* How to play may have been opened while the answer was on its way. */}
       {!rules.open && question}
+      {making && (
+        <CreateRoom
+          nickname={making.nickname}
+          busy={creating}
+          error={making.error}
+          onCreate={(isPublic) => void create(making.nickname, isPublic)}
+          onClose={() => setMaking(null)}
+        />
+      )}
       {entering && !question && (
         <EnterCode
           typed={entering.typed}

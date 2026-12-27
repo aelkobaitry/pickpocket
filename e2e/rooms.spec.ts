@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
+import { createRoom, guard, newContextLike, resetRoom, screenshot } from './support.ts'
 
 // Two rooms at the same time, one of them with a game someone comes to watch.
 let unexpected: string[] = []
@@ -41,7 +41,7 @@ test('two rooms go on side by side, and a game can be watched from the list', as
 
   try {
     await listWith(page, 'Fox')
-    await page.getByRole('button', { name: 'Create room' }).click(CLICK)
+    await createRoom(page)
     await expect(page.getByText('You’re seated as Fox.')).toBeVisible(SOON)
     await page.getByRole('button', { name: 'Add kitty' }).click(CLICK)
     await expect(page.getByRole('heading', { name: '2 of 6 are here' })).toBeVisible(SOON)
@@ -52,7 +52,7 @@ test('two rooms go on side by side, and a game can be watched from the list', as
     await expect(
       second.getByRole('button', { name: 'Join Fox’s room, host Fox, 2 of 6 seats taken' }),
     ).toBeVisible(SOON)
-    await second.getByRole('button', { name: 'Create room' }).click(CLICK)
+    await createRoom(second)
     await expect(second.getByRole('heading', { name: '1 of 6 is here' })).toBeVisible(SOON)
 
     const third = await another()
@@ -91,7 +91,7 @@ test('a room that closes just before you press it says so and leaves the list', 
     const maker = await context.newPage()
     guard(maker, unexpected)
     await listWith(maker, 'Fox')
-    await maker.getByRole('button', { name: 'Create room' }).click(CLICK)
+    await createRoom(maker)
     await expect(maker.getByText('You’re seated as Fox.')).toBeVisible(SOON)
 
     await listWith(page, 'Owl')
@@ -137,7 +137,7 @@ test('a code and a link bring friends in, and a link asks before you leave your 
   try {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await listWith(page, 'Fox')
-    await page.getByRole('button', { name: 'Create room' }).click(CLICK)
+    await createRoom(page)
     await expect(page.getByRole('heading', { name: 'Fox’s room' })).toBeVisible(SOON)
     const code = (await page.locator('.room-code').textContent())!
     expect(code).toMatch(/^[B-DF-HJ-NP-TV-XZ]{5}$/)
@@ -176,7 +176,7 @@ test('a code and a link bring friends in, and a link asks before you leave your 
 
     const fourth = await another()
     await listWith(fourth, 'Yak')
-    await fourth.getByRole('button', { name: 'Create room' }).click(CLICK)
+    await createRoom(fourth)
     await expect(fourth.getByRole('heading', { name: 'Yak’s room' })).toBeVisible(SOON)
     const left = (await fourth.locator('.room-code').textContent())!
     const question = fourth.getByRole('dialog', { name: 'Leave Yak’s room?' })
@@ -203,5 +203,50 @@ test('a code and a link bring friends in, and a link asks before you leave your 
     await expect(late).toHaveURL('/')
   } finally {
     for (const context of contexts) await context.close()
+  }
+})
+
+test('a private room stays out of the list until its host opens it', async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(90_000)
+  const context = await newContextLike(browser, page, testInfo, baseURL!)
+  try {
+    await listWith(page, 'Fox')
+    await page.getByRole('button', { name: 'Create room' }).click(CLICK)
+    const dialog = page.getByRole('dialog', { name: 'Create a room' })
+    await expect(dialog.getByRole('radio', { name: 'Public' })).toBeChecked()
+    await dialog.getByRole('radio', { name: 'Private' }).check(CLICK)
+    await screenshot(page, testInfo, 'rooms-create')
+    await dialog.getByRole('button', { name: 'Create room' }).click(CLICK)
+    const open = page.getByRole('button', { name: 'Public', exact: true })
+    const hidden = page.getByRole('button', { name: 'Private', exact: true })
+    await expect(hidden).toHaveAttribute('aria-pressed', 'true', SOON)
+    const code = (await page.locator('.room-code').textContent())!
+
+    const friend = await context.newPage()
+    guard(friend, unexpected)
+    await listWith(friend, 'Owl')
+    const none = friend.getByRole('heading', { name: 'No public rooms yet' })
+    await expect(none).toBeVisible(SOON)
+
+    await open.click(CLICK)
+    await expect(open).toHaveAttribute('aria-pressed', 'true', SOON)
+    await expect(friend.getByRole('button', { name: /^Join Fox’s room/ })).toBeVisible(SOON)
+    await hidden.click(CLICK)
+    await expect(hidden).toHaveAttribute('aria-pressed', 'true', SOON)
+    await expect(none).toBeVisible(SOON)
+
+    await friend.goto(`/r/${code}`)
+    await friend.getByRole('textbox', { name: 'Your nickname' }).fill('Owl')
+    await friend.getByRole('button', { name: 'Join Fox’s room' }).click(CLICK)
+    await expect(friend.getByText('You’re seated as Owl.')).toBeVisible(SOON)
+    // Only the host may switch it.
+    await expect(friend.getByText('Private room')).toBeVisible()
+    await expect(friend.getByRole('button', { name: 'Public', exact: true })).toHaveCount(0)
+  } finally {
+    await context.close()
   }
 })

@@ -424,6 +424,30 @@
       0 12px 40px rgb(0 0 0 / 0.6);
   }
 
+  .create-choice {
+    background: rgb(60 58 82 / 0.5);
+    border: 2px solid transparent;
+    border-radius: 12px;
+  }
+
+  .create-choice:has(:checked) {
+    background: rgb(142 59 234 / 0.28);
+    border-color: var(--gold);
+  }
+
+  .create-choice:has(:focus-visible) {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .create-choice > input {
+    accent-color: var(--gold);
+  }
+
+  .create-choice span > span {
+    color: var(--on-felt-soft);
+  }
+
   .dialog-text {
     color: var(--on-felt-soft);
   }
@@ -448,6 +472,27 @@
 
   .room-code {
     color: var(--on-felt);
+  }
+
+  .room-switch {
+    background: rgb(12 10 24 / 0.78);
+    border-radius: 13px;
+    box-shadow: inset 0 0 0 1.5px rgb(205 162 255 / 0.6);
+  }
+
+  .room-switch > button {
+    color: var(--on-felt-soft);
+    border-radius: 10px;
+  }
+
+  .room-switch > button[aria-pressed='true'] {
+    color: #fff;
+    background: var(--violet);
+  }
+
+  .room-switch > button:hover:not([aria-pressed='true'], [aria-disabled]) {
+    color: var(--on-felt);
+    background: rgb(88 46 150 / 0.6);
   }
 
   .lobby-table {

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
 import { CARD_RULINGS } from '../src/rules/rulesText.ts'
-import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
+import { createRoom, guard, newContextLike, resetRoom, screenshot } from './support.ts'
 
 // These flows join and leave, but only on the local server.
 let unexpected: string[] = []
@@ -31,7 +31,7 @@ test('create, reconnect after a reload, a taken nickname, then leave', async ({
   await screenshot(page, testInfo, 'rooms-empty')
 
   await box.fill(nickname)
-  await page.getByRole('button', { name: 'Create room' }).click()
+  await createRoom(page)
   await expect(page.getByText(`You’re seated as ${nickname}.`)).toBeVisible()
   await screenshot(page, testInfo, 'rooms-in')
 
