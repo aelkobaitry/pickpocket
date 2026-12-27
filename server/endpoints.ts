@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres'
 import { MAX_ID_LENGTH, parsePlayerAction } from './action.js'
-import { readOrLock, runLocked } from './cycle.js'
+import { MAIN_ROOM, readOrLock, runLocked } from './cycle.js'
 import { readDeck } from './deck.js'
 import { ApiError } from './errors.js'
 import type { ApiInput, ApiResult } from './http.js'
@@ -24,7 +24,9 @@ export async function join(sql: Sql, input: ApiInput): Promise<ApiResult> {
   const id = crypto.randomUUID()
   const joiner = { id, nickname, tokenHash: hashToken(token) }
   try {
-    const result = await runLocked(sql, { kind: 'none' }, (d) => addPerson(d, joiner))
+    const result = await runLocked(sql, { kind: 'none', room: MAIN_ROOM }, (d) =>
+      addPerson(d, joiner),
+    )
     return ok({ token, you: { id, status: result.value }, version: result.version })
   } catch (error) {
     throw insertError(error)

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
+  FIRST_VIEW_RETRY_MS,
   HEARTBEAT_MS,
   HIDDEN_PAUSE_MS,
   HINT_GAP_MS,
@@ -17,6 +18,7 @@ import { createApi } from './api.js'
 import { HIDDEN_HEADER } from './protocol.js'
 
 interface Fake {
+  room: string
   version: number
   deadline: number | null
   skew: number
@@ -24,10 +26,18 @@ interface Fake {
 }
 
 function setup(initial: Partial<Fake> = {}) {
-  const server: Fake = { version: 1, deadline: null, skew: 0, token: true, ...initial }
+  const server: Fake = {
+    room: 'r1',
+    version: 1,
+    deadline: null,
+    skew: 0,
+    token: true,
+    ...initial,
+  }
   const viewOf = (): LiveView => ({
     version: server.version,
     serverNow: Date.now() + server.skew,
+    room: { id: server.room },
     game: server.deadline === null ? null : { phase: { kind: 'play', deadline: server.deadline } },
   })
   const fetchView = vi.fn(async () => viewOf())
@@ -37,7 +47,7 @@ function setup(initial: Partial<Fake> = {}) {
   )
   const channels: ChannelHandlers[] = []
   const unsubscribe = vi.fn()
-  const subscribe = vi.fn((handlers: ChannelHandlers) => {
+  const subscribe = vi.fn((_roomId: string, handlers: ChannelHandlers) => {
     channels.push(handlers)
     return unsubscribe
   })
@@ -95,14 +105,14 @@ describe('view fetching', () => {
     expect(t.fetchView).toHaveBeenCalledTimes(3)
   })
 
-  test('keeps polling after a failed fetch', async () => {
-    const t = setup()
+  test('tries again after 5 s while there is no view to show', async () => {
+    const t = setup({ token: false })
     t.fetchView.mockRejectedValueOnce(new Error('offline'))
     t.room.start()
     await advance(0)
     expect(t.onError).toHaveBeenCalledOnce()
     expect(t.room.getState().view).toBeNull()
-    await advance(POLL_MS)
+    await advance(FIRST_VIEW_RETRY_MS)
     expect(t.room.getState().view?.version).toBe(1)
   })
 
@@ -169,6 +179,7 @@ describe('view fetching', () => {
       game: { phase: { kind: 'window', played, alibis: [], deadline: Date.now() + 5_000 } },
     }))
     t.room.start()
+    await advance(0)
     t.channel().onStatus('SUBSCRIBED')
     await advance(REFETCH_DEBOUNCE_MS)
     const fetched = t.fetchView.mock.calls.length
@@ -206,6 +217,7 @@ describe('view fetching', () => {
       game: { phase: { kind: 'window', played, alibis: [], deadline: Date.now() + 20_000 } },
     }))
     t.room.start()
+    await advance(0)
     t.channel().onStatus('SUBSCRIBED')
     await advance(REFETCH_DEBOUNCE_MS)
     const fetched = t.fetchView.mock.calls.length
@@ -222,6 +234,7 @@ describe('view fetching', () => {
   test('a channel that drops outside a countdown keeps the normal poll', async () => {
     const t = setup()
     t.room.start()
+    await advance(0)
     t.channel().onStatus('SUBSCRIBED')
     await advance(REFETCH_DEBOUNCE_MS)
     const fetched = t.fetchView.mock.calls.length
@@ -385,6 +398,7 @@ describe('channel status', () => {
     const fetchView = vi.fn(async (): Promise<LiveView> => ({
       version: 1,
       serverNow: 0,
+      room: { id: 'r1' },
       game: null,
     }))
     const room = createLiveRoom({
@@ -399,6 +413,74 @@ describe('channel status', () => {
     expect(room.getState().channel).toBe('off')
     expect(fetchView).toHaveBeenCalledTimes(2)
     room.stop()
+  })
+})
+
+describe('moving to another room', () => {
+  test('opens the channel of the room the first view names', async () => {
+    const t = setup({ room: 'r7' })
+    t.room.start()
+    expect(t.subscribe).not.toHaveBeenCalled()
+    await advance(0)
+    expect(t.subscribe).toHaveBeenCalledOnce()
+    expect(t.subscribe).toHaveBeenCalledWith('r7', expect.anything())
+    await advance(POLL_MS)
+    expect(t.subscribe).toHaveBeenCalledOnce()
+  })
+
+  test('shows the new room though its version is lower, and changes channels', async () => {
+    const t = setup({ version: 500 })
+    t.room.start()
+    await advance(0)
+    t.channel().onStatus('SUBSCRIBED')
+    await advance(REFETCH_DEBOUNCE_MS)
+
+    t.server.room = 'r2'
+    t.server.version = 1
+    t.room.refresh()
+    await advance(REFETCH_DEBOUNCE_MS)
+    expect(t.room.getState()).toMatchObject({
+      view: { version: 1, room: { id: 'r2' } },
+      channel: 'connecting',
+    })
+    expect(t.unsubscribe).toHaveBeenCalledOnce()
+    expect(t.subscribe.mock.calls.map(([id]) => id)).toEqual(['r1', 'r2'])
+
+    // A new room counts from its own version, not from the old one's.
+    t.server.version = 2
+    t.channel().onVersion({ version: 2 })
+    await advance(HINT_GAP_MS)
+    expect(t.room.getState().view?.version).toBe(2)
+  })
+
+  test('keeps its channel when a server from before rooms names none', async () => {
+    const t = setup()
+    t.room.start()
+    await advance(0)
+    t.fetchView.mockResolvedValueOnce({ ...t.viewOf(), room: {} as LiveView['room'] })
+    await advance(POLL_MS)
+    expect(t.fetchView).toHaveBeenCalledTimes(2)
+    expect(t.subscribe).toHaveBeenCalledOnce()
+    expect(t.unsubscribe).not.toHaveBeenCalled()
+  })
+
+  test('ignores what the old channel still says', async () => {
+    const t = setup({ version: 500 })
+    t.room.start()
+    await advance(0)
+    t.server.room = 'r2'
+    t.server.version = 1
+    t.room.refresh()
+    await advance(HINT_GAP_MS)
+    const fetches = t.fetchView.mock.calls.length
+    const [old, now] = t.channels
+    now.onStatus('SUBSCRIBED')
+    await advance(REFETCH_DEBOUNCE_MS)
+    old.onStatus('CLOSED')
+    old.onVersion({ version: 501 })
+    await advance(HINT_GAP_MS)
+    expect(t.room.getState().channel).toBe('SUBSCRIBED')
+    expect(t.fetchView).toHaveBeenCalledTimes(fetches + 1)
   })
 })
 
@@ -452,7 +534,7 @@ describe('ticks and the clock', () => {
     t.fetchView.mockImplementation(async () => {
       const midpoint = Date.now() + 200
       await new Promise((resolve) => setTimeout(resolve, 400))
-      return { version: 1, serverNow: midpoint + skew, game: null }
+      return { version: 1, serverNow: midpoint + skew, room: { id: 'r1' }, game: null }
     })
     t.room.start()
     await advance(400)
@@ -487,6 +569,7 @@ describe('ticks and the clock', () => {
     const phase = (kitty: object) => ({
       version: t.server.version,
       serverNow: Date.now(),
+      room: { id: 'r1' },
       game: { phase: { kind: 'play' as const, deadline: start + 60_000, ...kitty } },
     })
     t.fetchView.mockImplementation(async () =>
@@ -662,7 +745,7 @@ describe('hidden flag on requests', () => {
       const headers = (init?.headers ?? {}) as Record<string, string>
       sent.push({ path: String(url), hidden: headers[HIDDEN_HEADER] === '1' })
       const body = String(url).endsWith('/view')
-        ? { version: 1, serverNow: Date.now(), game: null }
+        ? { version: 1, serverNow: Date.now(), room: { id: 'r1' }, game: null }
         : { version: 1 }
       return new Response(JSON.stringify(body), { status: 200 })
     })

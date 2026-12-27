@@ -27,6 +27,8 @@ export interface RoomView {
   version: number
   serverNow: number
   room: {
+    // Names the room's live channel; no use for getting in.
+    id: string
     people: PersonView[]
     hostId: string | null
     gameNumber: number
@@ -38,6 +40,11 @@ export interface RoomView {
 
 // Set to 1 on requests from a background tab: they keep the seat but don't mark it back.
 export const HIDDEN_HEADER = 'x-pickpocket-hidden'
+
+// The live channel that carries one room's version numbers.
+export function roomTopic(roomId: string): string {
+  return `room:${roomId}`
+}
 
 export interface VersionReply {
   version: number

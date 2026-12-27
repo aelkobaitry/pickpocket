@@ -42,6 +42,7 @@ const kitty = (nickname: string) =>
 
 function room(game: GameState | null = null): Room {
   return {
+    id: 'main',
     version: 1,
     game,
     seatNames: game ? Object.fromEntries(game.seats.map((s) => [s.id, s.id])) : null,

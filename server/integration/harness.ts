@@ -45,6 +45,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     async reset() {
       resetChance()
       await sql`delete from people`
+      await sql`delete from rooms where id <> 'main'`
       await sql`update rooms set version = 0, game = null, seat_names = null, game_number = 0`
     },
     async drop() {

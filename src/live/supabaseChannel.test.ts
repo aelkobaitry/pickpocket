@@ -53,10 +53,10 @@ test('builds the websocket endpoint as supabase-js does', () => {
   expect(realtimeEndpoint('http://127.0.0.1:54321')).toBe('ws://127.0.0.1:54321/realtime/v1')
 })
 
-test('subscribes to the public room channel with the publishable key', async () => {
+test("subscribes to the room's public channel with the publishable key", async () => {
   const onVersion = vi.fn()
   const onStatus = vi.fn()
-  const unsubscribe = supabaseSubscribe(env)!({ onVersion, onStatus })
+  const unsubscribe = supabaseSubscribe(env)!('r1', { onVersion, onStatus })
   await settle()
 
   expect(mocks.RealtimeClient).toHaveBeenCalledOnce()
@@ -67,7 +67,7 @@ test('subscribes to the public room channel with the publishable key', async () 
   expect(endpoint).toBe('wss://x.supabase.co/realtime/v1')
   expect(options.params).toEqual({ apikey: 'sb_publishable_x' })
   await expect(options.accessToken()).resolves.toBe('sb_publishable_x')
-  expect(mocks.client.channel).toHaveBeenCalledWith('room:main')
+  expect(mocks.client.channel).toHaveBeenCalledWith('room:r1')
 
   const { type, filter, onBroadcast, onSubscribe } = callbacks()
   expect(type).toBe('broadcast')
@@ -86,7 +86,7 @@ test('falls back to the anon key', async () => {
   supabaseSubscribe({
     VITE_SUPABASE_URL: 'https://x.supabase.co',
     VITE_SUPABASE_ANON_KEY: 'anon',
-  })!({ onVersion: () => {}, onStatus: () => {} })
+  })!('r1', { onVersion: () => {}, onStatus: () => {} })
   await settle()
   expect(mocks.RealtimeClient).toHaveBeenCalledWith(
     'wss://x.supabase.co/realtime/v1',
@@ -97,7 +97,7 @@ test('falls back to the anon key', async () => {
 test('reports nothing once unsubscribed, even the CLOSED that removeChannel causes', async () => {
   const onVersion = vi.fn()
   const onStatus = vi.fn()
-  const unsubscribe = supabaseSubscribe(env)!({ onVersion, onStatus })
+  const unsubscribe = supabaseSubscribe(env)!('r1', { onVersion, onStatus })
   await settle()
   const { onBroadcast, onSubscribe } = callbacks()
   unsubscribe()
@@ -108,7 +108,7 @@ test('reports nothing once unsubscribed, even the CLOSED that removeChannel caus
 })
 
 test('unsubscribing before the client loads never connects', async () => {
-  const unsubscribe = supabaseSubscribe(env)!({ onVersion: () => {}, onStatus: () => {} })
+  const unsubscribe = supabaseSubscribe(env)!('r1', { onVersion: () => {}, onStatus: () => {} })
   unsubscribe()
   await settle()
   expect(mocks.RealtimeClient).not.toHaveBeenCalled()

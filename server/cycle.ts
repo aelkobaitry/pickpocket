@@ -11,11 +11,14 @@ import { hashToken } from './token.js'
 
 export const MAX_RETRIES = 3
 
+// The room for everyone who doesn't name one: the only one until people can create their own.
+export const MAIN_ROOM = 'main'
+
 // Integration tests replace now to move game time without sleeping.
 export const clock = { now: (): number => Date.now() }
 
 export type Auth =
-  | { kind: 'none' }
+  | { kind: 'none'; room: string }
   | { kind: 'required'; token: string | null; hidden?: boolean }
   | { kind: 'optional'; token: string | null; hidden?: boolean }
 
@@ -40,7 +43,7 @@ export async function runLocked<T>(
   for (let attempt = 0; ; attempt++) {
     try {
       const result = await sql.begin((tx) => lockedAttempt(tx, auth, change))
-      if (result.saved) await announce(result.version)
+      if (result.saved) await announce(result.draft.room.id, result.version)
       return result
     } catch (error) {
       if (!isRetryable(error)) throw error
@@ -50,10 +53,10 @@ export async function runLocked<T>(
 }
 
 export async function readOrLock(sql: Sql, auth: Auth): Promise<CycleResult<undefined>> {
-  const loaded = await sql.begin('isolation level repeatable read read only', async (tx) => ({
-    room: await selectRoom(tx, false),
-    people: await selectPeople(tx),
-  }))
+  const loaded = await sql.begin('isolation level repeatable read read only', async (tx) => {
+    const room = await selectRoom(tx, auth, false)
+    return { room, people: await selectPeople(tx, room.id) }
+  })
   const now = clock.now()
   const me = authenticate(loaded.people, auth)
   const draft = draftOf(loaded.room, loaded.people, me?.id ?? null, hiddenOf(auth))
@@ -72,9 +75,9 @@ async function lockedAttempt<T>(
   auth: Auth,
   change: Change<T>,
 ): Promise<CycleResult<T>> {
-  const room = await selectRoom(tx, true)
+  const room = await selectRoom(tx, auth, true)
   const now = clock.now()
-  const people = await selectPeople(tx)
+  const people = await selectPeople(tx, room.id)
   const me = authenticate(people, auth)
   if (me) await tx`update people set last_seen = statement_timestamp() where id = ${me.id}`
 
@@ -92,7 +95,7 @@ async function lockedAttempt<T>(
       game_number = ${draft.room.gameNumber},
       version = version + 1,
       updated_at = now()
-    where id = 'main' and version = ${room.version}
+    where id = ${room.id} and version = ${room.version}
     returning version`
   if (saved.length === 0) throw new StaleVersion()
   await writePeople(tx, draft)
@@ -119,16 +122,33 @@ async function writePeople(tx: TransactionSql, d: Draft): Promise<void> {
     const seatOrder = p.status === 'seated' ? tx`nextval('people_seat_order_seq')` : tx`null`
     await tx`
       insert into people (id, room_id, nickname, token_hash, status, seat_order)
-      values (${p.id}, 'main', ${p.nickname}, ${Buffer.from(p.tokenHash)}, ${p.status}, ${seatOrder})`
+      values (${p.id}, ${d.room.id}, ${p.nickname}, ${Buffer.from(p.tokenHash)}, ${p.status}, ${seatOrder})`
   }
 }
 
-async function selectRoom(db: Db, lock: boolean): Promise<Room> {
-  const [row] = lock
-    ? await db`select version, game, seat_names, game_number from rooms where id = 'main' for update`
-    : await db`select version, game, seat_names, game_number from rooms where id = 'main'`
-  if (!row) throw new Error('The room row is missing')
+// Null when only the token can say which room it is.
+function roomAsked(auth: Auth): string | null {
+  if (auth.kind === 'none') return auth.room
+  return auth.kind === 'optional' && auth.token === null ? MAIN_ROOM : null
+}
+
+// A token is in one room at most. Looking it up locks no people row, and the person may be gone once
+// the room lock is held: authenticate checks again.
+async function selectRoom(db: Db, auth: Auth, lock: boolean): Promise<Room> {
+  const asked = roomAsked(auth)
+  const id =
+    asked === null
+      ? db`(select room_id from people where token_hash = ${tokenHash(auth)})`
+      : db`${asked}`
+  const [row] = await db`
+    select id, version, game, seat_names, game_number from rooms
+    where id = ${id} ${lock ? db`for update of rooms` : db``}`
+  if (!row) {
+    if (asked === null) throw new ApiError(401, 'unknown-token')
+    throw new Error('The room row is missing')
+  }
   return {
+    id: row.id as string,
     version: Number(row.version),
     game: (row.game as GameState | null) ?? null,
     seatNames: (row.seat_names as Record<string, string> | null) ?? null,
@@ -136,13 +156,13 @@ async function selectRoom(db: Db, lock: boolean): Promise<Room> {
   }
 }
 
-async function selectPeople(db: Db): Promise<Person[]> {
+async function selectPeople(db: Db, roomId: string): Promise<Person[]> {
   const rows = await db`
     select id, nickname, token_hash, status, seat_order,
       last_seen < statement_timestamp() - interval '20 seconds' as away,
       last_seen < statement_timestamp() - interval '2 minutes' as stale
     from people
-    where room_id = 'main'
+    where room_id = ${roomId}
     order by joined_at, id`
   return rows.map((r) => {
     const tokenHash = (r.token_hash as Buffer | null) ?? null
@@ -160,13 +180,15 @@ async function selectPeople(db: Db): Promise<Person[]> {
   })
 }
 
+function tokenHash(auth: Auth): Buffer | null {
+  return auth.kind !== 'none' && auth.token ? hashToken(auth.token) : null
+}
+
 function authenticate(people: readonly Person[], auth: Auth): Person | null {
-  if (auth.kind === 'none' || (auth.kind === 'optional' && auth.token === null)) return null
-  if (auth.token) {
-    const hash = hashToken(auth.token)
-    const me = people.find((p) => p.tokenHash !== null && hash.equals(p.tokenHash))
-    if (me) return me
-  }
+  if (roomAsked(auth) !== null) return null
+  const hash = tokenHash(auth)
+  const me = hash && people.find((p) => p.tokenHash !== null && hash.equals(p.tokenHash))
+  if (me) return me
   throw new ApiError(401, 'unknown-token')
 }
 
@@ -184,9 +206,9 @@ function isRetryable(error: unknown): boolean {
   return code === '40P01' || code === '40001'
 }
 
-async function announce(version: number): Promise<void> {
+async function announce(roomId: string, version: number): Promise<void> {
   try {
-    await broadcastVersion(version)
+    await broadcastVersion(roomId, version)
   } catch (error) {
     console.error('broadcast failed', error)
   }

@@ -24,6 +24,7 @@ function room(
   return fakeView({
     version: 3,
     room: {
+      id: 'main',
       people: people.map((p) => ({ ...p, isHost: p.id === 'fox' })),
       hostId: 'fox',
       gameNumber,
