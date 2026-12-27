@@ -90,6 +90,7 @@
   --ink: #141020;
   --ink-soft: #4b4763;
   --red: #c42f45;
+  --bad: #ff9aa8;
   --gold: #cda2ff;
   --aura: #cda2ff;
   --focus: #cda2ff;
@@ -177,13 +178,13 @@
     box-shadow: none;
   }
 
-  .button-primary:hover:not(:disabled) {
+  .button-primary:hover:not(:disabled, [aria-disabled='true']) {
     color: #fff;
     background: var(--violet-deep);
     box-shadow: none;
   }
 
-  .button-primary:disabled {
+  .button-primary:is(:disabled, [aria-disabled='true']) {
     opacity: 1;
     color: var(--on-felt-soft);
     background: var(--chip);
@@ -195,6 +196,12 @@
     font-size: clamp(3.2rem, 17vw, 4.4rem);
     line-height: 1;
     letter-spacing: 0;
+  }
+
+  @media (min-width: 800px), (min-width: 640px) and (max-height: 500px) {
+    .rooms-side > h1 {
+      font-size: clamp(2.4rem, 18.4cqi, 4.4rem);
+    }
   }
 
   .join-screen {
@@ -209,8 +216,8 @@
 
   /* A hand of real cards over the name, so the first screen already looks like the game. */
   .join-fan {
-    --card-w: clamp(92px, 30vw, 132px);
-    display: flex;
+    --card-w: 132px;
+    display: none;
     justify-content: center;
     margin-bottom: 1.1rem;
   }
@@ -224,22 +231,20 @@
     margin-left: calc(var(--card-w) * -0.55);
   }
 
-  /* A phone on its side needs the height for the form. */
-  @media (max-height: 599px) {
+  /* A phone needs the height for the list. */
+  @media (min-width: 800px) and (min-height: 600px) {
     .join-fan {
-      display: none;
+      display: flex;
+    }
+
+    /* Five of them, over their overlaps, are 2.8 cards wide. */
+    .rooms-side > .join-fan {
+      --card-w: min(132px, 35cqi);
     }
   }
 
-  .join-screen > .join-header > .rules-open {
-    order: 1;
-    justify-self: center;
-  }
-
   /* Said to a screen reader only: the screen shows these another way. */
-  .connection:has(> [data-connection='live'], > [data-connection='polling']),
-  #table-heading,
-  .join-form .hint {
+  .connection:has(> [data-connection='live'], > [data-connection='polling']) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -270,24 +275,11 @@
   }
 
   .app-shell .panel .form-error {
-    color: #ff9aa8;
+    color: var(--bad);
   }
 
   .panel :focus-visible {
     outline-color: var(--focus);
-  }
-
-  .seat-list {
-    justify-content: center;
-    gap: 0.1rem 0.9rem;
-    font-size: 1.1rem;
-    font-weight: 700;
-  }
-
-  .seat-list li {
-    padding: 0;
-    background: none;
-    border: 0;
   }
 
   .tag {
@@ -298,30 +290,127 @@
     color: var(--on-felt-soft);
   }
 
-  .join-form label {
-    text-align: left;
-    font-weight: 400;
+  .nickname label {
     color: var(--on-felt-soft);
   }
 
-  .join-form input {
-    min-height: 54px;
-    padding: 0 1rem;
-    font-size: 1.25rem;
-    font-weight: 700;
+  .nickname input {
     color: var(--on-felt);
-    background: rgb(60 58 82 / 0.75);
+    background: rgb(60 58 82 / 0.86);
     border-color: transparent;
     border-radius: 12px;
   }
 
-  .join-form input[aria-invalid='true'] {
-    border-color: #ff9aa8;
+  .nickname input[aria-invalid='true'] {
+    border-color: var(--bad);
   }
 
-  .join-form .button {
-    min-height: 54px;
+  .rooms-screen .form-error,
+  .dialog .form-error {
+    color: var(--bad);
+  }
+
+  /* The room list: open rooms lit in violet, those you can only watch in grey. */
+
+  /* The stones hold still behind a list of any length. */
+  .rooms-screen::before,
+  .rooms-screen::after {
+    position: fixed;
+  }
+
+  .rooms-create > .button,
+  .dialog-actions > .button-primary {
     font-size: 1.25rem;
+  }
+
+  .room-group h2,
+  .rooms-box h2 {
+    font-family: var(--font-card);
+  }
+
+  .room-row {
+    color: var(--on-felt);
+    background: rgb(12 10 24 / 0.78);
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 1.5px rgb(205 162 255 / 0.45);
+  }
+
+  .room-row[data-watch] {
+    box-shadow: inset 0 0 0 1.5px rgb(185 184 203 / 0.28);
+  }
+
+  .room-row:hover:not([aria-disabled]) {
+    background: rgb(58 32 100 / 0.92);
+    box-shadow: inset 0 0 0 1.5px var(--gold);
+  }
+
+  .room-row:active:not([aria-disabled]) {
+    translate: 0 1px;
+  }
+
+  .room-who > b {
+    font-family: var(--font-card);
+  }
+
+  .room-who > span,
+  .room-seats {
+    color: var(--on-felt-soft);
+  }
+
+  .room-pips > i {
+    border: 1.5px solid rgb(185 184 203 / 0.5);
+    border-radius: 2px;
+  }
+
+  .room-pips > i[data-taken] {
+    background: var(--gold);
+    border-color: transparent;
+    background-clip: border-box;
+  }
+
+  [data-watch] .room-pips > i[data-taken] {
+    background: #8987a3;
+  }
+
+  .room-go {
+    background: rgb(142 59 234 / 0.55);
+    border-radius: 9px;
+  }
+
+  [data-watch] > .room-go {
+    background: var(--chip);
+  }
+
+  .note {
+    color: var(--on-felt);
+    background: #2a1a44;
+    border: 1.5px solid rgb(205 162 255 / 0.6);
+    border-radius: 12px;
+  }
+
+  .rooms-box {
+    background: rgb(10 11 19 / 0.45);
+    border: 2px dashed rgb(185 184 203 / 0.6);
+    border-radius: 16px;
+  }
+
+  /* Dialogs, like the discard pile's */
+
+  .dialog-back {
+    background: rgb(9 9 20 / 0.74);
+  }
+
+  .dialog {
+    color: var(--on-felt);
+    background: #14121f;
+    border-radius: 16px;
+    box-shadow:
+      inset 0 0 0 1.5px rgb(205 162 255 / 0.35),
+      0 12px 40px rgb(0 0 0 / 0.6);
+  }
+
+  .dialog-text {
+    color: var(--on-felt-soft);
   }
 
   /* The lobby is the table before the cards are dealt: six places round the pile, the free ones

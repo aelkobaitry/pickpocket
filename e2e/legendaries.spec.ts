@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
+import { enter, guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
 // A Burgle played with a Dual Wield is turned back on its player by the target's Counterattack.
 let unexpected: string[] = []
@@ -21,13 +21,6 @@ test.beforeEach(async ({ page, request }) => {
 test.afterEach(() => {
   expect(unexpected).toEqual([])
 })
-
-async function join(page: Page, nickname: string): Promise<void> {
-  await page.goto('/')
-  const box = page.getByRole('textbox', { name: 'Your nickname' })
-  await box.fill(nickname)
-  await box.press('Enter')
-}
 
 async function press(card: Locator, touch: boolean): Promise<void> {
   if (touch) {
@@ -62,7 +55,7 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
   try {
     const players = [page, await another(), await another()]
     for (const [i, player] of players.entries()) {
-      await join(player, names[i])
+      await enter(player, names[i])
       await expect(player.getByText(`You’re seated as ${names[i]}.`)).toBeVisible()
     }
     const start = page.getByRole('button', { name: 'Start the game' })

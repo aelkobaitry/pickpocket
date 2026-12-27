@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext, Page, TestInfo } from '@playwright/test'
 import { PHONE_SIZES, audit } from './layout.ts'
-import { guard, resetRoom, rigGame, runKitties, screenshot } from './support.ts'
+import { enter, guard, resetRoom, rigGame, runKitties, screenshot } from './support.ts'
 
 // One person against three kitties, from the lobby to the result.
 let unexpected: string[] = []
@@ -22,10 +22,7 @@ test.afterEach(async ({ request }) => {
 })
 
 async function joinAsHost(page: Page): Promise<void> {
-  await page.goto('/')
-  const box = page.getByRole('textbox', { name: 'Your nickname' })
-  await box.fill('Host')
-  await box.press('Enter')
+  await enter(page, 'Host')
   await expect(page.getByText('You’re seated as Host.')).toBeAttached(SOON)
 }
 

@@ -143,3 +143,25 @@ test('other errors keep the token', async () => {
   await expect(api.start()).rejects.toMatchObject({ status: 403, code: 'not-host' })
   expect(tokens.setToken).not.toHaveBeenCalled()
 })
+
+test('create stores its token like join, and join names a room by its code', async () => {
+  const tokens = store(null)
+  const reply = { token: 'fresh', you: { id: 'p1', status: 'seated' }, version: 1 }
+  const fetchImpl = fakeFetch(200, reply)
+  const api = createApi({ ...tokens, fetchImpl })
+  await expect(api.create('Fox')).resolves.toEqual(reply)
+  expect(tokens.token()).toBe('fresh')
+  await api.join('Fox', 'KTRWM')
+  expect(fetchImpl.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
+    ['/api/create', { nickname: 'Fox' }],
+    ['/api/join', { nickname: 'Fox', code: 'KTRWM' }],
+  ])
+})
+
+test('reads the room list', async () => {
+  const fetchImpl = fakeFetch(200, { rooms: [], full: false })
+  const api = createApi({ token: () => null, fetchImpl })
+  await expect(api.rooms()).resolves.toEqual({ rooms: [], full: false })
+  expect(fetchImpl.mock.calls[0][0]).toBe('/api/rooms')
+  expect(fetchImpl.mock.calls[0][1]?.method).toBe('GET')
+})

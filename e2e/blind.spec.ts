@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 import {
+  enter,
   guard,
   handOrder,
   newContextLike,
@@ -25,13 +26,6 @@ test.beforeEach(async ({ page, request }) => {
 test.afterEach(() => {
   expect(unexpected).toEqual([])
 })
-
-async function join(page: Page, nickname: string): Promise<void> {
-  await page.goto('/')
-  const box = page.getByRole('textbox', { name: 'Your nickname' })
-  await box.fill(nickname)
-  await box.press('Enter')
-}
 
 const hand = (player: Page) => player.locator('.player-hand button.card')
 
@@ -58,7 +52,7 @@ test('a Burgle picks two face-down places and gets exactly those cards', async (
   try {
     const players = [page, await another(), await another()]
     for (const [i, player] of players.entries()) {
-      await join(player, names[i])
+      await enter(player, names[i])
       await expect(player.getByText(`You’re seated as ${names[i]}.`)).toBeVisible()
     }
     const start = page.getByRole('button', { name: 'Start the game' })

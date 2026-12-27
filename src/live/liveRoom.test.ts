@@ -875,3 +875,18 @@ describe('restart', () => {
     expect(t.room.getState().view?.version).toBe(1)
   })
 })
+
+test('stopping forgets the room, so the next one never shows it first', async () => {
+  const t = setup()
+  t.room.start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(t.room.getState().view?.room.id).toBe('r1')
+  t.room.stop()
+  expect(t.room.getState()).toEqual({ view: null, channel: 'off', error: null })
+  t.server.room = 'r2'
+  t.room.start()
+  expect(t.room.getState().view).toBeNull()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(t.room.getState().view?.room.id).toBe('r2')
+  t.room.stop()
+})

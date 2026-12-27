@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
+import { enter, guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
 // Three players play a dealt-down game to its end while a fourth waits, then the host plays again.
 let unexpected: string[] = []
@@ -17,13 +17,6 @@ test.beforeEach(async ({ page, request }) => {
 test.afterEach(() => {
   expect(unexpected).toEqual([])
 })
-
-async function join(page: Page, nickname: string): Promise<void> {
-  await page.goto('/')
-  const box = page.getByRole('textbox', { name: 'Your nickname' })
-  await box.fill(nickname)
-  await box.press('Enter')
-}
 
 async function playOnly(player: Page, touch: boolean): Promise<void> {
   const card = player.locator('.player-hand button.card')
@@ -64,7 +57,7 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
   try {
     const players = [page, await another(), await another()]
     for (const [i, player] of players.entries()) {
-      await join(player, names[i])
+      await enter(player, names[i])
       await expect(player.getByText(`You’re seated as ${names[i]}.`)).toBeVisible()
     }
     const start = page.getByRole('button', { name: 'Start the game' })
@@ -80,7 +73,7 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
     const first = await gameNumber(page)
 
     const late = await another()
-    await join(late, names[3])
+    await enter(late, names[3])
     await expect(late.getByText('A game is on. You’re in for the next one.')).toBeVisible(SOON)
     await expect(late.getByRole('group', { name: 'Your hand' })).toHaveCount(0)
 

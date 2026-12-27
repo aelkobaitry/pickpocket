@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
+import { enter, guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
 
 let unexpected: string[] = []
 
@@ -22,10 +22,7 @@ test.afterEach(() => {
 })
 
 async function join(page: Page, nickname: string): Promise<void> {
-  await page.goto('/')
-  const box = page.getByRole('textbox', { name: 'Your nickname' })
-  await box.fill(nickname)
-  await box.press('Enter')
+  await enter(page, nickname)
   await expect(page.getByText(`You’re seated as ${nickname}.`)).toBeVisible()
 }
 

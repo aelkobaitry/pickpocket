@@ -7,7 +7,7 @@ export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',
   forbidOnly: !!process.env.CI,
-  // Every test shares one room on one database, so they take turns.
+  // Every test starts from no rooms on one shared database, so they take turns.
   workers: 1,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
   use: { baseURL, browserName: 'chromium', trace: 'retain-on-failure' },

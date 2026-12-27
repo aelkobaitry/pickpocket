@@ -34,6 +34,7 @@ import {
   tableShape,
 } from './layout.ts'
 import {
+  enter,
   guard,
   handDragPoints,
   handOrder,
@@ -261,18 +262,66 @@ function lobbyChecks(touch: boolean) {
   return { required: parts, inView: parts, apart: parts.slice(0, 3), pageScrolls: true, touch }
 }
 
-test('the join screen and the lobby fit', async ({ page, isMobile, request }, testInfo) => {
-  await resetRoom(request)
+const ROW_PARTS = ['.room-group h2', '.room-row']
+// Each room list with what it must show, and the part that says it has its answer.
+const ROOM_LISTS: [mode: string, parts: string[], sign: string][] = [
+  ['rooms', ROW_PARTS, '.room-row[data-watch] >> nth=0'],
+  ['rooms-20', [...ROW_PARTS, '#rooms-full'], '#rooms-full'],
+  ['rooms-empty', ['.rooms-box'], '.rooms-box h2'],
+  ['rooms-down', ['.rooms-box > p'], '.rooms-box > .button'],
+]
+// A small phone on its side, where a room's name has the least room of all.
+const NARROW_SIDE = { name: 'landscape 667x375', width: 667, height: 375 }
+
+for (const [mode, parts, sign] of ROOM_LISTS) {
+  test(`preview ${mode} fits`, async ({ page, isMobile }, testInfo) => {
+    const problems: string[] = []
+    for (const size of isMobile ? [...PHONE_SIZES, NARROW_SIDE] : COMPUTER_SIZES) {
+      await page.setViewportSize(size)
+      await page.goto(`/previews/${mode}`)
+      await expect(page.locator(sign)).toBeVisible()
+      const all = ['h1', '.button', 'input', ...parts]
+      const checks = { required: all, inView: all, apart: all, pageScrolls: true }
+      // The cards are for a screen with room to spare.
+      const fans = isMobile ? 0 : 1
+      problems.push(
+        ...(await audit(page, size, {
+          ...checks,
+          counts: { '.join-fan': fans },
+          touch: !!isMobile,
+        })),
+      )
+      const thin = await page
+        .locator('.room-who')
+        .evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width < 120).length)
+      if (thin > 0) problems.push(`${size.name}: ${thin} names have under 120px`)
+      await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
+    }
+    expect(problems).toEqual([])
+  })
+}
+
+test('asking for another nickname fits', async ({ page, isMobile }, testInfo) => {
+  const problems: string[] = []
+  for (const size of isMobile ? [...PHONE_SIZES, NARROW_SIDE] : DESKTOP_SIZES) {
+    await page.setViewportSize(size)
+    await page.goto('/previews/rooms')
+    await page.locator('.room-row').first().click()
+    await expect(page.getByRole('dialog', { name: 'Pick another nickname' })).toBeVisible()
+    const inside = ['.dialog', '.dialog .button', '.dialog input']
+    const checks = { required: inside, inView: inside, apart: inside.slice(1), pageScrolls: true }
+    problems.push(
+      ...(await audit(page, size, { ...checks, touch: !!isMobile, touchIn: '.dialog' })),
+    )
+    await screenshot(page, testInfo, `layout-nickname-taken-${size.width}x${size.height}`)
+  }
+  expect(problems).toEqual([])
+})
+
+test('the lobby fits', async ({ page, isMobile }, testInfo) => {
   const problems: string[] = []
   for (const size of isMobile ? PHONE_SIZES : COMPUTER_SIZES) {
     await page.setViewportSize(size)
-    await page.goto('/')
-    await expect(page.getByRole('button', { name: 'Take a seat' })).toBeVisible()
-    const parts = ['h1', '.button', 'input']
-    const checks = { required: parts, inView: parts, apart: parts, pageScrolls: true }
-    problems.push(...(await audit(page, size, { ...checks, touch: !!isMobile })))
-    await screenshot(page, testInfo, `layout-join-${size.width}x${size.height}`)
-
     await page.goto('/previews/lobby')
     await expect(page.getByRole('heading', { name: '4 of 6 are here' })).toBeVisible()
     problems.push(...(await audit(page, size, lobbyChecks(!!isMobile))))
@@ -553,7 +602,7 @@ test.describe('on a phone', () => {
     expect(problems).toEqual([])
   })
 
-  test('how to play opens as a book over the join screen, every card on some page', async ({
+  test('how to play opens as a book over the room list, every card on some page', async ({
     page,
   }, testInfo) => {
     test.setTimeout(120_000)
@@ -583,10 +632,7 @@ test.describe('on a phone', () => {
   })
 
   async function join(page: Page, nickname: string): Promise<void> {
-    await page.goto('/')
-    const box = page.getByRole('textbox', { name: 'Your nickname' })
-    await box.fill(nickname)
-    await box.press('Enter')
+    await enter(page, nickname)
     await expect(page.getByText(`You’re seated as ${nickname}.`)).toBeVisible()
   }
 
@@ -633,9 +679,7 @@ test.describe('on a phone', () => {
       await start.click()
 
       const watcher = await another()
-      await watcher.goto('/')
-      await watcher.getByRole('textbox', { name: 'Your nickname' }).fill('Layout 4')
-      await watcher.getByRole('button', { name: 'Join the next game' }).click()
+      await enter(watcher, 'Layout 4')
       await expect(page.getByText('Spectators: 1')).toBeVisible(SOON)
 
       const table = tableChecks(players.length - 1)

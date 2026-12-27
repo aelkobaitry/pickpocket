@@ -211,7 +211,7 @@ describe('lobby', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start')
   })
 
-  test('a start with a token the server forgot returns to the join screen quietly', async () => {
+  test('a start with a token the server forgot returns to the room list quietly', async () => {
     const t = setup({ start: async () => json({ error: 'unknown-token' }, 401) })
     const user = userEvent.setup()
     act(() => t.room.push(room(seated(3), 'Fox')))
@@ -220,7 +220,7 @@ describe('lobby', () => {
     expect(t.tokens.get()).toBeNull()
   })
 
-  test('Leave sends a leave and returns to the join screen', async () => {
+  test('Leave sends a leave and returns to the room list', async () => {
     const t = setup({ leave: async () => json({ version: 2 }) })
     const user = userEvent.setup()
     act(() => t.room.push(room(seated(3), 'Owl')))

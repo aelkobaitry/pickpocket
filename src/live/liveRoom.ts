@@ -343,7 +343,8 @@ export function createLiveRoom<V extends LiveView>(options: LiveRoomOptions<V>):
       followed = null
       tickDeadline = null
       paused = false
-      emit({ channel: 'off' })
+      // The next start may be for another room, which must not show this one first.
+      emit({ view: null, channel: 'off', error: null })
     },
     getState: () => state,
     listen(listener) {

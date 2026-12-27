@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 import { settled } from './layout.ts'
 import {
+  enter,
   guard,
   handDragPoints,
   handOrder,
@@ -29,10 +30,7 @@ test.afterEach(() => {
 })
 
 async function join(page: Page, nickname: string): Promise<void> {
-  await page.goto('/')
-  const box = page.getByRole('textbox', { name: 'Your nickname' })
-  await box.fill(nickname)
-  await box.press('Enter')
+  await enter(page, nickname)
   await expect(page.getByText(`You’re seated as ${nickname}.`)).toBeVisible()
 }
 

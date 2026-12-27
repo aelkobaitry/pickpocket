@@ -1,5 +1,5 @@
 import { HIDDEN_HEADER } from './protocol.js'
-import type { ClientAction, JoinReply, VersionReply } from './protocol.js'
+import type { ClientAction, JoinReply, RoomsReply, VersionReply } from './protocol.js'
 
 export class ApiError extends Error {
   readonly status: number
@@ -77,18 +77,23 @@ export function createApi({
     return reply
   }
 
+  // Both answer with the token of a new person in a room.
+  async function enter(path: 'create' | 'join', body: object): Promise<JoinReply> {
+    const reply = await request<JoinReply>(path, 'POST', body)
+    setToken(reply.token)
+    onVersion(reply.version)
+    return reply
+  }
+
   return {
     request,
     view: <V>() => request<V>('view', 'GET'),
     tick: () => request<VersionReply>('tick', 'POST', {}),
     heartbeat: () =>
       token() ? request<VersionReply>('heartbeat', 'POST', {}) : Promise.resolve(null),
-    async join(nickname: string) {
-      const reply = await request<JoinReply>('join', 'POST', { nickname })
-      setToken(reply.token)
-      onVersion(reply.version)
-      return reply
-    },
+    rooms: () => request<RoomsReply>('rooms', 'GET'),
+    create: (nickname: string) => enter('create', { nickname }),
+    join: (nickname: string, code?: string) => enter('join', { nickname, code }),
     async leave() {
       const sent = token()
       const reply = await write<VersionReply>('leave', {})

@@ -1,0 +1,215 @@
+/* A phone reads top to bottom, with How to play after the list however long it is; a computer keeps
+   the way in on the left, beside the list. */
+.rooms-screen {
+  grid-template-columns: minmax(0, 26rem);
+  place-content: start center;
+  gap: 0;
+  padding-top: max(18px, env(safe-area-inset-top));
+  text-align: left;
+}
+
+.rooms-side {
+  display: contents;
+}
+
+.rooms-side > h1 {
+  margin-bottom: 14px;
+  text-align: center;
+}
+
+.rooms-side > .rules-open {
+  order: 1;
+  justify-self: center;
+  margin-top: 16px;
+}
+
+.nickname label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.nickname input {
+  display: block;
+  width: 100%;
+  min-height: 54px;
+  padding: 0 1rem;
+  font: inherit;
+  /* 16px or more stops phones zooming in on focus. */
+  font-size: 1.25rem;
+  font-weight: 700;
+  border: 2px solid;
+}
+
+.nickname .form-error,
+.rooms-create .form-error {
+  margin: 5px 0 0;
+  font-weight: 700;
+}
+
+.rooms-screen .form-error:empty,
+.dialog .form-error:empty {
+  margin: 0;
+}
+
+.rooms-create {
+  margin-top: 10px;
+}
+
+.rooms-create > .button {
+  width: 100%;
+  min-height: 54px;
+}
+
+.note {
+  padding: 11px 14px;
+  line-height: 1.3;
+}
+
+.rooms-create > .note {
+  margin-top: 12px;
+}
+
+.rooms-list {
+  min-width: 0;
+  margin-top: 24px;
+}
+
+.rooms-list > .note {
+  margin-bottom: 14px;
+  scroll-margin-top: 1rem;
+}
+
+.rooms-list:focus,
+.rooms-list > .note:focus {
+  outline: none;
+}
+
+.room-group + .room-group {
+  margin-top: 18px;
+}
+
+.room-group h2,
+.rooms-box h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+.room-group ul {
+  display: grid;
+  /* As wide as the list, never as the longest name. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 66px;
+  padding: 9px 12px 9px 16px;
+  text-align: left;
+  border: 0;
+  cursor: pointer;
+}
+
+.room-row[aria-disabled] {
+  cursor: default;
+}
+
+.room-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.room-who > * {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.room-who > b {
+  font-size: 1.3rem;
+  line-height: 1.2;
+}
+
+.room-who > span,
+.room-seats {
+  font-size: 0.95rem;
+  line-height: 1.25;
+}
+
+.room-seats {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+  white-space: nowrap;
+}
+
+.room-pips {
+  display: flex;
+  gap: 3px;
+}
+
+.room-pips > i {
+  width: 11px;
+  height: 16px;
+}
+
+.room-go {
+  flex: none;
+  width: 62px;
+  padding: 9px 0;
+  font-weight: 700;
+  text-align: center;
+}
+
+.rooms-box {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  min-height: 190px;
+  padding: 18px;
+  text-align: center;
+}
+
+/* The columns share what there is, so a phone on its side still has room for a room's name. */
+@media (min-width: 800px), (min-width: 640px) and (max-height: 500px) {
+  .rooms-screen {
+    grid-template-columns: minmax(0, 24fr) minmax(0, 39.5fr);
+    align-items: start;
+    column-gap: clamp(1.5rem, 5vw, 4rem);
+    padding: max(clamp(1rem, 5.5vh, 2.75rem), env(safe-area-inset-top))
+      max(1rem, calc(50% - 33.75rem), env(safe-area-inset-right))
+      max(1rem, env(safe-area-inset-bottom))
+      max(1rem, calc(50% - 33.75rem), env(safe-area-inset-left));
+  }
+
+  .rooms-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    container-type: inline-size;
+  }
+
+  .rooms-side > .rules-open {
+    margin-top: 12px;
+  }
+
+  .rooms-list {
+    margin-top: 0;
+  }
+}
+
+/* The way in stays in sight beside a long list, where all of it fits. */
+@media (min-width: 800px) and (min-height: 600px) {
+  .rooms-side {
+    position: sticky;
+    top: 1rem;
+  }
+}

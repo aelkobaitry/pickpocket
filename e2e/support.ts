@@ -22,11 +22,24 @@ export function guard(page: Page, unexpected: string[]): void {
   })
 }
 
-// Only scripts/e2e-server.ts answers this; it empties the shared room between spec files.
+// Only scripts/e2e-server.ts answers this; it closes every room between spec files.
 export async function resetRoom(request: APIRequestContext): Promise<void> {
   const reply = await request.post('/__e2e/reset')
   expect(reply.status()).toBe(204)
   expect(new URL(reply.url()).hostname).toBe('127.0.0.1')
+}
+
+// Goes in at the first room of the list, or makes one when there is none.
+export async function enter(page: Page, nickname: string): Promise<void> {
+  await page.goto('/')
+  const box = page.getByRole('textbox', { name: 'Your nickname' })
+  await box.fill(nickname)
+  const rows = page.locator('.room-row')
+  const none = page.getByRole('heading', { name: 'No public rooms yet' })
+  await expect(rows.first().or(none)).toBeVisible()
+  if (await none.isVisible()) await page.getByRole('button', { name: 'Create room' }).click()
+  else await rows.first().click()
+  await expect(box).toHaveCount(0)
 }
 
 export interface Rig {

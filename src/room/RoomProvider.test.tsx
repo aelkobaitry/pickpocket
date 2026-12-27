@@ -10,8 +10,8 @@ function Probe() {
   return <output>{[view?.version ?? 'none', status, connection, serverNow()].join(' ')}</output>
 }
 
-test('starts the live room on mount and stops it on unmount', () => {
-  const { room, connect } = fakeDeps()
+test('follows a room with a token, and stops on unmount', () => {
+  const { room, connect } = fakeDeps('tok')
   const { unmount } = render(
     <RoomProvider connect={connect}>
       <Probe />
@@ -26,7 +26,7 @@ test('starts the live room on mount and stops it on unmount', () => {
 test('only one live room runs under StrictMode', () => {
   const rooms: ReturnType<typeof fakeDeps>['room'][] = []
   const connect = () => {
-    const t = fakeDeps()
+    const t = fakeDeps('tok')
     rooms.push(t.room)
     return t.deps
   }
@@ -63,15 +63,32 @@ test('exposes the latest view, the channel status and the server clock', () => {
   expect(screen.getByRole('status')).toHaveTextContent('4 SUBSCRIBED live 1234')
 })
 
-test('refetches the view when the token changes, and remembers the nickname', () => {
+test('follows no room without a token, and starts afresh for each new one', () => {
   const { room, tokens, connect } = fakeDeps()
   render(
     <RoomProvider connect={connect}>
       <Probe />
     </RoomProvider>,
   )
-  act(() => tokens.set('new-token'))
-  expect(room.refresh).toHaveBeenCalledOnce()
+  const running = () => room.start.mock.calls.length - room.stop.mock.calls.length
+  expect(room.start).not.toHaveBeenCalled()
+  act(() => tokens.set('one'))
+  expect(running()).toBe(1)
+  // Another tab joined another room.
+  act(() => tokens.set('two'))
+  expect(room.start).toHaveBeenCalledTimes(2)
+  expect(running()).toBe(1)
+  act(() => tokens.clear('two'))
+  expect(running()).toBe(0)
+})
+
+test('remembers the nickname you have in the room', () => {
+  const { room, tokens, connect } = fakeDeps('tok')
+  render(
+    <RoomProvider connect={connect}>
+      <Probe />
+    </RoomProvider>,
+  )
   act(() => room.push(fakeView({ you: { id: 'p1', nickname: 'Fox', status: 'seated' } })))
   expect(tokens.setNickname).toHaveBeenCalledWith('Fox')
 })

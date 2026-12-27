@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
 import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
 import { CARD_RULINGS } from '../src/rules/rulesText.ts'
 import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
 
-// This flow joins and leaves, but only on the local server.
+// These flows join and leave, but only on the local server.
 let unexpected: string[] = []
 
 test.beforeEach(async ({ page, request }) => {
@@ -17,65 +16,72 @@ test.afterEach(() => {
   expect(unexpected).toEqual([])
 })
 
-async function leaveIfIn(page: Page): Promise<void> {
-  const leave = page.getByRole('button', { name: 'Leave' })
-  if (await leave.isVisible().catch(() => false)) {
-    await leave.click({ timeout: 5_000 }).catch(() => {})
-  }
-}
-
-test('join, reconnect after a reload, a taken nickname, then leave', async ({
+test('create, reconnect after a reload, a taken nickname, then leave', async ({
   page,
   browser,
   baseURL,
 }, testInfo) => {
   const nickname = `Fox ${testInfo.project.name}`.slice(0, 16)
+  const other = `Owl ${testInfo.project.name}`.slice(0, 16)
 
   await page.goto('/')
   const box = page.getByRole('textbox', { name: 'Your nickname' })
-  await expect(page.getByText('Nobody has sat down yet.')).toBeVisible()
-  await screenshot(page, testInfo, 'join-empty')
+  const none = page.getByRole('heading', { name: 'No public rooms yet' })
+  await expect(none).toBeVisible()
+  await screenshot(page, testInfo, 'rooms-empty')
 
   await box.fill(nickname)
-  await box.press('Enter')
+  await page.getByRole('button', { name: 'Create room' }).click()
+  await expect(page.getByText(`You’re seated as ${nickname}.`)).toBeVisible()
+  await screenshot(page, testInfo, 'rooms-in')
+
+  await page.reload()
+  await expect(page.getByText(`You’re seated as ${nickname}.`)).toBeVisible()
+  await expect(box).toHaveCount(0)
+
+  const context = await newContextLike(browser, page, testInfo, baseURL!)
   try {
-    await expect(page.getByRole('heading', { name: 'Lobby' })).toBeVisible()
-    await expect(page.getByText(`You’re seated as ${nickname}.`)).toBeVisible()
-    await screenshot(page, testInfo, 'join-in')
+    const second = await context.newPage()
+    guard(second, unexpected)
+    await second.goto('/')
+    const row = second.getByRole('button', {
+      name: `Join ${nickname}’s room, host ${nickname}, 1 of 6 seats taken`,
+    })
+    await expect(row).toBeVisible()
+    await screenshot(second, testInfo, 'rooms-one')
 
-    await page.reload()
-    await expect(page.getByText(`You’re seated as ${nickname}.`)).toBeVisible()
-    await expect(page.getByRole('textbox', { name: 'Your nickname' })).toHaveCount(0)
+    await second.getByRole('textbox', { name: 'Your nickname' }).fill(nickname.toUpperCase())
+    await row.click()
+    const dialog = second.getByRole('dialog', { name: 'Pick another nickname' })
+    await expect(dialog).toContainText(
+      `Someone in ${nickname}’s room is already called ${nickname.toUpperCase()}.`,
+    )
+    const again = dialog.getByRole('textbox', { name: 'Your nickname' })
+    await expect(again).toBeFocused()
+    await screenshot(second, testInfo, 'rooms-taken')
+    await second.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
 
-    const other = await newContextLike(browser, page, testInfo, baseURL!)
-    try {
-      const second = await other.newPage()
-      guard(second, unexpected)
-      await second.goto('/')
-      await expect(second.getByRole('list', { name: 'Seated' })).toContainText(nickname)
-      await expect(second.getByText('1 of 6 seats taken')).toBeVisible()
-      await screenshot(second, testInfo, 'join-seated')
+    await row.click()
+    await again.fill(other)
+    await again.press('Enter')
+    await expect(second.getByText(`You’re seated as ${other}.`)).toBeVisible()
 
-      const secondBox = second.getByRole('textbox', { name: 'Your nickname' })
-      await secondBox.fill(nickname.toUpperCase())
-      await second.getByRole('button', { name: 'Take a seat' }).click()
-      await expect(second.getByRole('alert')).toHaveText(
-        `Someone here is already called ${nickname.toUpperCase()}. Pick another nickname.`,
-      )
-      await expect(secondBox).toHaveAttribute('aria-invalid', 'true')
-      await screenshot(second, testInfo, 'join-taken')
-    } finally {
-      await other.close()
-    }
+    // The room outlives whoever made it, and closes with its last player.
+    await page.getByRole('button', { name: 'Leave' }).click()
+    await expect(box).toHaveValue(nickname)
+    await expect(
+      page.getByRole('button', { name: `Join ${nickname}’s room, host ${other}, 1 of 6` }),
+    ).toBeVisible()
+    await second.getByRole('button', { name: 'Leave' }).click()
+    await expect(second.getByRole('heading', { name: 'No public rooms yet' })).toBeVisible()
+    await expect(none).toBeVisible({ timeout: 15_000 })
   } finally {
-    await leaveIfIn(page)
+    await context.close()
   }
-
-  await expect(page.getByRole('textbox', { name: 'Your nickname' })).toHaveValue(nickname)
-  await expect(page.getByText('Nobody has sat down yet.')).toBeVisible()
 })
 
-test('the join screen fits a narrow phone without sideways scrolling', async ({ page }) => {
+test('the room list fits a narrow phone without sideways scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   await page.goto('/')
   await expect(page.getByRole('textbox', { name: 'Your nickname' })).toBeVisible()
@@ -85,14 +91,14 @@ test('the join screen fits a narrow phone without sideways scrolling', async ({ 
   expect(overflow).toBeLessThanOrEqual(0)
   for (const target of [
     page.getByRole('textbox', { name: 'Your nickname' }),
-    page.getByRole('button', { name: 'Take a seat' }),
+    page.getByRole('button', { name: 'Create room' }),
   ]) {
     const box = await target.boundingBox()
     expect(box?.height).toBeGreaterThanOrEqual(44)
   }
 })
 
-test('How to play opens from the join screen as a book and closes again', async ({
+test('How to play opens from the room list as a book and closes again', async ({
   page,
 }, testInfo) => {
   await page.goto('/')

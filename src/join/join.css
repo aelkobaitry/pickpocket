@@ -71,27 +71,6 @@
   font-weight: 600;
 }
 
-.panel .hint {
-  font-size: 0.9rem;
-}
-
-.seat-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  padding: 0;
-  list-style: none;
-}
-
-.seat-list li {
-  max-width: 100%;
-  padding: 0.3rem 0.75rem;
-  color: var(--on-felt);
-  background: rgb(8 10 8 / 0.7);
-  border: 1px solid rgb(247 240 222 / 0.18);
-  border-radius: 999px;
-}
-
 .tag {
   margin-left: 0.45em;
   font-size: 0.75rem;
@@ -99,34 +78,6 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--on-felt);
-}
-
-.join-form label {
-  display: block;
-  font-weight: 700;
-}
-
-.join-form input {
-  display: block;
-  width: 100%;
-  min-height: 48px;
-  margin-top: 0.35rem;
-  padding: 0 0.8rem;
-  font: inherit;
-  /* 16px or more stops phones zooming in on focus. */
-  font-size: 1.1rem;
-  color: var(--ink);
-  background: #fffaf0;
-  border: 2px solid var(--card-edge);
-  border-radius: 8px;
-}
-
-.join-form input[aria-invalid='true'] {
-  border-color: var(--red);
-}
-
-.join-form .button {
-  width: 100%;
 }
 
 .button {

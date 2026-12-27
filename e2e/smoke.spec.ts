@@ -13,7 +13,7 @@ async function screenshot(page: Page, testInfo: TestInfo, name: string): Promise
 }
 
 // The smoke flow only reads, and only from the local server: it must never join, start, act or leave.
-const WRITES = /^\/api\/(join|start|action|leave)$/
+const WRITES = /^\/api\/(create|join|start|action|leave)$/
 let unexpected: string[] = []
 
 test.beforeEach(({ page }) => {
@@ -32,12 +32,10 @@ test.afterEach(() => {
   expect(unexpected).toEqual([])
 })
 
-test('opens the table against the local server', async ({ page }, testInfo) => {
+test('opens on the room list against the local server', async ({ page }, testInfo) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Pickpocket' })).toBeVisible()
-  // Without Supabase settings the browser lives on polls.
-  await expect(page.getByRole('status')).toHaveAttribute('data-connection', 'polling')
-  await expect(page.getByRole('heading', { name: 'At the table' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No public rooms yet' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Your nickname' })).toBeVisible()
   await screenshot(page, testInfo, 'home')
 })
@@ -78,7 +76,7 @@ test('a preview address on the live build opens the game', async ({ page }) => {
 // People were sent links with ?ui=v2 while today's look was being tried out.
 test('an old ?ui=v2 link opens the same game as any other', async ({ page }) => {
   await page.goto('/?ui=v2')
-  await expect(page.getByRole('button', { name: 'Take a seat' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Create room' })).toBeVisible()
   await expect(page.locator('.join-fan')).toHaveCount(1)
 })
 

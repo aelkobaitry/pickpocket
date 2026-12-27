@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
-import { guard, newContextLike, resetRoom, screenshot } from './support.ts'
+import { enter, guard, newContextLike, resetRoom, screenshot } from './support.ts'
 
 // Three browsers join and start a game, but only on the local server.
 let unexpected: string[] = []
@@ -19,10 +19,7 @@ test.afterEach(() => {
 })
 
 async function join(page: Page, nickname: string): Promise<void> {
-  await page.goto('/')
-  const box = page.getByRole('textbox', { name: 'Your nickname' })
-  await box.fill(nickname)
-  await box.press('Enter')
+  await enter(page, nickname)
   await expect(page.getByText(`You’re seated as ${nickname}.`)).toBeVisible()
 }
 

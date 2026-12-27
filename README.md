@@ -6,14 +6,15 @@ An online card game for 2 to 6 friends at one table. Everyone starts with 7 card
 
 ## How to play
 
-The same rules are in the game: press **How to play** on the join screen or in the lobby. The full rulings are in [`docs/rules.md`](docs/rules.md).
+The same rules are in the game: press **How to play** on the first screen or in the lobby. The full rulings are in [`docs/rules.md`](docs/rules.md).
 
 ### Joining
 
-- Open https://pickpocket-seven.vercel.app. There is one table, and everyone who opens the link sits at it.
-- Type a nickname and take a seat. Nicknames are 1 to 16 characters, different from everyone else's at the table.
+- Open https://pickpocket-seven.vercel.app. It opens on a list of rooms, each with a game of its own.
+- Type a nickname, then press **Create room** or pick a room from the list. Nicknames are 1 to 16 characters, different from everyone else's in the room. A room is named after whoever made it, and at most 20 can be open at once.
 - The host, the player seated longest, presses **Start the game** once at least 2 are seated.
 - If a game is already on, you get a seat in the next one. If all 6 seats are taken, you watch, and get a seat when one frees up.
+- A room closes when its last player leaves, or 2 minutes after everyone in it has closed the page.
 
 ### Setting up
 

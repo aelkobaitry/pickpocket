@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { ApiError } from './live/index.js'
@@ -30,163 +30,46 @@ function serve(t: ReturnType<typeof fakeDeps>, routes: Record<string, () => Prom
   })
 }
 
-test('shows the game name and the connection state from the live room', () => {
-  const { room, connect } = fakeDeps()
-  render(<App connect={connect} />)
+test('without a token the room list shows, and nothing follows a room', async () => {
+  const t = fakeDeps()
+  serve(t, { rooms: async () => json({ rooms: [], full: false }) })
+  render(<App connect={t.connect} />)
   expect(screen.getByRole('heading', { name: 'Pickpocket' })).toBeInTheDocument()
-  expect(screen.getByRole('status')).toHaveTextContent('Connecting')
-  expect(screen.getByText('Checking who’s here…')).toBeInTheDocument()
-  act(() => room.push(fakeView(), 'SUBSCRIBED'))
-  expect(screen.getByRole('status')).toHaveTextContent('Connected')
+  expect(await screen.findByRole('heading', { name: 'No public rooms yet' })).toBeInTheDocument()
+  expect(t.room.start).not.toHaveBeenCalled()
 })
 
-describe('join screen', () => {
-  test('a kitty at the table has a cat by its name', () => {
-    const { room, connect } = fakeDeps()
-    render(<App connect={connect} />)
-    act(() => room.push(withPeople([person('Fox'), person('Cleo', { kitty: true })])))
-    const rows = within(screen.getByRole('list', { name: 'Seated' })).getAllByRole('listitem')
-    expect(within(rows[0]).queryByRole('img')).not.toBeInTheDocument()
-    expect(within(rows[1]).getByRole('img', { name: 'Kitty' })).toBeInTheDocument()
-    expect(rows[1]).toHaveTextContent('Cleo')
+test('creating a room goes to its lobby, and leaving comes back to the list', async () => {
+  const t = fakeDeps()
+  const user = userEvent.setup()
+  serve(t, {
+    rooms: async () => json({ rooms: [], full: false }),
+    create: async () => json({ token: 'tok', you: { id: 'fox', status: 'seated' }, version: 1 }),
+    leave: async () => json({ version: 4 }),
   })
+  render(<App connect={t.connect} />)
+  await user.type(screen.getByRole('textbox', { name: 'Your nickname' }), 'Fox')
+  await user.click(screen.getByRole('button', { name: 'Create room' }))
+  expect(await screen.findByRole('heading', { name: 'Finding your seat…' })).toBeInTheDocument()
+  expect(t.tokens.get()).toBe('tok')
+  expect(t.room.start).toHaveBeenCalledOnce()
 
-  test('shows who is at the table, how many watch, and offers a seat', () => {
-    const { room, connect } = fakeDeps()
-    render(<App connect={connect} />)
-    act(() =>
-      room.push(
-        withPeople([
-          person('Fox', { isHost: true }),
-          person('Owl', { away: true }),
-          person('Cat', { status: 'watching' }),
-        ]),
-      ),
-    )
-    const seated = screen.getByRole('list', { name: 'Seated' })
-    expect(seated).toHaveTextContent('FoxhostOwlaway')
-    expect(seated).not.toHaveTextContent('Cat')
-    expect(screen.getByText('2 of 6 seats taken · 1 watching')).toBeInTheDocument()
-    // Only a game that is on is news, and the button alone offers the seat.
-    expect(screen.queryByText('A game is on.')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Take a seat' })).toBeEnabled()
-  })
+  act(() =>
+    t.room.push(
+      withPeople([person('Fox')], { you: { id: 'fox', nickname: 'Fox', status: 'seated' } }),
+    ),
+  )
+  expect(screen.getByRole('heading', { name: /^Lobby:/ })).toBeInTheDocument()
 
-  test('an empty table', () => {
-    const { room, connect } = fakeDeps()
-    render(<App connect={connect} />)
-    act(() => room.push(fakeView()))
-    expect(screen.getByText('Nobody has sat down yet.')).toBeInTheDocument()
-    expect(screen.getByText('0 of 6 seats taken · nobody watching')).toBeInTheDocument()
-  })
-
-  test('with a game on, joining waits for the next game', () => {
-    const { room, connect } = fakeDeps()
-    render(<App connect={connect} />)
-    const game = { phase: { kind: 'play', deadline: 1 } } as RoomView['game']
-    act(() => room.push(withPeople([person('Fox'), person('Owl', { status: 'left' })], { game })))
-    expect(screen.getByRole('list', { name: 'Playing' })).toHaveTextContent('FoxOwlleft')
-    expect(screen.getByText('A game is on.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Join the next game' })).toBeInTheDocument()
-  })
-
-  test('with 6 seated, joining watches', () => {
-    const { room, connect } = fakeDeps()
-    render(<App connect={connect} />)
-    const six = Array.from({ length: 6 }, (_, i) => person(`P${i}`))
-    act(() => room.push(withPeople(six)))
-    expect(screen.getByRole('button', { name: 'Watch' })).toBeInTheDocument()
-    expect(screen.getByText(/All 6 seats are taken/)).toBeInTheDocument()
-  })
-
-  test('fills in the last nickname', () => {
-    const { tokens, connect } = fakeDeps()
-    tokens.setNickname('Fox')
-    render(<App connect={connect} />)
-    expect(screen.getByRole('textbox', { name: 'Your nickname' })).toHaveValue('Fox')
-  })
-
-  test('checks the nickname before sending it', async () => {
-    const t = fakeDeps()
-    const user = userEvent.setup()
-    render(<App connect={t.connect} />)
-    const box = screen.getByRole('textbox', { name: 'Your nickname' })
-    await user.click(screen.getByRole('button', { name: 'Take a seat' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Type a nickname first.')
-    expect(box).toHaveAttribute('aria-invalid', 'true')
-    expect(box).toHaveFocus()
-    await user.type(box, 'x'.repeat(17))
-    await user.keyboard('{Enter}')
-    expect(screen.getByRole('alert')).toHaveTextContent('at most 16 characters')
-    expect(t.fetchImpl).not.toHaveBeenCalled()
-  })
-
-  test('joins on Enter, saves the token and nickname, and leaves the join screen', async () => {
-    const t = fakeDeps()
-    const user = userEvent.setup()
-    let answer!: (response: Response) => void
-    serve(t, {
-      join: () => new Promise((resolve) => (answer = resolve)),
-      leave: async () => json({ version: 4 }),
-    })
-    render(<App connect={t.connect} />)
-    await user.type(screen.getByRole('textbox', { name: 'Your nickname' }), '  Fox {Enter}')
-    expect(screen.getByRole('button', { name: 'Joining…' })).toBeDisabled()
-    const [, init] = t.fetchImpl.mock.calls[0]
-    expect(JSON.parse(String(init?.body))).toEqual({ nickname: 'Fox' })
-
-    await act(async () =>
-      answer(json({ token: 'tok', you: { id: 'fox', status: 'seated' }, version: 2 })),
-    )
-    expect(t.tokens.set).toHaveBeenCalledWith('tok')
-    expect(t.tokens.setNickname).toHaveBeenCalledWith('Fox')
-    expect(t.room.refresh).toHaveBeenCalled()
-    expect(screen.getByRole('heading', { name: 'Finding your seat…' })).toBeInTheDocument()
-
-    act(() =>
-      t.room.push(
-        withPeople([person('Fox')], {
-          version: 2,
-          you: { id: 'fox', nickname: 'Fox', status: 'seated' },
-        }),
-      ),
-    )
-    expect(screen.getByRole('heading', { name: /^Lobby:/ })).toBeInTheDocument()
-    expect(screen.getByText('You’re seated as Fox.')).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Leave' }))
-    expect(t.tokens.get()).toBeNull()
-    expect(screen.getByRole('textbox', { name: 'Your nickname' })).toHaveValue('Fox')
-  })
-
-  test.each([
-    [409, 'nickname-taken', 'Someone here is already called Fox. Pick another nickname.'],
-    [400, 'bad-nickname', 'That nickname can’t be used.'],
-    [409, 'room-full', 'The room is full right now.'],
-    [503, 'busy', 'The table is busy. Try again in a moment.'],
-  ])('a %i %s answer is shown in plain words', async (status, code, text) => {
-    const t = fakeDeps()
-    const user = userEvent.setup()
-    serve(t, { join: async () => json({ error: code }, status) })
-    render(<App connect={t.connect} />)
-    await user.type(screen.getByRole('textbox', { name: 'Your nickname' }), 'Fox{Enter}')
-    expect(await screen.findByRole('alert')).toHaveTextContent(text)
-    expect(screen.getByRole('button', { name: 'Take a seat' })).toBeEnabled()
-    expect(t.tokens.get()).toBeNull()
-  })
-
-  test('a join that cannot reach the server says so', async () => {
-    const t = fakeDeps()
-    const user = userEvent.setup()
-    t.fetchImpl.mockRejectedValue(new TypeError('Failed to fetch'))
-    render(<App connect={t.connect} />)
-    await user.type(screen.getByRole('textbox', { name: 'Your nickname' }), 'Fox{Enter}')
-    expect(await screen.findByRole('alert')).toHaveTextContent('Can’t reach the table.')
-  })
+  await user.click(screen.getByRole('button', { name: 'Leave' }))
+  expect(t.tokens.get()).toBeNull()
+  expect(t.room.stop).toHaveBeenCalledOnce()
+  expect(screen.getByRole('textbox', { name: 'Your nickname' })).toHaveValue('Fox')
+  expect(await screen.findByRole('heading', { name: 'No public rooms yet' })).toBeInTheDocument()
 })
 
 describe('reconnecting', () => {
-  test('a saved token skips the join screen once the view knows it', () => {
+  test('a saved token skips the room list once the view knows it', () => {
     const t = fakeDeps('saved')
     render(<App connect={t.connect} />)
     expect(screen.getByRole('heading', { name: 'Finding your seat…' })).toBeInTheDocument()
@@ -202,18 +85,18 @@ describe('reconnecting', () => {
     expect(screen.getByText('You’re seated as Fox.')).toBeInTheDocument()
   })
 
-  test('a token the server no longer knows is cleared and the join screen returns', async () => {
+  test('a token the server no longer knows is cleared and the room list returns', async () => {
     const t = fakeDeps('old')
     t.tokens.setNickname('Fox')
     serve(t, { view: async () => json({ error: 'unknown-token' }, 401) })
     render(<App connect={t.connect} />)
     await act(() => t.deps.api.view().catch(() => {}))
     expect(t.tokens.clear).toHaveBeenCalledWith('old')
-    expect(t.room.refresh).toHaveBeenCalled()
+    expect(t.room.stop).toHaveBeenCalled()
     expect(screen.getByRole('textbox', { name: 'Your nickname' })).toHaveValue('Fox')
   })
 
-  test('leaving with a token the server already forgot still returns to the join screen', async () => {
+  test('leaving with a token the server already forgot still returns to the room list', async () => {
     const t = fakeDeps('old')
     const user = userEvent.setup()
     serve(t, { leave: async () => json({ error: 'unknown-token' }, 401) })
@@ -275,7 +158,7 @@ describe('a finished game', () => {
 
 describe('server trouble', () => {
   test('an unreachable server shows a retry that refetches the view', async () => {
-    const t = fakeDeps()
+    const t = fakeDeps('tok')
     const user = userEvent.setup()
     render(<App connect={t.connect} />)
     act(() => t.room.push(null, 'off', new TypeError('Failed to fetch')))
@@ -291,17 +174,10 @@ describe('server trouble', () => {
   })
 
   test('a busy server says so', () => {
-    const t = fakeDeps()
+    const t = fakeDeps('tok')
     render(<App connect={t.connect} />)
     act(() => t.room.push(null, 'off', new ApiError(503, 'busy')))
     expect(screen.getByRole('status')).toHaveTextContent('The table is busy right now.')
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
-  })
-
-  test('a 401 is not trouble: the view is refetched without the token', () => {
-    const t = fakeDeps()
-    render(<App connect={t.connect} />)
-    act(() => t.room.push(null, 'off', new ApiError(401, 'unknown-token')))
-    expect(screen.getByRole('status')).toHaveTextContent('Connecting')
   })
 })
