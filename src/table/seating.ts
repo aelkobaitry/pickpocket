@@ -14,6 +14,8 @@ export interface SeatMarks {
   // No Retreat: no draws for the rest of the game.
   noDraw: boolean
   extraTurns: number
+  // A bot the host added.
+  kitty: boolean
 }
 
 export interface SeatInfo extends SeatMarks {
@@ -37,14 +39,16 @@ export interface SeatingInput {
   left?: Iterable<string>
   // From the room: also covers heartbeat-stale players, whose seats the engine doesn't mark.
   away?: Iterable<string>
+  kitties?: Iterable<string>
 }
 
 export function seatingFor(
   game: PlayerView,
-  { names, left = [], away = [] }: SeatingInput,
+  { names, left = [], away = [], kitties = [] }: SeatingInput,
 ): Seating {
   const leftIds = new Set(left)
   const awayIds = new Set(away)
+  const kittyIds = new Set(kitties)
   const over = game.phase.kind === 'over'
   const seats: SeatInfo[] = game.seats.map((seat) => ({
     id: seat.id,
@@ -60,6 +64,7 @@ export function seatingFor(
     skipNext: seat.skipNext,
     noDraw: seat.noDraw,
     extraTurns: seat.extraTurns,
+    kitty: kittyIds.has(seat.id),
   }))
   const start = Math.max(
     0,
@@ -88,6 +93,9 @@ export function turnText(game: PlayerView, seating: Seating): string {
   return bonusPlays > 0 ? `Your turn · up to ${bonusPlays + 1} plays` : 'Your turn'
 }
 
+// Shown as the cat by the name rather than in the line of marks.
+export const KITTY_TAG = 'Kitty'
+
 // Shown as its own gold badge rather than in the line of marks.
 export function shieldTag(): string {
   return effectName('shield') ?? 'Shielded'
@@ -95,6 +103,7 @@ export function shieldTag(): string {
 
 export function seatTags(marks: Partial<SeatMarks>): string[] {
   return [
+    marks.kitty && KITTY_TAG,
     marks.turn && (marks.you ? 'Your turn' : 'Their turn'),
     marks.you && 'You',
     marks.shielded && shieldTag(),

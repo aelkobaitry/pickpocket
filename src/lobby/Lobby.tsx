@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import type { CSSProperties } from 'react'
 import type { RoomView } from '../live/index.js'
+import { CatIcon } from '../room/CatIcon.tsx'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
 import { useRoom } from '../room/context.ts'
 import { useHowToPlay } from '../rules/useHowToPlay.tsx'
@@ -144,7 +145,10 @@ function SeatList({ lobby, busy, onRemove }: SeatListProps) {
             style={{ '--place': place } as CSSProperties}
           >
             {place !== 'you' && <SeatFan place={place} />}
-            <span className="lobby-name">{person.nickname}</span>
+            <span className="lobby-name">
+              {person.kitty && <CatIcon />}
+              {person.nickname}
+            </span>
             {person.id === host?.id && <span className="tag">host</span>}
             {person.id === you.id && <span className="tag">you</span>}
             {person.away && <span className="tag">away</span>}

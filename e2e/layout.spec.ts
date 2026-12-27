@@ -12,6 +12,7 @@ import {
   PHONE_SIZES,
   audit,
   cardArt,
+  catsByNames,
   circle,
   discardViewerChecks,
   facesFit,
@@ -73,6 +74,8 @@ const PREVIEWS = [
   'pair',
   'target',
   'combo',
+  'kitties',
+  'kitties-target',
   'marks',
   'choice',
   'give',
@@ -118,6 +121,9 @@ function marksOf(mode: string) {
     shielded: game?.seats.filter((seat) => seat.shielded).length ?? 0,
   }
 }
+
+// Everyone but you is a kitty in these.
+const kittiesIn = (mode: string) => (mode.startsWith('kitties') ? seatsIn(mode) : 0)
 
 // The window previews hold a Decoy Trap, and the Counterattack one a Counterattack too.
 const READY: Partial<Record<string, number>> = { window: 1, counter: 2 }
@@ -190,6 +196,7 @@ async function checkTable(page: Page, mode: string, size: Size, touch: boolean):
   }
   problems.push(...(await frontCards(page, size)))
   problems.push(...(await seatMarks(page, size, marksOf(mode))))
+  problems.push(...(await catsByNames(page, size, kittiesIn(mode))))
   problems.push(...(await readyCards(page, size, READY[mode] ?? 0)))
   problems.push(...(await cardArt(page, size)))
   problems.push(...(await facesFit(page, size)))
