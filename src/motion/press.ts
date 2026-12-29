@@ -22,15 +22,15 @@ const SHRINK_MOST_PX = 10
 // A pressed button goes down and darker under the finger and springs back. Done here and not with
 // :active, which a quick tap is over too soon to show. It only draws: the press goes on as ever.
 export function feelPresses(root: Document): () => void {
-  // What still plays on a button that is on its way back up.
-  const rising = new WeakMap<Element, Animation>()
+  // Ends what still plays on a button that is on its way back up.
+  const rising = new WeakMap<Element, () => void>()
 
   function press(event: PointerEvent) {
     if (event.button !== 0 || !(event.target instanceof Element)) return
     const plate = event.target.closest<HTMLElement>(PLATES)
     if (!plate || plate.matches(':disabled, [aria-disabled="true"]')) return
     if (typeof plate.animate !== 'function' || prefersReducedMotion()) return
-    rising.get(plate)?.cancel()
+    rising.get(plate)?.()
     const box = plate.getBoundingClientRect()
     const share = Math.min(SHRINK, SHRINK_MOST_PX / Math.max(1, box.width))
     // Let go of outside the button, a mouse presses nothing, so what is under it stays under it: the
@@ -56,14 +56,19 @@ export function feelPresses(root: Document): () => void {
       if (pointerId !== event.pointerId) return
       root.removeEventListener('pointerup', release, true)
       root.removeEventListener('pointercancel', release, true)
-      const left = PRESS_HOLD_MS - (performance.now() - since)
-      setTimeout(
-        () => {
-          sink.cancel()
-          rising.set(plate, plate.animate([down, up], { duration: PRESS_UP_MS, easing: SPRING }))
-        },
-        Math.max(0, left),
-      )
+      // Until its delay is over the way down goes on under it.
+      const rise = plate.animate([down, up], {
+        duration: PRESS_UP_MS,
+        delay: Math.max(0, PRESS_HOLD_MS - (performance.now() - since)),
+        easing: SPRING,
+        fill: 'forwards',
+      })
+      const end = () => {
+        sink.cancel()
+        rise.cancel()
+      }
+      rise.onfinish = end
+      rising.set(plate, end)
     }
     root.addEventListener('pointerup', release, true)
     root.addEventListener('pointercancel', release, true)

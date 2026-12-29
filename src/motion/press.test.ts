@@ -5,6 +5,8 @@ import { PRESS_HOLD_MS } from './tokens.ts'
 interface Played {
   el: Element
   to: Keyframe
+  delay?: number
+  onfinish?: () => void
   cancel: ReturnType<typeof vi.fn>
 }
 
@@ -14,10 +16,14 @@ let stop = () => {}
 beforeEach(() => {
   vi.useFakeTimers()
   played = []
-  Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
-    const cancel = vi.fn()
-    played.push({ el: this, to: frames[1], cancel })
-    return { cancel }
+  Element.prototype.animate = function (
+    this: Element,
+    frames: Keyframe[],
+    timing: KeyframeAnimationOptions,
+  ) {
+    const animation: Played = { el: this, to: frames[1], delay: timing.delay, cancel: vi.fn() }
+    played.push(animation)
+    return animation
   } as unknown as Element['animate']
   stop = feelPresses(document)
 })
@@ -48,18 +54,19 @@ test('a pressed button goes down, and up again once let go', () => {
 
   // Let go anywhere.
   fireEvent.pointerUp(document.body)
-  vi.advanceTimersByTime(0)
+  expect(played[1]).toMatchObject({ to: { translate: '0 0', scale: '1' }, delay: 0 })
+  // It stays drawn as pressed until it is up.
+  expect(played[0].cancel).not.toHaveBeenCalled()
+  played[1].onfinish!()
   expect(played[0].cancel).toHaveBeenCalledOnce()
-  expect(played[1].to).toMatchObject({ translate: '0 0', scale: '1' })
+  expect(played[1].cancel).toHaveBeenCalledOnce()
 })
 
 test('a quick tap still shows', () => {
   press(add('<button class="button" data-hit>Start</button>'))
+  vi.advanceTimersByTime(50)
   fireEvent.pointerUp(document.body)
-  vi.advanceTimersByTime(PRESS_HOLD_MS - 1)
-  expect(played).toHaveLength(1)
-  vi.advanceTimersByTime(1)
-  expect(played).toHaveLength(2)
+  expect(played[1].delay).toBe(PRESS_HOLD_MS - 50)
 })
 
 test('a wide row shrinks by no more px than a wide button', () => {
@@ -83,10 +90,8 @@ test('another finger let go leaves it down, and a second press takes over from t
     el.dispatchEvent(new PointerEvent(type, { button: 0, pointerId, bubbles: true }))
   send('pointerdown', 1)
   send('pointerup', 2)
-  vi.advanceTimersByTime(PRESS_HOLD_MS)
   expect(played).toHaveLength(1)
   send('pointerup', 1)
-  vi.advanceTimersByTime(0)
   expect(played).toHaveLength(2)
   send('pointerdown', 1)
   expect(played[1].cancel).toHaveBeenCalledOnce()
