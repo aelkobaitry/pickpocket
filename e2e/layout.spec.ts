@@ -167,7 +167,8 @@ async function openChat(page: Page, size: Size, testInfo: TestInfo): Promise<str
   await field.fill('W'.repeat(200))
   await field.press('Enter')
   await expect(newest).toHaveText(`You: ${'W'.repeat(200)}`)
-  await expect(newest).toBeInViewport({ ratio: 0.99 })
+  // On a phone's side it is taller than the list.
+  await expect(newest).toBeInViewport()
   const wide = await page.locator('.chat-scroll').evaluate((el) => el.scrollWidth > el.clientWidth)
   if (wide) problems.push('the open chat scrolls sideways')
   await screenshot(page, testInfo, `chat-open-${size.width}x${size.height}`)
