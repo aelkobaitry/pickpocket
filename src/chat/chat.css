@@ -4,7 +4,9 @@
   --chat-edge: 8px;
   position: fixed;
   right: max(var(--chat-edge), env(safe-area-inset-right));
-  bottom: calc(max(var(--chat-edge), env(safe-area-inset-bottom)) + var(--keyboard, 0px));
+  bottom: calc(
+    max(var(--chat-foot, var(--chat-edge)), env(safe-area-inset-bottom)) + var(--keyboard, 0px)
+  );
   z-index: 10;
   display: flex;
   flex-direction: column;
@@ -193,14 +195,26 @@
 
 .chat-write {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
   width: 100%;
 }
 
-.chat-write > .form-error {
-  flex: 1 0 100%;
+/* Over the button while the chat is closed, as wide as its lines. */
+.chat-error {
+  box-sizing: border-box;
+  align-self: flex-end;
+  width: max-content;
+  max-width: min(20rem, 100vw - 2 * var(--chat-edge));
   margin: 0;
+  padding: 5px 13px;
+  font-weight: 700;
+}
+
+.chat[data-open] .chat-error {
+  align-self: stretch;
+  width: auto;
+  max-width: none;
+  padding: 0 4px;
 }
 
 /* A phone zooms in on a field with smaller letters. */

@@ -210,7 +210,7 @@ describe.skipIf(!DATABASE_URL)('chat', () => {
     const gone = await joinAs(db.sql, 'Gone')
     await call(db.sql, 'leave', gone.token)
     const topics = [fox, owl].map((who) => chatTopic(hashToken(who.token)))
-    expect((await read(fox)).topic).toBe(topics[0])
+    expect(await read(fox)).toMatchObject({ topic: topics[0], you: fox.id })
     const view = JSON.stringify((await call(db.sql, 'view', owl.token)).body)
     expect(view).not.toContain('chat:')
 

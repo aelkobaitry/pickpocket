@@ -139,26 +139,28 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
 // The chat of a room that never talks to the server: `first` is said when it starts, and what you write
 // goes nowhere.
 function previewChat(first: ChatMessage[], you: string): LiveChat {
-  let state: ChatState = { messages: [], before: 0 }
+  let state: ChatState = { messages: [], before: 0, draft: '', error: null }
   const listeners = new Set<() => void>()
-  function show(messages: readonly ChatMessage[]) {
-    state = { messages, before: 0 }
+  function show(next: Partial<ChatState>) {
+    state = { ...state, ...next }
     for (const listener of listeners) listener()
   }
   return {
-    start: () => show(first),
+    start: () => show({ messages: first }),
     stop() {},
     getState: () => state,
     listen(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    async say(text) {
-      const n = (state.messages.at(-1)?.n ?? 0) + 1
-      show([...state.messages, { n, by: you, name: 'Wren', game: 1, line: Infinity, text }])
+    write: (draft) => show({ draft }),
+    async send() {
+      const { messages, draft: text } = state
+      const n = (messages.at(-1)?.n ?? 0) + 1
+      const mine = { n, by: you, name: 'Wren', game: 1, line: Infinity, text }
+      show({ messages: [...messages, mine], draft: '' })
     },
-    draft: () => '',
-    setDraft() {},
+    dismiss: () => show({ error: null }),
   }
 }
 
@@ -166,20 +168,10 @@ function previewChat(first: ChatMessage[], you: string): LiveChat {
 // for its few seconds.
 function PreviewChat({ newest, talking }: { newest: readonly LogLine[]; talking?: boolean }) {
   const [chat] = useState(() => previewChat(talking ? previewSaid('game') : [], 'p0'))
-  const said = useSyncExternalStore(chat.listen, chat.getState)
-  const here = !talking || said.messages.length > 0
+  const { messages } = useSyncExternalStore(chat.listen, chat.getState)
   useEffect(() => chat.start(), [chat])
-  return (
-    <ChatFeed
-      newest={here ? newest : []}
-      said={said}
-      game={1}
-      you="p0"
-      draft=""
-      onDraft={() => {}}
-      onSay={(text) => chat.say(text)}
-    />
-  )
+  const here = !talking || messages.length > 0
+  return <ChatFeed newest={here ? newest : []} chat={chat} game={1} you="p0" />
 }
 
 // A short scripted game that loops, so every card movement can be watched on the real table.

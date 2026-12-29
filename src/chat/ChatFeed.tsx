@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { FormEvent, RefObject } from 'react'
 import { CHAT_MAX } from '../live/index.js'
-import type { ChatMessage, ChatState } from '../live/index.js'
+import type { ChatMessage, LiveChat } from '../live/index.js'
 import type { LogLine, LogPart } from '../play/playText.ts'
 import { cardLook } from '../table/index.ts'
 import './chat.css'
@@ -13,25 +13,24 @@ interface ChatFeedProps {
   // The game's log, newest first. The server's view holds only the last few turns, so the lines
   // seen so far are kept here.
   newest: readonly LogLine[]
-  said: ChatState
+  chat: LiveChat
   // The room's game number, and your id in the room.
   game: number
   you: string
-  draft: string
-  onDraft(text: string): void
-  onSay(text: string): Promise<void>
 }
 
 // What people say and what happens in the game, over the screen's bottom right corner. Something new
 // shows for a few seconds (chat.css) and fades; the button opens all of it, and a field to write in.
-export function ChatFeed({ newest, said, game, you, draft, onDraft, onSay }: ChatFeedProps) {
+export function ChatFeed({ newest, chat, game, you }: ChatFeedProps) {
+  const { messages, before, draft, error } = useSyncExternalStore(chat.listen, chat.getState)
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const [lines, setLines] = useState(() => newest.toReversed())
   const lastLine = entryOf(lines.at(-1))
-  const lastSaid = said.messages.at(-1)?.n ?? 0
+  const last = messages.at(-1)
+  const lastSaid = last?.n ?? 0
   // Nothing up to these pops up: it was here first, or was read while the chat was open.
   const [read, setRead] = useState({ line: lastLine, said: lastSaid })
   const [open, setOpen] = useState(false)
@@ -45,6 +44,7 @@ export function ChatFeed({ newest, said, game, you, draft, onDraft, onSay }: Cha
   function toggle(next: boolean) {
     setRead({ line: lastLine, said: lastSaid })
     setOpen(next)
+    if (!next) chat.dismiss()
   }
 
   useLayoutEffect(() => {
@@ -61,8 +61,18 @@ export function ChatFeed({ newest, said, game, you, draft, onDraft, onSay }: Cha
     wasOpen.current = open
   }, [open])
 
+  // What you have just said is what you want to see, wherever you had scrolled to.
+  const mine = last?.by === you ? last.n : 0
+  useLayoutEffect(() => {
+    if (mine > 0) list.current!.scrollTop = 0
+  }, [mine])
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      // Held down, Enter would go on from sending to closing and opening.
+      if (event.key === 'Enter' && event.repeat && root.current?.contains(event.target as Node)) {
+        event.preventDefault()
+      }
       // A panel over the whole table has the keys to itself.
       if (root.current?.closest('[inert]')) return
       if (open && event.key === 'Escape') {
@@ -93,7 +103,7 @@ export function ChatFeed({ newest, said, game, you, draft, onDraft, onSay }: Cha
     <div ref={root} className="chat" data-open={open || undefined}>
       <div ref={list} className="chat-scroll" tabIndex={open ? 0 : undefined}>
         <ol className="chat-lines" role="log" aria-label="Chat">
-          {chatItems(lines, said.messages, game).map((item) =>
+          {chatItems(lines, messages, game).map((item) =>
             item.line ? (
               <li
                 key={item.key}
@@ -108,21 +118,19 @@ export function ChatFeed({ newest, said, game, you, draft, onDraft, onSay }: Cha
                 key={item.key}
                 message={item.message}
                 mine={item.message.by === you}
-                fresh={item.message.n > Math.max(read.said, said.before)}
+                fresh={item.message.n > Math.max(read.said, before)}
               />
             ),
           )}
         </ol>
       </div>
+      {error !== null && (
+        <p className="chat-error" role="alert">
+          {sayErrorText(error)}
+        </p>
+      )}
       {open ? (
-        <ChatWrite
-          field={field}
-          draft={draft}
-          onDraft={onDraft}
-          onSay={onSay}
-          onSent={() => (list.current!.scrollTop = 0)}
-          onDone={() => toggle(false)}
-        />
+        <ChatWrite field={field} draft={draft} chat={chat} onDone={() => toggle(false)} />
       ) : (
         <button
           ref={button}
@@ -186,54 +194,32 @@ function CardMark() {
   )
 }
 
-interface ChatWriteProps extends Pick<ChatFeedProps, 'draft' | 'onDraft' | 'onSay'> {
-  field: React.RefObject<HTMLInputElement | null>
-  onSent(): void
+interface ChatWriteProps {
+  field: RefObject<HTMLInputElement | null>
+  draft: string
+  chat: LiveChat
   onDone(): void
 }
 
-function ChatWrite({ field, draft, onDraft, onSay, onSent, onDone }: ChatWriteProps) {
-  const [text, setText] = useState(draft)
-  const [error, setError] = useState<string | null>(null)
-
-  function write(next: string) {
-    setText(next)
-    onDraft(next)
-  }
-
-  async function send(event: FormEvent) {
+function ChatWrite({ field, draft, chat, onDone }: ChatWriteProps) {
+  function submit(event: FormEvent) {
     event.preventDefault()
-    const message = text.trim()
     // As in other games: Enter opens the chat, and Enter with nothing to say closes it.
-    if (message === '') return onDone()
-    setError(null)
-    write('')
-    try {
-      await onSay(message)
-      onSent()
-    } catch (caught) {
-      setError(sayErrorText(caught))
-      // Back to be sent again, unless something else is being written by now.
-      if (field.current?.value === '') write(message)
-    }
+    if (draft.trim() === '') onDone()
+    else void chat.send()
   }
 
   return (
-    <form className="chat-write" onSubmit={(event) => void send(event)}>
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
+    <form className="chat-write" onSubmit={submit}>
       <input
         ref={field}
-        value={text}
+        value={draft}
         maxLength={CHAT_MAX}
         placeholder="Message the table"
         aria-label="Message the table"
         autoComplete="off"
         enterKeyHint="send"
-        onChange={(event) => write(event.target.value)}
+        onChange={(event) => chat.write(event.target.value)}
       />
       {/* Pressing it keeps the focus in the field, and so a phone's keyboard up. */}
       <button type="submit" onMouseDown={(event) => event.preventDefault()}>
