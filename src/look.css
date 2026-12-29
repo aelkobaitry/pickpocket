@@ -928,7 +928,8 @@
 
   /* Light under a hand, for whoever plays now and for whoever can be picked. */
   .seat[data-turn]::before,
-  .seat[data-aim='yes']::before {
+  .seat[data-aim='yes']::before,
+  .seat[data-won]::before {
     content: '';
     position: absolute;
     inset: -34% -40%;
@@ -949,6 +950,15 @@
       rgb(var(--glow) / 0.75),
       rgb(var(--glow) / 0.3) 50%,
       rgb(var(--glow) / 0)
+    );
+  }
+
+  .seat[data-won]::before {
+    background: radial-gradient(
+      closest-side,
+      rgb(var(--win) / 0.8),
+      rgb(var(--win-deep) / 0.3) 50%,
+      rgb(var(--win-deep) / 0)
     );
   }
 
@@ -1146,6 +1156,18 @@
   .over-place,
   .window-badge {
     text-shadow: none;
+  }
+
+  /* The result opens from its middle in gold, then the places follow one by one. */
+  .over-heading {
+    color: #ffe2a0;
+    animation: over-open 520ms var(--ease-out) backwards;
+  }
+
+  .over-order > li,
+  .over-next {
+    animation: over-rise var(--dur-reveal) var(--ease-out) backwards;
+    animation-delay: calc(320ms + var(--row, 0) * 90ms);
   }
 
   .blind-row-label {

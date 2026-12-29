@@ -668,3 +668,20 @@ button.card[aria-disabled='true'] {
     width: 100%;
   }
 }
+
+@keyframes over-open {
+  from {
+    clip-path: inset(-10% 50%);
+    transform: scale(0.94);
+  }
+  to {
+    clip-path: inset(-10% -2%);
+  }
+}
+
+@keyframes over-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

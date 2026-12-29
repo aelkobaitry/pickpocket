@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { Card as CardData, PlayerView } from '../game/index.js'
-import { MotionLayer, NOTHING_HELD, TurnAura, useCoinSlide } from '../motion/index.ts'
+import { MotionLayer, NOTHING_HELD, TurnAura, WinCoins, useCoinSlide } from '../motion/index.ts'
 import type { Held } from '../motion/index.ts'
 import { aimedSeats } from './aimed.ts'
 import { DiscardViewer } from './DiscardViewer.tsx'
@@ -20,7 +20,8 @@ interface TableProps {
   header?: ReactNode
   // Shown under the bottom seat for someone who isn't playing.
   note?: ReactNode
-  status?: ReactNode
+  // As a function it hears whether cards are still landing.
+  status?: ReactNode | ((moving: boolean) => ReactNode)
   // Lies over the whole table.
   chat?: ReactNode
   onPlay?: (cardId: string) => void
@@ -60,6 +61,19 @@ export function Table({
 }: TableProps) {
   const [viewing, setViewing] = useState(showDiscard)
   const [held, setHeld] = useState<Held>(NOTHING_HELD)
+  const [moving, setMoving] = useState(false)
+  // A page opened on a finished game has missed the moment.
+  const over = game.phase.kind === 'over'
+  const [sawPlay] = useState(!over)
+  const [wasOver, setWasOver] = useState(over)
+  // The result waits for the last cards, which the motion layer looks for only after this render; it
+  // says at once when there are none.
+  if (over !== wasOver) {
+    setWasOver(over)
+    if (over) setMoving(true)
+  }
+  const winners = game.phase.kind === 'over' && !moving ? game.phase.winners : []
+  const youWon = game.you !== null && winners.includes(game.you)
   const scope = useRef<HTMLDivElement>(null)
   useCoinSlide(scope, seating.turn?.id ?? null)
   const yourTurn =
@@ -107,6 +121,7 @@ export function Table({
             held={held.seats[seating.bottom.id]}
             arriving={held.front}
             hit={aimed.includes(seating.bottom.id)}
+            won={winners.includes(seating.bottom.id)}
           />
         )}
         {note}
@@ -123,6 +138,7 @@ export function Table({
           <>
             <TurnAura key={yourTurnKey} on={yourTurn} />
             <div className="hit-aura" aria-hidden="true" data-on={youHit || undefined} />
+            <div className="win-aura" aria-hidden="true" data-on={youWon || undefined} />
           </>
         }
         opponents={seating.opponents.map((seat) => (
@@ -133,6 +149,7 @@ export function Table({
             arriving={held.front}
             targets={targets}
             hit={aimed.includes(seat.id)}
+            won={winners.includes(seat.id)}
           />
         ))}
         center={
@@ -148,7 +165,7 @@ export function Table({
             />
           </>
         }
-        status={status}
+        status={typeof status === 'function' ? status(moving) : status}
         chat={chat}
         hand={bottom}
       />
@@ -159,7 +176,9 @@ export function Table({
         opening={opening}
         scope={scope}
         onHeld={setHeld}
+        onMoving={setMoving}
       />
+      {sawPlay && winners.length > 0 && <WinCoins winners={winners} you={game.you} scope={scope} />}
     </div>
   )
 }

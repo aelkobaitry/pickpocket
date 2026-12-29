@@ -25,6 +25,7 @@ Same names in CSS (`src/index.css`) and in code (`src/motion/tokens.ts`).
 | `--dur-flinch`                                    | 460 ms                                            | the hand a card is aimed at, jumping back and settling         |
 | `--hit` / `--hit-deep`                            | `255 68 86` / `228 40 66`                         | the light under that hand                                      |
 | `DEAL_MS` / `DEAL_GAP_MS` / `DEAL_MOST_MS`        | 440 / 48 / 1350 ms                                | dealing: one card's flight, the pause between two, all leaving |
+| `--win` / `--win-deep`                            | `255 202 92` / `242 180 72`                       | gold light: a winner, a legendary card                         |
 | `CHAT_OPEN_MS` / `CHAT_CLOSE_MS` / `CHAT_PUSH_MS` | 260 / 170 / 220 ms                                | the chat's box opening, closing, a new line pushing the rest   |
 | `STEP_GAP_MS`                                     | 120 ms                                            | the pause between steps                                        |
 | `--field-deep` / `--field` / `--field-light`      | `31 107 255` / `79 160 255` / `223 245 255`       | the force field                                                |
@@ -151,6 +152,20 @@ lights no one. Your own play shows it at once, like the card. Reduced motion: on
 While a card stands cancelled, "Cancelled" is stamped down a little crooked and a red line strikes out
 the play above it, both as the Decoy Trap reaches the middle. If another Decoy Trap brings the card
 back, both go. Reduced motion: they are just there.
+
+### Legendary cards
+
+A legendary card played catches the light as it reaches the middle: a gold glow comes and goes round
+it (900 ms) and one sweep of light crosses it (620 ms). Common and rare cards don't.
+
+### The end of a game
+
+The result waits until the last cards have landed. Then it opens from its middle in gold (520 ms), its
+places and buttons rise in one after another, gold light comes up under the winner's hand and stays,
+and coins burst from there once, up fast and down with their own weight (`WinCoins`, at most 1.9 s).
+Everyone sees it at the winner's seat, smaller than at your own hand; players who tie each get some.
+A page opened on a finished game shows the gold and no burst. The opening is the one place that
+animates a clip. Reduced motion: no coins, and the result and the light are just there.
 
 ### Cards taken from you
 

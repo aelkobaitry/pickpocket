@@ -17,6 +17,8 @@ interface PlayStatusProps {
   alibi?: AlibiControls
   // Left out for a watcher, who never has cards to pick.
   choice?: ChoiceControls
+  // The last cards are still landing, and the result waits for them.
+  moving?: boolean
   // What shows once the game is over, in place of the waiting line.
   over?: ReactNode
   now: () => number
@@ -30,6 +32,7 @@ export function PlayStatus({
   play,
   alibi,
   choice,
+  moving = false,
   over,
   now,
   title = '',
@@ -47,7 +50,8 @@ export function PlayStatus({
   if (turn) announce = `You can play your ${COUNTER_NAME} now: it ${turn}.`
   else if (aim) announce = `You can play your ${CANCEL_NAME} now to cancel ${aim}.`
   else if (ask) announce = `Your turn to pick. ${ask}`
-  else if (game.phase.kind === 'over') announce = resultSummary(game, names)?.headline ?? ''
+  else if (game.phase.kind === 'over' && !moving)
+    announce = resultSummary(game, names)?.headline ?? ''
   const yourTurn = game.turn.seat === game.you
   // The title already says it is your turn.
   const said = waitingText(game, names).replace(/^Your turn: play a card\.\s*/, '')
@@ -87,7 +91,7 @@ export function PlayStatus({
       ) : game.phase.kind === 'choice' ? (
         <ChoicePanel game={game} names={names} now={now} choice={choice} />
       ) : game.phase.kind === 'over' ? (
-        over
+        !moving && over
       ) : (
         <TurnStatus title={title} phase={game.phase} yourTurn={yourTurn} now={now}>
           {waiting}

@@ -101,6 +101,38 @@ export function lostFrames(
   )
 }
 
+export interface Coin {
+  size: number
+  delay: number
+  duration: number
+  frames: Keyframe[]
+}
+
+// Coins thrown up from the winner's hand, each with its own height, side and spin. They rise fast and
+// fall past where they started. The spread is by number, not chance, so every burst is the same.
+export function coinBurst(reach = 1, count = 18): Coin[] {
+  return Array.from({ length: count }, (_, i): Coin => {
+    const side = ((i * 7) % count) / (count - 1) - 0.5
+    const up = (250 + ((i * 83) % 190)) * reach
+    const frames = Array.from({ length: SAMPLES + 1 }, (_, s): Keyframe => {
+      const t = s / SAMPLES
+      const y = 190 * reach * t * t - up * 4.2 * t * (1 - t)
+      const spin = Math.cos(t * Math.PI * (4 + (i % 3)) + i)
+      return {
+        offset: t,
+        opacity: round(t > 0.86 ? (1 - t) / 0.14 : 1),
+        transform: `translate(${round(side * 400 * reach * t)}px, ${round(y)}px) rotate(${round(side * 260 * t)}deg) scaleX(${round(spin)})`,
+      }
+    })
+    return {
+      size: 15 + ((i * 5) % 11),
+      delay: (i % 6) * 34,
+      duration: 1350 + ((i * 61) % 420),
+      frames,
+    }
+  })
+}
+
 // For reduced motion: it fades in and out where it is shown.
 export function fadeFrames(shown: Place, base: Size): Keyframe[] {
   const transform = transformAt(shown, base)

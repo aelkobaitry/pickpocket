@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef } from 'react'
+import type { CSSProperties } from 'react'
 import type { PlayerView } from '../game/index.js'
 import type { RoomView } from '../live/index.js'
 import type { LobbySummary } from '../lobby/lobbyText.ts'
@@ -40,8 +41,13 @@ export function GameOverPanel({ game, names, kitties, lobby, you, back }: GameOv
       </h2>
       {result.yours && <p className="over-yours">{result.yours}</p>}
       <ol className="over-order" aria-label="Finishing order">
-        {result.rows.map((row) => (
-          <li key={row.key} data-won={row.won || undefined} data-you={row.you || undefined}>
+        {result.rows.map((row, i) => (
+          <li
+            key={row.key}
+            style={{ '--row': i } as CSSProperties}
+            data-won={row.won || undefined}
+            data-you={row.you || undefined}
+          >
             <span className="over-place">{row.place}</span>{' '}
             {row.seats.map((seat, i) => (
               <Fragment key={seat.id}>
@@ -55,7 +61,7 @@ export function GameOverPanel({ game, names, kitties, lobby, you, back }: GameOv
           </li>
         ))}
       </ol>
-      <div className="over-next">
+      <div className="over-next" style={{ '--row': result.rows.length } as CSSProperties}>
         <p className="over-seated">{next.seated}</p>
         {next.note && <p className="over-note">{next.note}</p>}
         {lobby.isHost ? (
