@@ -119,6 +119,7 @@
 }
 
 .copy-link {
+  position: relative;
   display: inline-grid;
   place-items: center;
 }
@@ -150,10 +151,28 @@
   animation: copy-tick 260ms var(--ease-out) 60ms backwards;
 }
 
+/* A light of its own, since a button still on its way back up has its brightness animated. */
+.copy-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+}
+
+.copy-link[data-copied]::after {
+  animation: copy-light 360ms ease-out;
+}
+
 @keyframes copy-lit {
   40% {
     transform: scale(1.06);
-    filter: brightness(1.35);
+  }
+}
+
+@keyframes copy-light {
+  40% {
+    opacity: 0.16;
   }
 }
 

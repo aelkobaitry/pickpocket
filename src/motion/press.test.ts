@@ -64,9 +64,32 @@ test('a quick tap still shows', () => {
 
 test('a wide row shrinks by no more px than a wide button', () => {
   const row = add('<button class="room-row" data-hit>Room</button>')
-  vi.spyOn(row as HTMLElement, 'offsetWidth', 'get').mockReturnValue(400)
+  vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 60))
   press(row)
   expect(played[0].to.scale).toBe('0.975')
+})
+
+test('a mouse near the edge keeps the button under it', () => {
+  const el = add('<button class="button" data-hit>Start</button>')
+  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 50, 200, 48))
+  const at = { button: 0, pointerType: 'mouse', clientX: 101, clientY: 50.5 }
+  el.dispatchEvent(new PointerEvent('pointerdown', { ...at, bubbles: true }))
+  expect(played[0].to).toMatchObject({ translate: '0 0px', transformOrigin: '1px 0.5px' })
+})
+
+test('another finger let go leaves it down, and a second press takes over from the way up', () => {
+  const el = add('<button class="button" data-hit>Start</button>')
+  const send = (type: string, pointerId: number) =>
+    el.dispatchEvent(new PointerEvent(type, { button: 0, pointerId, bubbles: true }))
+  send('pointerdown', 1)
+  send('pointerup', 2)
+  vi.advanceTimersByTime(PRESS_HOLD_MS)
+  expect(played).toHaveLength(1)
+  send('pointerup', 1)
+  vi.advanceTimersByTime(0)
+  expect(played).toHaveLength(2)
+  send('pointerdown', 1)
+  expect(played[1].cancel).toHaveBeenCalledOnce()
 })
 
 test.each([

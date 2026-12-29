@@ -22,17 +22,29 @@ const SHRINK_MOST_PX = 10
 // A pressed button goes down and darker under the finger and springs back. Done here and not with
 // :active, which a quick tap is over too soon to show. It only draws: the press goes on as ever.
 export function feelPresses(root: Document): () => void {
+  // What still plays on a button that is on its way back up.
+  const rising = new WeakMap<Element, Animation>()
+
   function press(event: PointerEvent) {
     if (event.button !== 0 || !(event.target instanceof Element)) return
     const plate = event.target.closest<HTMLElement>(PLATES)
     if (!plate || plate.matches(':disabled, [aria-disabled="true"]')) return
     if (typeof plate.animate !== 'function' || prefersReducedMotion()) return
-    const share = Math.min(SHRINK, SHRINK_MOST_PX / Math.max(1, plate.offsetWidth))
-    const up = { translate: '0 0', scale: '1', filter: 'brightness(1)' }
+    rising.get(plate)?.cancel()
+    const box = plate.getBoundingClientRect()
+    const share = Math.min(SHRINK, SHRINK_MOST_PX / Math.max(1, box.width))
+    // Let go of outside the button, a mouse presses nothing, so what is under it stays under it: the
+    // button shrinks towards it, and goes down no further than it is from the top.
+    const mouse = event.pointerType === 'mouse'
+    const [x, y] = [event.clientX - box.left, event.clientY - box.top]
+    const transformOrigin = mouse ? `${x}px ${y}px` : '50% 50%'
+    const deep = mouse ? Math.max(0, Math.min(DEEP_PX, y - 1)) : DEEP_PX
+    const up = { translate: '0 0', scale: '1', filter: 'brightness(1)', transformOrigin }
     const down = {
-      translate: `0 ${DEEP_PX}px`,
+      translate: `0 ${deep}px`,
       scale: String(1 - share),
       filter: 'brightness(0.78)',
+      transformOrigin,
     }
     const sink = plate.animate([up, down], {
       duration: PRESS_DOWN_MS,
@@ -40,14 +52,15 @@ export function feelPresses(root: Document): () => void {
       fill: 'both',
     })
     const since = performance.now()
-    const release = () => {
+    const release = ({ pointerId }: PointerEvent) => {
+      if (pointerId !== event.pointerId) return
       root.removeEventListener('pointerup', release, true)
       root.removeEventListener('pointercancel', release, true)
       const left = PRESS_HOLD_MS - (performance.now() - since)
       setTimeout(
         () => {
           sink.cancel()
-          plate.animate([down, up], { duration: PRESS_UP_MS, easing: SPRING })
+          rising.set(plate, plate.animate([down, up], { duration: PRESS_UP_MS, easing: SPRING }))
         },
         Math.max(0, left),
       )
