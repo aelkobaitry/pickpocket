@@ -265,7 +265,8 @@ const listed = (code: string, by: string, seats: number, extra: Partial<RoomSumm
 // Null when the server can't be reached. The full list holds the longest names there can be.
 export function previewRooms(list: PreviewRoomList): RoomsReply | null {
   if (list === 'rooms-down') return null
-  if (list === 'rooms-empty') return { rooms: [], full: false }
+  const totals = { people: 0, games: 0, lobbies: 0 }
+  if (list === 'rooms-empty') return { rooms: [], full: false, totals }
   const rooms = [
     listed('BCDFG', 'Badger', 5),
     listed('CDFGH', 'Heron', 3),
@@ -275,14 +276,14 @@ export function previewRooms(list: PreviewRoomList): RoomsReply | null {
     listed('HJKLM', 'Magpie', 6, { playing: true }),
     listed('JKLMN', 'Owl', 6),
   ]
-  if (list === 'rooms') return { rooms, full: false }
+  if (list === 'rooms') return { rooms, full: false, totals }
   const long = Array.from({ length: 13 }, (_, i) =>
     listed(`KLMN${'BCDFGHJKLMNPQ'[i]}`, LONGEST, i < 4 ? 1 : 6, {
       name: `${LONGEST}’s room${i === 0 ? '' : ` ${i + 1}`}`,
       playing: i > 8,
     }),
   )
-  return { rooms: [...rooms.slice(0, 4), ...long, ...rooms.slice(4)], full: true }
+  return { rooms: [...rooms.slice(0, 4), ...long, ...rooms.slice(4)], full: true, totals }
 }
 
 function previewWindow(ids: string[]): PlayerView['phase'] {

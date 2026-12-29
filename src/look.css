@@ -80,7 +80,6 @@
   --stone: #0a0b13;
   --stone-light: rgb(158 92 255 / 0.1);
   --violet: #8e3bea;
-  --violet-deep: #742bc6;
   --glow: 158 92 255;
   --card-face: #1c1a2e;
   --chip: #34324b;
@@ -101,6 +100,23 @@
   --rail: 0px;
   --font-ui: 'Alegreya Sans', system-ui, sans-serif;
   --font-card: 'Almendra', Georgia, 'Times New Roman', serif;
+
+  /* Iron plates and the rivets in them. */
+  --rivet: radial-gradient(
+    circle at 40% 35%,
+    #a3a7b0 0 1px,
+    #5c606b 1.6px 2.6px,
+    rgb(0 0 0 / 0.55) 3px 3.6px,
+    transparent 4px
+  );
+  --rivets:
+    var(--rivet) 6px 50% / 8px 8px no-repeat, var(--rivet) calc(100% - 6px) 50% / 8px 8px no-repeat;
+  --iron: linear-gradient(#4a4e58, #2d3038 12%, #24262d 88%, #15161a);
+  --iron-lit: linear-gradient(#646976, #3e424c 12%, #333640 88%, #1d1f25);
+  --iron-dull: #1c1d22;
+  --iron-hollow: #08090b;
+  --violet-iron: linear-gradient(#a666f2, #7b32cc 12%, #6a27b5 88%, #451678);
+  --violet-iron-lit: linear-gradient(#b983f7, #8a43da 12%, #7834c4 88%, #531d8d);
   background: var(--stone);
 
   /* The rule book keeps a look of its own, paper and leather. */
@@ -145,24 +161,53 @@
     );
   }
 
-  /* One violet button per screen for the thing to do next. Every other is dark glass with a lit
-     edge, quieter but still plainly a button. */
+  /* Everything made of iron has its corners cut off. */
+  :where(
+    .button,
+    .room-row,
+    .room-go,
+    .room-switch,
+    .room-switch > button,
+    .note,
+    .dialog,
+    .create-choice,
+    .nickname input,
+    .code-input,
+    .room-link > input
+  ) {
+    --cut: 9px;
+    border-radius: 0;
+    clip-path: polygon(
+      var(--cut) 0,
+      calc(100% - var(--cut)) 0,
+      100% var(--cut),
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      var(--cut) 100%,
+      0 calc(100% - var(--cut)),
+      0 var(--cut)
+    );
+  }
+
+  /* Buttons are plates of iron with a rivet at each end. One violet plate per screen
+     for the thing to do next, and dark iron for every other. */
   .button {
+    padding-inline: 1.5rem;
+    font-family: var(--font-card);
+    font-size: 1.1rem;
+    line-height: 1.15;
     color: var(--on-felt);
-    background: rgb(12 10 24 / 0.72);
+    background: var(--rivets), var(--iron);
     border: 0;
-    border-radius: 12px;
-    box-shadow:
-      inset 0 0 0 1.5px rgb(205 162 255 / 0.6),
-      0 2px 6px rgb(0 0 0 / 0.4);
+  }
+
+  .button-small {
+    padding-inline: 1.15rem;
   }
 
   .button:hover:not(:disabled, [aria-disabled='true']) {
     color: #fff;
-    background: rgb(88 46 150 / 0.85);
-    box-shadow:
-      inset 0 0 0 1.5px var(--gold),
-      0 2px 6px rgb(0 0 0 / 0.4);
+    background: var(--rivets), var(--iron-lit);
   }
 
   .button:active:not(:disabled, [aria-disabled='true']) {
@@ -170,24 +215,30 @@
   }
 
   .button-primary {
-    font-family: var(--font-card);
     font-size: 1.15rem;
-    line-height: 1.15;
     color: #fff;
-    background: var(--violet);
-    box-shadow: none;
+    background: var(--rivets), var(--violet-iron);
   }
 
   .button-primary:hover:not(:disabled, [aria-disabled='true']) {
     color: #fff;
-    background: var(--violet-deep);
-    box-shadow: none;
+    background: var(--rivets), var(--violet-iron-lit);
   }
 
   .button-primary:is(:disabled, [aria-disabled='true']) {
     opacity: 1;
     color: var(--on-felt-soft);
-    background: var(--chip);
+    background: var(--rivets), var(--iron);
+  }
+
+  /* The cut corners would cut off a ring outside the plate. */
+  :is(.button, .room-row, .room-switch > button):focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: -6px;
+  }
+
+  :is(.nickname input, .code-input, .room-link > input):focus-visible {
+    outline-offset: -3px;
   }
 
   /* Join and lobby */
@@ -305,9 +356,8 @@
   .code-input,
   .room-link > input {
     color: var(--on-felt);
-    background: rgb(60 58 82 / 0.86);
+    background: var(--iron-hollow);
     border-color: transparent;
-    border-radius: 12px;
   }
 
   :is(.nickname input, .code-input)[aria-invalid='true'] {
@@ -318,7 +368,7 @@
     color: var(--bad);
   }
 
-  /* The room list: open rooms lit in violet, those you can only watch in grey. */
+  /* The room list: open rooms on lit iron, those you can only watch on dull. */
 
   /* The stones hold still behind a list of any length. */
   .rooms-screen::before,
@@ -345,18 +395,15 @@
 
   .room-row {
     color: var(--on-felt);
-    background: rgb(12 10 24 / 0.78);
-    border-radius: 12px;
-    box-shadow: inset 0 0 0 1.5px rgb(205 162 255 / 0.45);
+    background: var(--iron);
   }
 
   .room-row[data-watch] {
-    box-shadow: inset 0 0 0 1.5px rgb(185 184 203 / 0.28);
+    background: var(--iron-dull);
   }
 
   .room-row:hover:not([aria-disabled]) {
-    background: rgb(58 32 100 / 0.92);
-    box-shadow: inset 0 0 0 1.5px var(--gold);
+    background: var(--iron-lit);
   }
 
   .room-row:active:not([aria-disabled]) {
@@ -373,40 +420,37 @@
   }
 
   .room-pips > i {
-    border: 1.5px solid rgb(185 184 203 / 0.5);
-    border-radius: 2px;
+    border: 1.5px solid #777b88;
   }
 
   .room-pips > i[data-taken] {
-    background: var(--gold);
+    background: var(--on-felt);
     border-color: transparent;
     background-clip: border-box;
   }
 
   [data-watch] .room-pips > i[data-taken] {
-    background: #8987a3;
+    background: #8c909c;
   }
 
   .room-go {
-    background: rgb(142 59 234 / 0.55);
-    border-radius: 9px;
+    --cut: 6px;
+    font-family: var(--font-card);
+    background: var(--violet-iron);
   }
 
   [data-watch] > .room-go {
-    background: var(--chip);
+    background: #3b3e48;
   }
 
   .note {
     color: var(--on-felt);
-    background: #2a1a44;
-    border: 1.5px solid rgb(205 162 255 / 0.6);
-    border-radius: 12px;
+    background: #3a2360;
   }
 
   .rooms-box {
     background: rgb(10 11 19 / 0.45);
     border: 2px dashed rgb(185 184 203 / 0.6);
-    border-radius: 16px;
   }
 
   /* Dialogs, like the discard pile's */
@@ -416,28 +460,22 @@
   }
 
   .dialog {
+    --cut: 14px;
     color: var(--on-felt);
-    background: #14121f;
-    border-radius: 16px;
-    box-shadow:
-      inset 0 0 0 1.5px rgb(205 162 255 / 0.35),
-      0 12px 40px rgb(0 0 0 / 0.6);
+    background: #17181d;
   }
 
   .create-choice {
-    background: rgb(60 58 82 / 0.5);
-    border: 2px solid transparent;
-    border-radius: 12px;
+    background: #2d3038;
   }
 
   .create-choice:has(:checked) {
-    background: rgb(142 59 234 / 0.28);
-    border-color: var(--gold);
+    background: #4d2b80;
   }
 
   .create-choice:has(:focus-visible) {
-    outline: 3px solid var(--focus);
-    outline-offset: 2px;
+    outline: 3px solid #fff;
+    outline-offset: -6px;
   }
 
   .create-choice > input {
@@ -475,24 +513,22 @@
   }
 
   .room-switch {
-    background: rgb(12 10 24 / 0.78);
-    border-radius: 13px;
-    box-shadow: inset 0 0 0 1.5px rgb(205 162 255 / 0.6);
+    background: var(--iron-hollow);
   }
 
   .room-switch > button {
+    --cut: 6px;
     color: var(--on-felt-soft);
-    border-radius: 10px;
   }
 
   .room-switch > button[aria-pressed='true'] {
     color: #fff;
-    background: var(--violet);
+    background: #4a4e58;
   }
 
   .room-switch > button:hover:not([aria-pressed='true'], [aria-disabled]) {
     color: var(--on-felt);
-    background: rgb(88 46 150 / 0.6);
+    background: #24262d;
   }
 
   .lobby-table {
