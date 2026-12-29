@@ -534,27 +534,33 @@ test('with reduced motion cards taken from you fade in and out without moving', 
   expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
 })
 
-test('a game that opens deals its first cards out of the deck, and only then shows them', async () => {
-  const log: LogEntry[] = [{ at: 1, type: 'turn', seat: 'a', drew: true }]
-  const game = fakeGame(IDS, 'c', { log, discard: [], drawCount: 20 })
-  const deck = () => document.querySelector('[data-pile="draw"] .stack-count')!
-  render(<Table game={game} seating={seatingFor(game, { names: NAMES })} opening />)
-  await act(async () => {})
-  expect(document.querySelectorAll('.motion-card')).toHaveLength(21)
-  expect(fan('Owl')).toHaveTextContent('0')
-  expect(deck()).toHaveTextContent('41')
-  expect(document.querySelectorAll('.hand > .card-arriving')).toHaveLength(7)
-  // The words for a screen reader have the truth from the start.
-  expect(screen.getByRole('img', { name: 'Draw pile, 20 cards' })).toBeInTheDocument()
+// Strict mode, which development and nothing else runs in, mounts everything twice.
+test.each([false, true])(
+  'a game that opens deals its first cards out of the deck, and only then shows them (strict: %s)',
+  async (reactStrictMode) => {
+    const log: LogEntry[] = [{ at: 1, type: 'turn', seat: 'a', drew: true }]
+    const game = fakeGame(IDS, 'c', { log, discard: [], drawCount: 20 })
+    const deck = () => document.querySelector('[data-pile="draw"] .stack-count')!
+    render(<Table game={game} seating={seatingFor(game, { names: NAMES })} opening />, {
+      reactStrictMode,
+    })
+    await act(async () => {})
+    expect(document.querySelectorAll('.motion-card')).toHaveLength(21)
+    expect(fan('Owl')).toHaveTextContent('0')
+    expect(deck()).toHaveTextContent('41')
+    expect(document.querySelectorAll('.hand > .card-arriving')).toHaveLength(7)
+    // The words for a screen reader have the truth from the start.
+    expect(screen.getByRole('img', { name: 'Draw pile, 20 cards' })).toBeInTheDocument()
 
-  // The hands, then Fox's own draw.
-  await landAll()
-  await landAll()
-  expect(fan('Owl')).toHaveTextContent('7')
-  expect(fan('Fox')).toHaveTextContent('8')
-  expect(deck()).toHaveTextContent('20')
-  expect(document.querySelectorAll('.motion-card, .card-arriving')).toHaveLength(0)
-})
+    // The hands, then Fox's own draw.
+    await landAll()
+    await landAll()
+    expect(fan('Owl')).toHaveTextContent('7')
+    expect(fan('Fox')).toHaveTextContent('8')
+    expect(deck()).toHaveTextContent('20')
+    expect(document.querySelectorAll('.motion-card, .card-arriving')).toHaveLength(0)
+  },
+)
 
 test('a page opened during a game deals nothing', async () => {
   const log: LogEntry[] = [{ at: 1, type: 'turn', seat: 'a', drew: true }]

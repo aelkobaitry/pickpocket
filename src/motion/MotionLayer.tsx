@@ -267,6 +267,7 @@ export function MotionLayer({
     return () => {
       made.flush()
       queue.current = null
+      last.current = null
     }
   }, [scope])
 
@@ -307,7 +308,12 @@ export function MotionLayer({
         report.current(merged)
         // As the table first shows, its ref is not set until this commit is over.
         if (prev) queue.current?.push(playable)
-        else queueMicrotask(() => queue.current?.push(playable))
+        else {
+          const first = queue.current
+          queueMicrotask(() => {
+            if (queue.current === first) first?.push(playable)
+          })
+        }
       }
     }
     if (root) seen.current = handPlaces(root)
