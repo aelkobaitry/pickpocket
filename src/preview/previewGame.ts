@@ -1,7 +1,7 @@
 import deckFile from '../../config/deck.json' with { type: 'json' }
 import { CARD_DEFS, RARITIES } from '../game/index.js'
 import type { Card, LogEntry, PlayedView, PlayerView } from '../game/index.js'
-import type { RoomSummary, RoomsReply } from '../live/protocol.js'
+import type { ChatMessage, RoomSummary, RoomsReply } from '../live/protocol.js'
 import { forceFieldScript, forceFieldsScript, motionScript, stolenScript } from './motionScript.ts'
 
 export const PREVIEW_NAMES = ['Wren', 'Magpie', 'Fox', 'Raven', 'Otter', 'Badger', 'Heron', 'Lynx']
@@ -51,6 +51,8 @@ export interface PreviewOptions {
   counter?: boolean
   // Skips, extra turns and No Retreat on the seats, with their log lines.
   marks?: boolean
+  // A long log, for the chat to mix with what people say (previewSaid).
+  chat?: boolean
   // The Dual Wield prompt, picking the card to play with it.
   pair?: boolean
   // The prompt for a card's second player, the first already picked.
@@ -82,6 +84,7 @@ export function previewGame(
     window = false,
     counter = false,
     marks = false,
+    chat = false,
     pair = false,
     combo = false,
     target = false,
@@ -155,6 +158,7 @@ export function previewGame(
     game.log.push({ at: 9, type: 'play', ...game.phase.played })
   }
   if (marks) game.log.push(...marksLog(ids))
+  if (chat) game.log = chatLog(ids)
   if (yours) {
     game.turn = { seat: ids[0], bonusPlays: 0 }
     game.phase = { kind: 'play', deadline: PREVIEW_NOW + 42_000 }
@@ -251,6 +255,56 @@ export const PREVIEW_NOW = 1_000_000
 export const PREVIEW_ROOM = { id: 'r1', code: 'KTRWM', name: 'Fox’s room', isPublic: true }
 
 export type PreviewRoomList = 'rooms' | 'rooms-empty' | 'rooms-20' | 'rooms-down'
+
+function chatLog([me, , fox, raven, otter, badger]: string[]): LogEntry[] {
+  const play = (seat: string, kind: string, target?: string): LogEntry => ({
+    at: 1,
+    type: 'play',
+    seat,
+    card: card(`l-${seat}`, kind),
+    target,
+  })
+  return [
+    play(raven, 'giant-shield'),
+    play(otter, 'corpse-explosion', badger),
+    {
+      at: 2,
+      type: 'burned',
+      seat: badger,
+      cards: ['scavenge', 'purify', 'raise-dead'].map((kind, i) => card(`b${i}`, kind)),
+    },
+    play(fox, 'burgle', me),
+    { at: 4, type: 'alibi', seat: me, card: card('l-me', CANCEL_KIND) },
+  ]
+}
+
+// What people say while chatLog happens, and in a lobby. p0 or p1 is you.
+export function previewSaid(where: 'game' | 'lobby'): ChatMessage[] {
+  const said: [by: string, name: string, line: number, text: string, watching?: true][] =
+    where === 'lobby'
+      ? [
+          ['p2', 'Magpie', 0, 'one more game?'],
+          ['p1', 'Wren', 0, 'waiting for Fox'],
+          ['p2', 'Magpie', 0, 'ok, 5 minutes'],
+        ]
+      : [
+          ['p3', 'Raven', 1, 'nobody touch me'],
+          ['p5', 'Badger', 3, 'not my Raise Dead!!'],
+          ['p0', 'Wren', 3, 'rip'],
+          ['p2', 'Fox', 4, 'sorry, had to be you'],
+          ['p0', 'Wren', 5, 'nice try'],
+          ['p6', 'Heron', 5, 'saw that coming', true],
+        ]
+  return said.map(([by, name, line, text, watching], i) => ({
+    n: i + 1,
+    by,
+    name,
+    ...(watching ? { watching } : {}),
+    game: 1,
+    line,
+    text,
+  }))
+}
 
 const LONGEST = 'W'.repeat(16)
 const listed = (code: string, by: string, seats: number, extra: Partial<RoomSummary> = {}) => ({
@@ -635,6 +689,7 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'watch') return table(6, { watching: true })
   if (mode === 'window') return table(4, { window: true })
   if (mode === 'counter') return table(4, { counter: true })
+  if (mode === 'chat') return table(6, { chat: true })
   if (mode === 'marks') return table(6, { marks: true })
   if (mode === 'lobby') return { kind: 'lobby', me: 'Wren', isPublic: true }
   if (mode === 'lobby-private') return { kind: 'lobby', me: 'Wren', isPublic: false }
