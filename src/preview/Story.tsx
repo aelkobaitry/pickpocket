@@ -45,7 +45,7 @@ export function Story() {
     const id = setTimeout(() => setStep(step + 1), beats.list[step].ms)
     return () => clearTimeout(id)
   }, [step, beats])
-  const { names, you } = beats
+  const { names } = beats
   const game = beats.list[step].game
   const seating = seatingFor(game, { names })
   const { people, hostId, you: me } = previewOver('host')

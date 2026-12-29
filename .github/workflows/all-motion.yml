@@ -5,28 +5,24 @@ on:
 permissions:
   contents: read
 jobs:
-  look:
+  e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        what: [films]
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
-        with: { ref: t-107-chat-box, path: base }
       - uses: actions/setup-node@v5
         with: { node-version-file: .nvmrc, cache: npm }
-      - run: npm ci && ln -s ../node_modules base/node_modules
+      - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
-      - run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
-      - run: npm run build:previews && (cd base && npm run build:previews)
-      - run: node look/run.mjs ${{ matrix.what }}
-      - name: Print clips
-        if: always()
-        run: |
-          mkdir -p clips; tar cf clips.tar clips
-          echo "BEGIN clips"
-          base64 -w 4000 clips.tar
-          echo "END clips"
+      - run: npm run build && npm run build:previews
+      - run: npm run test:e2e
