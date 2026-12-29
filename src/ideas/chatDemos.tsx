@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../live/index.js'
 import type { ChatMessage } from '../live/index.js'
-import { previewGame, previewSaid } from '../preview/previewGame.ts'
+import { PREVIEW_NOW, previewGame, previewSaid } from '../preview/previewGame.ts'
 import { quietChat } from './chat.ts'
 import type { DrivenChat } from './chat.ts'
 import { Show } from './table.tsx'
@@ -10,7 +10,11 @@ import { $, $$, EASE, at, finger, isNew, make, press, tap } from './tools.ts'
 const YOU = 'p0'
 
 function Talk({ chat }: { chat: DrivenChat }) {
-  const [{ game, names }] = useState(() => previewGame(6, { chat: true }))
+  const [{ game, names }] = useState(() => {
+    const made = previewGame(6, { chat: true })
+    const phase = { kind: 'play' as const, deadline: PREVIEW_NOW + 41_000 }
+    return { ...made, game: { ...made.game, phase } }
+  })
   return <Show game={game} names={names} chat={chat} />
 }
 

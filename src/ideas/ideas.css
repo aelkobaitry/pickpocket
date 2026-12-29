@@ -155,3 +155,8 @@
   stroke-width: 3;
   stroke-linecap: square;
 }
+
+/* The examples are pressed by script, which a browser takes for a keyboard. A finger shows no ring. */
+:root:root *:focus-visible {
+  outline: none !important;
+}

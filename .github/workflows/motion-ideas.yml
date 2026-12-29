@@ -30,3 +30,27 @@ jobs:
           echo "BEGIN clips"
           base64 -w 4000 clips.tar
           echo "END clips"
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run build:previews
+      - run: node ideas/check.mjs ${{ matrix.engine }}
+      - name: Print clips
+        if: always()
+        run: |
+          tar cf clips.tar clips
+          echo "BEGIN clips"
+          base64 -w 4000 clips.tar
+          echo "END clips"

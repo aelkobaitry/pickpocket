@@ -131,7 +131,7 @@ export function PlayDemo() {
   const [truth, setTruth] = useState(first.game)
   const [sending, setSending] = useState(false)
   useEffect(() => {
-    const it = () => $('.player-hand [data-kind="city-tax"]')
+    const it = () => $('.hand > [data-kind="city-tax"]')
     tap(500, it)
     tap(1300, it)
   }, [])

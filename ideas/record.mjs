@@ -79,7 +79,7 @@ for (const { id, v, len, clip } of jobs) {
     await step(page, next - t)
     t = next
     if (t <= PRE) continue
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 94, clip: { x, y, width, height, scale: 1 }, optimizeForSpeed: true })
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 94, clip: { x, y, width, height, scale: 2 }, optimizeForSpeed: true })
     if (!ff.stdin.write(Buffer.from(data, 'base64'))) await new Promise((r) => ff.stdin.once('drain', r))
   }
   ff.stdin.end()
