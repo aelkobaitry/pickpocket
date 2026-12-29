@@ -31,7 +31,8 @@ function guard(page: Page, unexpected: string[]): void {
 }
 
 // Tests run without Realtime, so a browser hears of the others only when it next asks the server. How
-// often it really asks is in the unit tests; here it asks many times a second. The previews ask nobody.
+// often it really asks is in src/live/asks.test.ts; here it asks many times a second, whatever timer has
+// one of these lengths. The previews ask nobody.
 const ASKS = [HEARTBEAT_MS, CHAT_POLL_MS, POLL_ROOMS_MS, WINDOW_POLL_MS]
 async function askOften(context: BrowserContext): Promise<void> {
   await context.addInitScript((asks) => {
@@ -71,6 +72,8 @@ export const test = base.extend<Fixtures, { server: string }>({
     async ({}, run) => {
       const { url, server } = await startServer()
       await run(url)
+      // One that crashed is gone already.
+      if (server.exitCode !== null || server.signalCode !== null) return
       const gone = once(server, 'exit')
       server.kill('SIGTERM')
       await gone

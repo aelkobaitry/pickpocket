@@ -14,7 +14,6 @@ test('a Burgle picks two face-down places and gets exactly those cards', async (
   request,
 }, testInfo) => {
   test.setTimeout(180_000)
-  const touch = !!testInfo.project.use.hasTouch
   const names = ['Host', 'Second', 'Third'].map((name) =>
     `${name} ${testInfo.project.name}`.slice(0, 16),
   )
@@ -41,13 +40,7 @@ test('a Burgle picks two face-down places and gets exactly those cards', async (
   const burgle = mover.locator('.player-hand button.card[data-kind="burgle"]').first()
   await expect(burgle).toBeVisible(SOON)
   await expect(hand(target)).toHaveCount(7)
-  if (touch) {
-    await burgle.tap()
-    await expect(burgle).toHaveAttribute('aria-pressed', 'true')
-    await burgle.tap()
-  } else {
-    await burgle.click()
-  }
+  await burgle.click()
   await mover.getByRole('button', { name: `${targetName}, ` }).click()
   await runOut(request, 'window')
 

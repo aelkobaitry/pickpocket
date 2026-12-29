@@ -2,8 +2,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { enter, rigGame, runOut, test } from './support.ts'
 
-// Three players, one of whom picks another from the table itself and takes two of their cards; then
-// two players, where there is nobody to pick between.
+// Three players, one of whom picks another from the table itself and takes two of their cards.
 const SOON = { timeout: 15_000 }
 // A click otherwise waits for the whole test's timeout, and then the report can't say which one.
 const CLICK = { timeout: 15_000 }
@@ -14,7 +13,6 @@ test('a card asks who it hits, and the players themselves are the answer', async
   request,
 }, testInfo) => {
   test.setTimeout(120_000)
-  const touch = !!testInfo.project.use.hasTouch
   const names = ['Host', 'Second', 'Third'].map((name) =>
     `${name} ${testInfo.project.name}`.slice(0, 16),
   )
@@ -50,13 +48,7 @@ test('a card asks who it hits, and the players themselves are the answer', async
   await expect(dealt.and(mover.locator('[data-effect="shield"]'))).toHaveCount(7, SOON)
   const burgle = dealt.and(mover.locator('[data-kind="burgle"]'))
   await expect(burgle).toHaveCount(1)
-  if (touch) {
-    await burgle.tap(CLICK)
-    await expect(mover.locator('.hand-detail')).toBeVisible()
-    await burgle.tap(CLICK)
-  } else {
-    await burgle.click(CLICK)
-  }
+  await burgle.click(CLICK)
 
   await expect(mover.locator('.status-title')).toHaveText('Burgle who?')
   // The pointer still rests on the card, whose large copy would cover the question.
@@ -65,8 +57,7 @@ test('a card asks who it hits, and the players themselves are the answer', async
   await mover.getByRole('button', { name: 'Cancel' }).click(CLICK)
   await expect(mover.locator('.seat-target')).toHaveCount(0)
 
-  if (touch) await burgle.tap(CLICK)
-  await (touch ? burgle.tap(CLICK) : burgle.click(CLICK))
+  await burgle.click(CLICK)
   await mover.getByRole('button', { name: new RegExp(`^${victimName}, `) }).click(CLICK)
   await expect(mover.locator('.window-panel')).toBeVisible(SOON)
   await expect(victim.locator('.window-panel')).toContainText(`${moverName} played Burgle`, SOON)

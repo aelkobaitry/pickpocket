@@ -10,14 +10,8 @@ const WINDOW_MS = 20_000
 // A click otherwise waits for the whole test's timeout, and then the report can't say which one.
 const CLICK = { timeout: 15_000 }
 
-async function press(card: Locator, touch: boolean): Promise<void> {
-  if (touch) {
-    await card.tap(CLICK)
-    await expect(card).toHaveAttribute('aria-pressed', 'true')
-    await card.tap(CLICK)
-  } else {
-    await card.click(CLICK)
-  }
+async function press(card: Locator): Promise<void> {
+  await card.click(CLICK)
 }
 
 test('a Dual Wield play is turned back by a Counterattack', async ({
@@ -26,7 +20,6 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
   request,
 }, testInfo) => {
   test.setTimeout(180_000)
-  const touch = !!testInfo.project.use.hasTouch
   const names = ['Host', 'Second', 'Third'].map((name) =>
     `${name} ${testInfo.project.name}`.slice(0, 16),
   )
@@ -69,17 +62,17 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
     SOON,
   )
 
-  await press(wield, touch)
+  await press(wield)
   const pairing = mover.getByRole('group', {
     name: /: pick a card from your hand to play with it\.$/,
   })
   await expect(pairing).toBeVisible()
-  if (!touch) await pairing.hover(CLICK)
+  await pairing.hover(CLICK)
   await expect(mover.locator('.hand-detail')).toHaveCount(0)
-  await press(mover.locator('.player-hand button.card[data-kind="burgle"]'), touch)
+  await press(mover.locator('.player-hand button.card[data-kind="burgle"]'))
   const picker = mover.getByRole('group', { name: / with .*: pick a player\.$/ })
   await expect(picker).toBeVisible()
-  if (!touch) await picker.hover(CLICK)
+  await picker.hover(CLICK)
   await mover.getByRole('button', { name: `${targetName}, ` }).click(CLICK)
 
   for (const player of players) {

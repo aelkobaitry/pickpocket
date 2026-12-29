@@ -2,7 +2,6 @@ import { expect } from '@playwright/test'
 import { enter, rigGame, runOut, test } from './support.ts'
 
 // Three browsers start a game on the local server and whoever has the turn plays a card.
-// Without Realtime, other browsers hear of a change on the 5 s heartbeat.
 const SOON = { timeout: 30_000 }
 
 test('the player whose turn it is plays a card, and everyone sees it', async ({
@@ -44,20 +43,14 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
   const hand = mover.getByRole('group', { name: 'Your hand' })
   const card = hand.locator('button.card[data-kind="burgle"]').first()
   await expect(card).toBeVisible(SOON)
-  if (testInfo.project.use.hasTouch) {
-    await card.tap()
-    await expect(card).toHaveAttribute('aria-pressed', 'true')
-    await card.tap()
-  } else {
-    await card.click()
-  }
+  await card.tap()
+  await expect(card).toHaveAttribute('aria-pressed', 'true')
+  await card.tap()
 
   const picker = mover.getByRole('group', { name: /: pick a player\.$/ })
   await expect(picker).toBeVisible()
   const choices = mover.locator('.seat-target')
   await expect(choices).toHaveCount(2)
-  // Once the pointer leaves the hand, no enlarged card covers the picker.
-  if (!testInfo.project.use.hasTouch) await picker.hover()
   await expect(mover.locator('.hand-detail')).toHaveCount(0)
   await choices.first().click()
   await expect(picker).toHaveCount(0)

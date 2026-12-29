@@ -52,13 +52,9 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
     )
   }
 
-  if (testInfo.project.use.hasTouch) {
-    await burgle.tap()
-    await expect(burgle).toHaveAttribute('aria-pressed', 'true')
-    await burgle.tap()
-  } else {
-    await burgle.click()
-  }
+  await burgle.tap()
+  await expect(burgle).toHaveAttribute('aria-pressed', 'true')
+  await burgle.tap()
   await mover.getByRole('button', { name: `${targetName}, ` }).click()
 
   for (const player of players) {

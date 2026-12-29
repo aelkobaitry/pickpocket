@@ -136,7 +136,7 @@ function fingerprint(game: GameState): string {
   return `game ${hash}, ${(game.logStart ?? 0) + moves.length} log entries`
 }
 
-// Test-only: closes every room so each spec file starts from the same state. It never exists in api/.
+// Test-only: closes every room so each test starts from the same state. It never exists in api/.
 async function resetRooms(response: ServerResponse): Promise<void> {
   database.resetChance()
   await database.sql.begin(async (sql) => {
