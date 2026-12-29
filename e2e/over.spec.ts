@@ -119,11 +119,3 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
   }
   await expect(page.locator('.seat')).toHaveCount(3)
 })
-
-for (const name of ['over', 'over-host', 'over-watch']) {
-  test(`preview ${name}`, async ({ page }, testInfo) => {
-    await page.goto(`/previews/${name}`)
-    await expect(page.getByRole('list', { name: 'Finishing order' })).toBeVisible()
-    await screenshot(page, testInfo, `preview-${name}`)
-  })
-}

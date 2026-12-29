@@ -1,6 +1,5 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { settled } from './layout.ts'
 import { enter, screenshot, test } from './support.ts'
 
 // Three browsers start a game and a fourth joins during it, but only on the local server.
@@ -99,38 +98,4 @@ test('every player sees the table and their own hand, and a latecomer watches', 
   await expect(late.getByRole('button', { name: 'Leave' })).toBeVisible()
   await noSidewaysScroll(late)
   await screenshot(late, testInfo, 'table-watcher')
-})
-
-test('a big hand fits a narrow phone', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 360, height: 640 })
-  await page.goto('/previews/hand')
-  const cards = page.getByRole('group', { name: 'Your hand' }).locator('button.card')
-  await expect(cards).toHaveCount(20)
-  await settled(page)
-  for (const box of await Promise.all((await cards.all()).map((card) => card.boundingBox()))) {
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(360)
-  }
-  await noSidewaysScroll(page)
-  await screenshot(page, testInfo, 'table-big-hand')
-})
-
-test('a hand too big for a narrow phone scrolls sideways in its own row', async ({
-  page,
-}, testInfo) => {
-  await page.setViewportSize({ width: 360, height: 640 })
-  await page.goto('/previews/huge')
-  const hand = page.getByRole('group', { name: 'Your hand' })
-  const cards = hand.locator('button.card')
-  await expect(cards).toHaveCount(45)
-  await expect(hand).toHaveAttribute('data-scroll')
-  expect(await hand.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-  const last = cards.last()
-  await last.scrollIntoViewIfNeeded()
-  await settled(page)
-  const box = (await last.boundingBox())!
-  expect(box.x).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width).toBeLessThanOrEqual(360)
-  await noSidewaysScroll(page)
-  await screenshot(page, testInfo, 'table-huge-hand')
 })

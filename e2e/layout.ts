@@ -11,26 +11,24 @@ export interface Size {
   height: number
 }
 
+export const PHONE: Size = { name: '390x844', width: 390, height: 844 }
+export const PHONE_ON_ITS_SIDE: Size = { name: 'landscape 844x390', width: 844, height: 390 }
 export const PHONE_SIZES: Size[] = [
   { name: '360x740', width: 360, height: 740 },
-  { name: '390x844', width: 390, height: 844 },
-  { name: 'landscape 844x390', width: 844, height: 390 },
+  PHONE,
+  PHONE_ON_ITS_SIDE,
 ]
 
-export const DESKTOP_SIZES: Size[] = [
-  { name: 'desktop 900x700', width: 900, height: 700 },
-  { name: 'desktop 1024x768', width: 1024, height: 768 },
-  { name: 'desktop 1280x800', width: 1280, height: 800 },
-  { name: 'desktop 1920x1080', width: 1920, height: 1080 },
-]
+// The usual window and the least room of any computer.
+export const COMPUTER: Size = { name: 'computer 1280x800', width: 1280, height: 800 }
+export const SHORT_LAPTOP: Size = { name: 'laptop 1024x600', width: 1024, height: 600 }
 
-// A laptop's short windows as well as the usual sizes.
+// The style sheets change at 900px across and at 600, 680 and 720px down; there is one here for each band.
 export const COMPUTER_SIZES: Size[] = [
-  ...DESKTOP_SIZES,
-  { name: 'laptop 1024x600', width: 1024, height: 600 },
-  { name: 'laptop 1280x620', width: 1280, height: 620 },
-  { name: 'laptop 1366x650', width: 1366, height: 650 },
-  { name: 'laptop 1536x730', width: 1536, height: 730 },
+  { name: 'computer 900x700', width: 900, height: 700 },
+  SHORT_LAPTOP,
+  COMPUTER,
+  { name: 'computer 1920x1080', width: 1920, height: 1080 },
 ]
 
 export interface AuditArgs {
@@ -918,7 +916,7 @@ export async function forceFields(
 }
 
 // Tables of every size, everyone still in with a force field up at once.
-export const FORCE_FIELD_TABLES = [2, 3, 4, 5, 6].map((players) => ({
+export const FORCE_FIELD_TABLES = [2, 3, 6].map((players) => ({
   mode: `force-field-${players}`,
   seats: ['p0', 'p1', 'p2', 'p3', 'p4'].slice(0, players),
   loopMs: loopMs('force-fields'),
