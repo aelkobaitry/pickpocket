@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { CARD_DEFS } from '../game/index.js'
 import type { PlayerView } from '../game/index.js'
 import './preview.css'
+import { ChatFeed } from '../chat/ChatFeed.tsx'
 import { ChoicePanel } from '../play/ChoicePanel.tsx'
-import { ChatFeed } from '../play/ChatFeed.tsx'
 import { GameOverPanel } from '../play/GameOverPanel.tsx'
 import { WindowPanel } from '../play/WindowPanel.tsx'
 import { PlayStatus } from '../play/PlayStatus.tsx'
+import type { LogLine } from '../play/playText.ts'
 import type { PlayControls } from '../play/usePlay.ts'
 import { TurnStatus } from '../play/TurnStatus.tsx'
 import {
@@ -24,7 +25,14 @@ import { InviteScreen } from '../join/InviteScreen.tsx'
 import { MoveQuestion } from '../join/MoveQuestion.tsx'
 import { RoomsScreen } from '../join/RoomsScreen.tsx'
 import { createApi, createTokenStore } from '../live/index.js'
-import type { RoomSummary, RoomView, RoomsReply } from '../live/index.js'
+import type {
+  ChatMessage,
+  ChatState,
+  LiveChat,
+  RoomSummary,
+  RoomView,
+  RoomsReply,
+} from '../live/index.js'
 import { RoomContext } from '../room/context.ts'
 import type { RoomHandle } from '../room/context.ts'
 import { Card, CardStack, Pile, Table, seatingFor, turnText } from '../table/index.ts'
@@ -39,6 +47,7 @@ import {
   previewMotion,
   previewOver,
   previewRooms,
+  previewSaid,
   previewSetup,
 } from './previewGame.ts'
 import type { MotionScript, PreviewOver, PreviewRoomList } from './previewGame.ts'
@@ -122,7 +131,53 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
           )}
         </div>
       }
-      chat={<ChatFeed newest={logLines(game, names)} />}
+      chat={<PreviewChat newest={logLines(game, names)} talking={props.chat} />}
+    />
+  )
+}
+
+// The chat of a room that never talks to the server: `first` is said when it starts, and what you write
+// goes nowhere.
+function previewChat(first: ChatMessage[], you: string): LiveChat {
+  let state: ChatState = { messages: [], before: 0 }
+  const listeners = new Set<() => void>()
+  function show(messages: readonly ChatMessage[]) {
+    state = { messages, before: 0 }
+    for (const listener of listeners) listener()
+  }
+  return {
+    start: () => show(first),
+    stop() {},
+    getState: () => state,
+    listen(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    async say(text) {
+      const n = (state.messages.at(-1)?.n ?? 0) + 1
+      show([...state.messages, { n, by: you, name: 'Wren', game: 1, line: Infinity, text }])
+    },
+    draft: () => '',
+    setDraft() {},
+  }
+}
+
+// The log, and with `talking` what people say, which all arrives just after the screen and so shows
+// for its few seconds.
+function PreviewChat({ newest, talking }: { newest: readonly LogLine[]; talking?: boolean }) {
+  const [chat] = useState(() => previewChat(talking ? previewSaid('game') : [], 'p0'))
+  const said = useSyncExternalStore(chat.listen, chat.getState)
+  const here = !talking || said.messages.length > 0
+  useEffect(() => chat.start(), [chat])
+  return (
+    <ChatFeed
+      newest={here ? newest : []}
+      said={said}
+      game={1}
+      you="p0"
+      draft=""
+      onDraft={() => {}}
+      onSay={(text) => chat.say(text)}
     />
   )
 }
@@ -148,7 +203,7 @@ function MotionPreview({ script, players }: { script: MotionScript; players?: nu
           <PreviewTurn game={game} names={names} seating={seating} />
         </div>
       }
-      chat={<ChatFeed key={step - beat} newest={logLines(game, names)} />}
+      chat={<PreviewChat key={step - beat} newest={logLines(game, names)} />}
     />
   )
 }
@@ -186,7 +241,7 @@ function OverPreview({ variant }: { variant: PreviewOver }) {
           />
         </div>
       }
-      chat={<ChatFeed newest={logLines(game, names)} />}
+      chat={<PreviewChat newest={logLines(game, names)} />}
     />
   )
 }
@@ -321,6 +376,7 @@ function previewRoom(
     serverNow: () => PREVIEW_NOW,
     retry() {},
     api: createApi({ token: () => null, fetchImpl }),
+    chat: previewChat(previewSaid('lobby'), 'p1'),
     tokens: createTokenStore(null, null),
   }
 }
@@ -408,6 +464,7 @@ function LobbyPreview({ me, isPublic }: { me: string; isPublic: boolean }) {
     const view = handle.view!
     return { ...handle, view: { ...view, room: { ...view.room, isPublic } } }
   })
+  useEffect(() => room.chat.start(), [room])
   return (
     <RoomContext.Provider value={room}>
       <PreviewHeader />
@@ -486,6 +543,7 @@ const LINKS = [
   ['motion', 'Motion'],
   ['stolen', 'Stolen cards'],
   ['force-field', 'Force field'],
+  ['chat', 'Chat'],
   ['cards', 'Cards'],
   ['how-to-play', 'How to play'],
   ['rooms', 'Rooms'],

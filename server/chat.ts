@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { Row, Sql } from 'postgres'
 import type { ChatMessage, ChatReply } from '../src/live/protocol.js'
-import { CHAT_MAX } from '../src/live/protocol.js'
+import { CHAT_KEEP, CHAT_MAX } from '../src/live/protocol.js'
 import { broadcastChat } from './broadcast.js'
 import { clock, readPeople } from './cycle.js'
 import type { Auth } from './cycle.js'
 import { ApiError } from './errors.js'
 
-export const CHAT_KEEP = 100
 export const CHAT_PER_SECOND = 2
 export const CHAT_PER_TEN_SECONDS = 10
 

@@ -173,7 +173,11 @@
     .create-choice,
     .nickname input,
     .code-input,
-    .room-link > input
+    .room-link > input,
+    .chat-said,
+    .chat-button,
+    .chat-write > input,
+    .chat-write > button
   ) {
     --cut: 9px;
     border-radius: 0;
@@ -238,12 +242,12 @@
   }
 
   /* The cut corners would cut off a ring outside the plate. */
-  :is(.button, .room-row, .room-switch > button):focus-visible {
+  :is(.button, .room-row, .room-switch > button, .chat-button, .chat-write > button):focus-visible {
     outline: 3px solid #fff;
     outline-offset: -6px;
   }
 
-  :is(.nickname input, .code-input, .room-link > input):focus-visible {
+  :is(.nickname input, .code-input, .room-link > input, .chat-write > input):focus-visible {
     outline-offset: -3px;
   }
 
@@ -663,9 +667,32 @@
     border-radius: 50%;
   }
 
+  /* The chat's button has the other end of the foot. */
   .lobby-foot {
     display: flex;
-    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .lobby-foot .button {
+    padding-inline: 17px;
+  }
+
+  .lobby {
+    --chat-w: 8.75rem;
+  }
+
+  .lobby .chat-button {
+    padding-inline: 18px;
+  }
+
+  @media (min-width: 768px) {
+    .lobby {
+      --chat-w: 15rem;
+    }
+
+    .lobby .chat {
+      --chat-edge: 14px;
+    }
   }
 
   /* Cards */
@@ -1138,31 +1165,90 @@
     border-top-color: rgb(255 255 255 / 0.16);
   }
 
-  .chat-lines > li {
-    color: var(--on-felt);
-    background: rgb(12 10 24 / 0.78);
+  /* The chat: what others say on iron, what you say on wine, and the game's own lines on nothing
+     but the dark. The open one is an iron box, with no edge drawn round it. */
+  .chat-line {
+    color: #d0d2d9;
+    background: rgb(12 12 17 / 0.8);
   }
 
-  .chat-box {
+  .chat-said {
+    color: #fff;
+    background: #40444f;
+  }
+
+  .chat-said[data-mine] {
+    background: #6b2443;
+  }
+
+  .chat [data-who='other'] {
+    color: #ffa6c6;
+  }
+
+  .chat [data-who='you'] {
+    color: var(--gold);
+  }
+
+  .chat-watching {
     color: var(--on-felt-soft);
-    border-color: rgb(205 162 255 / 0.35);
-    background: rgb(12 10 24 / 0.78);
   }
 
-  .chat-box:hover,
-  .chat[data-open] .chat-box {
-    border-color: rgb(205 162 255 / 0.7);
+  .chat-card {
+    color: #7fd697;
   }
 
-  .chat[data-open] .chat-scroll {
-    padding: 8px;
-    border: 1px solid rgb(205 162 255 / 0.35);
-    border-radius: 12px;
-    background: rgb(16 14 30 / 0.95);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.55);
+  .chat-card[data-rarity='rare'] {
+    color: #8bbcff;
   }
 
-  .chat[data-open] .chat-lines > li {
+  .chat-card[data-rarity='legendary'] {
+    color: #ffd070;
+  }
+
+  .chat-button,
+  .chat-write > button {
+    font-family: var(--font-card);
+    font-size: 1.12rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--on-felt);
+    background: var(--rivets), var(--iron);
+  }
+
+  .chat-button:hover {
+    color: #fff;
+    background: var(--rivets), var(--iron-lit);
+  }
+
+  .chat-write > button {
+    color: #fff;
+    background: var(--rivets), var(--violet-iron);
+  }
+
+  .chat-write > button:hover {
+    background: var(--rivets), var(--violet-iron-lit);
+  }
+
+  .chat-write > input {
+    color: #fff;
+    background: var(--iron-hollow);
+  }
+
+  .chat-write > input::placeholder {
+    color: #a4a7b1;
+    opacity: 1;
+  }
+
+  .chat .form-error {
+    color: var(--bad);
+  }
+
+  .chat[data-open] {
+    background: #17181d;
+    filter: drop-shadow(0 10px 20px rgb(0 0 0 / 0.8));
+  }
+
+  .chat[data-open] .chat-line {
     background: none;
   }
 

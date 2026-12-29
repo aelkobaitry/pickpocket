@@ -9,7 +9,7 @@ interface RoomProviderProps {
 }
 
 export function RoomProvider({ connect = connectBrowser, children }: RoomProviderProps) {
-  const [{ api, room, tokens }] = useState(connect)
+  const [{ api, room, chat, tokens }] = useState(connect)
   const state = useSyncExternalStore(room.listen, room.getState)
 
   const token = useSyncExternalStore(tokens.listen, tokens.get)
@@ -19,8 +19,12 @@ export function RoomProvider({ connect = connectBrowser, children }: RoomProvide
   useEffect(() => {
     if (!token) return
     room.start()
-    return () => room.stop()
-  }, [room, token])
+    chat.start()
+    return () => {
+      room.stop()
+      chat.stop()
+    }
+  }, [room, chat, token])
 
   const nickname = state.view?.you.nickname
   useEffect(() => {
@@ -36,9 +40,10 @@ export function RoomProvider({ connect = connectBrowser, children }: RoomProvide
       serverNow: room.serverNow,
       retry: room.refresh,
       api,
+      chat,
       tokens,
     }),
-    [state, room, api, tokens],
+    [state, room, api, chat, tokens],
   )
 
   return <RoomContext value={handle}>{children}</RoomContext>

@@ -84,8 +84,9 @@ export function roomTopic(roomId: string): string {
   return `room:${roomId}`
 }
 
-// How long a chat message can be.
+// How long a chat message can be, and how many of a room's last ones are kept.
 export const CHAT_MAX = 200
+export const CHAT_KEEP = 100
 
 export interface ChatMessage {
   // Counted from 1 in each room.

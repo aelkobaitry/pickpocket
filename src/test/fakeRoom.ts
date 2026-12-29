@@ -2,6 +2,8 @@ import { vi } from 'vitest'
 import { createApi } from '../live/index.js'
 import type {
   ChannelStatus,
+  ChatState,
+  LiveChat,
   LiveRoom,
   LiveState,
   Removal,
@@ -147,8 +149,30 @@ export function fakeRoom() {
   return room
 }
 
+export function fakeChat() {
+  let state: ChatState = { messages: [], before: 0 }
+  const listeners = new Set<() => void>()
+  return {
+    start: vi.fn(),
+    stop: vi.fn(),
+    getState: () => state,
+    listen(listener: () => void) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    say: vi.fn(async () => {}),
+    draft: vi.fn(() => ''),
+    setDraft: vi.fn(),
+    push(messages: ChatState['messages'], before = state.before) {
+      state = { messages, before }
+      for (const listener of listeners) listener()
+    },
+  } satisfies LiveChat & Record<string, unknown>
+}
+
 export function fakeDeps(token: string | null = null) {
   const room = fakeRoom()
+  const chat = fakeChat()
   const tokens = fakeTokens(token)
   const fetchImpl = vi.fn<typeof fetch>(async () => new Response('{}', { status: 500 }))
   const api = createApi({
@@ -159,8 +183,8 @@ export function fakeDeps(token: string | null = null) {
     removed: () => tokens.removals().map((r) => r.token),
     fetchImpl,
   })
-  const deps: RoomDeps = { api, room, tokens }
-  return { deps, room, tokens, fetchImpl, connect: () => deps }
+  const deps: RoomDeps = { api, room, chat, tokens }
+  return { deps, room, chat, tokens, fetchImpl, connect: () => deps }
 }
 
 // A choice's strike when no Counterattack turned the card.
