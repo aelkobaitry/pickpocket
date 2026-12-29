@@ -244,7 +244,8 @@ function auditPage({
 const clockHeld = new WeakSet<Page>()
 
 // Resolves once fonts are in and nothing on the page is still on its way somewhere, so what is
-// measured next is where it rests. Endless glows and the countdown bars don't count.
+// measured next is where it rests. Whatever moves is put at its end, since frameByFrame is what looks
+// at the way there. Endless glows and the countdown bars don't count.
 export async function settled(page: Page): Promise<void> {
   if (clockHeld.has(page)) throw new Error('This page moves only through frameByFrame')
   await page.evaluate(async () => {
@@ -261,7 +262,7 @@ export async function settled(page: Page): Promise<void> {
       await document.fonts.ready
       const running = moving()
       if (running.length === 0) continue
-      await Promise.allSettled(running.map((a) => a.finished))
+      for (const animation of running) animation.finish()
       calm = -1
     }
   })
