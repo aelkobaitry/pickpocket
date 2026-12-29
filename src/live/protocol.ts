@@ -84,6 +84,34 @@ export function roomTopic(roomId: string): string {
   return `room:${roomId}`
 }
 
+// How long a chat message can be.
+export const CHAT_MAX = 200
+
+export interface ChatMessage {
+  // Counted from 1 in each room.
+  n: number
+  // Who said it, as in PersonView; they may have left since.
+  by: string
+  name: string
+  // Said by someone without a seat.
+  watching?: true
+  // Where it stands among the game's log: the room's game number, and how many entries that game had.
+  game: number
+  line: number
+  text: string
+}
+
+export interface ChatReply {
+  // This person's own live channel for the chat. Whoever knows its name can listen and send on it, so
+  // it goes to nobody else.
+  topic: string
+  messages: ChatMessage[]
+}
+
+export interface SayReply {
+  message: ChatMessage
+}
+
 export interface VersionReply {
   version: number
 }

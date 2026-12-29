@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { broadcastConfig, broadcastVersion, postVersion } from './broadcast.js'
+import { broadcastChat, broadcastConfig, broadcastVersion, post } from './broadcast.js'
 
 const config = { url: 'https://example.supabase.co', key: 'sb_secret_test' }
 
@@ -38,10 +38,12 @@ describe('broadcastConfig', () => {
   })
 })
 
-describe('postVersion', () => {
+describe('post', () => {
+  const message = { topic: 'room:r1', event: 'version', payload: { version: 1 } }
+
   test("posts only the version, to the room's own channel", async () => {
     const fetchImpl = fakeFetch(new Response(null, { status: 202 }))
-    await postVersion('r1', 42, config, fetchImpl)
+    await broadcastVersion('r1', 42, config, fetchImpl)
     expect(fetchImpl).toHaveBeenCalledOnce()
     const [url, init] = fetchImpl.mock.calls[0]
     expect(url).toBe('https://example.supabase.co/realtime/v1/api/broadcast')
@@ -53,9 +55,22 @@ describe('postVersion', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal)
   })
 
+  test('posts a chat message to each reader’s own channel, in one request', async () => {
+    const fetchImpl = fakeFetch(new Response(null, { status: 202 }))
+    const said = { n: 3, by: 'p1', name: 'Fox', game: 1, line: 7, text: 'hi' }
+    await broadcastChat(['chat:a', 'chat:b'], said, config, fetchImpl)
+    expect(fetchImpl).toHaveBeenCalledOnce()
+    expect(JSON.parse(fetchImpl.mock.calls[0][1]?.body as string)).toEqual({
+      messages: [
+        { topic: 'chat:a', event: 'chat', payload: said, private: false },
+        { topic: 'chat:b', event: 'chat', payload: said, private: false },
+      ],
+    })
+  })
+
   test('throws on an error status', async () => {
     await expect(
-      postVersion('r1', 1, config, fakeFetch(new Response('no', { status: 401 }))),
+      post([message], config, fakeFetch(new Response('no', { status: 401 }))),
     ).rejects.toThrow('broadcast answered 401')
   })
 
@@ -66,7 +81,7 @@ describe('postVersion', () => {
           init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
         }),
     )
-    await expect(postVersion('r1', 1, config, hanging, 20)).rejects.toThrow()
+    await expect(post([message], config, hanging, 20)).rejects.toThrow()
   })
 })
 

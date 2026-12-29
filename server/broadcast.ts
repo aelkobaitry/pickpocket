@@ -1,6 +1,8 @@
 import { roomTopic } from '../src/live/protocol.js'
+import type { ChatMessage } from '../src/live/protocol.js'
 
 export const BROADCAST_EVENT = 'version'
+export const CHAT_EVENT = 'chat'
 export const BROADCAST_TIMEOUT_MS = 1500
 
 export interface BroadcastConfig {
@@ -17,9 +19,14 @@ export function broadcastConfig(env: Env = process.env): BroadcastConfig | null 
   return url && key ? { url: url.replace(/\/+$/, ''), key } : null
 }
 
-export async function postVersion(
-  roomId: string,
-  version: number,
+interface Broadcast {
+  topic: string
+  event: string
+  payload: object
+}
+
+export async function post(
+  messages: Broadcast[],
   config: BroadcastConfig,
   fetchImpl: typeof fetch = fetch,
   timeoutMs = BROADCAST_TIMEOUT_MS,
@@ -28,11 +35,7 @@ export async function postVersion(
     method: 'POST',
     // Secret keys aren't JWTs: Supabase takes them on apikey, never as a Bearer token.
     headers: { apikey: config.key, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      messages: [
-        { topic: roomTopic(roomId), event: BROADCAST_EVENT, payload: { version }, private: false },
-      ],
-    }),
+    body: JSON.stringify({ messages: messages.map((m) => ({ ...m, private: false })) }),
     signal: AbortSignal.timeout(timeoutMs),
   })
   if (!response.ok) throw new Error(`broadcast answered ${response.status}`)
@@ -40,10 +43,34 @@ export async function postVersion(
 
 let warnedUnset = false
 
-// Never throws: browsers fall back to polling, so a lost broadcast only slows them down.
-export async function broadcastVersion(
+// Browsers fall back to polling, so a lost broadcast only slows them down.
+export function broadcastVersion(
   roomId: string,
   version: number,
+  config?: BroadcastConfig | null,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  const message = { topic: roomTopic(roomId), event: BROADCAST_EVENT, payload: { version } }
+  return send([message], config, fetchImpl)
+}
+
+// The next message tells a browser that it missed one.
+export function broadcastChat(
+  topics: readonly string[],
+  message: ChatMessage,
+  config?: BroadcastConfig | null,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  return send(
+    topics.map((topic) => ({ topic, event: CHAT_EVENT, payload: message })),
+    config,
+    fetchImpl,
+  )
+}
+
+// Never throws.
+async function send(
+  messages: Broadcast[],
   config: BroadcastConfig | null = broadcastConfig(),
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
@@ -56,7 +83,7 @@ export async function broadcastVersion(
     return
   }
   try {
-    await postVersion(roomId, version, config, fetchImpl)
+    await post(messages, config, fetchImpl)
   } catch (error) {
     console.error('broadcast failed', describe(error))
   }
