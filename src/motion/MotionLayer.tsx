@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, RefObject } from 'react'
 import type { Card as CardData, PlayerView } from '../game/index.js'
 import { Card } from '../table/Card.tsx'
+import { cardLook } from '../table/cardLook.ts'
 import { MotionQueue } from './queue.ts'
 import { ForceField } from './ForceField.tsx'
 import { fieldOver } from './field.ts'
@@ -50,6 +51,8 @@ interface MotionLayerProps {
   scope: RefObject<HTMLElement | null>
   // What the table should hold back until the cards on their way land.
   onHeld: (held: Held) => void
+  // Whether steps are still to play, so the result of a game can wait for its last cards.
+  onMoving?: (moving: boolean) => void
 }
 
 interface Sprite {
@@ -65,6 +68,8 @@ interface Sprite {
   flight: Flight
   // When a card shown to be read starts to leave.
   leavesAt?: number
+  // A legendary card catches the light as it reaches the middle: when, and at what speed.
+  gleam?: { at: number; speed: number }
 }
 
 interface Scene {
@@ -97,6 +102,7 @@ export function MotionLayer({
   opening = false,
   scope,
   onHeld,
+  onMoving,
 }: MotionLayerProps) {
   const [scene, setScene] = useState<Scene | null>(null)
   const [banner, setBanner] = useState<Banner | null>(null)
@@ -112,11 +118,13 @@ export function MotionLayer({
   const seen = useRef(new Map<string, Place>())
   const departed = useRef(new Map<string, Place>())
   const report = useRef(onHeld)
+  const reportMoving = useRef(onMoving)
   const youRef = useRef(game.you)
   const askedRef = useRef(asked)
   const openingRef = useRef(opening)
   useLayoutEffect(() => {
     report.current = onHeld
+    reportMoving.current = onMoving
     youRef.current = game.you
     askedRef.current = asked
   })
@@ -257,10 +265,12 @@ export function MotionLayer({
         setBanner(null)
         setFields([])
         setHeld(NOTHING_HELD)
+        reportMoving.current?.(false)
       },
       idle() {
         departed.current.clear()
         setHeld(NOTHING_HELD)
+        reportMoving.current?.(false)
       },
     })
     queue.current = made
@@ -305,6 +315,7 @@ export function MotionLayer({
         }
         held.current = merged
         report.current(merged)
+        reportMoving.current?.(true)
         // As the table first shows, its ref is not set until this commit is over.
         if (prev) queue.current?.push(playable)
         else queueMicrotask(() => queue.current?.push(playable))
@@ -364,7 +375,8 @@ export function MotionLayer({
             transform: sprite.frames[0].transform as string,
           }}
         >
-          <div className="motion-flip">
+          <div className="motion-flip" style={sprite.gleam && gleamTime(sprite.gleam)}>
+            {sprite.gleam && <span className="motion-halo" />}
             {sprite.card === null || sprite.flipAt !== undefined ? (
               <Card size="large" className="motion-back" style={cardWidth(sprite.base.w)} />
             ) : null}
@@ -375,6 +387,11 @@ export function MotionLayer({
                 className="motion-face"
                 style={cardWidth(sprite.base.w)}
               />
+            )}
+            {sprite.gleam && (
+              <span className="motion-gleam">
+                <i />
+              </span>
             )}
           </div>
         </div>
@@ -398,6 +415,9 @@ function stillStep(step: MotionStep): MotionStep[] {
   const flights = flightsOf(step).filter((flight) => flight.lost)
   return flights.length > 0 ? [{ kind: 'move', flights }] : []
 }
+
+const gleamTime = ({ at, speed }: { at: number; speed: number }) =>
+  ({ '--gleam-at': `${at}ms`, '--gleam-speed': speed }) as CSSProperties
 
 const cardWidth = (w: number) => ({ '--w': `${w}px` }) as CSSProperties
 
@@ -433,6 +453,9 @@ function buildScene(
         duration: total / speed,
         delay: 0,
         flight: step.flight,
+        ...(cardLook(step.flight.card?.kind ?? '').rarity === 'legendary'
+          ? { gleam: { at: (LIFT_MS - 40) / speed, speed } }
+          : {}),
       })
     } else if (ends1) skipped.push(step.flight)
     if (step.with) {

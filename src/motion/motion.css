@@ -113,6 +113,111 @@
   --back: 9px;
 }
 
+.win-aura {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 34rem 52% at 50% 100%,
+    rgb(var(--win) / 0.62),
+    rgb(var(--win-deep) / 0.2) 55%,
+    rgb(var(--win-deep) / 0)
+  );
+}
+
+.win-aura[data-on],
+.seat[data-won]::before {
+  opacity: 0.5;
+  animation: win-light 2.6s linear;
+}
+
+@keyframes win-light {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0.5;
+  }
+}
+
+/* The coins that burst from the winner's hand (WinCoins.tsx). */
+.win-coin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff1bf 0%, #f2c75c 40%, #b9872b 80%, #8a5e16);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.5);
+  opacity: 0;
+}
+
+.win-coin > svg {
+  width: 84%;
+  height: 84%;
+  fill: #8a5e16;
+}
+
+/* A legendary card in the middle: a gold glow round it, and one sweep of light across it. */
+.motion-halo,
+.motion-gleam {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+
+.motion-halo {
+  box-shadow:
+    0 0 26px 8px rgb(var(--win) / 0.75),
+    0 0 70px 22px rgb(var(--win-deep) / 0.4);
+  animation: halo calc(900ms / var(--gleam-speed)) linear var(--gleam-at) both;
+}
+
+.motion-gleam {
+  overflow: hidden;
+}
+
+.motion-gleam > i {
+  position: absolute;
+  inset: -20% -40%;
+  background: linear-gradient(
+    105deg,
+    transparent 40%,
+    rgb(255 236 180 / 0.25) 45%,
+    rgb(255 250 225 / 0.85) 50%,
+    rgb(255 236 180 / 0.25) 55%,
+    transparent 60%
+  );
+  animation: gleam calc(620ms / var(--gleam-speed)) cubic-bezier(0.45, 0.05, 0.35, 1)
+    calc(var(--gleam-at) + 90ms / var(--gleam-speed)) both;
+}
+
+@keyframes halo {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+
+@keyframes gleam {
+  from {
+    transform: translateX(-75%);
+  }
+  to {
+    transform: translateX(75%);
+  }
+}
+
 @keyframes hit-light {
   0% {
     opacity: 0;

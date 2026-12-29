@@ -562,3 +562,76 @@ test('a page opened during a game deals nothing', async () => {
   await act(async () => {})
   expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
 })
+
+describe('the end of a game', () => {
+  const log: LogEntry[] = [{ at: 1, type: 'turn', seat: 'a', drew: true }]
+  const burn = { id: 'last', kind: 'burn' }
+  const status = (moving: boolean) => (moving ? 'landing' : 'result')
+  const show = (game: PlayerView) => (
+    <Table game={game} seating={seatingFor(game, { names: NAMES })} status={status} />
+  )
+  const before = fakeGame(IDS, 'c', { log })
+  const won = (winners: string[]) =>
+    later(before, [{ at: 0, type: 'burned', seat: 'b', cards: [burn] }], {
+      discard: [burn],
+      phase: { kind: 'over', winners, tie: winners.length > 1 },
+    })
+  const coins = () => document.querySelectorAll('.win-coin').length
+  const gold = () => document.querySelector('.win-aura')!.hasAttribute('data-on')
+
+  test('the result waits for the last card to land, then coins burst from the winner', async () => {
+    const { rerender } = render(show(before))
+    rerender(show(won(['c'])))
+    await act(async () => {})
+    expect(screen.getByText('landing')).toBeInTheDocument()
+    expect(coins()).toBe(0)
+    expect(gold()).toBe(false)
+
+    await act(async () => {
+      finishing.splice(0).forEach((done) => done())
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('result')).toBeInTheDocument()
+    expect(coins()).toBe(18)
+    expect(gold()).toBe(true)
+    expect(document.querySelector('.win-coins')).toHaveAttribute('inert')
+
+    // They go once they have fallen; the gold stays.
+    await landAll()
+    expect(coins()).toBe(0)
+    expect(gold()).toBe(true)
+  })
+
+  test('players who tie each get some, and only their seats turn gold', async () => {
+    const { rerender } = render(show(before))
+    rerender(show({ ...won(['a', 'b']), log }))
+    await act(async () => {})
+    expect(coins()).toBe(20)
+    expect(gold()).toBe(false)
+    const seats = [...document.querySelectorAll('.seat[data-won]')]
+    expect(seats.map((seat) => seat.getAttribute('data-seat-id')).sort()).toEqual(['a', 'b'])
+  })
+
+  test('a page opened on a finished game shows the result with no burst', async () => {
+    render(show(won(['c'])))
+    await act(async () => {})
+    expect(screen.getByText('result')).toBeInTheDocument()
+    expect(gold()).toBe(true)
+    expect(coins()).toBe(0)
+  })
+})
+
+test.each([
+  ['raise-dead', 1],
+  ['burgle', 0],
+])('only a legendary card gleams in the middle (%s)', async (kind, gleams) => {
+  const played = { id: 'p', kind }
+  const before = fakeGame(IDS, 'c', { log: [{ at: 1, type: 'turn', seat: 'a', drew: true }] })
+  const { rerender } = render(table(before))
+  rerender(
+    table(later(before, [{ at: 0, type: 'play', seat: 'a', card: played }], { discard: [played] })),
+  )
+  await act(async () => {})
+  expect(document.querySelectorAll('.motion-face')).toHaveLength(1)
+  expect(document.querySelectorAll('.motion-halo, .motion-gleam')).toHaveLength(gleams * 2)
+})

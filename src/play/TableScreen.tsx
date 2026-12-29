@@ -84,8 +84,9 @@ export function TableScreen({
         </>
       }
       note={playing || over ? undefined : <p className="watch-note">{watchText(you)}</p>}
-      status={
+      status={(moving) => (
         <PlayStatus
+          moving={moving}
           game={game}
           names={names}
           play={play}
@@ -104,7 +105,7 @@ export function TableScreen({
           now={serverNow}
           title={turnText(game, seating)}
         />
-      }
+      )}
       chat={<ChatFeed newest={logLines(game, names)} />}
     />
   )
