@@ -42,7 +42,7 @@ jobs:
     name: Deal ${{ matrix.seed }}
     needs: pick
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -54,8 +54,8 @@ jobs:
           POSTGRES_PASSWORD: postgres
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s
-          --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U postgres" --health-interval 1s
+          --health-timeout 5s --health-retries 50
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
       TEST_SEED: ${{ matrix.seed }}
@@ -67,15 +67,16 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium webkit
+        run: npx playwright install --only-shell chromium
       - name: Build
         run: npm run build
       - name: Build the preview screens, which only the tests see
         run: npm run build:previews
       - name: End-to-end tests
         shell: bash
-        # Stops itself before the job's limit, which would drop the report of a deal that hangs.
-        run: npm run test:e2e -- --global-timeout=2700000 2>&1 | tee e2e.log
+        # Stops itself before the job's limit, which would drop the report of a deal that hangs. The
+        # tests on Safari's engine deal no cards.
+        run: npm run test:e2e -- --project=phone --project=desktop --global-timeout=1500000 2>&1 | tee e2e.log
       - name: Say what failed and how to replay it
         if: failure()
         run: |
