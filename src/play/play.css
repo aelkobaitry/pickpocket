@@ -291,6 +291,54 @@
 .window-panel[data-state='cancelled'] .window-badge {
   color: var(--card);
   background: var(--red);
+  transform: rotate(-3deg);
+  animation: stamp 340ms calc(var(--dur-move) + 40ms) both;
+}
+
+/* As the Decoy Trap reaches the middle: "Cancelled" is stamped down, and a line strikes the play out,
+   one on each row of its words. */
+.window-panel[data-state='cancelled'] .window-played {
+  position: relative;
+}
+
+.window-panel[data-state='cancelled'] .window-played::after {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+  background: repeating-linear-gradient(
+    transparent 0 0.515em,
+    #ff5a6c 0.515em 0.655em,
+    transparent 0.655em 1.08em
+  );
+  transform-origin: left;
+  animation: strike-out 260ms var(--ease-out) calc(var(--dur-move) + 180ms) backwards;
+  pointer-events: none;
+}
+
+@keyframes stamp {
+  0% {
+    opacity: 0;
+    transform: scale(2.1) rotate(-9deg);
+    animation-timing-function: ease-in;
+  }
+  42% {
+    opacity: 1;
+    transform: scale(0.93) rotate(-4deg);
+    animation-timing-function: ease-out;
+  }
+  70% {
+    transform: scale(1.06) rotate(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-3deg);
+  }
+}
+
+@keyframes strike-out {
+  from {
+    transform: scaleX(0);
+  }
 }
 
 .window-panel[data-state='turned'] {

@@ -22,6 +22,8 @@ Same names in CSS (`src/index.css`) and in code (`src/motion/tokens.ts`).
 | `--dur-banner` / `BANNER_MS`                      | 900 ms (next step after `BANNER_LEAD_MS`, 450 ms) | Corpse Explosion's round banner                                |
 | `--dur-burst` / `BURST_MS`                        | 700 ms                                            | the burst on a seat an explosion hits                          |
 | `--dur-field` / `FIELD_MS`                        | 1900 ms (next step after `FIELD_LEAD_MS`, 600 ms) | the force field of a Giant Shield                              |
+| `--dur-flinch`                                    | 460 ms                                            | the hand a card is aimed at, jumping back and settling         |
+| `--hit` / `--hit-deep`                            | `255 68 86` / `228 40 66`                         | the light under that hand                                      |
 | `CHAT_OPEN_MS` / `CHAT_CLOSE_MS` / `CHAT_PUSH_MS` | 260 / 170 / 220 ms                                | the chat's box opening, closing, a new line pushing the rest   |
 | `STEP_GAP_MS`                                     | 120 ms                                            | the pause between steps                                        |
 | `--field-deep` / `--field` / `--field-light`      | `31 107 255` / `79 160 255` / `223 245 255`       | the force field                                                |
@@ -122,6 +124,20 @@ table shows the play as the server will, the card on its way to the discard pile
 "Playing…". The server's view then takes over and only moves what the card did. If the play is
 refused, the card is back in your hand at once with the reason. The game log, and everyone else's
 table, show the play only once the server has it.
+
+### Who a card is aimed at
+
+As a card aimed at a player reaches the middle, their hand jumps back from it once (6 px, 9 px for
+your own) and settles, and red light stays under it until the card is done with them: through the
+window and the picks after it. The light goes when a Decoy Trap cancels the card, comes back when
+another cancels that, and moves to whoever a Counterattack turns it on. A card that hits everyone
+lights no one. Your own play shows it at once, like the card. Reduced motion: only the light, still.
+
+### A cancelled card
+
+While a card stands cancelled, "Cancelled" is stamped down a little crooked and a red line strikes out
+the play above it, both as the Decoy Trap reaches the middle. If another Decoy Trap brings the card
+back, both go. Reduced motion: they are just there.
 
 ### Cards taken from you
 

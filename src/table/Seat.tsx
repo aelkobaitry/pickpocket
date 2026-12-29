@@ -19,6 +19,8 @@ interface SeatProps extends Partial<SeatMarks> {
   // Cards in front still on their way there, by id.
   arriving?: readonly string[]
   targets?: Targets
+  // The card in play is aimed at this seat.
+  hit?: boolean
 }
 
 export function Seat({
@@ -29,6 +31,7 @@ export function Seat({
   held = 0,
   arriving,
   targets,
+  hit = false,
   ...marks
 }: SeatProps) {
   const tags = seatTags(marks)
@@ -51,6 +54,7 @@ export function Seat({
       data-you={marks.you || undefined}
       data-kitty={marks.kitty || undefined}
       data-front={inFront.length > 0 || undefined}
+      data-hit={hit || undefined}
       data-aim={targets ? (aim ? 'yes' : 'no') : undefined}
       style={frontCount(inFront)}
     >

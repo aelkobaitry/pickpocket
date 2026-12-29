@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { Card as CardData, PlayerView } from '../game/index.js'
 import { MotionLayer, NOTHING_HELD, TurnAura, useCoinSlide } from '../motion/index.ts'
 import type { Held } from '../motion/index.ts'
+import { aimedSeats } from './aimed.ts'
 import { DiscardViewer } from './DiscardViewer.tsx'
 import { Pile } from './Pile.tsx'
 import { PlayerHand } from './PlayerHand.tsx'
@@ -75,6 +76,8 @@ export function Table({
     setNeededYou(needsYou)
     if (needsYou.some((reason) => !neededYou.includes(reason))) setViewing(false)
   }
+  const aimed = aimedSeats(game)
+  const youHit = game.you !== null && aimed.includes(game.you)
   const pileButton = useRef<HTMLButtonElement>(null)
   const wasViewing = useRef(viewing)
   useEffect(() => {
@@ -91,11 +94,17 @@ export function Table({
         onArrange={onArrange}
         arriving={held.hand}
         frontArriving={held.front}
+        hit={youHit}
       />
     ) : (
       <div className="watch-place">
         {seating.bottom && (
-          <Seat {...seating.bottom} held={held.seats[seating.bottom.id]} arriving={held.front} />
+          <Seat
+            {...seating.bottom}
+            held={held.seats[seating.bottom.id]}
+            arriving={held.front}
+            hit={aimed.includes(seating.bottom.id)}
+          />
         )}
         {note}
       </div>
@@ -107,7 +116,12 @@ export function Table({
       <TableFrame
         inert={viewing}
         header={header}
-        aura={<TurnAura key={yourTurnKey} on={yourTurn} />}
+        aura={
+          <>
+            <TurnAura key={yourTurnKey} on={yourTurn} />
+            <div className="hit-aura" aria-hidden="true" data-on={youHit || undefined} />
+          </>
+        }
         opponents={seating.opponents.map((seat) => (
           <Seat
             key={seat.id}
@@ -115,6 +129,7 @@ export function Table({
             held={held.seats[seat.id]}
             arriving={held.front}
             targets={targets}
+            hit={aimed.includes(seat.id)}
           />
         ))}
         center={
@@ -153,6 +168,7 @@ function YourPlace({
   onArrange,
   arriving,
   frontArriving,
+  hit,
 }: {
   seat: SeatInfo
   hand: readonly CardData[]
@@ -161,6 +177,7 @@ function YourPlace({
   onArrange?: (order: string[]) => void
   arriving: readonly string[]
   frontArriving: readonly string[]
+  hit: boolean
 }) {
   const tags = seatTags(seat)
   const hidden = ['You', 'Your turn', shieldTag()]
@@ -168,7 +185,7 @@ function YourPlace({
   // table.css lays your cards in front beside the hand, clear of it even when it fans out.
   const room = { ...frontCount(seat.inFront ?? []), '--hand-n': hand.length } as CSSProperties
   return (
-    <div className="your-place" style={room}>
+    <div className="your-place" style={room} data-hit={hit || undefined}>
       <div className="your-cards">
         <InFront cards={seat.inFront} arriving={frontArriving} mine />
         {hand.length > 0 ? (

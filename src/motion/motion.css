@@ -63,6 +63,90 @@
   position: relative;
 }
 
+/* Whoever a card is aimed at: as it reaches the middle their hand jumps back from it and settles, and
+   red light stays under it until the card is done with them. */
+.hit-aura,
+.seat::after {
+  --reached: calc(var(--dur-move) - 60ms);
+  position: absolute;
+  z-index: -1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-reveal) var(--ease-out);
+}
+
+.hit-aura {
+  inset: 0;
+  background: radial-gradient(
+    ellipse 34rem 42% at 50% 100%,
+    rgb(var(--hit) / 0.5),
+    rgb(var(--hit-deep) / 0.17) 55%,
+    rgb(var(--hit-deep) / 0)
+  );
+}
+
+.seat::after {
+  content: '';
+  inset: -40% -46%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--hit) / 0.6),
+    rgb(var(--hit-deep) / 0.25) 52%,
+    rgb(var(--hit-deep) / 0)
+  );
+}
+
+.hit-aura[data-on],
+.seat[data-hit]::after {
+  opacity: 0.72;
+  animation: hit-light 620ms linear var(--reached) backwards;
+}
+
+.seat[data-hit] .fan-cards,
+.your-place[data-hit] .hand {
+  --back: 6px;
+  animation: flinch var(--dur-flinch) calc(var(--dur-move) - 60ms);
+}
+
+.your-place[data-hit] .hand {
+  --back: 9px;
+}
+
+@keyframes hit-light {
+  0% {
+    opacity: 0;
+  }
+  26% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.72;
+  }
+}
+
+@keyframes flinch {
+  0% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  20% {
+    transform: translateY(var(--back)) rotate(-1.1deg);
+    animation-timing-function: ease-in-out;
+  }
+  45% {
+    transform: translateY(calc(var(--back) * -0.35)) rotate(0.7deg);
+    animation-timing-function: ease-in-out;
+  }
+  70% {
+    transform: translateY(calc(var(--back) * 0.15)) rotate(-0.3deg);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+
 /* Your hand and the cards in front keep a place for a card still flying in. */
 .hand > .card.card-arriving,
 .seat-front > .card.card-arriving {
