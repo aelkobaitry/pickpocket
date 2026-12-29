@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 
@@ -21,5 +21,15 @@ test('browsers keep built files for good, and nothing else, so a release still r
 })
 
 test('a room’s link opens the game, and nothing else is answered with its page', () => {
-  expect(rewrites).toEqual([{ source: '/r/(.*)', destination: '/index.html' }])
+  expect(rewrites.filter((rewrite) => rewrite.destination === '/index.html')).toEqual([
+    { source: '/r/(.*)', destination: '/index.html' },
+  ])
+})
+
+test('a tab still open on release 3.1 can go back to the lobby', () => {
+  expect(rewrites).toContainEqual({ source: '/api/lobby', destination: '/api/host' })
+})
+
+test('the live plan allows 12 functions, one for each file', () => {
+  expect(readdirSync(join(root, 'api')).length).toBeLessThanOrEqual(12)
 })

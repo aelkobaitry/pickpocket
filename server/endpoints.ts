@@ -1,5 +1,6 @@
 import type { Sql } from 'postgres'
 import { MAX_ID_LENGTH, parsePlayerAction } from './action.js'
+import { addMessage, cleanMessage, readChat } from './chat.js'
 import { checkIn, readOrLock, runLocked } from './cycle.js'
 import { readDeck } from './deck.js'
 import { ApiError } from './errors.js'
@@ -68,11 +69,6 @@ export async function start(sql: Sql, input: ApiInput): Promise<ApiResult> {
   return ok({ version: result.version })
 }
 
-export async function lobby(sql: Sql, input: ApiInput): Promise<ApiResult> {
-  const result = await runLocked(sql, required(input), backToLobby)
-  return ok({ version: result.version })
-}
-
 export async function kitty(sql: Sql, input: ApiInput): Promise<ApiResult> {
   const { add, remove } = input.body
   if (add === true && remove === undefined) {
@@ -90,14 +86,30 @@ export async function kitty(sql: Sql, input: ApiInput): Promise<ApiResult> {
 
 // What a host does to the room itself, all behind one function: the plan allows only 12.
 export async function host(sql: Sql, input: ApiInput): Promise<ApiResult> {
-  const { isPublic, remove } = input.body
+  const { isPublic, remove, lobby } = input.body
   let change: (d: Draft) => void
-  if (typeof isPublic === 'boolean' && remove === undefined) change = (d) => setPublic(d, isPublic)
+  // A tab still open on release 3.1 asks /api/lobby with nothing in it, which vercel.json brings here.
+  if (lobby === true || Object.keys(input.body).length === 0) change = backToLobby
+  else if (typeof isPublic === 'boolean' && remove === undefined)
+    change = (d) => setPublic(d, isPublic)
   else if (isPublic !== undefined || typeof remove !== 'string' || remove.length > MAX_ID_LENGTH) {
     throw new ApiError(400, 'bad-request')
   } else change = (d) => removeGuest(d, remove)
   const result = await runLocked(sql, required(input), change)
   return ok({ version: result.version })
+}
+
+// The chat from a message on, or all of it that is kept.
+export async function chat(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const after = input.query.get('after') ?? '0'
+  if (!/^\d{1,15}$/.test(after)) throw new ApiError(400, 'bad-request')
+  return ok(await readChat(sql, required(input), Number(after)))
+}
+
+export async function say(sql: Sql, input: ApiInput): Promise<ApiResult> {
+  const text = cleanMessage(input.body.text)
+  if (text === null) throw new ApiError(400, 'bad-message')
+  return ok({ message: await addMessage(sql, required(input), text) })
 }
 
 export async function view(sql: Sql, input: ApiInput): Promise<ApiResult> {
