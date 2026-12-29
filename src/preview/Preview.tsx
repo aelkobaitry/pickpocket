@@ -38,6 +38,7 @@ import type { RoomHandle } from '../room/context.ts'
 import { Card, CardStack, Pile, Table, seatingFor, turnText } from '../table/index.ts'
 import type { Seating } from '../table/index.ts'
 import type { CardSize } from '../table/index.ts'
+import { Story } from './Story.tsx'
 import { reconcileOrder } from '../table/handOrder.ts'
 import {
   PREVIEW_FIRST_TARGET,
@@ -571,6 +572,7 @@ function PreviewHeader() {
 export default function Preview({ mode }: { mode: string }) {
   const setup = previewSetup(mode)
   if (setup.kind === 'cards') return <CardsPreview />
+  if (location.pathname.endsWith('/story')) return <Story />
   if (setup.kind === 'motion')
     return <MotionPreview script={setup.script} players={setup.players} />
   if (setup.kind === 'how-to-play') return <RoomsPreview list="rooms" rulesOpen />

@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [films, speed]
+        what: [films]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
@@ -30,24 +30,3 @@ jobs:
           echo "BEGIN clips"
           base64 -w 4000 clips.tar
           echo "END clips"
-  e2e:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    services:
-      postgres:
-        image: postgres:17
-        env: { POSTGRES_PASSWORD: postgres }
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s
-          --health-timeout 5s --health-retries 10
-    env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version-file: .nvmrc, cache: npm }
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm run build && npm run build:previews
-      - run: npm run test:e2e

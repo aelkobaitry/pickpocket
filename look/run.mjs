@@ -79,10 +79,8 @@ const up = (page) => page.mouse.up()
 const write = async (page) => { const f = page.locator('.chat textarea, .chat input').first(); await f.fill('anyone home?'); await f.press('Enter') }
 // [name, mode, ms, every, { at: act }]
 const films = [
-  ['motion', 'motion', 14400, 150, {}],
-  ['deal', 'deal-6', 3000, 100, {}],
-  ['over', 'over', 3200, 100, {}],
-  ['lobby', 'lobby', 1200, 50, { 200: down(button('Copy link')), 300: up }],
+  ['story', 'story', 13500, 150, {}],
+  ['lobby', 'lobby', 900, 50, { 200: down(button('Copy link')), 300: up }],
   ['chat', 'chat', 1700, 50, { 200: down((p) => p.locator('.chat button').first()), 280: up, 850: write, 1000: write, 1050: write, 1100: write }],
 ]
 for (const [name, mode, ms, every, acts] of films) {
@@ -108,7 +106,7 @@ for (const [name, mode, ms, every, acts] of films) {
       await page.screenshot({ path: `shots/${String(n++).padStart(3, '0')}.png`, scale: 'css' })
     }
   } catch (e) { console.log('PAGE ERROR', name, e.message) }
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', 'shots/%03d.png', '-vf', 'scale=234:-1,tile=8x3:padding=4', '-q:v', '4', `clips/${name}-%02d.jpg`])
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', 'shots/%03d.png', '-vf', `scale=${name === 'lobby' ? 390 : 234}:-1,tile=${name === 'lobby' ? '5x2' : '8x3'}:padding=4`, '-q:v', '4', `clips/${name}-%02d.jpg`])
   await context.close()
 }
 await browser.close()
