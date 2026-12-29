@@ -205,6 +205,13 @@
     padding-inline: 1.15rem;
   }
 
+  /* A finger needs 44px, and a plate cut off between two pixels loses one of them. */
+  @media (pointer: coarse) {
+    .button-small {
+      min-height: 45px;
+    }
+  }
+
   .button:hover:not(:disabled, [aria-disabled='true']) {
     color: #fff;
     background: var(--rivets), var(--iron-lit);
