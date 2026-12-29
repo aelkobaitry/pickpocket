@@ -85,8 +85,13 @@ jobs:
               install: --only-shell chromium,
               run: --project=phone --project=desktop --shard=3/3,
             }
-          # The runner has what Chromium needs, but not what WebKit does.
-          - { name: Safari’s engine, install: --with-deps webkit, run: --project=iphone }
+          # The runner has what Chromium needs, but not what WebKit does. Four of these at once would
+          # share its processors, and each test draws every card at three times the size.
+          - {
+              name: Safari’s engine,
+              install: --with-deps webkit,
+              run: --project=iphone --workers=1,
+            }
     services:
       postgres:
         image: postgres:17
