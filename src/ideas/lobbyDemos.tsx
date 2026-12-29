@@ -81,7 +81,7 @@ export function PressDemo() {
           setTimeout(() => el.style.removeProperty('translate'), forMs)
           return
         }
-        const down = { transform: 'translateY(2px) scale(0.955)', filter: 'brightness(0.72)' }
+        const down = { transform: 'translateY(2px) scale(0.955)', filter: 'brightness(0.78)' }
         const up = { transform: 'none', filter: 'brightness(1)' }
         const sink = el.animate([up, down], { duration: 80, easing: 'ease-out', fill: 'both' })
         setTimeout(() => {

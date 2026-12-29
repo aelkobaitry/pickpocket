@@ -31,7 +31,7 @@
   inset: 0;
   z-index: -1;
   background: radial-gradient(
-    ellipse max(34rem, 60%) 42% at 50% 100%,
+    ellipse 34rem 42% at 50% 100%,
     rgb(255 60 80 / 0.72),
     rgb(226 40 66 / 0.24) 55%,
     rgb(226 40 66 / 0)
@@ -45,7 +45,7 @@
   inset: 0;
   z-index: -1;
   background: radial-gradient(
-    ellipse max(34rem, 60%) 52% at 50% 100%,
+    ellipse 34rem 52% at 50% 100%,
     rgb(255 202 92 / 0.62),
     rgb(242 180 72 / 0.2) 55%,
     rgb(242 180 72 / 0)
@@ -159,4 +159,24 @@
 /* The examples are pressed by script, which a browser takes for a keyboard. A finger shows no ring. */
 :root:root *:focus-visible {
   outline: none !important;
+}
+
+/* Chromium drops a gradient whose size is a max() of rem and %, Safari draws it. These are the same
+   sizes worked out for this screen, so the clips look like the game on an iPhone. */
+:root:root :is(.stone, .table-frame)::after {
+  background: radial-gradient(
+    ellipse 20rem 46% at 50% 48%,
+    rgb(var(--glow) / 0.2) 0%,
+    rgb(var(--glow) / 0.08) 45%,
+    rgb(9 9 20 / 0.6) 100%
+  );
+}
+
+:root:root .turn-aura {
+  background: radial-gradient(
+    ellipse 34rem 48% at 50% 100%,
+    rgb(var(--glow) / 0.5),
+    rgb(var(--glow) / 0.16) 55%,
+    rgb(var(--glow) / 0)
+  );
 }
