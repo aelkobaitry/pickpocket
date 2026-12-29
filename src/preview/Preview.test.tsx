@@ -1,4 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { CARD_DEFS } from '../game/index.js'
 import { cardLook } from '../table/cardLook'
 import Preview from './Preview'
@@ -181,7 +182,9 @@ test('the seat marks preview shows each mark and its log line', () => {
   expect(screen.getByRole('group', { name: /^Magpie, .*No Retreat/ })).toBeInTheDocument()
   expect(screen.getByRole('group', { name: /^Fox, .*Skips turn/ })).toBeInTheDocument()
   expect(screen.getByRole('group', { name: /^Raven, .*Extra turn/ })).toBeInTheDocument()
-  expect(screen.getByText('Raven will take an extra turn next time round.')).toBeInTheDocument()
+  expect(screen.getByRole('log')).toHaveTextContent(
+    'Raven will take an extra turn next time round.',
+  )
 })
 
 test('the choice previews ask the picker, with cards to pick that can be tried', () => {
@@ -210,7 +213,7 @@ test('the more preview offers another play or End turn', () => {
   render(<Preview mode="more" />)
   expect(screen.getByText(/You may play another card, or end your turn\./)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'End turn' })).toBeInTheDocument()
-  expect(screen.getByText('You took a card from Fox: Pickpocket.')).toBeInTheDocument()
+  expect(screen.getByRole('log')).toHaveTextContent('You took a card from Fox: Pickpocket.')
 })
 
 test.each([
@@ -249,9 +252,9 @@ test('the explosion preview picks from each hand in its second round', () => {
   })
   expect(within(panel).getAllByRole('button', { name: /^Magpie’s card / })).toHaveLength(7)
   expect(within(panel).getAllByRole('button', { name: /^Fox’s card / })).toHaveLength(5)
-  expect(
-    screen.getByText(/^Explosion 2: Your Corpse Explosion goes off again\./),
-  ).toBeInTheDocument()
+  expect(screen.getByRole('log')).toHaveTextContent(
+    'Explosion 2: Your Corpse Explosion goes off again.',
+  )
 })
 
 test('the loot-again preview asks for a rarity after a match', () => {
@@ -316,4 +319,20 @@ test.each([
 test('the rooms-down preview can’t reach the server', async () => {
   render(<Preview mode="rooms-down" />)
   expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+})
+
+test('the chat preview mixes what people say with the game, and takes more', async () => {
+  render(<Preview mode="chat" />)
+  const log = screen.getByRole('log', { name: 'Chat' })
+  const texts = () => [...log.children].map((li) => li.textContent)
+  expect(texts().slice(-4)).toEqual([
+    'Fox: sorry, had to be you',
+    'You played Decoy Trap to cancel Fox’s Burgle.',
+    'You: nice try',
+    'Heron (watching): saw that coming',
+  ])
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Chat' }))
+  await user.type(screen.getByRole('textbox', { name: 'Message the table' }), 'ha{Enter}')
+  expect(texts().at(-1)).toBe('You: ha')
 })

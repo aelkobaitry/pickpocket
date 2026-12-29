@@ -685,6 +685,27 @@
     padding-inline: 18px;
   }
 
+  /* Three buttons in a row, down to the narrowest phones. */
+  @media (max-width: 384px) {
+    .lobby {
+      --chat-w: 6.75rem;
+    }
+  }
+
+  @media (max-width: 349px) {
+    .lobby {
+      --chat-w: 5.25rem;
+    }
+
+    .lobby .chat-button > svg {
+      display: none;
+    }
+
+    .lobby-foot .button {
+      padding-inline: 15px;
+    }
+  }
+
   @media (min-width: 768px) {
     .lobby {
       --chat-w: 15rem;
