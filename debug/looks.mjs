@@ -65,9 +65,24 @@ for (const [size, vp, scale] of [['phone', { width: 390, height: 844 }, 2], ['pc
           if (open) copy.dataset.open = 'true'
           el.replaceWith(copy)
           copy.querySelector('.chat-scroll').scrollTop = 0
-        }, [html(mode === 'lobby' ? lobbyLines : open ? [...older, ...last] : last, open, look), open, mode])
+        }, [html(mode === 'lobby' ? lobbyLines : open ? [...older, ...last] : size === 'phone' ? last.slice(1) : last, open, look), open, mode])
       }
       await page.waitForTimeout(400)
+      if (look !== 'now' && mode !== 'rooms') {
+        const cut = await page.evaluate(() => {
+          const out = []
+          const box = document.querySelector('.chat')?.getBoundingClientRect()
+          if (box && (box.right > innerWidth || box.left < 0)) out.push('chat off screen')
+          const b = document.querySelector('.chat-box, .chat-write')?.getBoundingClientRect()
+          for (const e of document.querySelectorAll('.lobby-foot .button, .your-name, .seat-name')) {
+            const r = e.getBoundingClientRect()
+            if (b && r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom) out.push('overlaps ' + e.textContent)
+          }
+          for (const e of document.querySelectorAll('.chat-lines > li, .chat-box, .button')) if (e.scrollWidth > e.clientWidth + 1) out.push('cut: ' + e.textContent)
+          return out
+        })
+        console.log(look, size, name, cut)
+      }
       await page.screenshot({ path: `shots/${look}-${size}-${name}.jpg`, type: 'jpeg', quality: 82 })
     }
   }

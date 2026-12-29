@@ -9,3 +9,5 @@
   .room-switch > button { border-radius: 0; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px) } .room-switch > button[aria-pressed='true'] { background: #4a4e58 }
   .nickname input { background: #08090b; border-radius: 0; clip-path: var(--notch) }
 }
+:root:root:root .lobby-foot .button { padding-inline: 17px }
+:root:root:root .chat[data-lobby] .chat-box { padding-inline: 18px }
