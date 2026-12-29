@@ -15,12 +15,12 @@ const n = (x) => `<b class="n">${x}</b>`, me = (x) => `<b class="m">${x}</b>`
 const c = (x, r = 'common') => `<span class="c" data-r="${r}">${x}</span>`
 const glyph = '<svg class="g" viewBox="0 0 12 16" aria-hidden="true"><rect x="1" y="1" width="10" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 5l2 3-2 3-2-3z" fill="currentColor"/></svg>'
 const log = (t) => ({ k: 'log', t }), say = (who, t, w) => ({ k: 'say', t: `${n(who)}${w ? ' <span class="w">(watching)</span>' : ''}${n(':')} ${t}` })
-const mine = (t) => ({ k: 'say mine', t: `${me('Wren:')} ${t}` })
+const mine = (t) => ({ k: 'say mine', t })
 const older = [
   log(`${n('Raven')} played ${c('Giant Shield')}.`),
   say('Raven', 'nobody touch me'),
   log(`${n('Otter')} played ${c('Corpse Explosion', 'rare')} at ${n('Badger')}.`),
-  log(`${n('Badger')} lost 2 cards to the discard pile: ${c('Scavenge')} and ${c('Raise Dead', 'legendary')}.`),
+  log(`${n('Badger')} lost 3 cards to the discard pile: ${c('Scavenge')}, ${c('Purify', 'rare')} and ${c('Raise Dead', 'legendary')}.`),
   say('Badger', 'not my Raise Dead!!'),
   mine('rip'),
 ]
@@ -34,17 +34,17 @@ const last = [
 const lobbyLines = [say('Magpie', 'one more game?'), mine('waiting for Fox'), say('Magpie', 'ok, 5 minutes')]
 const icon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h14v10H9l-4 4v-4H3z" fill="currentColor"/></svg>'
 const html = (lines, open, look) =>
-  `<div class="chat-scroll"><ol class="chat-lines">${lines.map((l) => `<li class="${l.k}">${look === 'b' && l.k === 'log' ? glyph : ''}${l.t}</li>`).join('')}</ol></div>` +
+  `<div class="chat-scroll"><ol class="chat-lines">${lines.map((l) => `<li class="${l.k}">${look[0] === 'b' && l.k === 'log' ? glyph : ''}${l.t}</li>`).join('')}</ol></div>` +
   (open ? '<div class="chat-write"><input placeholder="Message the table"><button>Send</button></div>' : `<button class="chat-box">${icon}Chat</button>`)
 mkdirSync('shots', { recursive: true })
 const browser = await chromium.launch()
 const only = process.argv[2]
 for (const [size, vp, scale] of [['phone', { width: 390, height: 844 }, 2], ['pc', { width: 1280, height: 800 }, 1.5]]) {
   const page = await (await browser.newContext({ viewport: vp, deviceScaleFactor: scale, isMobile: size === 'phone', hasTouch: size === 'phone', reducedMotion: 'reduce' })).newPage()
-  for (const look of ['now', 'a', 'b', 'c']) {
+  for (const look of ['b1', 'b2', 'b3']) {
     if (only && only !== look) continue
     for (const [name, mode, open] of [['closed', '6', false], ['open', '6', true], ['lobby', 'lobby', false], ['rooms', 'rooms', false]]) {
-      if (look === 'now' && name === 'open') continue
+      if (look !== 'b1' && mode !== '6') continue
       await page.goto(`http://localhost:4400/previews/${mode}`)
       await page.waitForLoadState('networkidle')
       await page.evaluate(() => document.fonts.ready)

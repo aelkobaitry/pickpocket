@@ -1,0 +1,31 @@
+:root:root:root {
+  --nk: 9px;
+  --notch: polygon(var(--nk) 0, calc(100% - var(--nk)) 0, 100% var(--nk), 100% calc(100% - var(--nk)), calc(100% - var(--nk)) 100%, var(--nk) 100%, 0 calc(100% - var(--nk)), 0 var(--nk));
+  --rivet: radial-gradient(circle at 40% 35%, #a3a7b0 0 1px, #5c606b 1.6px 2.6px, rgb(0 0 0 / .55) 3px 3.6px, transparent 4px);
+  --iron: var(--rivet) 6px 50% / 8px 8px no-repeat, var(--rivet) calc(100% - 6px) 50% / 8px 8px no-repeat, linear-gradient(#4a4e58, #2d3038 12%, #24262d 88%, #15161a);
+  --violet-iron: var(--rivet) 6px 50% / 8px 8px no-repeat, var(--rivet) calc(100% - 6px) 50% / 8px 8px no-repeat, linear-gradient(#a666f2, #7b32cc 12%, #6a27b5 88%, #451678);
+  .chat { --other: #ffa6c6; --me: #86e6f0 }
+  .chat .n { color: var(--other) } .chat .m { color: var(--me) }
+  .chat .c { color: #7fd697 } .chat .c[data-r='rare'] { color: #8bbcff } .chat .c[data-r='legendary'] { color: #ffd070 }
+  .chat-lines { align-items: stretch }
+  .chat-lines > li { border-radius: 0 }
+  .chat-lines > .log { color: #d0d2d9; background: rgb(12 12 17 / .8); font-size: .92rem }
+  .chat-lines > .say { align-self: flex-start; max-width: 88%; padding: 5px 13px; color: #fff; background: #40444f; clip-path: var(--notch); font-size: 1rem }
+  .chat-lines > .say.mine { align-self: flex-end; background: #1d5560 }
+  .chat .say.mine .m { color: #b5f4fa }
+  .chat-box, .chat-box:hover { color: #f4f3fa; background: var(--iron); border-radius: 0; clip-path: var(--notch); padding-inline: 22px }
+  .chat[data-open] { background: #17181d; padding: 10px; filter: drop-shadow(0 10px 20px rgb(0 0 0 / .8)); clip-path: none }
+  .chat[data-open] .chat-scroll { background: none; padding: 0 0 10px; border-radius: 0 }
+  .chat[data-open] .chat-lines { gap: 6px; align-items: stretch }
+  .chat[data-open] .chat-lines > li { padding: 0 4px } .chat[data-open] .chat-lines > .say { padding: 5px 13px; background: #40444f }
+  .chat[data-open] .chat-lines > .say.mine { background: #1d5560 }
+  .chat-write input { color: #fff; background: #08090b; border-radius: 0; clip-path: var(--notch) }
+  .chat-write input::placeholder { color: #a4a7b1 }
+  .chat-write button { color: #fff; background: var(--violet-iron); clip-path: var(--notch); padding-inline: 24px }
+}
+:root:root:root:root {
+  .chat { --me: #86e6f0 }
+  .chat .chat-lines > .say.mine, .chat[data-open] .chat-lines > .say.mine { background: #6b2443; color: #ffffff }
+  .chat .chat-lines { align-items: stretch }
+  .chat .chat-lines > .log { align-self: center; max-width: 94%; text-align: center; text-wrap: balance }
+}
