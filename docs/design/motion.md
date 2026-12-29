@@ -115,6 +115,14 @@ destination until it lands: your hand and the cards in front of a seat keep its 
 and the discard pile count it on landing. An explosion's burst plays out in full after its cards
 land.
 
+### A card you play
+
+It goes up the moment you play it, before the server has answered (`src/play/earlyPlay.ts`): your
+table shows the play as the server will, the card on its way to the discard pile, and says
+"Playing…". The server's view then takes over and only moves what the card did. If the play is
+refused, the card is back in your hand at once with the reason. The game log, and everyone else's
+table, show the play only once the server has it.
+
 ### Cards taken from you
 
 Only you know which of your cards go, so only you see it, from your own hand before and after. They

@@ -132,6 +132,9 @@ function spentBy(entry: LogEntry, seat: string | null): Card[] {
   return entry.type === 'alibi' || entry.type === 'counter' ? [entry.card] : []
 }
 
+// A play this browser shows before the server has answered: only the server knows when it happened.
+export const UNCONFIRMED_AT = -1
+
 type Logged = Pick<PlayerView, 'log' | 'logStart'>
 
 // The newer log carries on from the older one, so its new entries are what happened in between.
@@ -142,6 +145,9 @@ export function continues(prev: Logged, next: Logged): boolean {
   if (prev.log.length === 0) return seen === 0
   const a = prev.log[prev.log.length - 1]
   const b = next.log[seen - 1]
+  if (a.type === 'play' && a.at === UNCONFIRMED_AT) {
+    return b?.type === 'play' && b.seat === a.seat && b.card.id === a.card.id
+  }
   return b !== undefined && a.at === b.at && a.type === b.type
 }
 
