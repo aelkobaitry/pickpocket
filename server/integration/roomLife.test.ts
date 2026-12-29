@@ -360,7 +360,7 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       const hide = (token: string | null) => call(db.sql, 'host', token, { isPublic: false })
       expect(await hide(owl.token)).toEqual({ status: 403, body: { error: 'not-host' } })
       expect(await hide(null)).toEqual({ status: 401, body: { error: 'unknown-token' } })
-      for (const body of [{}, { isPublic: 'no' }]) {
+      for (const body of [{ isPublic: 'no' }, { lobby: 'yes' }]) {
         expect((await call(db.sql, 'host', fox.token, body)).status).toBe(400)
       }
       expect((await call(db.sql, 'create', null, { nickname: 'Cat', isPublic: 1 })).status).toBe(
@@ -572,7 +572,7 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       )
 
       await quiet(fox.code, '0 seconds')
-      expect((await call(db.sql, 'lobby', fox.token)).status).toBe(200)
+      expect((await call(db.sql, 'host', fox.token, { lobby: true })).status).toBe(200)
       await quiet(fox.code, '9 minutes')
       expect(await names()).toEqual(['Fox’s room'])
       expect((await viewOf(fox.token)).room.people).toHaveLength(2)

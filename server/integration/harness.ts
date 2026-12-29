@@ -66,13 +66,14 @@ type Name =
   | 'rooms'
   | 'leave'
   | 'start'
-  | 'lobby'
   | 'kitty'
   | 'host'
   | 'view'
   | 'heartbeat'
   | 'action'
   | 'tick'
+  | 'chat'
+  | 'say'
 
 export async function call(
   sql: Sql,
@@ -81,7 +82,7 @@ export async function call(
   body: object = {},
   hidden = false,
 ): Promise<Reply> {
-  const method = name === 'view' || name === 'rooms' ? 'GET' : 'POST'
+  const method = ['view', 'rooms', 'chat'].includes(name) ? 'GET' : 'POST'
   const headers: Record<string, string> = token === null ? {} : { authorization: `Bearer ${token}` }
   if (hidden) headers[HIDDEN_HEADER] = '1'
   // A GET has no body, so what it is given goes in the address.
