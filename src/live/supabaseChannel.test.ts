@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { realtimeEndpoint, supabaseSubscribe } from './supabaseChannel.js'
+import { realtimeEndpoint, supabaseChannels } from './supabaseChannel.js'
 
 const mocks = vi.hoisted(() => {
   const channel = {
@@ -42,9 +42,9 @@ function callbacks() {
 }
 
 test('is null without a url or a key', () => {
-  expect(supabaseSubscribe({})).toBeNull()
-  expect(supabaseSubscribe({ VITE_SUPABASE_URL: 'https://x.supabase.co' })).toBeNull()
-  expect(supabaseSubscribe({ VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' })).toBeNull()
+  expect(supabaseChannels({})).toBeNull()
+  expect(supabaseChannels({ VITE_SUPABASE_URL: 'https://x.supabase.co' })).toBeNull()
+  expect(supabaseChannels({ VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' })).toBeNull()
 })
 
 test('builds the websocket endpoint as supabase-js does', () => {
@@ -56,7 +56,7 @@ test('builds the websocket endpoint as supabase-js does', () => {
 test("subscribes to the room's public channel with the publishable key", async () => {
   const onVersion = vi.fn()
   const onStatus = vi.fn()
-  const unsubscribe = supabaseSubscribe(env)!('r1', { onVersion, onStatus })
+  const unsubscribe = supabaseChannels(env)!.room('r1', { onVersion, onStatus })
   await settle()
 
   expect(mocks.RealtimeClient).toHaveBeenCalledOnce()
@@ -83,10 +83,10 @@ test("subscribes to the room's public channel with the publishable key", async (
 })
 
 test('falls back to the anon key', async () => {
-  supabaseSubscribe({
+  supabaseChannels({
     VITE_SUPABASE_URL: 'https://x.supabase.co',
     VITE_SUPABASE_ANON_KEY: 'anon',
-  })!('r1', { onVersion: () => {}, onStatus: () => {} })
+  })!.room('r1', { onVersion: () => {}, onStatus: () => {} })
   await settle()
   expect(mocks.RealtimeClient).toHaveBeenCalledWith(
     'wss://x.supabase.co/realtime/v1',
@@ -97,7 +97,7 @@ test('falls back to the anon key', async () => {
 test('reports nothing once unsubscribed, even the CLOSED that removeChannel causes', async () => {
   const onVersion = vi.fn()
   const onStatus = vi.fn()
-  const unsubscribe = supabaseSubscribe(env)!('r1', { onVersion, onStatus })
+  const unsubscribe = supabaseChannels(env)!.room('r1', { onVersion, onStatus })
   await settle()
   const { onBroadcast, onSubscribe } = callbacks()
   unsubscribe()
@@ -108,9 +108,40 @@ test('reports nothing once unsubscribed, even the CLOSED that removeChannel caus
 })
 
 test('unsubscribing before the client loads never connects', async () => {
-  const unsubscribe = supabaseSubscribe(env)!('r1', { onVersion: () => {}, onStatus: () => {} })
+  const unsubscribe = supabaseChannels(env)!.room('r1', { onVersion: () => {}, onStatus: () => {} })
   unsubscribe()
   await settle()
   expect(mocks.RealtimeClient).not.toHaveBeenCalled()
   expect(mocks.client.removeChannel).not.toHaveBeenCalled()
+})
+
+test('one connection carries the room and the chat, and ends with the last of them', async () => {
+  const channels = supabaseChannels(env)!
+  const onMessage = vi.fn()
+  const leaveRoom = channels.room('r1', { onVersion: () => {}, onStatus: () => {} })
+  const leaveChat = channels.chat('chat:secret', { onMessage, onStatus: () => {} })
+  await settle()
+  expect(mocks.RealtimeClient).toHaveBeenCalledOnce()
+  expect(mocks.client.channel.mock.calls).toEqual([['room:r1'], ['chat:secret']])
+
+  const [, filter, onBroadcast] = mocks.channel.on.mock.calls[1] as unknown as [
+    string,
+    object,
+    (message: { payload: unknown }) => void,
+  ]
+  expect(filter).toEqual({ event: 'chat' })
+  onBroadcast({ payload: { n: 1 } })
+  expect(onMessage).toHaveBeenCalledWith({ n: 1 })
+
+  leaveRoom()
+  await Promise.resolve()
+  expect(mocks.client.removeChannel).toHaveBeenCalledOnce()
+  expect(mocks.client.disconnect).not.toHaveBeenCalled()
+  leaveChat()
+  await vi.waitFor(() => expect(mocks.client.disconnect).toHaveBeenCalledOnce())
+
+  // The next room starts on a connection of its own.
+  channels.room('r2', { onVersion: () => {}, onStatus: () => {} })
+  await settle()
+  expect(mocks.RealtimeClient).toHaveBeenCalledTimes(2)
 })

@@ -35,6 +35,7 @@ function setup(start: PlayerView) {
     serverNow: () => Date.now(),
     retry() {},
     api: deps.api,
+    chat: deps.chat,
     tokens: deps.tokens,
   }
   const wrapper = ({ children }: { children: ReactNode }) => (

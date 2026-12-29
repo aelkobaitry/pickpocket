@@ -17,6 +17,7 @@ function wrapper({ children }: { children: ReactNode }) {
     serverNow: () => Date.now(),
     retry() {},
     api: deps.api,
+    chat: deps.chat,
     tokens: deps.tokens,
   }
   return <RoomContext.Provider value={handle}>{children}</RoomContext.Provider>

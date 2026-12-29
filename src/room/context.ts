@@ -1,10 +1,18 @@
 import { createContext, useContext } from 'react'
-import { ApiError, createApi, createBrowserLiveRoom, createTokenStore } from '../live/index.js'
-import type { Api, ChannelStatus, LiveRoom, RoomView, TokenStore } from '../live/index.js'
+import {
+  ApiError,
+  createApi,
+  createBrowserLiveChat,
+  createBrowserLiveRoom,
+  createTokenStore,
+  supabaseChannels,
+} from '../live/index.js'
+import type { Api, ChannelStatus, LiveChat, LiveRoom, RoomView, TokenStore } from '../live/index.js'
 
 export interface RoomDeps {
   api: Api
   room: LiveRoom<RoomView>
+  chat: LiveChat
   tokens: TokenStore
 }
 
@@ -21,6 +29,8 @@ export interface RoomHandle {
   serverNow(): number
   retry(): void
   api: Api
+  // On its own, so a message draws the chat again and nothing else.
+  chat: LiveChat
   tokens: TokenStore
 }
 
@@ -36,8 +46,9 @@ export function connectBrowser(): RoomDeps {
     removed: () => tokens.removals().map((r) => r.token),
     onVersion: (version) => room.noteVersion(version),
   })
-  const room = createBrowserLiveRoom<RoomView>(api)
-  return { api, room, tokens }
+  const channels = supabaseChannels()
+  const room = createBrowserLiveRoom<RoomView>(api, channels)
+  return { api, room, chat: createBrowserLiveChat(api, channels), tokens }
 }
 
 export function connectionOf(
