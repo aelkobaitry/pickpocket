@@ -1,8 +1,13 @@
+/// <reference lib="dom" />
+/// <reference types="vite/client" />
 import { fork } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { test as base, expect } from '@playwright/test'
 import type { APIRequestContext, BrowserContext, Page, TestInfo } from '@playwright/test'
+import { POLL_ROOMS_MS } from '../src/join/usePolled.ts'
+import { CHAT_POLL_MS } from '../src/live/liveChat.ts'
+import { HEARTBEAT_MS, WINDOW_POLL_MS } from '../src/live/liveRoom.ts'
 
 const SCREENSHOTS = 'e2e-results/screenshots'
 
@@ -23,6 +28,18 @@ function guard(page: Page, unexpected: string[]): void {
   page.on('websocket', (socket) => {
     if (new URL(socket.url()).hostname !== '127.0.0.1') unexpected.push(socket.url())
   })
+}
+
+// Tests run without Realtime, so a browser hears of the others only when it next asks the server. How
+// often it really asks is in the unit tests; here it asks many times a second. The previews ask nobody.
+const ASKS = [HEARTBEAT_MS, CHAT_POLL_MS, POLL_ROOMS_MS, WINDOW_POLL_MS]
+async function askOften(context: BrowserContext): Promise<void> {
+  await context.addInitScript((asks) => {
+    if (location.pathname.startsWith('/previews/')) return
+    const { setTimeout } = window
+    window.setTimeout = ((callback: () => void, ms?: number, ...args: []) =>
+      setTimeout(callback, asks.includes(ms ?? 0) ? 150 : ms, ...args)) as typeof setTimeout
+  }, ASKS)
 }
 
 // The server prints what each game came to, which a replayed deal is compared by.
@@ -77,6 +94,10 @@ export const test = base.extend<Fixtures, { server: string }>({
     },
     { auto: true },
   ],
+  context: async ({ context }, run) => {
+    await askOften(context)
+    await run(context)
+  },
   page: async ({ page, unexpected }, run) => {
     guard(page, unexpected)
     await run(page)
@@ -92,6 +113,7 @@ export const test = base.extend<Fixtures, { server: string }>({
           : {}),
       })
       contexts.push(context)
+      await askOften(context)
       const other = await context.newPage()
       guard(other, unexpected)
       return other
