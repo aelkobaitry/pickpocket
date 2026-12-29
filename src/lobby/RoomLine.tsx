@@ -17,6 +17,7 @@ export function RoomLine({ room, onSetPublic, busy = false }: RoomLineProps) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   const { code } = room
+  const copied = copy === 'copied'
 
   async function copyLink() {
     clearTimeout(timer.current)
@@ -69,8 +70,20 @@ export function RoomLine({ room, onSetPublic, busy = false }: RoomLineProps) {
           {/* Read out letter by letter, since it spells nothing. */}
           <span className="visually-hidden">{[...code].join(' ')}</span>
         </p>
-        <button type="button" className="button button-small" onClick={() => void copyLink()}>
-          {copy === 'copied' ? 'Link copied' : 'Copy link'}
+        <button
+          type="button"
+          className="button button-small copy-link"
+          data-copied={copied || undefined}
+          onClick={() => void copyLink()}
+        >
+          {/* Both take the same place, so the button keeps its size. */}
+          <span style={{ visibility: copied ? 'hidden' : undefined }}>Copy link</span>
+          <span style={{ visibility: copied ? undefined : 'hidden' }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path pathLength="1" d="M3.5 10.5 8 15 16.5 5.5" />
+            </svg>
+            Link copied
+          </span>
         </button>
         {copy === 'refused' && (
           <p className="room-link">

@@ -154,13 +154,12 @@ function nameOf(game: PlayerView, names: Names, id: string, start = false): stri
   return names[id] ?? 'Player'
 }
 
-function possessive(game: PlayerView, names: Names, id: string): string {
-  return id === game.you ? 'Your' : `${names[id] ?? 'Player'}’s`
-}
+export const listOf = (parts: readonly string[]) => textOf(listed(parts))
 
-export function listOf(parts: string[]): string {
-  if (parts.length <= 1) return parts.join('')
-  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+function listed(parts: readonly LogPart[]): LogPart[] {
+  return parts.flatMap((part, i) =>
+    i === 0 ? [part] : [i === parts.length - 1 ? ' and ' : ', ', part],
+  )
 }
 
 export interface NamedSeat {
@@ -209,95 +208,123 @@ export function waitingText(game: PlayerView, names: Names): string {
   }
 }
 
+// A line of the log in pieces, since names and card titles have colours of their own.
+export type LogPart =
+  string | { who: 'you' | 'other'; text: string } | { kind: string; text: string }
+
 export interface LogLine {
+  // The entry's place in the game's whole log.
   key: string
-  text: string
+  parts: LogPart[]
 }
 
-export function logText(
+export function textOf(parts: readonly LogPart[]): string {
+  return parts.map((part) => (typeof part === 'string' ? part : part.text)).join('')
+}
+
+function line(words: TemplateStringsArray, ...parts: (number | LogPart | LogPart[])[]): LogPart[] {
+  return words
+    .flatMap((word, i) => {
+      const part = parts[i] ?? []
+      return [word, typeof part === 'number' ? `${part}` : part].flat()
+    })
+    .filter((part) => part !== '')
+}
+
+export function logParts(
   game: PlayerView,
   names: Names,
   entry: LogEntry,
   index = game.log.indexOf(entry),
-): string | null {
-  const who = (id: string, start = false) => nameOf(game, names, id, start)
+): LogPart[] | null {
+  const person = (id: string, text: string): LogPart => ({
+    who: id === game.you ? 'you' : 'other',
+    text,
+  })
+  const who = (id: string, start = false) => person(id, nameOf(game, names, id, start))
+  const own = (id: string, start = false) => person(id, whose(game, names, id, start))
+  const title = ({ kind }: Card): LogPart => ({ kind, text: cardName(kind) })
+  const titles = (cards: readonly Card[]) => listed(cards.map(title))
+  // Only the view of the seat that got the cards names them.
+  const named = (cards: readonly Card[] | undefined) =>
+    cards && cards.length > 0 ? line`: ${titles(cards)}` : []
+  const seats = (ids: readonly string[]) =>
+    listed(namedSeats(game, names, ids).map(({ id, name }) => person(id, name)))
   switch (entry.type) {
     case 'turn':
       return entry.extra
-        ? `${who(entry.seat, true)} ${takes(game, entry.seat)} an extra turn.`
+        ? line`${who(entry.seat, true)} ${takes(game, entry.seat)} an extra turn.`
         : null
     case 'play': {
-      const card = cardName(entry.card.kind)
+      const card = title(entry.card)
       const at = aimedAt(entry.target, entry.secondTarget, who)
       const none = entry.target === undefined && needsTarget(entry.card.kind)
       const auto = entry.auto ? ' when time ran out' : ''
-      const paired = entry.with ? ` with ${cardName(entry.with.kind)}` : ''
-      const text = `${who(entry.seat, true)} played ${card}${paired}${at}${auto}.`
-      return none ? `${text} Nobody could be targeted.` : text
+      const paired = entry.with ? line` with ${title(entry.with)}` : []
+      const text = line`${who(entry.seat, true)} played ${card}${paired}${at}${auto}.`
+      return none ? line`${text} Nobody could be targeted.` : text
     }
     case 'counter': {
-      const text = `${who(entry.seat, true)} played ${cardName(entry.card.kind)}`
+      const text = line`${who(entry.seat, true)} played ${title(entry.card)}`
       const stack = windowBefore(game.log, index)
-      if (!stack) return `${text}.`
+      if (!stack) return line`${text}.`
       const owner = windowOutcome(stack.played, stack.answers).player
-      return `${text} against ${whose(game, names, owner)} ${cardName(stack.played.card.kind)}.`
+      return line`${text} against ${own(owner)} ${title(stack.played.card)}.`
     }
     case 'turned': {
-      const card = cardName(entry.card.kind)
-      if (entry.target === undefined) return `${card} was turned back.`
-      return `${card} was turned back on ${who(entry.target)}, as if ${who(entry.seat)} played it.`
+      const card = title(entry.card)
+      if (entry.target === undefined) return line`${card} was turned back.`
+      return line`${card} was turned back on ${who(entry.target)}, as if ${who(entry.seat)} played it.`
     }
     case 'marked': {
       if (entry.mark === 'skip') {
-        return `${possessive(game, names, entry.seat)} next turn will be skipped.`
+        return line`${own(entry.seat, true)} next turn will be skipped.`
       }
       if (entry.mark === 'extra-turn') {
-        return `${who(entry.seat, true)} will take an extra turn next time round.`
+        return line`${who(entry.seat, true)} will take an extra turn next time round.`
       }
       const plays = game.seats.find((s) => s.id === entry.seat)?.turnPlays ?? 2
-      return `${who(entry.seat, true)} can’t draw for the rest of the game, but may play ${plays} cards a turn.`
+      return line`${who(entry.seat, true)} can’t draw for the rest of the game, but may play ${plays} cards a turn.`
     }
     case 'skipped':
-      return `${possessive(game, names, entry.seat)} turn was skipped.`
+      return line`${own(entry.seat, true)} turn was skipped.`
     case 'alibi': {
-      const text = `${who(entry.seat, true)} played ${cardName(entry.card.kind)}`
+      const text = line`${who(entry.seat, true)} played ${title(entry.card)}`
       const before = cancelledBy(game.log, index)
-      if (!before) return `${text}.`
-      return `${text} to cancel ${whose(game, names, before.seat)} ${cardName(before.card.kind)}.`
+      if (!before) return line`${text}.`
+      return line`${text} to cancel ${own(before.seat)} ${title(before.card)}.`
     }
     case 'pass':
-      if (entry.auto) return `${possessive(game, names, entry.seat)} turn ended when time ran out.`
-      return `${who(entry.seat, true)} ended ${entry.seat === game.you ? 'your' : 'their'} turn.`
+      if (entry.auto) return line`${own(entry.seat, true)} turn ended when time ran out.`
+      return line`${who(entry.seat, true)} ended ${entry.seat === game.you ? 'your' : 'their'} turn.`
     case 'cancelled':
-      return `${possessive(game, names, entry.seat)} ${cardName(entry.card.kind)} was cancelled.`
+      return line`${own(entry.seat, true)} ${title(entry.card)} was cancelled.`
     case 'took': {
       const n = entry.count === 1 ? 'a card' : plural(entry.count)
-      const named = cardsNamed(entry.cards)
       if (gaveTo(game.log, index, entry.seat)) {
-        return `${who(entry.from, true)} gave ${who(entry.seat)} ${n}${named}.`
+        return line`${who(entry.from, true)} gave ${who(entry.seat)} ${n}${named(entry.cards)}.`
       }
-      return `${who(entry.seat, true)} took ${n} from ${who(entry.from)}${named}.`
+      return line`${who(entry.seat, true)} took ${n} from ${who(entry.from)}${named(entry.cards)}.`
     }
     case 'drew': {
       const n = entry.count === 1 ? 'a card' : plural(entry.count)
-      return `${who(entry.seat, true)} drew ${n} from the discard pile${cardsNamed(entry.cards)}.`
+      return line`${who(entry.seat, true)} drew ${n} from the discard pile${named(entry.cards)}.`
     }
-    case 'burned': {
-      const burned = listOf(entry.cards.map((card) => cardName(card.kind)))
-      return `${who(entry.seat, true)} lost ${plural(entry.cards.length)} to the discard pile: ${burned}.`
-    }
+    case 'burned':
+      return line`${who(entry.seat, true)} lost ${plural(entry.cards.length)} to the discard pile: ${titles(entry.cards)}.`
     case 'explosion': {
-      const card = `${whose(game, names, entry.seat, true)} ${cardName(entry.card.kind)}`
-      return `Explosion ${entry.round}: ${card} goes off${entry.round > 1 ? ' again' : ''}.`
+      const card = line`${own(entry.seat, true)} ${title(entry.card)}`
+      return line`Explosion ${entry.round}: ${card} goes off${entry.round > 1 ? ' again' : ''}.`
     }
     case 'out': {
       const one = entry.seats.length === 1
-      if (one && entry.seats[0] === game.you) return 'You’re out of cards.'
-      return `${seatList(game, names, entry.seats)} ${one ? 'is' : 'are'} out of cards.`
+      if (one && entry.seats[0] === game.you)
+        return line`${person(game.you, 'You’re')} out of cards.`
+      return line`${seats(entry.seats)} ${one ? 'is' : 'are'} out of cards.`
     }
     case 'over':
-      if (entry.tie) return `${seatList(game, names, entry.winners)} tied.`
-      return `${seatList(game, names, entry.winners)} won the game.`
+      if (entry.tie) return line`${seats(entry.winners)} tied.`
+      return line`${seats(entry.winners)} won the game.`
   }
 }
 
@@ -305,8 +332,8 @@ export function logText(
 export function logLines(game: PlayerView, names: Names, max = Infinity): LogLine[] {
   const lines: LogLine[] = []
   for (let i = game.log.length - 1; i >= 0 && lines.length < max; i--) {
-    const text = logText(game, names, game.log[i], i)
-    if (text !== null) lines.push({ key: String((game.logStart ?? 0) + i), text })
+    const parts = logParts(game, names, game.log[i], i)
+    if (parts) lines.push({ key: String((game.logStart ?? 0) + i), parts })
   }
   return lines
 }
@@ -339,11 +366,6 @@ function takes(game: PlayerView, id: string): string {
 }
 
 const effectOf = (kind: string) => cardLook(kind).effect
-
-// Only the view of the seat that got the cards names them.
-function cardsNamed(cards: readonly Card[] | undefined): string {
-  return cards && cards.length > 0 ? `: ${listOf(cards.map((card) => cardName(card.kind)))}` : ''
-}
 
 // A cancel card cancels the card or answer logged just before it in the same window.
 function cancelledBy(log: readonly LogEntry[], index: number) {
@@ -449,17 +471,17 @@ export function windowSummary(game: PlayerView, names: Names): WindowSummary | n
 function aimedAt(
   target: string | undefined,
   second: string | undefined,
-  who: (id: string) => string,
-): string {
-  if (target === undefined) return ''
-  if (second === undefined || second === target) return ` at ${who(target)}`
-  return ` at ${who(target)} and ${who(second)}`
+  who: (id: string) => LogPart,
+): LogPart[] {
+  if (target === undefined) return []
+  if (second === undefined || second === target) return line` at ${who(target)}`
+  return line` at ${who(target)} and ${who(second)}`
 }
 
 function playedLine(game: PlayerView, names: Names, played: PlayedView): string {
   const card = cardName(played.card.kind)
   const paired = played.with ? ` with ${cardName(played.with.kind)}` : ''
-  const at = aimedAt(played.target, played.secondTarget, (id) => nameOf(game, names, id))
+  const at = textOf(aimedAt(played.target, played.secondTarget, (id) => nameOf(game, names, id)))
   const none =
     played.target === undefined && needsTarget(played.card.kind) ? ' Nobody could be targeted.' : ''
   return `${nameOf(game, names, played.seat, true)} played ${card}${paired}${at}.${none}`

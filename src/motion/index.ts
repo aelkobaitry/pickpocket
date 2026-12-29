@@ -1,6 +1,8 @@
 export { MotionLayer } from './MotionLayer.tsx'
+export { feelPresses } from './press.ts'
 export { TurnAura } from './TurnAura.tsx'
 export { NOTHING_HELD, UNCONFIRMED_AT, motionSteps } from './steps.ts'
 export type { Held, MotionStep } from './steps.ts'
 export { WinCoins } from './WinCoins.tsx'
+export { prefersReducedMotion } from './useReducedMotion.ts'
 export { useCoinSlide } from './useCoinSlide.ts'

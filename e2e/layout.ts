@@ -115,7 +115,11 @@ function auditPage({
     }
     if (!pageScrolls) return
     const box = el.getBoundingClientRect()
-    window.scrollBy(nudge(box.left, box.right, 0, width), nudge(box.top, box.bottom, 0, height))
+    // The chat's button stays put while the page scrolls, so what it covers has to clear it too.
+    const chat = document.querySelector('.chat-button')?.getBoundingClientRect()
+    const under = chat && !el.closest('.chat') && box.right > chat.left && box.left < chat.right
+    const foot = under ? chat.top : height
+    window.scrollBy(nudge(box.left, box.right, 0, width), nudge(box.top, box.bottom, 0, foot))
   }
 
   for (const selector of inView) {
@@ -358,7 +362,7 @@ const TABLE_PARTS = [
   '.hand:not([data-scroll]) > .card',
   '.hand-detail > .card',
   '.seat-front-card',
-  '.chat-box',
+  '.chat-button',
   '.turn-coin[data-on]',
   '.shield-badge',
   '.button',
@@ -518,7 +522,7 @@ function frontPage({ ring }: { ring: boolean }): string[] {
     '.your-seat',
     '.table-status',
     '.window-panel',
-    '.chat-box',
+    '.chat-button',
     '.seat-front-card',
   ]
   const others = parts.flatMap((selector) =>
@@ -1173,8 +1177,8 @@ function chatPage(): string[] {
   const round = (n: number) => Math.round(n)
   const place = (box: DOMRect) =>
     `at ${round(box.left)},${round(box.top)} ${round(box.width)}x${round(box.height)}`
-  const chat = document.querySelector('.chat-box')
-  if (!chat || !shown(chat)) return ['no chat box']
+  const chat = document.querySelector('.chat-button')
+  if (!chat || !shown(chat)) return ['no chat button']
   const l = chat.getBoundingClientRect()
   const parts = [
     '.hand > .card',
@@ -1185,6 +1189,7 @@ function chatPage(): string[] {
     '.button',
     '.seat',
     '.pile',
+    '.lobby-seats li',
   ]
   for (const selector of parts) {
     for (const el of [...document.querySelectorAll(selector)].filter(shown)) {
@@ -1198,18 +1203,21 @@ function chatPage(): string[] {
       }
       const x = Math.min(l.right, q.right) - Math.max(l.left, q.left)
       const y = Math.min(l.bottom, q.bottom) - Math.max(l.top, q.top)
-      if (x > 1 && y > 1) problems.push(`the chat box ${place(l)} overlaps ${selector} ${place(q)}`)
+      if (x > 1 && y > 1)
+        problems.push(`the chat button ${place(l)} overlaps ${selector} ${place(q)}`)
     }
   }
   if (window.innerHeight - l.bottom > 16 || window.innerWidth - l.right > 16) {
-    problems.push(`the chat box ${place(l)} is not at the screen's bottom right`)
+    problems.push(`the chat button ${place(l)} is not at the screen's bottom right`)
   }
   return problems
 }
 
-// The chat's box sits at the screen's bottom right and covers nothing: no card of your hand,
-// enlarged, raised or dragged, no name and no button.
+// The chat's button sits at the screen's bottom right and covers nothing: no card of your hand,
+// enlarged, raised or dragged, no name and no button. A lobby taller than the screen is held to it
+// at its end.
 export async function chatClear(page: Page, size: Size): Promise<string[]> {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   const problems = await page.evaluate(chatPage)
   return problems.map((problem) => `${size.name}: ${problem}`)
 }

@@ -5,6 +5,12 @@ export const REVEAL_MS = 380
 export const STAGGER_MS = 70
 export const EASE_OUT_POINTS = [0.2, 0.8, 0.2, 1] as const
 export const EASE_OUT = `cubic-bezier(${EASE_OUT_POINTS.join(', ')})`
+// Past its end and back, for what a finger lets go of.
+export const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
+// A pressed button: down, held at least this long in all however quick the tap, and back up.
+export const PRESS_DOWN_MS = 80
+export const PRESS_HOLD_MS = 120
+export const PRESS_UP_MS = 240
 // How high a card arcs on its way, in px.
 export const ARC_PX = 30
 
@@ -29,6 +35,11 @@ export const DEAL_MOST_MS = 1350
 // The force field over a player whose Giant Shield goes up.
 export const FIELD_MS = 1900
 export const FIELD_LEAD_MS = 600
+
+// The chat: its box opens out of its button and closes back into it, and new lines push the rest up.
+export const CHAT_OPEN_MS = 260
+export const CHAT_CLOSE_MS = 170
+export const CHAT_PUSH_MS = 220
 
 // The pause between steps, so each one reads.
 export const STEP_GAP_MS = 120
