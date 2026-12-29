@@ -1,8 +1,6 @@
-import { expect, test } from '@playwright/test'
-import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwright/test'
-import { enter, guard, newContextLike, resetRoom, rigGame, runOut, screenshot } from './support.ts'
-
-let unexpected: string[] = []
+import { expect } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
+import { enter, rigGame, runOut, screenshot, test } from './support.ts'
 
 const SOON = { timeout: 30_000 }
 const LATER = { timeout: 60_000 }
@@ -10,16 +8,6 @@ const LATER = { timeout: 60_000 }
 const CLICK = { timeout: 15_000 }
 // Long enough that a browser held up between polls doesn't count the window down to 0:00.
 const WINDOW_MS = 20_000
-
-test.beforeEach(async ({ page, request }) => {
-  unexpected = []
-  guard(page, unexpected)
-  await resetRoom(request)
-})
-
-test.afterEach(() => {
-  expect(unexpected).toEqual([])
-})
 
 async function join(page: Page, nickname: string): Promise<void> {
   await enter(page, nickname)
@@ -89,8 +77,7 @@ async function answer(player: Page, selector: string, request: APIRequestContext
 
 test('three players play a game from the lobby to the result', async ({
   page,
-  browser,
-  baseURL,
+  another,
   request,
 }, testInfo) => {
   test.setTimeout(150_000)
@@ -98,111 +85,98 @@ test('three players play a game from the lobby to the result', async ({
   const names = ['Host', 'Second', 'Third'].map((name) =>
     `${name} ${testInfo.project.name}`.slice(0, 16),
   )
-  const contexts: BrowserContext[] = []
-  async function another(): Promise<Page> {
-    const context = await newContextLike(browser, page, testInfo, baseURL!)
-    contexts.push(context)
-    const other = await context.newPage()
-    guard(other, unexpected)
-    return other
+
+  const players = [page, await another(), await another()]
+  for (const [i, player] of players.entries()) await join(player, names[i])
+  await expect(page.getByRole('list', { name: 'Seated' }).getByRole('listitem')).toHaveCount(
+    3,
+    SOON,
+  )
+  const start = page.getByRole('button', { name: 'Start the game' })
+  await expect(start).toBeEnabled(SOON)
+  await start.click(CLICK)
+
+  let turn = -1
+  for (const [i, player] of players.entries()) {
+    await expect(player.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
+    if ((await player.locator('.your-seat').getAttribute('data-turn')) !== null) turn = i
+  }
+  expect(turn).toBeGreaterThanOrEqual(0)
+  // Clockwise from whoever the shuffle picked to start.
+  const [a, b, c] = [0, 1, 2].map((k) => players[(turn + k) % 3])
+  const [aName, bName, cName] = [0, 1, 2].map((k) => names[(turn + k) % 3])
+
+  await rigGame(request, {
+    deal: [
+      { nickname: aName, effects: ['take-chosen', 'take-random', 'cancel', 'shield'] },
+      { nickname: bName, effects: ['collect', 'take-random', 'shield', 'shield'] },
+      { nickname: cName, effects: ['take-random', 'reflect', 'shield', 'shield'] },
+    ],
+    emptyDraw: true,
+    windowMs: WINDOW_MS,
+  })
+  for (const player of players) await expect(hand(player)).toHaveCount(4, SOON)
+
+  await play(a, 'take-chosen', touch, bName)
+  await runOut(request, 'window')
+  await pick(a, 'take-random')
+  await expect(a.getByRole('log')).toContainText(`You took a card from ${bName}: `, SOON)
+  await expect(hand(a)).toHaveCount(4)
+  await expect(hand(b)).toHaveCount(3, SOON)
+
+  await play(b, 'collect', touch)
+  await runOut(request, 'window')
+  await pick(a, 'shield')
+  await pick(c, 'shield')
+  await expect(b.getByRole('log')).toContainText(`${aName} gave you a card: `, SOON)
+  await expect(b.getByRole('log')).toContainText(`${cName} gave you a card: `)
+  await expect(b.locator('.player-hand button.card[data-effect="shield"]')).toHaveCount(4)
+  for (const player of [a, c]) await expect(hand(player)).toHaveCount(3, SOON)
+
+  await play(c, 'take-random', touch, aName)
+  await answer(a, '.window-alibi', request)
+  await expect(c.getByRole('log')).toContainText(/Your .+ was cancelled\./, SOON)
+  await expect(hand(a)).toHaveCount(2, SOON)
+  await expect(hand(c)).toHaveCount(2)
+
+  // Turned back, the steal takes A's last card.
+  await play(a, 'take-random', touch, cName)
+  await answer(c, '.window-counter', request)
+  await expect(a.getByRole('log')).toContainText(`was turned back on you, as if ${cName}`, SOON)
+  await expect(a.locator('.hand-empty')).toHaveText('You’re out of cards.', SOON)
+  await expect(hand(c)).toHaveCount(2, SOON)
+  for (const player of [b, c]) {
+    const seat = player.locator('.seat-slot .seat').filter({ hasText: aName })
+    await expect(seat).toHaveAttribute('data-out', /.*/, SOON)
   }
 
-  try {
-    const players = [page, await another(), await another()]
-    for (const [i, player] of players.entries()) await join(player, names[i])
-    await expect(page.getByRole('list', { name: 'Seated' }).getByRole('listitem')).toHaveCount(
-      3,
-      SOON,
-    )
-    const start = page.getByRole('button', { name: 'Start the game' })
-    await expect(start).toBeEnabled(SOON)
-    await start.click(CLICK)
+  // With A out and B shielded, C's steal has nobody to target.
+  await play(b, 'shield', touch)
+  await runOut(request, 'window')
+  await play(c, 'take-random', touch, null)
+  await runOut(request, 'window')
+  await expect(c.getByRole('log')).toContainText('Nobody could be targeted.', SOON)
+  await play(b, 'shield', touch)
+  await runOut(request, 'window')
+  await play(c, 'shield', touch)
+  await runOut(request, 'window')
 
-    let turn = -1
-    for (const [i, player] of players.entries()) {
-      await expect(player.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
-      if ((await player.locator('.your-seat').getAttribute('data-turn')) !== null) turn = i
-    }
-    expect(turn).toBeGreaterThanOrEqual(0)
-    // Clockwise from whoever the shuffle picked to start.
-    const [a, b, c] = [0, 1, 2].map((k) => players[(turn + k) % 3])
-    const [aName, bName, cName] = [0, 1, 2].map((k) => names[(turn + k) % 3])
-
-    await rigGame(request, {
-      deal: [
-        { nickname: aName, effects: ['take-chosen', 'take-random', 'cancel', 'shield'] },
-        { nickname: bName, effects: ['collect', 'take-random', 'shield', 'shield'] },
-        { nickname: cName, effects: ['take-random', 'reflect', 'shield', 'shield'] },
-      ],
-      emptyDraw: true,
-      windowMs: WINDOW_MS,
-    })
-    for (const player of players) await expect(hand(player)).toHaveCount(4, SOON)
-
-    await play(a, 'take-chosen', touch, bName)
-    await runOut(request, 'window')
-    await pick(a, 'take-random')
-    await expect(a.getByRole('log')).toContainText(`You took a card from ${bName}: `, SOON)
-    await expect(hand(a)).toHaveCount(4)
-    await expect(hand(b)).toHaveCount(3, SOON)
-
-    await play(b, 'collect', touch)
-    await runOut(request, 'window')
-    await pick(a, 'shield')
-    await pick(c, 'shield')
-    await expect(b.getByRole('log')).toContainText(`${aName} gave you a card: `, SOON)
-    await expect(b.getByRole('log')).toContainText(`${cName} gave you a card: `)
-    await expect(b.locator('.player-hand button.card[data-effect="shield"]')).toHaveCount(4)
-    for (const player of [a, c]) await expect(hand(player)).toHaveCount(3, SOON)
-
-    await play(c, 'take-random', touch, aName)
-    await answer(a, '.window-alibi', request)
-    await expect(c.getByRole('log')).toContainText(/Your .+ was cancelled\./, SOON)
-    await expect(hand(a)).toHaveCount(2, SOON)
-    await expect(hand(c)).toHaveCount(2)
-
-    // Turned back, the steal takes A's last card.
-    await play(a, 'take-random', touch, cName)
-    await answer(c, '.window-counter', request)
-    await expect(a.getByRole('log')).toContainText(`was turned back on you, as if ${cName}`, SOON)
-    await expect(a.locator('.hand-empty')).toHaveText('You’re out of cards.', SOON)
-    await expect(hand(c)).toHaveCount(2, SOON)
-    for (const player of [b, c]) {
-      const seat = player.locator('.seat-slot .seat').filter({ hasText: aName })
-      await expect(seat).toHaveAttribute('data-out', /.*/, SOON)
-    }
-
-    // With A out and B shielded, C's steal has nobody to target.
-    await play(b, 'shield', touch)
-    await runOut(request, 'window')
-    await play(c, 'take-random', touch, null)
-    await runOut(request, 'window')
-    await expect(c.getByRole('log')).toContainText('Nobody could be targeted.', SOON)
-    await play(b, 'shield', touch)
-    await runOut(request, 'window')
-    await play(c, 'shield', touch)
-    await runOut(request, 'window')
-
-    const heading = (player: Page) => player.getByRole('heading', { level: 2 })
-    await expect(heading(b)).toHaveText('You won the game.', LATER)
-    for (const player of [a, c]) {
-      await expect(heading(player)).toHaveText(`${bName} won the game.`, LATER)
-    }
-    await expect(c.getByText('You finished 2nd.')).toBeVisible()
-    await expect(a.getByText('You finished 3rd.')).toBeVisible()
-    for (const player of players) {
-      await expect(player.locator('.table-turn')).toContainText('Game over')
-      const you = (name: string) => (players.indexOf(player) === names.indexOf(name) ? 'You' : name)
-      await expect(
-        player.getByRole('list', { name: 'Finishing order' }).getByRole('listitem'),
-      ).toHaveText([`1st ${you(bName)}`, `2nd ${you(cName)}`, `3rd ${you(aName)}`])
-    }
-    await expect(hand(b)).toHaveCount(2)
-    for (const [i, player] of players.entries()) {
-      await screenshot(player, testInfo, `game-over-${['host', 'second', 'third'][i]}`)
-    }
-  } finally {
-    for (const context of contexts) await context.close()
-    await resetRoom(request)
+  const heading = (player: Page) => player.getByRole('heading', { level: 2 })
+  await expect(heading(b)).toHaveText('You won the game.', LATER)
+  for (const player of [a, c]) {
+    await expect(heading(player)).toHaveText(`${bName} won the game.`, LATER)
+  }
+  await expect(c.getByText('You finished 2nd.')).toBeVisible()
+  await expect(a.getByText('You finished 3rd.')).toBeVisible()
+  for (const player of players) {
+    await expect(player.locator('.table-turn')).toContainText('Game over')
+    const you = (name: string) => (players.indexOf(player) === names.indexOf(name) ? 'You' : name)
+    await expect(
+      player.getByRole('list', { name: 'Finishing order' }).getByRole('listitem'),
+    ).toHaveText([`1st ${you(bName)}`, `2nd ${you(cName)}`, `3rd ${you(aName)}`])
+  }
+  await expect(hand(b)).toHaveCount(2)
+  for (const [i, player] of players.entries()) {
+    await screenshot(player, testInfo, `game-over-${['host', 'second', 'third'][i]}`)
   }
 })

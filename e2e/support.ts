@@ -1,5 +1,8 @@
-import { expect } from '@playwright/test'
-import type { APIRequestContext, Browser, BrowserContext, Page, TestInfo } from '@playwright/test'
+import { fork } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
+import { test as base, expect } from '@playwright/test'
+import type { APIRequestContext, BrowserContext, Page, TestInfo } from '@playwright/test'
 
 const SCREENSHOTS = 'e2e-results/screenshots'
 
@@ -10,7 +13,7 @@ export async function screenshot(page: Page, testInfo: TestInfo, name: string): 
   })
 }
 
-export function guard(page: Page, unexpected: string[]): void {
+function guard(page: Page, unexpected: string[]): void {
   page.on('request', (request) => {
     const url = new URL(request.url())
     if (url.protocol.startsWith('http') && url.hostname !== '127.0.0.1') {
@@ -22,8 +25,83 @@ export function guard(page: Page, unexpected: string[]): void {
   })
 }
 
-// Only scripts/e2e-server.ts answers this; it closes every room between spec files.
-export async function resetRoom(request: APIRequestContext): Promise<void> {
+// The server prints what each game came to, which a replayed deal is compared by.
+async function startServer(): Promise<{ url: string; server: ChildProcess }> {
+  const server = fork('scripts/e2e-server.ts', { execArgv: [], stdio: 'pipe' })
+  for (const output of [server.stdout!, server.stderr!]) {
+    output.on('data', (text: Buffer) => process.stdout.write(text))
+  }
+  const port = await new Promise<number>((resolve, reject) => {
+    server.once('message', (message) => resolve((message as { port: number }).port))
+    server.once('exit', () => reject(new Error('The test server stopped; its output says why')))
+  })
+  return { url: `http://127.0.0.1:${port}`, server }
+}
+
+interface Fixtures {
+  // What any page of the test asked of any other host than the test server; must stay empty.
+  unexpected: string[]
+  // Opens a page for one more person, in a browser context of their own.
+  another: () => Promise<Page>
+  emptied: void
+}
+
+// Every spec takes its test from here. Each worker has its own server and database, so tests run side
+// by side and each starts with no rooms.
+export const test = base.extend<Fixtures, { server: string }>({
+  server: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, run) => {
+      const { url, server } = await startServer()
+      await run(url)
+      const gone = once(server, 'exit')
+      server.kill('SIGTERM')
+      await gone
+    },
+    { scope: 'worker', timeout: 60_000 },
+  ],
+  baseURL: ({ server }, run) => run(server),
+  emptied: [
+    async ({ request }, run) => {
+      await run()
+      await resetRoom(request)
+    },
+    { auto: true },
+  ],
+  unexpected: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, run) => {
+      const unexpected: string[] = []
+      await run(unexpected)
+      expect(unexpected).toEqual([])
+    },
+    { auto: true },
+  ],
+  page: async ({ page, unexpected }, run) => {
+    guard(page, unexpected)
+    await run(page)
+  },
+  another: async ({ browser, page, unexpected, baseURL }, run, testInfo) => {
+    const contexts: BrowserContext[] = []
+    await run(async () => {
+      const context = await browser.newContext({
+        baseURL,
+        viewport: page.viewportSize(),
+        ...(testInfo.project.use.isMobile
+          ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
+          : {}),
+      })
+      contexts.push(context)
+      const other = await context.newPage()
+      guard(other, unexpected)
+      return other
+    })
+    for (const context of contexts) await context.close()
+  },
+})
+
+// Only scripts/e2e-server.ts answers this; it closes every room after each test.
+async function resetRoom(request: APIRequestContext): Promise<void> {
   const reply = await request.post('/__e2e/reset')
   expect(reply.status()).toBe(204)
   expect(new URL(reply.url()).hostname).toBe('127.0.0.1')
@@ -88,21 +166,6 @@ export async function runOut(
 export async function runKitties(request: APIRequestContext): Promise<string> {
   const reply = await request.post('/__e2e/pass', { data: { phase: 'kitties' } })
   return reply.headers()['x-room-version']
-}
-
-export function newContextLike(
-  browser: Browser,
-  page: Page,
-  testInfo: TestInfo,
-  baseURL: string,
-): Promise<BrowserContext> {
-  return browser.newContext({
-    baseURL,
-    viewport: page.viewportSize(),
-    ...(testInfo.project.use.isMobile
-      ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
-      : {}),
-  })
 }
 
 export interface Point {

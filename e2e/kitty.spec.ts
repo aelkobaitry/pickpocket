@@ -1,25 +1,12 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import type { APIRequestContext, Page, TestInfo } from '@playwright/test'
 import { PHONE_SIZES, audit } from './layout.ts'
-import { enter, guard, resetRoom, rigGame, runKitties, screenshot } from './support.ts'
+import { enter, rigGame, runKitties, screenshot, test } from './support.ts'
 
 // One person against three kitties, from the lobby to the result.
-let unexpected: string[] = []
-
 const SOON = { timeout: 15_000 }
 // A click otherwise waits for the whole test's timeout, and then the report can't say which one.
 const CLICK = { timeout: 15_000 }
-
-test.beforeEach(async ({ page, request }) => {
-  unexpected = []
-  guard(page, unexpected)
-  await resetRoom(request)
-})
-
-test.afterEach(async ({ request }) => {
-  await resetRoom(request)
-  expect(unexpected).toEqual([])
-})
 
 async function joinAsHost(page: Page): Promise<void> {
   await enter(page, 'Host')

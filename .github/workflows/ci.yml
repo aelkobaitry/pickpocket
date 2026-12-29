@@ -62,10 +62,31 @@ jobs:
       - name: Server against Postgres
         run: npm run test:server
 
-  e2e:
-    name: End-to-end
+  browsers:
+    name: Browser tests (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              name: 1 of 3,
+              install: --only-shell chromium,
+              run: --project=phone --project=desktop --shard=1/3,
+            }
+          - {
+              name: 2 of 3,
+              install: --only-shell chromium,
+              run: --project=phone --project=desktop --shard=2/3,
+            }
+          - {
+              name: 3 of 3,
+              install: --only-shell chromium,
+              run: --project=phone --project=desktop --shard=3/3,
+            }
+          # The runner has what Chromium needs, but not what WebKit does.
+          - { name: Safari’s engine, install: --with-deps webkit, run: --project=iphone }
     services:
       postgres:
         image: postgres:17
@@ -73,8 +94,8 @@ jobs:
           POSTGRES_PASSWORD: postgres
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s
-          --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U postgres" --health-interval 1s
+          --health-timeout 5s --health-retries 50
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
@@ -84,22 +105,38 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Install Chromium and WebKit
-        run: npx playwright install --with-deps chromium webkit
+      - name: Install the browser
+        run: npx playwright install ${{ matrix.install }}
       - name: Build
         run: npm run build
       - name: Build the preview screens, which only the tests see
         run: npm run build:previews
-      - name: End-to-end tests
-        run: npm run test:e2e
+      - name: Browser tests
+        run: npm run test:e2e -- ${{ matrix.run }}
       - name: Upload screenshots and report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: e2e-results-${{ strategy.job-index }}
           path: |
             e2e-results/
             playwright-report/
             test-results/
           if-no-files-found: warn
           retention-days: 14
+
+  # The rules on main and production ask for this one by name. It runs whatever happened above, since
+  # GitHub takes a skipped check for a passed one.
+  e2e:
+    name: End-to-end
+    needs: browsers
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every browser test job passed
+        env:
+          RESULT: ${{ needs.browsers.result }}
+        run: |
+          echo "Browser tests: $RESULT"
+          [ "$RESULT" = success ]
