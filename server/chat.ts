@@ -14,7 +14,8 @@ export const CHAT_PER_TEN_SECONDS = 10
 // Kept: the joiners inside emoji and some scripts. Taken out: what is invisible or turns text around.
 const UNSEEN =
   /[\p{Cc}\p{Cs}\p{Co}\p{Cn}\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu
-const JOINERS = /\u200c|\u200d|\ufe0f/gu
+// Alone these draw nothing: joiners, fillers, tags and the empty Braille pattern.
+const BLANK = /[\p{Default_Ignorable_Code_Point}\u2800\s]/gu
 
 export function cleanMessage(raw: unknown): string | null {
   if (typeof raw !== 'string' || raw.length > CHAT_MAX * 8) return null
@@ -24,7 +25,7 @@ export function cleanMessage(raw: unknown): string | null {
     .replace(UNSEEN, '')
     .replace(/ +/g, ' ')
     .trim()
-  return text.replace(JOINERS, '').trim() === '' || [...text].length > CHAT_MAX ? null : text
+  return text.replace(BLANK, '') === '' || [...text].length > CHAT_MAX ? null : text
 }
 
 // A live channel is open to anyone who knows its name, to listen and to send. So everyone has one of
@@ -45,6 +46,7 @@ export async function readChat(sql: Sql, auth: Auth, after: number): Promise<Cha
   })
   return {
     topic: chatTopic(me.tokenHash!),
+    you: me.id,
     messages: rows.map((row) =>
       messageOf(row, row.person_id, row.nickname, row.watching, row.body),
     ),

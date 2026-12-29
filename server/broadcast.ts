@@ -54,7 +54,8 @@ export function broadcastVersion(
   return send([message], config, fetchImpl)
 }
 
-// The next message tells a browser that it missed one.
+// The next message tells a browser that it missed one, but there may be none for a while, so a chat
+// broadcast that failed gets a second try. Whoever got it twice sees it once.
 export function broadcastChat(
   topics: readonly string[],
   message: ChatMessage,
@@ -65,6 +66,7 @@ export function broadcastChat(
     topics.map((topic) => ({ topic, event: CHAT_EVENT, payload: message })),
     config,
     fetchImpl,
+    2,
   )
 }
 
@@ -73,6 +75,7 @@ async function send(
   messages: Broadcast[],
   config: BroadcastConfig | null = broadcastConfig(),
   fetchImpl: typeof fetch = fetch,
+  tries = 1,
 ): Promise<void> {
   if (!config) {
     // Tests and local runs have no Supabase project.
@@ -82,10 +85,12 @@ async function send(
     }
     return
   }
-  try {
-    await post(messages, config, fetchImpl)
-  } catch (error) {
-    console.error('broadcast failed', describe(error))
+  for (let i = 1; i <= tries; i++) {
+    try {
+      return await post(messages, config, fetchImpl)
+    } catch (error) {
+      console.error('broadcast failed', describe(error))
+    }
   }
 }
 

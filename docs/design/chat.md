@@ -27,6 +27,6 @@ Changing any of these needs the owner's word.
 
 **Getting it to browsers without telling anyone else.** Live channels are public: whoever knows a channel's name and the publishable key can listen and send on it. A room's channel carries only a version number, which is no secret and at worst costs a fetch when forged. Messages can't go there: someone who left the room still knows its channel. So each person has a channel of their own for the chat, `chat:` and a hash made from their token's stored hash. The server tells it to that person alone, in the answer to `GET chat`, and sends each message once to every reader's channel, in one request. Nobody else can read there, and nobody can put words in someone's mouth. Someone removed gets nothing more, since their row is gone. It is one more channel on the connection a browser already has, so the free plan's 200 connections stay as they are.
 
-**A lost message.** Broadcasts aren't retried. A browser that gets message 7 after 5 asks for what came after 5, as it does each time its channel opens and when its tab is shown again. While the channel is down it asks every 5 seconds.
+**A lost message.** A broadcast that fails is tried once more. A browser that gets message 7 after 5 asks for what came after 5, as it does each time its channel opens and when its tab is shown again. While the channel is down it asks every 5 seconds.
 
 **Before the table is there.** Code and migration go live at the same time, in either order. Without the table the chat is empty and sending answers `503 busy`; the game doesn't notice.

@@ -68,6 +68,18 @@ describe('post', () => {
     })
   })
 
+  test('tries a chat message once more when it fails, and then lets it be', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const said = { n: 3, by: 'p1', name: 'Fox', game: 1, line: 7, text: 'hi' }
+    const once = fakeFetch(new Response(null, { status: 202 }))
+    once.mockResolvedValueOnce(new Response(null, { status: 429 }))
+    await broadcastChat(['chat:a'], said, config, once)
+    expect(once).toHaveBeenCalledTimes(2)
+    const never = fakeFetch(new TypeError('fetch failed'))
+    await expect(broadcastChat(['chat:a'], said, config, never)).resolves.toBeUndefined()
+    expect(never).toHaveBeenCalledTimes(2)
+  })
+
   test('throws on an error status', async () => {
     await expect(
       post([message], config, fakeFetch(new Response('no', { status: 401 }))),
