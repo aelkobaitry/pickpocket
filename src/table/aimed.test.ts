@@ -32,7 +32,12 @@ test('a Decoy Trap clears it, a second one brings it back, and a Counterattack t
 })
 
 test('a card that hits everyone, or no one, is aimed at nobody', () => {
-  expect(aimedSeats(open({ card: { id: 'p', kind: 'city-tax' } }))).toEqual([])
+  const tax = { card: { id: 'p', kind: 'city-tax' } }
+  expect(aimedSeats(open(tax))).toEqual([])
+  // Answers that leave it standing change nothing; a Counterattack aims it at whoever played it.
+  expect(aimedSeats(open(tax, [DECOY, { ...DECOY, seat: 'a' }]))).toEqual([])
+  expect(aimedSeats(open(tax, [BACK, DECOY]))).toEqual([])
+  expect(aimedSeats(open(tax, [BACK]))).toEqual(['a'])
   expect(aimedSeats(open({ card: { id: 'p', kind: 'giant-shield' } }))).toEqual([])
   expect(aimedSeats(fakeGame(IDS, 'c'))).toEqual([])
 })
@@ -43,6 +48,11 @@ test('the light stays while the card’s picks are open', () => {
   const { played } = game.phase
   game.phase = { kind: 'choice', played, strike: strikeOf(played), choices: [], deadline: 9 }
   expect(aimedSeats(game)).toEqual(['b'])
+
+  // The second player of a card that takes two, while you pick from their hand.
+  const pick = { seat: 'c', kind: 'blind' as const, count: 1, own: false, answered: false }
+  game.phase.choices = [{ ...pick, from: 'd' }]
+  expect(aimedSeats(game)).toEqual(['d'])
 })
 
 test('your own card shows it before the server has answered', () => {

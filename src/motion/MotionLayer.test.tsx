@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { LogEntry, PlayerView } from '../game/index.js'
 import { MotionLayer } from './MotionLayer'
 import { NOTHING_HELD } from './steps'
@@ -534,27 +534,33 @@ test('with reduced motion cards taken from you fade in and out without moving', 
   expect(document.querySelectorAll('.motion-card')).toHaveLength(0)
 })
 
-test('a game that opens deals its first cards out of the deck, and only then shows them', async () => {
-  const log: LogEntry[] = [{ at: 1, type: 'turn', seat: 'a', drew: true }]
-  const game = fakeGame(IDS, 'c', { log, discard: [], drawCount: 20 })
-  const deck = () => document.querySelector('[data-pile="draw"] .stack-count')!
-  render(<Table game={game} seating={seatingFor(game, { names: NAMES })} opening />)
-  await act(async () => {})
-  expect(document.querySelectorAll('.motion-card')).toHaveLength(21)
-  expect(fan('Owl')).toHaveTextContent('0')
-  expect(deck()).toHaveTextContent('41')
-  expect(document.querySelectorAll('.hand > .card-arriving')).toHaveLength(7)
-  // The words for a screen reader have the truth from the start.
-  expect(screen.getByRole('img', { name: 'Draw pile, 20 cards' })).toBeInTheDocument()
+// Strict mode, which development and nothing else runs in, mounts everything twice.
+test.each([false, true])(
+  'a game that opens deals its first cards out of the deck, and only then shows them (strict: %s)',
+  async (reactStrictMode) => {
+    const log: LogEntry[] = [{ at: 1, type: 'turn', seat: 'a', drew: true }]
+    const game = fakeGame(IDS, 'c', { log, discard: [], drawCount: 20 })
+    const deck = () => document.querySelector('[data-pile="draw"] .stack-count')!
+    render(<Table game={game} seating={seatingFor(game, { names: NAMES })} opening />, {
+      reactStrictMode,
+    })
+    await act(async () => {})
+    expect(document.querySelectorAll('.motion-card')).toHaveLength(21)
+    expect(fan('Owl')).toHaveTextContent('0')
+    expect(deck()).toHaveTextContent('41')
+    expect(document.querySelectorAll('.hand > .card-arriving')).toHaveLength(7)
+    // The words for a screen reader have the truth from the start.
+    expect(screen.getByRole('img', { name: 'Draw pile, 20 cards' })).toBeInTheDocument()
 
-  // The hands, then Fox's own draw.
-  await landAll()
-  await landAll()
-  expect(fan('Owl')).toHaveTextContent('7')
-  expect(fan('Fox')).toHaveTextContent('8')
-  expect(deck()).toHaveTextContent('20')
-  expect(document.querySelectorAll('.motion-card, .card-arriving')).toHaveLength(0)
-})
+    // The hands, then Fox's own draw.
+    await landAll()
+    await landAll()
+    expect(fan('Owl')).toHaveTextContent('7')
+    expect(fan('Fox')).toHaveTextContent('8')
+    expect(deck()).toHaveTextContent('20')
+    expect(document.querySelectorAll('.motion-card, .card-arriving')).toHaveLength(0)
+  },
+)
 
 test('a page opened during a game deals nothing', async () => {
   const log: LogEntry[] = [{ at: 1, type: 'turn', seat: 'a', drew: true }]
@@ -600,6 +606,30 @@ describe('the end of a game', () => {
     await landAll()
     expect(coins()).toBe(0)
     expect(gold()).toBe(true)
+  })
+
+  test.each([
+    ['cards land', won(['c'])],
+    ['nothing moves', { ...won(['c']), log }],
+  ])('the result comes up once, when %s', async (_, end) => {
+    const mounts = vi.fn()
+    function Result() {
+      useEffect(mounts, [])
+      return <p>the result</p>
+    }
+    const show = (game: PlayerView) => (
+      <Table
+        game={game}
+        seating={seatingFor(game, { names: NAMES })}
+        status={(moving) => !moving && game.phase.kind === 'over' && <Result />}
+      />
+    )
+    const { rerender } = render(show(before))
+    rerender(show(end))
+    await act(async () => {})
+    await landAll()
+    expect(screen.getByText('the result')).toBeInTheDocument()
+    expect(mounts).toHaveBeenCalledOnce()
   })
 
   test('players who tie each get some, and only their seats turn gold', async () => {

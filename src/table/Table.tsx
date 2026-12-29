@@ -63,7 +63,15 @@ export function Table({
   const [held, setHeld] = useState<Held>(NOTHING_HELD)
   const [moving, setMoving] = useState(false)
   // A page opened on a finished game has missed the moment.
-  const [sawPlay] = useState(game.phase.kind !== 'over')
+  const over = game.phase.kind === 'over'
+  const [sawPlay] = useState(!over)
+  const [wasOver, setWasOver] = useState(over)
+  // The result waits for the last cards, which the motion layer looks for only after this render; it
+  // says at once when there are none.
+  if (over !== wasOver) {
+    setWasOver(over)
+    if (over) setMoving(true)
+  }
   const winners = game.phase.kind === 'over' && !moving ? game.phase.winners : []
   const youWon = game.you !== null && winners.includes(game.you)
   const scope = useRef<HTMLDivElement>(null)

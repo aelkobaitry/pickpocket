@@ -27,6 +27,10 @@ export class MotionQueue {
     return this.steps.length
   }
 
+  get busy(): boolean {
+    return this.running
+  }
+
   push(steps: readonly MotionStep[]): void {
     if (steps.length === 0) return
     if (this.steps.length + steps.length > SKIP_AFTER) {
