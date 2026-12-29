@@ -27,6 +27,24 @@ Changing any of these needs the owner's word.
 
 **Getting it to browsers without telling anyone else.** Live channels are public: whoever knows a channel's name and the publishable key can listen and send on it. A room's channel carries only a version number, which is no secret and at worst costs a fetch when forged. Messages can't go there: someone who left the room still knows its channel. So each person has a channel of their own for the chat, `chat:` and a hash made from their token's stored hash. The server tells it to that person alone, in the answer to `GET chat`, and sends each message once to every reader's channel, in one request. Nobody else can read there, and nobody can put words in someone's mouth. Someone removed gets nothing more, since their row is gone. It is one more channel on the connection a browser already has, so the free plan's 200 connections stay as they are.
 
-**A lost message.** A broadcast that fails is tried once more. A browser that gets message 7 after 5 asks for what came after 5, as it does each time its channel opens and when its tab is shown again. While the channel is down it asks every 5 seconds.
-
 **Before the table is there.** Code and migration go live at the same time, in either order. Without the table the chat is empty and sending answers `503 busy`; the game doesn't notice.
+
+## In the browser
+
+`src/live/liveChat.ts` holds the messages, apart from the room's view, so a message draws the chat again and nothing else. `src/chat/` shows them.
+
+**A lost message.** The server tries a broadcast that fails once more. A browser that gets message 7 after 5 asks for what came after 5, as it does each time its channel opens and when its tab is shown again. Otherwise it asks for nothing while the channel is up. While it is down, or without Realtime, it asks every 5 seconds.
+
+**One connection.** The room's channel and the person's own share one, since the free plan counts connections (`supabaseChannels`).
+
+**One list.** `chatItems` puts each message after the lines its game had when it was said, and what was said before this game over all of it. What was there before you came doesn't pop up.
+
+**Writing.** Your message shows once the server has taken it. One that didn't go returns to the field with the reason, which shows over the button too if the chat was closed meanwhile. When it was only the answer that got lost, the message arrives after all and leaves the field again, so nobody sends it twice. What is half written stays when the chat is closed, and when the lobby makes way for a game. With a mouse the field has the focus when the chat opens; on a phone it waits for a tap, since the keyboard would cover what you may only want to read.
+
+**On a phone** the keyboard covers the foot of the page without making the page smaller, so the open chat rises over it by what `visualViewport` says (`useOverKeyboard`).
+
+**Look.** Others speak on iron plates, you on wine and at the right, without your name. The game's lines run down the middle. Names of others are pink, "You" is lilac, and card titles have their rarity's colour. The owner picked this from drawings.
+
+## Load
+
+Measured with six browsers' live code in tests, an hour of a full table with a move every 15 seconds: 6,012 requests without chat. The chat adds 12 (each browser reads the history when it comes and once its channel is open), and one for each message: 212 at 200 messages an hour, 3.5% more. Those 200 also make about 2,600 Realtime messages, of the free plan's 2 million a month.

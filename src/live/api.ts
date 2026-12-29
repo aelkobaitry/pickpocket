@@ -1,10 +1,12 @@
 import { HIDDEN_HEADER } from './protocol.js'
 import type {
+  ChatReply,
   ClientAction,
   JoinReply,
   RemovedFrom,
   RoomSummary,
   RoomsReply,
+  SayReply,
   VersionReply,
 } from './protocol.js'
 
@@ -142,6 +144,9 @@ export function createApi({
     removeKitty: (id: string) => write<VersionReply>('kitty', { remove: id }),
     setPublic: (isPublic: boolean) => write<VersionReply>('host', { isPublic }),
     removePerson: (id: string) => write<VersionReply>('host', { remove: id }),
+    // What was said after a message, by its number.
+    chat: (after: number) => request<ChatReply>(`chat?after=${after}`, 'GET'),
+    say: (text: string) => request<SayReply>('chat', 'POST', { text }),
     action: (action: ClientAction) => write<VersionReply>('action', { action }),
   }
 }
