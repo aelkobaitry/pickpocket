@@ -1,8 +1,10 @@
-import type { ChatMessage } from '../live/index.js'
+import type { Sending, ShownMessage } from '../live/index.js'
 import type { LogLine } from '../play/playText.ts'
 
 export type ChatItem =
-  { key: string; line: LogLine } | { key: string; message: ChatMessage; line?: undefined }
+  | { key: string; line: LogLine }
+  | { key: string; message: ShownMessage; line?: undefined; sending?: undefined }
+  | { key: string; sending: Sending; line?: undefined; message?: undefined }
 
 export const entryOf = (line: LogLine | undefined) => (line ? Number(line.key) : -1)
 
@@ -10,8 +12,9 @@ export const entryOf = (line: LogLine | undefined) => (line ? Number(line.key) :
 // goes over all of it. Both lists come oldest first.
 export function chatItems(
   lines: readonly LogLine[],
-  messages: readonly ChatMessage[],
+  messages: readonly ShownMessage[],
   game: number,
+  sending: readonly Sending[] = [],
 ): ChatItem[] {
   const items: ChatItem[] = []
   let next = 0
@@ -22,8 +25,10 @@ export function chatItems(
   }
   for (const message of messages) {
     if (message.game === game) linesUntil(message.line)
-    items.push({ key: `said ${message.n}`, message })
+    items.push({ key: message.sent ? `sent ${message.sent}` : `said ${message.n}`, message })
   }
   linesUntil(Infinity)
+  // Yours on their way: the server will put them after all that is here.
+  for (const one of sending) items.push({ key: `sent ${one.id}`, sending: one })
   return items
 }

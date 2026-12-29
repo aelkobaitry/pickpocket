@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ApiError } from '../live/index.js'
 import type { ChatMessage } from '../live/index.js'
 import { fakeChat } from '../test/fakeRoom'
@@ -289,4 +289,119 @@ test('leaves Enter and Escape to a panel that covers the table', () => {
   rerender(page(true))
   fireEvent.keyDown(document.body, { key: 'Escape' })
   expect(shown()).not.toBeNull()
+})
+
+test('your message shows at once, dimmed, and stays the same line when the server has it', async () => {
+  const user = userEvent.setup()
+  render(feed())
+  await user.click(button())
+  act(() => chat.push({ sending: [{ id: 1, text: 'me' }] }))
+  const line = items()[0]
+  expect(line).toHaveTextContent('You: me')
+  expect(line).toHaveAttribute('data-sending')
+  act(() => chat.push({ sending: [], messages: [{ ...said(1, 'me', { by: 'fox' }), sent: 1 }] }))
+  expect(items()).toEqual([line])
+  expect(line).not.toHaveAttribute('data-sending')
+})
+
+test('writing too fast holds Send back for as long as the server says', () => {
+  vi.useFakeTimers()
+  try {
+    render(feed())
+    fireEvent.click(button())
+    act(() => chat.push({ draft: 'hello', error: new ApiError(429, 'too-fast', undefined, 800) }))
+    const send = () => screen.getByRole('button', { name: 'Send' })
+    expect(screen.getByRole('alert')).toHaveTextContent('writing too fast')
+    expect(send()).toHaveAttribute('aria-disabled', 'true')
+    const refill = document.querySelector<HTMLElement>('.chat-refill')!
+    expect(refill.style.getPropertyValue('--wait')).toBe('800ms')
+    fireEvent.submit(document.querySelector('.chat-write')!)
+    expect(chat.send).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(799))
+    expect(send()).toHaveAttribute('aria-disabled')
+    act(() => vi.advanceTimersByTime(1))
+    expect(send()).not.toHaveAttribute('aria-disabled')
+    fireEvent.submit(document.querySelector('.chat-write')!)
+    expect(chat.send).toHaveBeenCalledOnce()
+
+    // The reason stays long enough to read, and over the closed box until it is opened.
+    act(() => vi.advanceTimersByTime(2199))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(1))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    act(() => chat.push({ error: new ApiError(429, 'too-fast', undefined, 40) }))
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    fireEvent.click(button())
+    expect(send()).not.toHaveAttribute('aria-disabled')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+describe('moving', () => {
+  const animations: { el: Element; frames: Keyframe[]; done: () => void }[] = []
+  beforeEach(() => {
+    animations.length = 0
+    Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
+      const animation = { onfinish: null as null | (() => void) }
+      animations.push({ el: this, frames, done: () => animation.onfinish?.() })
+      return animation
+    } as unknown as Element['animate']
+  })
+  afterEach(() => {
+    delete (Element.prototype as { animate?: unknown }).animate
+  })
+  const clips = () => animations.filter(({ frames }) => frames[0].clipPath)
+
+  test('the box opens out of its button, and a picture of it closes back', () => {
+    render(feed(lines(1, 2)))
+    fireEvent.click(button())
+    expect(clips()).toHaveLength(1)
+    expect(clips()[0].el).toBe(document.querySelector('.chat'))
+
+    fireEvent.pointerDown(document.body)
+    // The real one is closed and ready at once.
+    expect(isOpen()).toBe(false)
+    expect(button()).toBeEnabled()
+    const picture = document.querySelectorAll('.chat')[1]
+    expect(clips()[1].el).toBe(picture)
+    expect(picture).toHaveAttribute('inert')
+    expect(screen.getAllByRole('log')).toHaveLength(1)
+    act(() => clips()[1].done())
+    expect(document.querySelectorAll('.chat')).toHaveLength(1)
+  })
+
+  test('opening it again, or leaving, takes the picture away', () => {
+    const { unmount } = render(feed(lines(1, 2)))
+    fireEvent.click(button())
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(button())
+    expect(document.querySelectorAll('.chat')).toHaveLength(1)
+    fireEvent.pointerDown(document.body)
+    unmount()
+    expect(document.querySelectorAll('.chat')).toHaveLength(0)
+  })
+
+  test('a new line pushes the others up in the open box, unless you read further up', () => {
+    let height = 100
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => height)
+    render(feed(lines(1, 2)))
+    const pushes = () => animations.filter(({ el }) => el.classList.contains('chat-lines'))
+    const add = (n: number) => {
+      height += 30
+      say(said(n, 'hi'))
+    }
+    add(1)
+    expect(pushes()).toHaveLength(0)
+    fireEvent.click(button())
+    add(2)
+    expect(pushes().map(({ frames }) => frames[0].transform)).toEqual(['translateY(30px)'])
+    document.querySelector('.chat-scroll')!.scrollTop = -50
+    add(3)
+    expect(pushes()).toHaveLength(1)
+    vi.restoreAllMocks()
+  })
 })

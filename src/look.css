@@ -1276,6 +1276,16 @@
     background: var(--rivets), var(--violet-iron-lit);
   }
 
+  .chat-write[data-wait] > button,
+  .chat-write[data-wait] > button:hover {
+    color: #b9b8cb;
+    background: var(--rivets), var(--iron);
+  }
+
+  .chat-refill {
+    background: var(--violet-iron);
+  }
+
   .chat-write > input {
     color: #fff;
     background: var(--iron-hollow);

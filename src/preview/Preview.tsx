@@ -139,7 +139,7 @@ function TablePreview(props: Parameters<typeof previewGame>[1] & { players: numb
 // The chat of a room that never talks to the server: `first` is said when it starts, and what you write
 // goes nowhere.
 function previewChat(first: ChatMessage[], you: string): LiveChat {
-  let state: ChatState = { messages: [], before: 0, draft: '', error: null }
+  let state: ChatState = { messages: [], sending: [], before: 0, draft: '', error: null }
   const listeners = new Set<() => void>()
   function show(next: Partial<ChatState>) {
     state = { ...state, ...next }

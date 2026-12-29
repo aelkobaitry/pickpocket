@@ -138,6 +138,44 @@ describe('live chat', () => {
     expect(t.read).not.toHaveBeenCalled()
   })
 
+  test('your message is on its way at once, and the same line once the server has it', async () => {
+    const t = setup()
+    await t.open()
+    const sending = () => t.chat.getState().sending.map((s) => s.text)
+    const first = t.send('gg')
+    const second = t.send('gg')
+    expect(sending()).toEqual(['gg', 'gg'])
+    const ids = t.chat.getState().sending.map((s) => s.id)
+    await Promise.all([first, second])
+    expect(sending()).toEqual([])
+    const mine = t.chat.getState().messages.filter((m) => m.text === 'gg')
+    expect(mine.map((m) => m.sent)).toEqual(ids)
+  })
+
+  test('its broadcast can come before the answer, and it never shows twice', async () => {
+    const t = setup()
+    await t.open()
+    t.say.mockImplementationOnce(async (text) => {
+      const mine = { ...message(4, 'fox'), text }
+      t.server.said.push(mine)
+      t.channels[0].handlers.onMessage(mine)
+      expect(t.chat.getState().sending).toEqual([])
+      expect(t.chat.getState().messages.at(-1)).toMatchObject({ text: 'hi', sent: 1 })
+      return { message: mine }
+    })
+    await t.send('hi')
+    expect(t.numbers()).toEqual([1, 2, 3, 4])
+    expect(t.chat.getState().sending).toEqual([])
+  })
+
+  test('a message that comes back is not on its way any more', async () => {
+    const t = setup()
+    await t.open()
+    t.say.mockRejectedValueOnce(new ApiError(429, 'too-fast', undefined, 800))
+    await t.send('hi')
+    expect(t.chat.getState()).toMatchObject({ draft: 'hi', sending: [], error: { wait: 800 } })
+  })
+
   test('sends what is written, spaces tidied, and empties the field at once', async () => {
     const t = setup()
     await t.open()
@@ -161,7 +199,7 @@ describe('live chat', () => {
     expect(t.numbers()).toEqual([1, 2, 3, 4])
   })
 
-  test('one that comes back leaves alone what is being written by then', async () => {
+  test('one that comes back goes before what is being written by then', async () => {
     const t = setup()
     await t.open()
     t.say.mockImplementationOnce(async () => {
@@ -169,10 +207,34 @@ describe('live chat', () => {
       throw new ApiError(503, 'busy')
     })
     await t.send('hi')
-    expect(t.chat.getState().draft).toBe('something else')
+    expect(t.chat.getState().draft).toBe('hi something else')
     expect(t.chat.getState().error).not.toBeNull()
     t.chat.dismiss()
-    expect(t.chat.getState()).toMatchObject({ draft: 'something else', error: null })
+    expect(t.chat.getState()).toMatchObject({ draft: 'hi something else', error: null })
+  })
+
+  test('of two sent and refused, neither is lost', async () => {
+    const t = setup()
+    await t.open()
+    t.say.mockRejectedValue(new ApiError(429, 'too-fast'))
+    await Promise.all([t.send('third'), t.send('fourth')])
+    expect(t.chat.getState()).toMatchObject({ draft: 'third fourth', sending: [] })
+  })
+
+  test('what was said before you came is not taken for what you are sending', async () => {
+    const t = setup()
+    t.server.said.push({ ...message(4, 'fox'), text: 'gg' })
+    let answer = () => {}
+    t.say.mockImplementationOnce(
+      () => new Promise((_, refuse) => (answer = () => refuse(new ApiError(503, 'busy')))),
+    )
+    t.chat.start()
+    const sent = t.send('gg')
+    await settle()
+    expect(t.numbers()).toEqual([1, 2, 3, 4])
+    expect(t.chat.getState().sending).toHaveLength(1)
+    answer()
+    await sent
   })
 
   test('a message whose answer got lost is found in the room, and not offered again', async () => {
@@ -278,7 +340,13 @@ describe('live chat', () => {
     t.turn(false)
     t.chat.stop()
     expect(t.channels[0].leave).toHaveBeenCalledOnce()
-    expect(t.chat.getState()).toEqual({ messages: [], before: 0, draft: '', error: null })
+    expect(t.chat.getState()).toEqual({
+      messages: [],
+      sending: [],
+      before: 0,
+      draft: '',
+      error: null,
+    })
 
     t.server.said = upTo(1)
     t.server.topic = 'chat:other'

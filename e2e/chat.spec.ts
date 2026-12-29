@@ -22,6 +22,8 @@ const field = (page: Page) => page.getByRole('textbox', { name: 'Message the tab
 const said = (page: Page) => page.locator('.chat-said')
 
 async function say(page: Page, text: string): Promise<void> {
+  // One or the other, once the lobby is there.
+  await expect(button(page).or(field(page))).toBeVisible()
   if (await button(page).isVisible()) await button(page).click()
   await field(page).fill(text)
   await field(page).press('Enter')
