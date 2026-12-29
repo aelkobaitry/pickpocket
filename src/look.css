@@ -175,6 +175,7 @@
     .code-input,
     .room-link > input,
     .chat-said,
+    .chat-error,
     .chat-button,
     .chat-write > input,
     .chat-write > button
@@ -679,6 +680,7 @@
 
   .lobby {
     --chat-w: 8.75rem;
+    --chat-foot: 1rem;
   }
 
   .lobby .chat-button {
@@ -709,6 +711,7 @@
   @media (min-width: 768px) {
     .lobby {
       --chat-w: 15rem;
+      --chat-foot: 14px;
     }
 
     .lobby .chat {
@@ -1260,8 +1263,9 @@
     opacity: 1;
   }
 
-  .chat .form-error {
+  .chat-error {
     color: var(--bad);
+    background: #17181d;
   }
 
   .chat[data-open] {

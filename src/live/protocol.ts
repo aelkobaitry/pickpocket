@@ -106,6 +106,8 @@ export interface ChatReply {
   // This person's own live channel for the chat. Whoever knows its name can listen and send on it, so
   // it goes to nobody else.
   topic: string
+  // The id their own messages carry.
+  you: string
   messages: ChatMessage[]
 }
 

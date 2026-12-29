@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { ApiError } from '../live/index.js'
 import type { ChatMessage } from '../live/index.js'
+import { fakeChat } from '../test/fakeRoom'
 import { ChatFeed } from './ChatFeed'
 
 // As logLines gives them: newest first, from the turns the server still holds.
@@ -18,20 +19,11 @@ const said = (n: number, text: string, more: Partial<ChatMessage> = {}): ChatMes
   ...more,
 })
 
-type Props = Parameters<typeof ChatFeed>[0]
-const onSay = vi.fn<Props['onSay']>(async () => {})
-const onDraft = vi.fn()
-const feed = (newest: Props['newest'] = [], messages: ChatMessage[] = [], more = {}) => (
-  <ChatFeed
-    newest={newest}
-    said={{ messages, before: 0 }}
-    game={1}
-    you="fox"
-    draft=""
-    onDraft={onDraft}
-    onSay={onSay}
-    {...more}
-  />
+let chat = fakeChat()
+const say = (...messages: ChatMessage[]) =>
+  act(() => chat.push({ messages: [...chat.getState().messages, ...messages] }))
+const feed = (newest: Parameters<typeof ChatFeed>[0]['newest'] = []) => (
+  <ChatFeed newest={newest} chat={chat} game={1} you="fox" />
 )
 
 const items = () => within(screen.getByRole('log', { name: 'Chat' })).queryAllByRole('listitem')
@@ -45,18 +37,19 @@ const isOpen = () => screen.queryByRole('textbox') !== null
 function pointer(fine: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: fine && query.includes('fine') }))
 }
-pointer(true)
 
-afterEach(() => {
-  vi.clearAllMocks()
+beforeEach(() => {
   pointer(true)
+  chat = fakeChat()
 })
 
 test('only what arrives while you watch pops up, the newest at the foot', () => {
-  const { rerender } = render(feed(lines(1, 2), [said(1, 'hi')]))
+  say(said(1, 'hi'))
+  const { rerender } = render(feed(lines(1, 2)))
   expect(texts()).toEqual(['Line 1', 'Line 2', 'Owl: hi'])
   expect(fresh()).toEqual([])
-  rerender(feed(lines(1, 4), [said(1, 'hi'), said(2, 'ouch')]))
+  rerender(feed(lines(1, 4)))
+  say(said(2, 'ouch'))
   expect(texts()).toEqual(['Line 1', 'Line 2', 'Line 3', 'Line 4', 'Owl: hi', 'Owl: ouch'])
   expect(fresh()).toEqual(['Line 3', 'Line 4', 'Owl: ouch'])
 })
@@ -69,12 +62,11 @@ test('a game that starts empty shows its first line', () => {
 })
 
 test('what was said before you came doesn’t pop up when it arrives', () => {
-  const messages = [said(1, 'one'), said(2, 'two')]
-  const { rerender } = render(feed())
-  rerender(feed([], messages, { said: { messages, before: 2 } }))
+  render(feed())
+  act(() => chat.push({ messages: [said(1, 'one'), said(2, 'two')], before: 2 }))
   expect(texts()).toEqual(['Owl: one', 'Owl: two'])
   expect(fresh()).toEqual([])
-  rerender(feed([], [], { said: { messages: [...messages, said(3, 'three')], before: 2 } }))
+  say(said(3, 'three'))
   expect(fresh()).toEqual(['Owl: three'])
 })
 
@@ -86,12 +78,8 @@ test('keeps the lines the server has let go of', () => {
 })
 
 test('names others and marks who watches, and yours stand apart with no name to see', () => {
-  render(
-    feed(
-      [],
-      [said(1, '<b>hi</b>', { watching: true }), said(2, 'nice try', { by: 'fox', name: 'Fox' })],
-    ),
-  )
+  say(said(1, '<b>hi</b>', { watching: true }), said(2, 'nice try', { by: 'fox', name: 'Fox' }))
+  render(feed())
   const [theirs, mine] = items()
   expect(theirs).toHaveTextContent('Owl (watching): <b>hi</b>')
   expect(theirs).not.toHaveAttribute('data-mine')
@@ -117,16 +105,19 @@ test('colours the names and the card titles in the game’s lines', () => {
 test('a press on the button opens it to write in, and what is there then has been read', async () => {
   const user = userEvent.setup()
   const { rerender } = render(feed(lines(1, 2)))
-  rerender(feed(lines(1, 3), [said(1, 'hi')]))
+  rerender(feed(lines(1, 3)))
+  say(said(1, 'hi'))
   expect(fresh()).toEqual(['Line 3', 'Owl: hi'])
   await user.click(button())
   expect(field()).toHaveFocus()
   // What comes while it is open has been seen too.
-  rerender(feed(lines(1, 4), [said(1, 'hi'), said(2, 'ouch')]))
+  rerender(feed(lines(1, 4)))
+  say(said(2, 'ouch'))
   await user.keyboard('{Escape}')
   expect(isOpen()).toBe(false)
   expect(fresh()).toEqual([])
-  rerender(feed(lines(1, 5), [said(1, 'hi'), said(2, 'ouch'), said(3, 'oh')]))
+  rerender(feed(lines(1, 5)))
+  say(said(3, 'oh'))
   expect(fresh()).toEqual(['Line 5', 'Owl: oh'])
 })
 
@@ -143,14 +134,14 @@ test('Enter and Send send what is written, and the field is ready for more', asy
   const user = userEvent.setup()
   render(feed())
   await user.click(button())
-  await user.keyboard('  nice try {Enter}')
-  expect(onSay.mock.calls).toEqual([['nice try']])
+  await user.keyboard('nice try{Enter}')
+  expect(chat.write).toHaveBeenLastCalledWith('nice try')
+  expect(chat.send).toHaveBeenCalledOnce()
   expect(field()).toHaveValue('')
   await user.keyboard('again')
   await user.click(screen.getByRole('button', { name: 'Send' }))
-  expect(onSay).toHaveBeenLastCalledWith('again')
+  expect(chat.send).toHaveBeenCalledTimes(2)
   expect(field()).toHaveFocus()
-  expect(isOpen()).toBe(true)
 })
 
 test('Enter with nothing written closes it', async () => {
@@ -158,9 +149,20 @@ test('Enter with nothing written closes it', async () => {
   render(feed())
   await user.click(button())
   await user.keyboard('  {Enter}')
-  expect(onSay).not.toHaveBeenCalled()
+  expect(chat.send).not.toHaveBeenCalled()
   expect(isOpen()).toBe(false)
   expect(button()).toHaveFocus()
+})
+
+test('Enter held down sends once, and neither closes the chat nor opens it again', () => {
+  render(feed())
+  fireEvent.click(button())
+  // False when the key press was stopped, so it sends nothing.
+  const held = (target: HTMLElement) => fireEvent.keyDown(target, { key: 'Enter', repeat: true })
+  expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(true)
+  expect(held(field())).toBe(false)
+  fireEvent.keyDown(field(), { key: 'Escape' })
+  expect(held(button())).toBe(false)
 })
 
 test('takes 200 characters', () => {
@@ -169,43 +171,45 @@ test('takes 200 characters', () => {
   expect(field()).toHaveAttribute('maxlength', '200')
 })
 
-test('says why a message didn’t go, and gives it back to send again', async () => {
+test('says why a message didn’t go, closed too, until you have closed it since', async () => {
   const user = userEvent.setup()
   render(feed())
   await user.click(button())
-  onSay.mockRejectedValueOnce(new ApiError(429, 'too-fast'))
-  await user.keyboard('hello{Enter}')
-  expect(await screen.findByRole('alert')).toHaveTextContent(
+  await user.keyboard('{Escape}')
+  act(() => chat.push({ draft: 'hello', error: new ApiError(429, 'too-fast') }))
+  expect(screen.getByRole('alert')).toHaveTextContent(
     'You’re writing too fast. Wait a few seconds.',
   )
+  await user.click(button())
+  expect(screen.getByRole('alert')).toBeInTheDocument()
   expect(field()).toHaveValue('hello')
-  await user.keyboard('{Enter}')
-  expect(onSay).toHaveBeenCalledTimes(2)
+  await user.keyboard('{Escape}')
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
-test('a message that didn’t go leaves alone what is being written by then', async () => {
-  const user = userEvent.setup()
-  render(feed())
-  await user.click(button())
-  let fail!: (error: Error) => void
-  onSay.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
-  await user.keyboard('one{Enter}two')
-  await act(async () => fail(new TypeError('offline')))
-  expect(screen.getByRole('alert')).toHaveTextContent('the table can’t be reached')
-  expect(field()).toHaveValue('two')
-})
-
-test('keeps what is half written', async () => {
+test('keeps what is half written when it closes, and on the next screen', async () => {
   const user = userEvent.setup()
   const { unmount } = render(feed())
   await user.click(button())
-  await user.keyboard('wait')
-  expect(onDraft).toHaveBeenLastCalledWith('wait')
-  unmount()
-  render(feed([], [], { draft: 'wait' }))
+  await user.keyboard('wait for me{Escape}')
   await user.click(button())
-  expect(field()).toHaveValue('wait')
+  expect(field()).toHaveValue('wait for me')
+  unmount()
+  render(feed())
+  await user.click(button())
+  expect(field()).toHaveValue('wait for me')
+})
+
+test('shows what you have just said, wherever you had scrolled to, and stays for others', async () => {
+  const user = userEvent.setup()
+  render(feed(lines(1, 30)))
+  const list = document.querySelector('.chat-scroll')!
+  await user.click(button())
+  list.scrollTop = -200
+  say(said(1, 'hi'))
+  expect(list.scrollTop).toBe(-200)
+  say(said(2, 'me', { by: 'fox' }))
+  expect(list.scrollTop).toBe(0)
 })
 
 test('a press anywhere else closes it, and one inside doesn’t', async () => {
@@ -243,9 +247,10 @@ test('Escape closes it and nothing else, and the focus goes to its button', asyn
 test('Enter opens it only while nothing has the focus, and sends nothing', async () => {
   const user = userEvent.setup()
   const onPlay = vi.fn()
+  chat.push({ draft: 'half a th' })
   render(
     <>
-      {feed(lines(1, 2), [], { draft: 'half a th' })}
+      {feed(lines(1, 2))}
       <button type="button" onClick={onPlay}>
         Burn
       </button>
@@ -259,7 +264,7 @@ test('Enter opens it only while nothing has the focus, and sends nothing', async
   act(() => card.blur())
   await user.keyboard('{Enter}')
   expect(field()).toHaveFocus()
-  expect(onSay).not.toHaveBeenCalled()
+  expect(chat.send).not.toHaveBeenCalled()
 })
 
 test('opens and closes at the newest, wherever you had scrolled to', async () => {

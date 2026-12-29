@@ -16,7 +16,18 @@ describe('cleanMessage', () => {
   })
 
   test('refuses nothing, and anything but text', () => {
-    for (const raw of ['', ' \n ', '\u200b\u2060', '\u200d \ufe0f', null, undefined, 7, ['hi']]) {
+    for (const raw of [
+      '',
+      ' \n ',
+      '\u200b\u2060',
+      '\u200d \ufe0f',
+      '\u3164',
+      '\u2800 \u115f',
+      null,
+      undefined,
+      7,
+      ['hi'],
+    ]) {
       expect(cleanMessage(raw)).toBeNull()
     }
   })

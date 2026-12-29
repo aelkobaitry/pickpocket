@@ -33,14 +33,18 @@ Changing any of these needs the owner's word.
 
 `src/live/liveChat.ts` holds the messages, apart from the room's view, so a message draws the chat again and nothing else. `src/chat/` shows them.
 
-**A lost message.** Broadcasts aren't retried. A browser that gets message 7 after 5 asks for what came after 5, as it does each time its channel opens and when its tab is shown again. Otherwise it asks for nothing while the channel is up. While it is down, or without Realtime, it asks every 5 seconds.
+**A lost message.** The server tries a broadcast that fails once more. A browser that gets message 7 after 5 asks for what came after 5, as it does each time its channel opens and when its tab is shown again. Otherwise it asks for nothing while the channel is up. While it is down, or without Realtime, it asks every 5 seconds.
 
 **One connection.** The room's channel and the person's own share one, since the free plan counts connections (`supabaseChannels`).
 
 **One list.** `chatItems` puts each message after the lines its game had when it was said, and what was said before this game over all of it. What was there before you came doesn't pop up.
 
-**Writing.** Your message shows once the server has taken it. One it refuses goes back into the field with the reason. What is half written stays when the lobby makes way for a game. With a mouse the field has the focus when the chat opens; on a phone it waits for a tap, since the keyboard would cover what you may only want to read.
+**Writing.** Your message shows once the server has taken it. One that didn't go returns to the field with the reason, which shows over the button too if the chat was closed meanwhile. When it was only the answer that got lost, the message arrives after all and leaves the field again, so nobody sends it twice. What is half written stays when the chat is closed, and when the lobby makes way for a game. With a mouse the field has the focus when the chat opens; on a phone it waits for a tap, since the keyboard would cover what you may only want to read.
 
 **On a phone** the keyboard covers the foot of the page without making the page smaller, so the open chat rises over it by what `visualViewport` says (`useOverKeyboard`).
 
 **Look.** Others speak on iron plates, you on wine and at the right, without your name. The game's lines run down the middle. Names of others are pink, "You" is lilac, and card titles have their rarity's colour. The owner picked this from drawings.
+
+## Load
+
+Measured with six browsers' live code in tests, an hour of a full table with a move every 15 seconds: 6,012 requests without chat. The chat adds 12 (each browser reads the history when it comes and once its channel is open), and one for each message: 212 at 200 messages an hour, 3.5% more. Those 200 also make about 2,600 Realtime messages, of the free plan's 2 million a month.

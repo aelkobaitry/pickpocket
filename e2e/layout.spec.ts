@@ -78,6 +78,7 @@ const PREVIEWS = [
   'kitties',
   'kitties-target',
   'marks',
+  'chat',
   'choice',
   'give',
   'discard',

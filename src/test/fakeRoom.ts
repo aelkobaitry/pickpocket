@@ -150,8 +150,12 @@ export function fakeRoom() {
 }
 
 export function fakeChat() {
-  let state: ChatState = { messages: [], before: 0 }
+  let state: ChatState = { messages: [], before: 0, draft: '', error: null }
   const listeners = new Set<() => void>()
+  function push(next: Partial<ChatState>) {
+    state = { ...state, ...next }
+    for (const listener of listeners) listener()
+  }
   return {
     start: vi.fn(),
     stop: vi.fn(),
@@ -160,13 +164,10 @@ export function fakeChat() {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    say: vi.fn(async () => {}),
-    draft: vi.fn(() => ''),
-    setDraft: vi.fn(),
-    push(messages: ChatState['messages'], before = state.before) {
-      state = { messages, before }
-      for (const listener of listeners) listener()
-    },
+    write: vi.fn((draft: string) => push({ draft })),
+    send: vi.fn(async () => push({ draft: '' })),
+    dismiss: vi.fn(() => push({ error: null })),
+    push,
   } satisfies LiveChat & Record<string, unknown>
 }
 

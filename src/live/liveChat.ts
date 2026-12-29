@@ -1,3 +1,4 @@
+import { ApiError } from './api.js'
 import { Timer, defaultTimers, documentVisibility } from './liveRoom.js'
 import type { ChannelHandlers, Timers, Visibility } from './liveRoom.js'
 import { CHAT_KEEP } from './protocol.js'
@@ -27,6 +28,11 @@ export interface ChatState {
   messages: readonly ChatMessage[]
   // The number of the last one said before this browser came.
   before: number
+  // What is written and not sent. It outlives the box, which closes, and goes with the lobby when a
+  // game starts.
+  draft: string
+  // Why the last message didn't go, or null.
+  error: unknown
 }
 
 export interface LiveChat {
@@ -34,14 +40,14 @@ export interface LiveChat {
   stop(): void
   getState(): ChatState
   listen(listener: () => void): () => void
-  // Throws the ApiError of a message the server didn't take.
-  say(text: string): Promise<void>
-  // What is typed and not sent, kept while the lobby makes way for a game.
-  draft(): string
-  setDraft(text: string): void
+  write(text: string): void
+  // Sends the draft. One that doesn't go comes back, unless something else is being written by then.
+  send(): Promise<void>
+  // The reason has been read.
+  dismiss(): void
 }
 
-const EMPTY: ChatState = { messages: [], before: 0 }
+const EMPTY: ChatState = { messages: [], before: 0, draft: '', error: null }
 
 // What is said in the room, apart from its view: messages come over a channel of this person's own.
 // One that got lost shows as a gap in the numbers, and is asked for.
@@ -51,7 +57,6 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
   const listeners = new Set<() => void>()
 
   let state = EMPTY
-  let draft = ''
   let running = false
   // Replies to a room left meanwhile must not count.
   let generation = 0
@@ -62,11 +67,14 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
   let subscribed = false
   let followed: { topic: string; leave: () => void } | null = null
   let unwatch = () => {}
+  let you: string | null = null
+  // A message sent after this number whose answer got lost: it may be in the room all the same.
+  let unsure: { text: string; after: number } | null = null
 
   const current = (gen: number) => running && gen === generation
 
-  function emit(next: ChatState): void {
-    state = next
+  function emit(next: Partial<ChatState>): void {
+    state = { ...state, ...next }
     for (const listener of listeners) listener()
   }
 
@@ -75,6 +83,16 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
     if (fresh.length === 0 && before === state.before) return
     const messages = [...state.messages, ...fresh].sort((a, b) => a.n - b.n).slice(-CHAT_KEEP)
     emit({ messages, before })
+    recognise()
+  }
+
+  // The message whose answer got lost, here after all: it needs no sending again.
+  function recognise(): void {
+    if (!unsure) return
+    const { text, after } = unsure
+    if (!state.messages.some((m) => m.by === you && m.text === text && m.n > after)) return
+    unsure = null
+    emit({ error: null, draft: state.draft === text ? '' : state.draft })
   }
 
   function receive(message: ChatMessage): void {
@@ -96,8 +114,10 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
     let next = CHAT_POLL_MS
     options
       .read(upTo ?? 0)
-      .then(({ topic, messages }) => {
+      .then((reply) => {
         if (!current(gen)) return
+        const { topic, messages } = reply
+        you = reply.you
         const last = Math.max(upTo ?? 0, ...messages.map((m) => m.n))
         add(messages, upTo === null ? last : undefined)
         upTo = last
@@ -165,7 +185,7 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
       unwatch()
       followed?.leave()
       followed = null
-      draft = ''
+      unsure = null
       emit(EMPTY)
     },
     getState: () => state,
@@ -173,14 +193,29 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    draft: () => draft,
-    setDraft(text) {
-      draft = text
+    write: (draft) => emit({ draft }),
+    dismiss() {
+      if (state.error !== null) emit({ error: null })
     },
-    async say(text) {
+    async send() {
+      // As the server will keep it.
+      const text = state.draft.normalize('NFC').replace(/\s+/gu, ' ').trim()
+      if (text === '') return
       const gen = generation
-      const { message } = await options.say(text)
-      if (current(gen)) receive(message)
+      const after = state.messages.at(-1)?.n ?? 0
+      unsure = null
+      emit({ draft: '', error: null })
+      try {
+        const { message } = await options.say(text)
+        if (current(gen)) receive(message)
+      } catch (error) {
+        if (!current(gen)) return
+        emit({ error, draft: state.draft || text })
+        if (error instanceof ApiError) return
+        unsure = { text, after }
+        recognise()
+        load()
+      }
     },
   }
 }
