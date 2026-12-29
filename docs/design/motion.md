@@ -68,6 +68,19 @@ opacity and turns solid (`--dur-quick`) when the server has it. Writing too fast
 (300 ms, 5 px) and Send fills up again from its left for as long as the wait is. Reduced motion: the box
 is just there, lines jump, nothing shakes, and Send stays grey until it can send.
 
+## Buttons
+
+Every button, room rows and the book's controls too, goes down under the finger (`feelPresses`): 2 px
+lower, 4.5% smaller (a wide one by 10 px at most) and darker in `PRESS_DOWN_MS` (80 ms), stays down
+until let go and at least `PRESS_HOLD_MS` (120 ms), and springs back in `PRESS_UP_MS` (240 ms,
+`SPRING`). With a mouse it shrinks towards the pointer, which so stays on it: let go of beside it, it would press nothing. The press itself goes on at once. A button that is off doesn't move, nor does any with
+reduced motion. Cards and the players you pick have a feel of their own.
+
+Copy link keeps its size: its two texts share one place. When the link is copied, a green tick draws
+itself (260 ms) and the button lights up once (360 ms).
+
+These two are the only ones to animate brightness, on something as small as a button.
+
 ## Card pictures
 
 - No placeholder: a card shows once its picture has loaded, fading in over `--dur-reveal` if it had to
