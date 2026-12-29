@@ -28,11 +28,12 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
     (p) => p.status === 'waiting' || p.status === 'watching',
   ).length
   const playing = game.you !== null
-  const seating = seatingFor(game, { names, left, away, kitties })
   const play = usePlay(game)
+  const { shown } = play
+  const seating = seatingFor(shown, { names, left, away, kitties })
   const alibi = useAlibi(game)
   const choice = useChoice(game)
-  const arranged = useArrange(game)
+  const arranged = useArrange(shown)
   const { api, serverNow } = useRoom()
   const back = useRoomPress(view.version, api.backToLobby, backErrorText)
   const over = game.phase.kind === 'over'
@@ -42,7 +43,7 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
   const { prompt } = play
   return (
     <Table
-      game={game}
+      game={shown}
       seating={seating}
       onPlay={onCard}
       ready={playing ? alibi.answers : undefined}

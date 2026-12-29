@@ -1,5 +1,5 @@
 export { MotionLayer } from './MotionLayer.tsx'
 export { TurnAura } from './TurnAura.tsx'
-export { NOTHING_HELD, motionSteps } from './steps.ts'
+export { NOTHING_HELD, UNCONFIRMED_AT, motionSteps } from './steps.ts'
 export type { Held, MotionStep } from './steps.ts'
 export { useCoinSlide } from './useCoinSlide.ts'

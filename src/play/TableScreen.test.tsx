@@ -429,6 +429,27 @@ describe('playing a card', () => {
     expect(sent(t)).toHaveLength(1)
   })
 
+  test('the card leaves your hand as you play it, and a refused play puts it back', async () => {
+    let answer: (response: Response) => void = () => {}
+    const t = setup({ action: () => new Promise((resolve) => (answer = resolve)) })
+    const user = userEvent.setup()
+    act(() => t.room.push(myTurn()))
+    const pile = () => screen.getByRole('button', { name: /^Discard pile,/ })
+    const before = pile().getAttribute('aria-label')
+    await user.click(card('Burgle'))
+    await user.click(screen.getByRole('button', { name: 'Owl, 7 cards' }))
+    expect(screen.queryByRole('button', { name: /^Burgle,/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Burgle: pick a player.' })).not.toBeInTheDocument()
+    expect(pile()).not.toHaveAttribute('aria-label', before)
+    // The game log waits for the server's word.
+    expect(screen.getByRole('log')).not.toHaveTextContent('Burgle')
+
+    await act(async () => answer(json({ error: 'busy' }, 503)))
+    expect(card('Burgle')).toBeInTheDocument()
+    expect(pile()).toHaveAttribute('aria-label', before)
+    expect(screen.getByRole('group', { name: 'Burgle: pick a player.' })).toBeInTheDocument()
+  })
+
   test('nothing from one game carries into the next, even at the same point in the log', async () => {
     let reply = () => json({ error: 'card-not-in-hand' }, 409)
     const t = setup({ action: async () => reply() })
