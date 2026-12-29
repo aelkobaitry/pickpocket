@@ -175,6 +175,8 @@ async function openChat(page: Page, size: Size, testInfo: TestInfo): Promise<str
   await page.locator('.chat-scroll').evaluate((el) => (el.scrollTop = -9999))
   await page.locator('.table-header').click(CLICK)
   await expect(button).toBeVisible()
+  // What closes is a picture of the box, and goes.
+  await expect(page.locator('.chat')).toHaveCount(1)
   await expect(newest).toBeInViewport()
   await expect(page.locator('.chat-scroll')).toHaveJSProperty('scrollTop', 0)
   return problems.map((problem) => `${size.name}: ${problem}`)
