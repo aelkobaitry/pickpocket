@@ -453,6 +453,10 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       const owl = await joinAs(db.sql, 'Owl', fox.code)
       await createAs(db.sql, 'Cat')
       await db.sql`
+        update people set last_seen = statement_timestamp() - interval '15 seconds'
+        where id = ${owl.id}`
+      expect(await totals()).toEqual({ people: 3, games: 0, lobbies: 2 })
+      await db.sql`
         update people set last_seen = statement_timestamp() - interval '21 seconds'
         where id = ${owl.id}`
       expect(await totals()).toEqual({ people: 2, games: 0, lobbies: 2 })

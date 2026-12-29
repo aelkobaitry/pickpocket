@@ -11,9 +11,10 @@ export const MAX_SEATS = 6
 export const MIN_PLAYERS = 2
 export const MAX_PEOPLE = 50
 
+export const AWAY = '20 seconds'
+
 // How long someone can be quiet before their place goes. A phone freezes the page while its owner sends
 // the room's link, so a lobby waits longer; at a game the others would be waiting.
-export const AWAY = '20 seconds'
 export const QUIET_PLAYING = '2 minutes'
 export const QUIET_LOBBY = '10 minutes'
 
