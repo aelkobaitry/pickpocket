@@ -58,6 +58,19 @@ How to play opens as a book (`src/rules/HowToPlay.tsx`; tokens in `src/motion/to
 - Reduced motion: no rise, no cover and no turn; the book fades in, pages swap with a
   `--dur-quick` fade, and closing only fades.
 
+## Buttons
+
+Every button, room rows and the book's controls too, goes down under the finger (`feelPresses`): 2 px
+lower, 4.5% smaller (a wide one by 10 px at most) and darker in `PRESS_DOWN_MS` (80 ms), stays down
+until let go and at least `PRESS_HOLD_MS` (120 ms), and springs back in `PRESS_UP_MS` (240 ms,
+`SPRING`). The press itself goes on at once. A button that is off doesn't move, nor does any with
+reduced motion. Cards and the players you pick have a feel of their own.
+
+Copy link keeps its size: its two texts share one place. When the link is copied, a green tick draws
+itself (260 ms) and the button lights up once (360 ms).
+
+These two are the only ones to animate brightness, on something as small as a button.
+
 ## Card pictures
 
 - No placeholder: a card shows once its picture has loaded, fading in over `--dur-reveal` if it had to
