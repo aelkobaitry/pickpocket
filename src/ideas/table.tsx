@@ -171,9 +171,9 @@ function flinch(el: Element | null, by: number) {
   el?.animate(
     [
       { offset: 0, transform: 'none', easing: 'ease-out' },
-      { offset: 0.2, transform: `translateY(${by}px) rotate(-1.6deg)`, easing: 'ease-in-out' },
-      { offset: 0.45, transform: `translateY(${-by * 0.35}px) rotate(1.1deg)`, easing: 'ease-in-out' },
-      { offset: 0.7, transform: `translateY(${by * 0.15}px) rotate(-0.5deg)`, easing: 'ease-in-out' },
+      { offset: 0.2, transform: `translateY(${by}px) rotate(-1.1deg)`, easing: 'ease-in-out' },
+      { offset: 0.45, transform: `translateY(${-by * 0.35}px) rotate(0.7deg)`, easing: 'ease-in-out' },
+      { offset: 0.7, transform: `translateY(${by * 0.15}px) rotate(-0.3deg)`, easing: 'ease-in-out' },
       { offset: 1, transform: 'none' },
     ],
     { duration: 460 },
@@ -211,11 +211,11 @@ export function AimDemo() {
     at(400 + LIFT - 60, () => {
       const seat = $(`.seat[data-seat-id="${RAVEN}"]`)
       light(seat, 'idea-hit', 1950)
-      flinch($('.fan-cards', seat!), 9)
+      flinch($('.fan-cards', seat!), 6)
     })
     at(4200 + LIFT - 60, () => {
       light($('.table-surface'), 'idea-hit-you', 4000)
-      flinch($('.player-hand .hand'), 13)
+      flinch($('.player-hand .hand'), 9)
     })
   }, [first])
   return <Show {...first} game={game} />

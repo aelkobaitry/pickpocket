@@ -19,8 +19,8 @@
   border-radius: 50%;
   background: radial-gradient(
     closest-side,
-    rgb(255 72 88 / 0.85),
-    rgb(230 40 66 / 0.36) 52%,
+    rgb(255 72 88 / 0.6),
+    rgb(230 40 66 / 0.25) 52%,
     rgb(230 40 66 / 0)
   );
   pointer-events: none;
@@ -32,8 +32,8 @@
   z-index: -1;
   background: radial-gradient(
     ellipse 34rem 42% at 50% 100%,
-    rgb(255 60 80 / 0.72),
-    rgb(226 40 66 / 0.24) 55%,
+    rgb(255 60 80 / 0.5),
+    rgb(226 40 66 / 0.17) 55%,
     rgb(226 40 66 / 0)
   );
   pointer-events: none;

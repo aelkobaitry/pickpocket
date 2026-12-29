@@ -4,15 +4,14 @@ on:
     branches: [debug-motion-ideas]
 permissions:
   contents: read
-  actions: read
 jobs:
-  page:
+  clips:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, webkit]
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -20,18 +19,14 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.engine }}
-      - uses: actions/download-artifact@v4
-        with:
-          path: clips
-          merge-multiple: true
-          run-id: 52447513774
-          github-token: ${{ github.token }}
-      - run: node ideas/page.mjs ${{ matrix.engine }}
+      - run: npx playwright install --with-deps chromium
+      - run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: npx vite build --config vite.ideas.config.ts
+      - run: node ideas/record.mjs ${{ matrix.shard }} 2 aim
       - name: Print clips
         if: always()
         run: |
-          tar cf shots.tar shots
+          tar cf clips.tar clips
           echo "BEGIN clips"
-          base64 -w 4000 shots.tar
+          base64 -w 4000 clips.tar
           echo "END clips"
