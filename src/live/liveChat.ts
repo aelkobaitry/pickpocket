@@ -70,6 +70,8 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
   let you: string | null = null
   // A message sent after this number whose answer got lost: it may be in the room all the same.
   let unsure: { text: string; after: number } | null = null
+  // Those of yours that the server has answered for, so none of them is taken for the lost one.
+  const answered = new Set<number>()
 
   const current = (gen: number) => running && gen === generation
 
@@ -90,7 +92,10 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
   function recognise(): void {
     if (!unsure) return
     const { text, after } = unsure
-    if (!state.messages.some((m) => m.by === you && m.text === text && m.n > after)) return
+    const lost = state.messages.some(
+      (m) => m.by === you && m.text === text && m.n > after && !answered.has(m.n),
+    )
+    if (!lost) return
     unsure = null
     emit({ error: null, draft: state.draft === text ? '' : state.draft })
   }
@@ -181,6 +186,7 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
       loading = false
       subscribed = false
       upTo = null
+      answered.clear()
       poll.clear()
       unwatch()
       followed?.leave()
@@ -207,7 +213,9 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
       emit({ draft: '', error: null })
       try {
         const { message } = await options.say(text)
-        if (current(gen)) receive(message)
+        if (!current(gen)) return
+        answered.add(message.n)
+        receive(message)
       } catch (error) {
         if (!current(gen)) return
         emit({ error, draft: state.draft || text })
