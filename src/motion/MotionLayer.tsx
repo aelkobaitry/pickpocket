@@ -327,6 +327,7 @@ export function MotionLayer({
         }
       }
     }
+    if (prev && !queue.current?.busy) reportMoving.current?.(false)
     if (root) seen.current = handPlaces(root)
   }, [game, scope])
 

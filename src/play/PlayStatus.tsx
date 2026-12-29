@@ -50,7 +50,8 @@ export function PlayStatus({
   if (turn) announce = `You can play your ${COUNTER_NAME} now: it ${turn}.`
   else if (aim) announce = `You can play your ${CANCEL_NAME} now to cancel ${aim}.`
   else if (ask) announce = `Your turn to pick. ${ask}`
-  else if (game.phase.kind === 'over') announce = resultSummary(game, names)?.headline ?? ''
+  else if (game.phase.kind === 'over' && !moving)
+    announce = resultSummary(game, names)?.headline ?? ''
   const yourTurn = game.turn.seat === game.you
   // The title already says it is your turn.
   const said = waitingText(game, names).replace(/^Your turn: play a card\.\s*/, '')

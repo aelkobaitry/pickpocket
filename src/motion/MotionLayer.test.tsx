@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { LogEntry, PlayerView } from '../game/index.js'
 import { MotionLayer } from './MotionLayer'
 import { NOTHING_HELD } from './steps'
@@ -606,6 +606,30 @@ describe('the end of a game', () => {
     await landAll()
     expect(coins()).toBe(0)
     expect(gold()).toBe(true)
+  })
+
+  test.each([
+    ['cards land', won(['c'])],
+    ['nothing moves', { ...won(['c']), log }],
+  ])('the result comes up once, when %s', async (_, end) => {
+    const mounts = vi.fn()
+    function Result() {
+      useEffect(mounts, [])
+      return <p>the result</p>
+    }
+    const show = (game: PlayerView) => (
+      <Table
+        game={game}
+        seating={seatingFor(game, { names: NAMES })}
+        status={(moving) => !moving && game.phase.kind === 'over' && <Result />}
+      />
+    )
+    const { rerender } = render(show(before))
+    rerender(show(end))
+    await act(async () => {})
+    await landAll()
+    expect(screen.getByText('the result')).toBeInTheDocument()
+    expect(mounts).toHaveBeenCalledOnce()
   })
 
   test('players who tie each get some, and only their seats turn gold', async () => {
