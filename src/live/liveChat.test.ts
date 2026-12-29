@@ -191,6 +191,17 @@ describe('live chat', () => {
     expect(t.chat.getState()).toMatchObject({ draft: '', error: null })
   })
 
+  test('the same words sent twice, and the second lost, still come back', async () => {
+    const t = setup()
+    await t.open()
+    const first = t.send('gg')
+    t.say.mockRejectedValueOnce(new TypeError('offline'))
+    await Promise.all([first, t.send('gg')])
+    await settle()
+    expect(t.numbers()).toEqual([1, 2, 3, 4])
+    expect(t.chat.getState()).toMatchObject({ draft: 'gg', error: expect.any(TypeError) })
+  })
+
   test('a message that got lost on its way stays to be sent again', async () => {
     const t = setup()
     await t.open()
