@@ -239,10 +239,6 @@
     background: var(--rivets), var(--iron-lit);
   }
 
-  .button:active:not(:disabled, [aria-disabled='true']) {
-    translate: 0 1px;
-  }
-
   .button-primary {
     font-size: 1.15rem;
     color: #fff;
@@ -443,10 +439,6 @@
 
   .room-row:hover:not([aria-disabled]) {
     background: var(--iron-lit);
-  }
-
-  .room-row:active:not([aria-disabled]) {
-    translate: 0 1px;
   }
 
   .room-who > b {

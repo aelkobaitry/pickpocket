@@ -5,6 +5,12 @@ export const REVEAL_MS = 380
 export const STAGGER_MS = 70
 export const EASE_OUT_POINTS = [0.2, 0.8, 0.2, 1] as const
 export const EASE_OUT = `cubic-bezier(${EASE_OUT_POINTS.join(', ')})`
+// Past its end and back, for what a finger lets go of.
+export const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
+// A pressed button: down, held at least this long in all however quick the tap, and back up.
+export const PRESS_DOWN_MS = 80
+export const PRESS_HOLD_MS = 120
+export const PRESS_UP_MS = 240
 // How high a card arcs on its way, in px.
 export const ARC_PX = 30
 
