@@ -115,7 +115,11 @@ function auditPage({
     }
     if (!pageScrolls) return
     const box = el.getBoundingClientRect()
-    window.scrollBy(nudge(box.left, box.right, 0, width), nudge(box.top, box.bottom, 0, height))
+    // The chat's button stays put while the page scrolls, so what it covers has to clear it too.
+    const chat = document.querySelector('.chat-button')?.getBoundingClientRect()
+    const under = chat && !el.closest('.chat') && box.right > chat.left && box.left < chat.right
+    const foot = under ? chat.top : height
+    window.scrollBy(nudge(box.left, box.right, 0, width), nudge(box.top, box.bottom, 0, foot))
   }
 
   for (const selector of inView) {
