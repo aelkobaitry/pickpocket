@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createRoom, screenshot, test } from './support.ts'
+import { createRoom, test } from './support.ts'
 
 // Two rooms at the same time, one of them with a game someone comes to watch.
 const SOON = { timeout: 15_000 }
@@ -14,7 +14,7 @@ async function listWith(page: Page, nickname: string): Promise<void> {
 test('two rooms go on side by side, and a game can be watched from the list', async ({
   page,
   another,
-}, testInfo) => {
+}) => {
   test.setTimeout(120_000)
 
   await listWith(page, 'Fox')
@@ -48,7 +48,6 @@ test('two rooms go on side by side, and a game can be watched from the list', as
     .getByRole('region', { name: 'Playing or full' })
     .getByRole('button', { name: 'Watch Fox’s room, host Fox, 2 of 6 seats taken, a game is on' })
   await expect(watch).toBeVisible(SOON)
-  await screenshot(third, testInfo, 'rooms-two')
   await watch.click(CLICK)
   await expect(third.locator('.table-frame')).toBeVisible(SOON)
   await expect(page.getByText('Spectators: 1')).toBeVisible(SOON)
@@ -58,7 +57,7 @@ test('two rooms go on side by side, and a game can be watched from the list', as
 test('a room that closes just before you press it says so and leaves the list', async ({
   page,
   another,
-}, testInfo) => {
+}) => {
   const maker = await another()
   await listWith(maker, 'Fox')
   await createRoom(maker)
@@ -83,14 +82,13 @@ test('a room that closes just before you press it says so and leaves the list', 
   await row.click(CLICK)
   await expect(page.getByText('That room just closed.')).toBeFocused(SOON)
   await expect(page.getByRole('heading', { name: 'No public rooms yet' })).toBeVisible(SOON)
-  await screenshot(page, testInfo, 'rooms-closed')
 })
 
 test('a code and a link bring friends in, and a link asks before you leave your room', async ({
   page,
   another,
   baseURL,
-}, testInfo) => {
+}) => {
   test.setTimeout(120_000)
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -103,7 +101,6 @@ test('a code and a link bring friends in, and a link asks before you leave your 
   await expect(page.getByRole('button', { name: 'Link copied' })).toBeVisible(SOON)
   const link = await page.evaluate<string>('navigator.clipboard.readText()')
   expect(link).toBe(`${baseURL}/r/${code}`)
-  await screenshot(page, testInfo, 'rooms-lobby')
 
   const friend = await another()
   await listWith(friend, 'Owl')
@@ -115,7 +112,6 @@ test('a code and a link bring friends in, and a link asks before you leave your 
   await box.press('Enter')
   await expect(friend.getByText(/^No open room has the code AEIOU\./)).toBeVisible(SOON)
   await expect(box).toHaveValue('aeiou')
-  await screenshot(friend, testInfo, 'rooms-wrong-code')
   await box.fill(code.toLowerCase())
   await box.press('Enter')
   await expect(friend.getByText('You’re seated as Owl.')).toBeVisible(SOON)
@@ -125,7 +121,6 @@ test('a code and a link bring friends in, and a link asks before you leave your 
   await guest.goto(link)
   await expect(guest.getByText('2 of 6 seats taken')).toBeVisible(SOON)
   await guest.getByRole('textbox', { name: 'Your nickname' }).fill('Elk')
-  await screenshot(guest, testInfo, 'rooms-invite')
   await guest.getByRole('button', { name: 'Join Fox’s room' }).click(CLICK)
   await expect(guest.getByText('You’re seated as Elk.')).toBeVisible(SOON)
   await expect(guest).toHaveURL('/')
@@ -140,7 +135,6 @@ test('a code and a link bring friends in, and a link asks before you leave your 
   const question = fourth.getByRole('dialog', { name: 'Leave Yak’s room?' })
   await fourth.goto(link)
   await expect(question).toContainText('Fox’s room has 3 of 6 seats taken', SOON)
-  await screenshot(fourth, testInfo, 'rooms-move')
   await question.getByRole('button', { name: 'Stay here' }).click(CLICK)
   await expect(question).toHaveCount(0)
   await expect(fourth).toHaveURL('/')
@@ -155,23 +149,18 @@ test('a code and a link bring friends in, and a link asks before you leave your 
   const late = await another()
   await late.goto(`/r/${left}`)
   await expect(late.getByRole('heading', { name: 'This room isn’t open' })).toBeVisible(SOON)
-  await screenshot(late, testInfo, 'rooms-link-closed')
   await late.getByRole('button', { name: 'See public rooms' }).click(CLICK)
   await expect(late.getByRole('button', { name: /^Join Fox’s room, / })).toBeVisible(SOON)
   await expect(late).toHaveURL('/')
 })
 
-test('a private room stays out of the list until its host opens it', async ({
-  page,
-  another,
-}, testInfo) => {
+test('a private room stays out of the list until its host opens it', async ({ page, another }) => {
   test.setTimeout(90_000)
   await listWith(page, 'Fox')
   await page.getByRole('button', { name: 'Create room' }).click(CLICK)
   const dialog = page.getByRole('dialog', { name: 'Create a room' })
   await expect(dialog.getByRole('radio', { name: 'Public' })).toBeChecked()
   await dialog.getByRole('radio', { name: 'Private' }).check(CLICK)
-  await screenshot(page, testInfo, 'rooms-create')
   await dialog.getByRole('button', { name: 'Create room' }).click(CLICK)
   const open = page.getByRole('button', { name: 'Public', exact: true })
   const hidden = page.getByRole('button', { name: 'Private', exact: true })
@@ -202,7 +191,7 @@ test('a private room stays out of the list until its host opens it', async ({
 test('a player the host removes is told, can’t come back, and the next in line sits down', async ({
   page,
   another,
-}, testInfo) => {
+}) => {
   test.setTimeout(120_000)
 
   await listWith(page, 'Fox')
@@ -228,12 +217,10 @@ test('a player the host removes is told, can’t come back, and the next in line
   await late.getByRole('textbox', { name: 'Your nickname' }).fill('Late')
   await late.getByRole('button', { name: 'Watch Fox’s room' }).click(CLICK)
   await expect(page.getByText('1 watching')).toBeVisible(SOON)
-  await screenshot(page, testInfo, 'rooms-host-full')
 
   await page.getByRole('button', { name: 'Remove Owl' }).click(CLICK)
   const question = page.getByRole('dialog', { name: 'Remove Owl?' })
   await expect(question).toContainText('The next person watching gets the seat.')
-  await screenshot(page, testInfo, 'rooms-remove')
   await question.getByRole('button', { name: 'Remove Owl' }).click(CLICK)
   await expect(late.getByText('You’re seated as Late.')).toBeVisible(SOON)
 
@@ -241,7 +228,6 @@ test('a player the host removes is told, can’t come back, and the next in line
   await expect(owl.getByText(notice)).toBeVisible(SOON)
   // Hidden from their list, though it is public.
   await expect(owl.getByRole('heading', { name: 'No public rooms yet' })).toBeVisible(SOON)
-  await screenshot(owl, testInfo, 'rooms-removed')
   await owl.getByRole('button', { name: 'Enter code' }).click(CLICK)
   await owl.getByRole('textbox', { name: 'Code' }).fill(code)
   await owl.getByRole('textbox', { name: 'Code' }).press('Enter')

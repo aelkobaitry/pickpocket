@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { enter, rigGame, runOut, screenshot, test } from './support.ts'
+import { enter, rigGame, runOut, test } from './support.ts'
 
 // A targeted card is cancelled by its target, and a third player cancels the cancel.
 const SOON = { timeout: 30_000 }
@@ -75,7 +75,6 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
   await expect(
     hand.locator('button.card[data-ready]:not([data-effect="cancel"], [data-effect="reflect"])'),
   ).toHaveCount(0)
-  await screenshot(target, testInfo, 'table-alibi-window')
   await answer.click()
 
   for (const player of players) {
@@ -88,7 +87,6 @@ test('a cancel card cancels a play, and another cancels the cancel', async ({
   await expect(timer).toHaveText(/^0:(1\d|20)$/)
   await expect(third.locator('.window-alibi')).toBeEnabled()
   await expect(target.getByRole('log')).toContainText('You played ')
-  await screenshot(third, testInfo, 'table-alibi-cancelled')
 
   await third.locator('.window-alibi').click()
   for (const player of players) {

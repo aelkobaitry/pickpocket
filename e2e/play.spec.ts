@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { enter, rigGame, runOut, screenshot, test } from './support.ts'
+import { enter, rigGame, runOut, test } from './support.ts'
 
 // Three browsers start a game on the local server and whoever has the turn plays a card.
 // Without Realtime, other browsers hear of a change on the 5 s heartbeat.
@@ -40,7 +40,6 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
     await expect(other.locator('.status-title')).toHaveText(`${names[turn]}’s turn`, SOON)
     await expect(other.getByText(`Waiting for ${names[turn]} to play a card…`)).toBeVisible(SOON)
   }
-  await screenshot(mover, testInfo, 'table-your-turn')
 
   const hand = mover.getByRole('group', { name: 'Your hand' })
   const card = hand.locator('button.card[data-kind="burgle"]').first()
@@ -60,7 +59,6 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
   // Once the pointer leaves the hand, no enlarged card covers the picker.
   if (!testInfo.project.use.hasTouch) await picker.hover()
   await expect(mover.locator('.hand-detail')).toHaveCount(0)
-  await screenshot(mover, testInfo, 'table-target-picker')
   await choices.first().click()
   await expect(picker).toHaveCount(0)
 
@@ -99,7 +97,6 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
     return !!top && first.startsWith(top) && named && total === Number(count)
   }
   await expect.poll(topMatches, SOON).toBe(true)
-  await screenshot(looker, testInfo, 'table-discard-pile')
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(pile).toBeFocused()
@@ -113,5 +110,4 @@ test('the player whose turn it is plays a card, and everyone sees it', async ({
     const seat = other.locator('.seat-slot .seat').filter({ hasText: names[turn] })
     await expect(seat).not.toHaveAttribute('data-turn', /.*/, SOON)
   }
-  await screenshot(mover, testInfo, 'table-after-play')
 })

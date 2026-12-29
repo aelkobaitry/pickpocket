@@ -14,7 +14,7 @@ export default defineConfig({
   fullyParallel: true,
   workers: process.env.CI ? 4 : undefined,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
-  use: { browserName: 'chromium', trace: 'retain-on-failure' },
+  use: { browserName: 'chromium', screenshot: 'only-on-failure', trace: 'retain-on-failure' },
   projects: [
     {
       name: 'phone',

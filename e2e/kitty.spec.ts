@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 import type { APIRequestContext, Page, TestInfo } from '@playwright/test'
 import { PHONE_SIZES, audit } from './layout.ts'
-import { enter, rigGame, runKitties, screenshot, test } from './support.ts'
+import { enter, rigGame, runKitties, test } from './support.ts'
 
 // One person against three kitties, from the lobby to the result.
 const SOON = { timeout: 15_000 }
@@ -125,7 +125,6 @@ async function lobbyFits(page: Page, testInfo: TestInfo): Promise<string[]> {
     for (const remove of await page.locator('.seat-remove').all()) {
       await remove.click({ ...CLICK, trial: true })
     }
-    await screenshot(page, testInfo, `kitty-lobby-${size.width}x${size.height}`)
   }
   await page.setViewportSize(usual)
   return problems
@@ -154,9 +153,11 @@ test('the host fills the table with kitties, then sends some away', async ({ pag
   await expect(page.getByRole('button', { name: /^Remove / })).toHaveCount(0)
 })
 
+// Without the cards' flights, which would hold back every tap; game.spec.ts plays with them.
 test('a game against three kitties runs to its end', async ({ page, request }, testInfo) => {
   test.setTimeout(240_000)
   const touch = !!testInfo.project.use.hasTouch
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await joinAsHost(page)
   await addKitties(page, 3)
   const names = await kittyNames(page)
@@ -172,7 +173,6 @@ test('a game against three kitties runs to its end', async ({ page, request }, t
     else if (ask === 'pick') await pickFirst(page)
     else {
       await playLast(page, touch)
-      if (plays++ === 0) await screenshot(page, testInfo, 'kitty-game')
     }
   }
   await expect(over).toHaveText(/ won the game\.$|tie/i)
@@ -186,5 +186,4 @@ test('a game against three kitties runs to its end', async ({ page, request }, t
     )
   }
   await expect(page.getByRole('button', { name: 'Back to lobby' })).toBeEnabled()
-  await screenshot(page, testInfo, 'kitty-over')
 })

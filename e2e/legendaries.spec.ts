@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
-import { enter, rigGame, runOut, screenshot, test } from './support.ts'
+import { enter, rigGame, runOut, test } from './support.ts'
 
 // A Burgle played with a Dual Wield is turned back on its player by the target's Counterattack.
 const SOON = { timeout: 30_000 }
@@ -76,7 +76,6 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
   await expect(pairing).toBeVisible()
   if (!touch) await pairing.hover(CLICK)
   await expect(mover.locator('.hand-detail')).toHaveCount(0)
-  await screenshot(mover, testInfo, 'table-dual-wield-pair')
   await press(mover.locator('.player-hand button.card[data-kind="burgle"]'), touch)
   const picker = mover.getByRole('group', { name: / with .*: pick a player\.$/ })
   await expect(picker).toBeVisible()
@@ -93,13 +92,11 @@ test('a Dual Wield play is turned back by a Counterattack', async ({
   await expect(
     target.locator('.player-hand button.card[data-effect="reflect"]:not([data-ready])'),
   ).toHaveCount(0)
-  await screenshot(target, testInfo, 'table-counter-window')
   await counter.click(CLICK)
 
   for (const player of players) {
     await expect(player.locator('.window-panel')).toHaveAttribute('data-state', 'turned', SOON)
   }
-  await screenshot(mover, testInfo, 'table-counter-turned')
   await runOut(request, 'window')
 
   await expect(mover.locator('.window-panel')).toHaveCount(0, LATER)

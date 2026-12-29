@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { enter, screenshot, test } from './support.ts'
+import { enter, test } from './support.ts'
 
 // Tests run without Realtime, so what others say arrives on the chat's poll, every 5 s.
 const SOON = { timeout: 15_000 }
@@ -20,7 +20,7 @@ async function say(page: Page, text: string): Promise<void> {
 test('two people talk in the lobby, and the chat goes with them into the game', async ({
   page,
   another,
-}, testInfo) => {
+}) => {
   test.setTimeout(90_000)
   const wren = page
   await enter(wren, 'Wren')
@@ -33,7 +33,6 @@ test('two people talk in the lobby, and the chat goes with them into the game', 
   await expect(said(magpie)).toHaveText(['Wren: anyone <b>here</b>?'], SOON)
   await say(magpie, 'me')
   await expect(said(wren)).toHaveText(['You: anyone <b>here</b>?', 'Magpie: me'], SOON)
-  await screenshot(wren, testInfo, 'chat-lobby')
 
   // The server's clock stands still here, so a third message is one too many for this second.
   await say(magpie, 'start it')
