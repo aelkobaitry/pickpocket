@@ -288,15 +288,19 @@ describe.skipIf(!DATABASE_URL)('server against Postgres', () => {
       const host = await joinAs(db.sql, 'host')
       const second = await joinAs(db.sql, 'second')
       await call(db.sql, 'start', host.token)
-      expect((await call(db.sql, 'lobby', host.token)).body).toEqual({ error: 'game-running' })
+      expect((await call(db.sql, 'host', host.token, { lobby: true })).body).toEqual({
+        error: 'game-running',
+      })
       const over = { kind: 'over', winners: [host.id], tie: false }
       await db.sql`update rooms set game = jsonb_set(game, '{phase}', ${db.sql.json(over)})`
-      expect((await call(db.sql, 'lobby', second.token)).body).toEqual({ error: 'not-host' })
+      expect((await call(db.sql, 'host', second.token, { lobby: true })).body).toEqual({
+        error: 'not-host',
+      })
       const before = await version()
 
       const replies = await Promise.all([
-        call(db.sql, 'lobby', host.token),
-        call(db.sql, 'lobby', host.token),
+        call(db.sql, 'host', host.token, { lobby: true }),
+        call(db.sql, 'host', host.token, { lobby: true }),
       ])
       expect(replies.map((r) => r.status)).toEqual([200, 200])
       expect(await version()).toBe(before + 1)

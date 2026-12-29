@@ -137,7 +137,7 @@ export function createApi({
       return reply
     },
     start: () => write<VersionReply>('start', {}),
-    backToLobby: () => write<VersionReply>('lobby', {}),
+    backToLobby: () => write<VersionReply>('host', { lobby: true }),
     addKitty: () => write<VersionReply>('kitty', { add: true }),
     removeKitty: (id: string) => write<VersionReply>('kitty', { remove: id }),
     setPublic: (isPublic: boolean) => write<VersionReply>('host', { isPublic }),

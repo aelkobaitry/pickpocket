@@ -1388,7 +1388,7 @@ describe('game over', () => {
 
   test('the host’s Back to lobby is sent once and stays pressed until the lobby shows', async () => {
     let answer!: (response: Response) => void
-    const t = setup({ lobby: () => new Promise((resolve) => (answer = resolve)) })
+    const t = setup({ host: () => new Promise((resolve) => (answer = resolve)) })
     const user = userEvent.setup()
     act(() => t.room.push(room('Fox', ended('fox'))))
     expect(screen.getByRole('heading', { name: 'Cat won the game.' })).toBeInTheDocument()
@@ -1397,7 +1397,7 @@ describe('game over', () => {
     expect(back()).toBeDisabled()
     await user.click(back())
     expect(t.fetchImpl).toHaveBeenCalledOnce()
-    expect(String(t.fetchImpl.mock.calls[0][0])).toBe('/api/lobby')
+    expect(String(t.fetchImpl.mock.calls[0][0])).toBe('/api/host')
 
     await act(async () => answer(json({ version: 4 })))
     expect(back()).toBeDisabled()
@@ -1415,7 +1415,7 @@ describe('game over', () => {
   ])(
     'a %i %s Back to lobby is shown in plain words and can be tried again',
     async (status, code, text) => {
-      const t = setup({ lobby: async () => json({ error: code }, status) })
+      const t = setup({ host: async () => json({ error: code }, status) })
       const user = userEvent.setup()
       act(() => t.room.push(room('Fox', ended('fox'))))
       await user.click(back())

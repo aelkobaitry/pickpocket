@@ -69,7 +69,7 @@ test('start, lobby and action send their bodies with the token and report the ve
   const calls = fetchImpl.mock.calls.map(([url, init]) => [url, init?.body])
   expect(calls).toEqual([
     ['/api/start', '{}'],
-    ['/api/lobby', '{}'],
+    ['/api/host', '{"lobby":true}'],
     ['/api/action', '{"action":{"type":"play","cardId":"c4","target":"p2"}}'],
     ['/api/action', '{"action":{"type":"choose","cardIds":["c1","c2"]}}'],
   ])

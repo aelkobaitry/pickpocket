@@ -95,6 +95,24 @@ export async function checkIn(sql: Sql, auth: Auth): Promise<{ version: number }
   return { version: loaded.room.version }
 }
 
+// Who is in the caller's room, for what never touches the game: no lock, and the game stays unread.
+export async function readPeople(
+  sql: Sql,
+  auth: Auth,
+): Promise<{ roomId: string; people: Person[]; me: Person }> {
+  try {
+    const [room] = await sql`
+      select id, game is not null as playing from rooms where ${roomOf(sql, auth)}`
+    if (!room) throw noRoom(auth)
+    const people = await selectPeople(sql, { id: room.id, game: room.playing ? {} : null }, auth)
+    const me = authenticate(people, auth)
+    if (!me) throw noRoom(auth)
+    return { roomId: room.id as string, people, me }
+  } catch (error) {
+    throw await whyGone(sql, auth, error)
+  }
+}
+
 async function seen(sql: Sql, me: Person): Promise<void> {
   await sql`
     update people set last_seen = statement_timestamp()
