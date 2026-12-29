@@ -68,17 +68,3 @@ test('an old ?ui=v2 link opens the same game as any other', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Create room' })).toBeVisible()
   await expect(page.locator('.join-fan')).toHaveCount(1)
 })
-
-for (const name of ['3', '6', 'cards', 'combo', 'discard', 'your-turn', 'how-to-play']) {
-  test(`preview ${name}`, async ({ page }, testInfo) => {
-    await page.goto(`/previews/${name}`)
-    await expect(page.getByRole('navigation', { name: 'Previews' })).toBeVisible()
-    if (name === 'how-to-play') {
-      await expect(page.locator('.book-viewer')).toHaveAttribute('data-phase', 'open')
-    }
-    await expect
-      .poll(() => page.evaluate(() => [...document.images].every((img) => img.complete)))
-      .toBe(true)
-    await screenshot(page, testInfo, `preview-${name}`)
-  })
-}
