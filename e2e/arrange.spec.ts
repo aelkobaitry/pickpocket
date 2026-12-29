@@ -42,6 +42,7 @@ test('a card dragged to a new place in your hand stays there after a reload', as
   const mover = onTurn ? other : page
   const hand = mover.locator('.player-hand')
   await expect(hand.locator('button.card')).toHaveCount(7)
+  await expect(mover.locator('.card-arriving')).toHaveCount(0)
   const before = await handOrder(mover)
 
   if (!touch) {
