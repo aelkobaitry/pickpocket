@@ -118,6 +118,70 @@
   font-size: 0.95rem;
 }
 
+.copy-link {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+
+.copy-link > span {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.copy-link svg {
+  width: 1.05em;
+  height: 1.05em;
+  fill: none;
+  stroke: #8fe3a5;
+  stroke-width: 3;
+  stroke-linecap: square;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+/* The tick draws itself and the button lights up once. */
+.copy-link[data-copied] {
+  animation: copy-lit 360ms ease-out;
+}
+
+.copy-link[data-copied] path {
+  animation: copy-tick 260ms var(--ease-out) 60ms backwards;
+}
+
+/* A light of its own, since a button still on its way back up has its brightness animated. */
+.copy-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+}
+
+.copy-link[data-copied]::after {
+  animation: copy-light 360ms ease-out;
+}
+
+@keyframes copy-lit {
+  40% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes copy-light {
+  40% {
+    opacity: 0.16;
+  }
+}
+
+@keyframes copy-tick {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
 .room-code {
   margin-left: 0.2em;
   font-size: 1.4rem;
