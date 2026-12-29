@@ -1,0 +1,11 @@
+:root:root:root {
+  .button { color: var(--ink2); background: var(--paper); border-radius: 3px; box-shadow: 0 2px 6px rgb(0 0 0 / .6) }
+  .button-primary { color: #fff; background: var(--violet) }
+  .room-row, .room-row[data-watch] { color: var(--ink2); background: var(--paper); border-radius: 3px; box-shadow: 0 2px 6px rgb(0 0 0 / .6) }
+  .room-row[data-watch] { background: #b6b3c1 }
+  .room-who > span, .room-seats { color: #474455 }
+  .room-go { color: #fff; border-radius: 2px; background: var(--violet) } [data-watch] > .room-go { background: #474455 }
+  .room-pips > i { border-color: #6a6779; border-radius: 1px } .room-pips > i[data-taken], [data-watch] .room-pips > i[data-taken] { background: var(--ink2) }
+  .room-switch { background: rgb(12 12 17 / .8); border-radius: 4px; box-shadow: none } .room-switch > button { border-radius: 2px } .room-switch > button[aria-pressed='true'] { color: var(--ink2); background: var(--paper) }
+  .nickname input { border-radius: 3px; background: #35333f }
+}

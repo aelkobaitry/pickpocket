@@ -1,0 +1,21 @@
+.preview-nav { visibility: hidden }
+:root:root:root .chat { pointer-events: auto }
+:root:root:root .chat .chat-lines > li { opacity: 1; animation: none; text-wrap: pretty }
+:root:root:root .chat b { font-weight: 700 }
+:root:root:root .chat .w { color: var(--on-felt-soft); font-weight: 400 }
+:root:root:root .chat .c { font-family: var(--font-card); font-weight: 700; font-size: 1.02em; white-space: nowrap }
+:root:root:root .chat .g { width: .8em; height: 1em; vertical-align: -.12em; margin-right: .4em }
+:root:root:root .chat-box { display: flex; align-items: center; gap: 9px; border: 0; width: 100%; font-weight: 700; font-size: 1rem; cursor: pointer }
+:root:root:root .chat-box svg { width: 1.2em; height: 1.2em; flex: none }
+:root:root:root .chat-write { display: flex; gap: 8px }
+:root:root:root .chat-write input { flex: 1; min-width: 0; min-height: 44px; padding: 4px 12px; border: 0; font: inherit; font-size: 1rem }
+:root:root:root .chat-write button { min-height: 44px; padding: 0 16px; border: 0; font: inherit; font-weight: 700; font-size: 1rem }
+:root:root:root .chat[data-open] { width: min(23rem, 100vw - 2*var(--chat-edge)); gap: 0 }
+:root:root:root .chat[data-open] .chat-scroll { width: 100%; border: 0; box-shadow: none }
+@media (max-width: 599px) {
+  :root:root:root .chat[data-open] .chat-scroll { max-height: 50dvh }
+  :root:root:root .chat-box { padding-inline: 12px }
+}
+:root:root:root .lobby-foot { justify-content: flex-start; gap: 8px }
+.chat[data-lobby] { --chat-w: 8.75rem }
+@media (min-width: 768px) { .chat[data-lobby] { --chat-w: 15rem; --chat-edge: 14px } }

@@ -1,0 +1,17 @@
+:root:root:root {
+  --paper: #e4e2ea; --ink2: #191722;
+  .chat { --other: #ffbe7a; --me: #7fe0cc; --card-ink: #d9c0ff }
+  .chat .n { color: var(--other) } .chat .m { color: var(--me) } .chat .c { color: var(--card-ink) }
+  .chat-lines > .log { color: #e3e2ea; background: rgb(12 12 17 / .82); border-radius: 3px; font-size: .92rem }
+  .chat-lines > .say { color: var(--ink2); background: var(--paper); border-radius: 2px; padding: 4px 10px; font-size: 1.02rem; box-shadow: 0 2px 5px rgb(0 0 0 / .55) }
+  .chat .say .n { color: #94400a } .chat .say .m { color: #0b655c } .chat .say .w { color: #5a5768 }
+  .chat-box, .chat-box:hover { color: var(--ink2); background: var(--paper); border-radius: 3px; box-shadow: 0 2px 6px rgb(0 0 0 / .6) }
+  .chat[data-open] { background: #1a1920; border-radius: 4px; box-shadow: 0 10px 34px rgb(0 0 0 / .75) }
+  .chat[data-open] .chat-scroll { background: none; padding: 12px 12px 10px; border-radius: 0 }
+  .chat[data-open] .chat-lines { gap: 6px }
+  .chat[data-open] .chat-lines > li { padding: 0 2px } .chat[data-open] .chat-lines > .say { padding: 4px 10px; background: var(--paper) }
+  .chat-write { gap: 0; background: var(--paper); border-radius: 0 0 4px 4px }
+  .chat-write input { color: var(--ink2); background: none; border-radius: 0; min-height: 50px }
+  .chat-write input::placeholder { color: #5a5768 }
+  .chat-write button { color: #5b1fa3; background: none }
+}

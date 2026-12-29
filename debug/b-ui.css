@@ -1,0 +1,11 @@
+:root:root:root {
+  .button { background: var(--iron); border-radius: 0; clip-path: var(--notch); box-shadow: none; padding-inline: 24px }
+  .button-primary { background: var(--violet-iron) }
+  .room-row, .room-row[data-watch] { background: linear-gradient(#4a4e58, #2d3038 8%, #24262d 92%, #15161a); border-radius: 0; clip-path: var(--notch); box-shadow: none }
+  .room-row[data-watch] { background: #1c1d22 }
+  .room-go { background: linear-gradient(#a666f2, #7b32cc 12%, #6a27b5 88%, #451678); border-radius: 0; --nk: 6px; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px) } [data-watch] > .room-go { background: #3b3e48 }
+  .room-pips > i { border-color: #777b88; border-radius: 0 } .room-pips > i[data-taken] { background: #f4f3fa } [data-watch] .room-pips > i[data-taken] { background: #8c909c }
+  .room-switch { background: #08090b; border-radius: 0; box-shadow: none; clip-path: var(--notch) }
+  .room-switch > button { border-radius: 0; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px) } .room-switch > button[aria-pressed='true'] { background: #4a4e58 }
+  .nickname input { background: #08090b; border-radius: 0; clip-path: var(--notch) }
+}
