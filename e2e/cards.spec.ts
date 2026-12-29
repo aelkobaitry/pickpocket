@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import type { Page, Route } from '@playwright/test'
+import { test } from './support.ts'
 
 const PICTURES = /\/assets\/[^/]*\.webp$/
 

@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
+import { expect } from '@playwright/test'
+import type { Locator, Page, TestInfo } from '@playwright/test'
 import { previewView } from '../src/preview/previewGame.ts'
 import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
 import type { Size } from './layout.ts'
@@ -36,31 +36,18 @@ import {
 } from './layout.ts'
 import {
   enter,
-  guard,
   handDragPoints,
   handOrder,
   mouseDrag,
-  newContextLike,
-  resetRoom,
   screenshot,
+  test,
   touchDrag,
 } from './support.ts'
-
-let unexpected: string[] = []
 
 // Other browsers' changes arrive on the heartbeat (every 5 s) or the poll, since tests run without Realtime.
 const SOON = { timeout: 15_000 }
 // A click otherwise waits for the whole test's timeout, and then the report can't say which one.
 const CLICK = { timeout: 15_000 }
-
-test.beforeEach(({ page }) => {
-  unexpected = []
-  guard(page, unexpected)
-})
-
-test.afterEach(() => {
-  expect(unexpected).toEqual([])
-})
 
 const PREVIEWS = [
   '2',
@@ -833,74 +820,52 @@ test.describe('on a phone', () => {
     await expect(page.getByText(`You’re seated as ${nickname}.`)).toBeVisible()
   }
 
-  test('the lobby fits a phone', async ({ page, request }, testInfo) => {
-    await resetRoom(request)
-    try {
-      await join(page, 'Layout host')
-      const problems: string[] = []
-      for (const size of PHONE_SIZES) {
-        await page.setViewportSize(size)
-        await page.reload()
-        await expect(page.getByRole('heading', { name: 'Lobby' })).toBeVisible(SOON)
-        problems.push(...(await audit(page, size, lobbyChecks(true))))
-        await screenshot(page, testInfo, `layout-lobby-alone-${size.width}x${size.height}`)
-      }
-      expect(problems).toEqual([])
-    } finally {
-      await resetRoom(request)
+  test('the lobby fits a phone', async ({ page }, testInfo) => {
+    await join(page, 'Layout host')
+    const problems: string[] = []
+    for (const size of PHONE_SIZES) {
+      await page.setViewportSize(size)
+      await page.reload()
+      await expect(page.getByRole('heading', { name: 'Lobby' })).toBeVisible(SOON)
+      problems.push(...(await audit(page, size, lobbyChecks(true))))
+      await screenshot(page, testInfo, `layout-lobby-alone-${size.width}x${size.height}`)
     }
+    expect(problems).toEqual([])
   })
 
   test('a live game fits a phone, with the leave question open too', async ({
     page,
-    browser,
-    baseURL,
-    request,
+    another,
   }, testInfo) => {
     test.setTimeout(120_000)
-    await resetRoom(request)
-    const contexts: BrowserContext[] = []
-    async function another(): Promise<Page> {
-      const context = await newContextLike(browser, page, testInfo, baseURL!)
-      contexts.push(context)
-      const other = await context.newPage()
-      guard(other, unexpected)
-      return other
+
+    const players = [page, await another(), await another()]
+    for (const [i, player] of players.entries()) await join(player, `Layout ${i + 1}`)
+    const start = page.getByRole('button', { name: 'Start the game' })
+    await expect(start).toBeEnabled(SOON)
+    await start.click()
+
+    const watcher = await another()
+    await enter(watcher, 'Layout 4')
+    await expect(page.getByText('Spectators: 1')).toBeVisible(SOON)
+
+    const table = tableChecks(players.length - 1)
+    const checks = { ...table, required: [...table.required, '.table-spectators'] }
+    const problems: string[] = []
+    for (const size of PHONE_SIZES) {
+      await page.setViewportSize(size)
+      await page.reload()
+      await expect(page.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
+      problems.push(...(await audit(page, size, checks)))
+      problems.push(...(await tableShape(page, size)))
+      await screenshot(page, testInfo, `layout-game-${size.width}x${size.height}`)
+
+      await page.getByRole('button', { name: 'Leave', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Stay' })).toBeFocused()
+      problems.push(...(await audit(page, { ...size, name: `${size.name} leaving` }, table)))
+      await screenshot(page, testInfo, `layout-game-leave-${size.width}x${size.height}`)
     }
-
-    try {
-      const players = [page, await another(), await another()]
-      for (const [i, player] of players.entries()) await join(player, `Layout ${i + 1}`)
-      const start = page.getByRole('button', { name: 'Start the game' })
-      await expect(start).toBeEnabled(SOON)
-      await start.click()
-
-      const watcher = await another()
-      await enter(watcher, 'Layout 4')
-      await expect(page.getByText('Spectators: 1')).toBeVisible(SOON)
-
-      const table = tableChecks(players.length - 1)
-      const checks = { ...table, required: [...table.required, '.table-spectators'] }
-      const problems: string[] = []
-      for (const size of PHONE_SIZES) {
-        await page.setViewportSize(size)
-        await page.reload()
-        await expect(page.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
-        problems.push(...(await audit(page, size, checks)))
-        problems.push(...(await tableShape(page, size)))
-        await screenshot(page, testInfo, `layout-game-${size.width}x${size.height}`)
-
-        await page.getByRole('button', { name: 'Leave', exact: true }).click()
-        await expect(page.getByRole('button', { name: 'Stay' })).toBeFocused()
-        problems.push(...(await audit(page, { ...size, name: `${size.name} leaving` }, table)))
-        await screenshot(page, testInfo, `layout-game-leave-${size.width}x${size.height}`)
-      }
-      expect(problems).toEqual([])
-    } finally {
-      for (const context of contexts) await context.close()
-      // A running game would hold the room for minutes, so the next spec gets an empty one.
-      await resetRoom(request)
-    }
+    expect(problems).toEqual([])
   })
 })
 

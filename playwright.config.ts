@@ -1,16 +1,14 @@
 import { defineConfig } from '@playwright/test'
 
-const port = Number(process.env.E2E_PORT ?? 4317)
-const baseURL = `http://127.0.0.1:${port}`
-
 export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',
   forbidOnly: !!process.env.CI,
-  // Every test starts from no rooms on one shared database, so they take turns.
-  workers: 1,
+  // Each worker starts a server and a database of its own (e2e/support.ts).
+  fullyParallel: true,
+  workers: process.env.CI ? 4 : undefined,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
-  use: { baseURL, browserName: 'chromium', trace: 'retain-on-failure' },
+  use: { browserName: 'chromium', trace: 'retain-on-failure' },
   projects: [
     {
       name: 'phone',
@@ -35,14 +33,4 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'node scripts/e2e-server.ts',
-    url: `${baseURL}/api/rooms`,
-    env: { E2E_PORT: String(port) },
-    reuseExistingServer: false,
-    timeout: 60_000,
-    stdout: 'pipe',
-    // SIGTERM lets the server drop its database.
-    gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
-  },
 })

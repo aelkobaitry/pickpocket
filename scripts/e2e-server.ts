@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { registerHooks } from 'node:module'
+import type { AddressInfo } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -23,7 +24,6 @@ const root = resolve(import.meta.dirname, '..')
 const dist = join(root, 'dist')
 // Kept apart from dist, which is what the live site gets.
 const previews = join(root, 'dist-previews')
-const port = Number(process.env.E2E_PORT ?? 4317)
 
 if (!existsSync(join(dist, 'index.html'))) {
   console.error('dist/index.html is missing: run npm run build first')
@@ -118,7 +118,7 @@ async function serveApi(
   const method = request.method ?? 'GET'
   const body = method === 'GET' || method === 'HEAD' ? undefined : await readBody(request)
   const reply = await handler.fetch(
-    new Request(`http://127.0.0.1:${port}${request.url}`, { method, headers, body }),
+    new Request(`http://${request.headers.host}${request.url}`, { method, headers, body }),
   )
   response.writeHead(reply.status, Object.fromEntries(reply.headers))
   response.end(Buffer.from(await reply.arrayBuffer()))
@@ -274,10 +274,13 @@ server.on('error', (error) => {
   void shutdown().finally(() => process.exit(1))
 })
 
-server.listen(port, '127.0.0.1', () => {
+// Any free port: each of the tests' workers has a server and a database of its own (e2e/support.ts).
+server.listen(0, '127.0.0.1', () => {
+  const { port } = server.address() as AddressInfo
   console.log(
     `e2e server on http://127.0.0.1:${port}, database ${database.name}, seed ${process.env.TEST_SEED ?? 1}`,
   )
+  process.send?.({ port })
 })
 
 let closing = false
@@ -294,3 +297,5 @@ async function shutdown(): Promise<void> {
 }
 process.on('SIGINT', () => void shutdown())
 process.on('SIGTERM', () => void shutdown())
+// The worker is gone, however it went.
+process.on('disconnect', () => void shutdown())

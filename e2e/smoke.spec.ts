@@ -1,16 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { expect, test } from '@playwright/test'
-import type { Page, TestInfo } from '@playwright/test'
-
-const SCREENSHOTS = 'e2e-results/screenshots'
-
-async function screenshot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-  await page.screenshot({
-    path: `${SCREENSHOTS}/${testInfo.project.name}-${name}.png`,
-    fullPage: true,
-  })
-}
+import { expect } from '@playwright/test'
+import { screenshot, test } from './support.ts'
 
 // The smoke flow only reads, and only from the local server: it must never join, start, act or leave.
 const WRITES = /^\/api\/(create|join|start|action|leave)$/
