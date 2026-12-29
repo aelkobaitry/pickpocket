@@ -321,10 +321,21 @@ test('writing too fast holds Send back for as long as the server says', () => {
     act(() => vi.advanceTimersByTime(799))
     expect(send()).toHaveAttribute('aria-disabled')
     act(() => vi.advanceTimersByTime(1))
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(send()).not.toHaveAttribute('aria-disabled')
     fireEvent.submit(document.querySelector('.chat-write')!)
     expect(chat.send).toHaveBeenCalledOnce()
+
+    // The reason stays long enough to read, and over the closed box until it is opened.
+    act(() => vi.advanceTimersByTime(2199))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(1))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    act(() => chat.push({ error: new ApiError(429, 'too-fast', undefined, 40) }))
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    fireEvent.click(button())
+    expect(send()).not.toHaveAttribute('aria-disabled')
   } finally {
     vi.useRealTimers()
   }

@@ -12,6 +12,8 @@ import { useOverKeyboard } from './useOverKeyboard.ts'
 
 // For a server that doesn't say how long.
 const WAIT_MS = 3_000
+// Long enough to read, however short the wait.
+const REASON_MS = 3_000
 
 interface ChatFeedProps {
   // The game's log, newest first. The server's view holds only the last few turns, so the lines
@@ -43,8 +45,10 @@ export function ChatFeed({ newest, chat, game, you }: ChatFeedProps) {
   const [read, setRead] = useState({ line: lastLine, said: lastSaid })
   const [open, setOpen] = useState(false)
   const wasOpen = useRef(false)
-  const wait =
-    error instanceof ApiError && error.code === 'too-fast' ? (error.wait ?? WAIT_MS) : null
+  const tooFast = error instanceof ApiError && error.code === 'too-fast' ? error : null
+  const [waited, setWaited] = useState<ApiError | null>(null)
+  // How long until you may send again.
+  const wait = tooFast && waited !== tooFast ? (tooFast.wait ?? WAIT_MS) : null
   useOverKeyboard(root, open)
 
   if (entryOf(newest[0]) > lastLine) {
@@ -77,11 +81,17 @@ export function ChatFeed({ newest, chat, game, you }: ChatFeedProps) {
   }, [open])
 
   useEffect(() => {
-    if (wait === null) return
-    const id = setTimeout(() => chat.dismiss(), wait)
+    if (!tooFast) return
+    const id = setTimeout(() => setWaited(tooFast), tooFast.wait ?? WAIT_MS)
     return () => clearTimeout(id)
-    // Each refusal starts its own wait, even one as long as the last.
-  }, [chat, error, wait])
+  }, [tooFast])
+
+  // Closed, the reason stays: your message is in the field, not in the room.
+  useEffect(() => {
+    if (!tooFast || !open) return
+    const id = setTimeout(() => chat.dismiss(), Math.max(REASON_MS, tooFast.wait ?? WAIT_MS))
+    return () => clearTimeout(id)
+  }, [chat, tooFast, open])
 
   // What you have just said is what you want to see, wherever you had scrolled to.
   const sent = sending.at(-1)?.id ?? 0
@@ -149,12 +159,7 @@ export function ChatFeed({ newest, chat, game, you }: ChatFeedProps) {
         </ol>
       </div>
       {error !== null && (
-        <p
-          className="chat-error"
-          role="alert"
-          data-wait={wait !== null || undefined}
-          style={wait === null ? undefined : ({ '--wait': `${wait}ms` } as CSSProperties)}
-        >
+        <p className="chat-error" role="alert">
           {sayErrorText(error)}
         </p>
       )}

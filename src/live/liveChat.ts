@@ -51,7 +51,7 @@ export interface LiveChat {
   getState(): ChatState
   listen(listener: () => void): () => void
   write(text: string): void
-  // Sends the draft. One that doesn't go comes back, unless something else is being written by then.
+  // Sends the draft. One that doesn't go comes back, before whatever is being written by then.
   send(): Promise<void>
   // The reason has been read.
   dismiss(): void
@@ -83,6 +83,8 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
   // Those of yours that the server has answered for, so none of them is taken for the lost one.
   const answered = new Set<number>()
   let sent = 0
+  // What has come back unsent: the start of the draft, unless it was changed since.
+  let back = ''
   // The number of the last message here as each one was sent: it can only come after that.
   const sentAfter = new Map<number, number>()
 
@@ -97,10 +99,12 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
     const fresh = found.filter((m) => !state.messages.some((had) => had.n === m.n))
     if (fresh.length === 0 && before === state.before) return
     let { sending } = state
+    // The first answer is what was here already, and none of it is what you are sending now.
+    const history = upTo === null
     // The channel can bring your own message before the answer to it.
     const shown = fresh.map((m): ShownMessage => {
       const mine = sending.find(
-        ({ id, text }) => m.by === you && m.text === text && m.n > sentAfter.get(id)!,
+        ({ id, text }) => !history && m.by === you && m.text === text && m.n > sentAfter.get(id)!,
       )
       if (!mine) return m
       sending = sending.filter((s) => s !== mine)
@@ -120,7 +124,20 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
     )
     if (!lost) return
     unsure = null
-    emit({ error: null, draft: state.draft === text ? '' : state.draft })
+    back = ''
+    const { draft } = state
+    emit({
+      error: null,
+      draft: `${draft} `.startsWith(`${text} `) ? draft.slice(text.length + 1) : draft,
+    })
+  }
+
+  function giveBack(text: string): string {
+    const { draft } = state
+    const kept = draft.startsWith(back) ? back : ''
+    const rest = draft.slice(kept.length)
+    back = kept ? `${kept} ${text}` : text
+    return rest && !rest.startsWith(' ') ? `${back} ${rest}` : back + rest
   }
 
   function receive(message: ChatMessage): void {
@@ -216,6 +233,7 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
       followed?.leave()
       followed = null
       unsure = null
+      back = ''
       emit(EMPTY)
     },
     getState: () => state,
@@ -240,6 +258,7 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
       }
       sentAfter.set(id, after)
       unsure = null
+      back = ''
       emit({ draft: '', error: null, sending: [...state.sending, { id, text }] })
       try {
         const { message } = await options.say(text)
@@ -250,7 +269,7 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
         emit({ sending: settle() })
       } catch (error) {
         if (!current(gen)) return
-        emit({ error, draft: state.draft || text, sending: settle() })
+        emit({ error, draft: giveBack(text), sending: settle() })
         if (error instanceof ApiError) return
         unsure = { text, after }
         recognise()

@@ -269,10 +269,6 @@
   animation: chat-refill var(--wait) linear both;
 }
 
-.chat-error[data-wait] {
-  animation: chat-error-out var(--dur-quick) linear calc(var(--wait) - var(--dur-quick)) forwards;
-}
-
 @keyframes chat-shake {
   0%,
   100% {
@@ -295,12 +291,6 @@
 @keyframes chat-refill {
   from {
     transform: scaleX(0);
-  }
-}
-
-@keyframes chat-error-out {
-  to {
-    opacity: 0;
   }
 }
 
