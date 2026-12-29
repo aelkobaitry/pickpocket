@@ -151,14 +151,31 @@
     filter: brightness(1.4) saturate(0.3);
   }
 
+  /* Half the screen, never under 20rem. Chromium drops a gradient sized by a max() of the two. */
   .stone::after,
   .table-frame::after {
+    --light-w: 20rem;
+    --light-h: 20rem;
     background: radial-gradient(
-      ellipse max(50%, 20rem) max(46%, 20rem) at 50% 48%,
+      ellipse var(--light-w) var(--light-h) at 50% 48%,
       rgb(var(--glow) / 0.2) 0%,
       rgb(var(--glow) / 0.08) 45%,
       rgb(9 9 20 / 0.6) 100%
     );
+  }
+
+  @media (min-width: 40rem) {
+    .stone::after,
+    .table-frame::after {
+      --light-w: 50%;
+    }
+  }
+
+  @media (min-height: 44rem) {
+    .stone::after,
+    .table-frame::after {
+      --light-h: 46%;
+    }
   }
 
   /* Everything made of iron has its corners cut off. */
@@ -877,13 +894,20 @@
 
   /* Your turn: the light gathers at your hand. */
   .turn-aura {
+    --light-w: 34rem;
     box-shadow: none;
     background: radial-gradient(
-      ellipse max(34rem, 60%) 48% at 50% 100%,
+      ellipse var(--light-w) 48% at 50% 100%,
       rgb(var(--glow) / 0.5),
       rgb(var(--glow) / 0.16) 55%,
       rgb(var(--glow) / 0)
     );
+  }
+
+  @media (min-width: 57rem) {
+    .turn-aura {
+      --light-w: 60%;
+    }
   }
 
   .turn-coin {
