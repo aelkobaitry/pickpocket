@@ -48,14 +48,12 @@ import {
   touchDrag,
 } from './support.ts'
 
-// Other browsers' changes arrive on the heartbeat (every 5 s) or the poll, since tests run without Realtime.
 const SOON = { timeout: 15_000 }
 // A click otherwise waits for the whole test's timeout, and then the report can't say which one.
 const CLICK = { timeout: 15_000 }
 
 // The table's states. One that shows no more than another here does isn't on the list: 'shield-3' is '3'
-// with cards in front of everyone, 'kitties-target' is 'target' with cats, 'counter' is 'window' with
-// a second button, and so on.
+// with cards in front of everyone, 'kitties-target' is 'target' with cats, and so on.
 const PREVIEWS = [
   'shield-2',
   'shield-3',
@@ -70,6 +68,7 @@ const PREVIEWS = [
   'chat',
   'kitties',
   'kitties-target',
+  'window',
   'counter',
   'pair',
   'combo',
@@ -82,6 +81,7 @@ const PREVIEWS = [
   'blind-wait',
   'over-tie',
   'over-host',
+  'over-watch',
 ]
 
 // You sit at the bottom without a seat of your own; someone watching sees every seat.
@@ -489,7 +489,7 @@ test('the lobby fits', async ({ page, isMobile }, testInfo) => {
   expect(problems).toEqual([])
 })
 
-test.describe('on a phone', () => {
+test.describe('on a phone', { tag: '@phone' }, () => {
   // Touch targets only grow under a coarse pointer, which the phone project emulates.
   for (const mode of PREVIEWS) {
     test(`preview ${mode} fits a phone, upright and on its side`, async ({ page }, testInfo) => {
@@ -632,6 +632,11 @@ test.describe('on a phone', () => {
 
   test('a hand too big for a narrow phone scrolls sideways in its own row', async ({ page }) => {
     await page.setViewportSize(PHONE_SIZES[0])
+    // Twenty cards still fit; the row scrolls only when even its smallest cards can't.
+    await page.goto('/previews/hand')
+    await expect(page.locator('.hand > .card')).toHaveCount(20)
+    await settled(page)
+    await expect(page.locator('.hand')).not.toHaveAttribute('data-scroll')
     await page.goto('/previews/huge')
     const hand = page.getByRole('group', { name: 'Your hand' })
     const cards = hand.locator('button.card')
@@ -797,7 +802,7 @@ test.describe('on a phone', () => {
   }, testInfo) => {
     test.setTimeout(120_000)
     const problems: string[] = []
-    for (const size of [PHONE_SIZES[0], PHONE_ON_ITS_SIDE]) {
+    for (const size of [PHONE, PHONE_ON_ITS_SIDE]) {
       await page.setViewportSize(size)
       await page.goto('/previews/how-to-play')
       await expect(page.locator('.book-viewer[data-phase="open"]')).toBeVisible()
@@ -862,7 +867,7 @@ test.describe('on a phone', () => {
   })
 })
 
-test.describe('on a computer', () => {
+test.describe('on a computer', { tag: '@computer' }, () => {
   for (const mode of PREVIEWS) {
     test(`preview ${mode} fits a desktop`, async ({ page }, testInfo) => {
       const problems: string[] = []
@@ -1025,30 +1030,28 @@ test.describe('on a computer', () => {
     page,
   }) => {
     const problems: string[] = []
-    for (const size of [COMPUTER]) {
-      await page.setViewportSize(size)
-      await page.goto('/previews/6')
-      const cards = page.locator('.hand > .card')
-      const count = await cards.count()
-      for (let i = 0; i < count; i++) {
-        // From another card, so this one is at rest while the hand is fanned out.
-        await cards.nth((i + 3) % count).hover()
-        await settled(page)
-        const foot = await footOf(cards.nth(i))
-        for (const x of [foot.x, foot.x + 1, foot.x]) {
-          await page.mouse.move(x, foot.y)
-          const seen = await page.evaluate(async () => {
-            const up = new Set<number>()
-            for (let frame = 0; frame < 10; frame++) {
-              await new Promise(requestAnimationFrame)
-              const cards = [...document.querySelectorAll('.hand > .card')]
-              up.add(cards.findIndex((card) => card.classList.contains('card-raised')))
-            }
-            return [...up]
-          })
-          if (seen.join() !== `${i}`) {
-            problems.push(`${size.name}: pointing at the foot of card ${i} raises ${seen.join()}`)
+    await page.setViewportSize(COMPUTER)
+    await page.goto('/previews/6')
+    const cards = page.locator('.hand > .card')
+    const count = await cards.count()
+    for (let i = 0; i < count; i++) {
+      // From another card, so this one is at rest while the hand is fanned out.
+      await cards.nth((i + 3) % count).hover()
+      await settled(page)
+      const foot = await footOf(cards.nth(i))
+      for (const x of [foot.x, foot.x + 1, foot.x]) {
+        await page.mouse.move(x, foot.y)
+        const seen = await page.evaluate(async () => {
+          const up = new Set<number>()
+          for (let frame = 0; frame < 15; frame++) {
+            await new Promise(requestAnimationFrame)
+            const cards = [...document.querySelectorAll('.hand > .card')]
+            up.add(cards.findIndex((card) => card.classList.contains('card-raised')))
           }
+          return [...up]
+        })
+        if (seen.join() !== `${i}`) {
+          problems.push(`pointing at the foot of card ${i} raises ${seen.join()}`)
         }
       }
     }

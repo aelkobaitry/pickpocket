@@ -1,7 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { settled } from './layout.ts'
-import { enter, handDragPoints, handOrder, mouseDrag, test, touchDrag } from './support.ts'
+import { enter, handDragPoints, handOrder, test, touchDrag } from './support.ts'
 
 // A player drags a card to a new place in their hand, off their turn, and the order is kept
 // by the server: it is still there after a reload.
@@ -17,7 +16,6 @@ test('a card dragged to a new place in your hand stays there after a reload', as
   another,
 }, testInfo) => {
   test.setTimeout(120_000)
-  const touch = !!testInfo.project.use.hasTouch
   const names = ['Host', 'Second'].map((name) => `${name} ${testInfo.project.name}`.slice(0, 16))
   const other = await another()
   const players = [page, other]
@@ -37,14 +35,8 @@ test('a card dragged to a new place in your hand stays there after a reload', as
   await expect(mover.locator('.card-arriving')).toHaveCount(0)
   const before = await handOrder(mover)
 
-  if (!touch) {
-    // The hand fans out under the pointer, so measure once it has.
-    await hand.locator('button.card').first().hover()
-    await settled(mover)
-  }
   const { start: grab, end } = await handDragPoints(mover, 0, [2, 3])
-  const drag = touch ? touchDrag : mouseDrag
-  const lift = await drag(mover, grab, end, { release: false })
+  const lift = await touchDrag(mover, grab, end, { release: false })
   await expect(hand.locator('.hand')).toHaveAttribute('data-dragging', '')
   await expect(hand.locator('.card-dragging')).toHaveAttribute('data-card-id', before[0])
   await lift()

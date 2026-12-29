@@ -19,7 +19,7 @@ export default defineConfig({
     {
       name: 'phone',
       testIgnore: files(ONLY_ON_A_COMPUTER),
-      grepInvert: /on a computer/,
+      grepInvert: /@computer/,
       use: {
         viewport: { width: 390, height: 844 },
         deviceScaleFactor: 2,
@@ -30,8 +30,7 @@ export default defineConfig({
     {
       name: 'desktop',
       testIgnore: files(ONLY_ON_A_PHONE),
-      // One whole game against kitties is enough.
-      grepInvert: /on a phone|a game against three kitties/,
+      grepInvert: /@phone/,
       use: { viewport: { width: 1280, height: 800 } },
     },
     // Safari's engine, which every browser on an iPhone uses, lays some of a card out its own way.

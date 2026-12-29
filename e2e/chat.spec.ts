@@ -2,7 +2,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { enter, test } from './support.ts'
 
-// Tests run without Realtime, so what others say arrives on the chat's poll, every 5 s.
+// Tests run without Realtime, so what others say arrives when the chat next asks.
 const SOON = { timeout: 15_000 }
 
 const button = (page: Page) => page.getByRole('button', { name: 'Chat', exact: true })

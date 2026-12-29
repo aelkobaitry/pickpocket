@@ -3,7 +3,6 @@ import type { Page } from '@playwright/test'
 import { enter, test } from './support.ts'
 
 // Three browsers start a game and a fourth joins during it, but only on the local server.
-// Other browsers' changes arrive on the heartbeat (every 5 s) or the poll, since tests run without Realtime.
 const SOON = { timeout: 15_000 }
 
 async function noSidewaysScroll(page: Page): Promise<void> {
@@ -65,16 +64,11 @@ test('every player sees the table and their own hand, and a latecomer watches', 
   const text = label.slice(label.indexOf(': ') + 2)
   const detail = page.locator('.hand-detail')
   await expect(detail).toHaveCount(0)
-  if (testInfo.project.use.hasTouch) {
-    await card.tap()
-    await expect(card).toHaveAttribute('aria-pressed', 'true')
-  } else {
-    // The hand fans out under the pointer, so hover again once the cards have moved.
-    await expect(async () => {
-      await card.hover()
-      await expect(detail).toHaveAttribute('data-card-kind', kind, { timeout: 1_000 })
-    }).toPass(SOON)
-  }
+  // The hand fans out under the pointer, so hover again once the cards have moved.
+  await expect(async () => {
+    await card.hover()
+    await expect(detail).toHaveAttribute('data-card-kind', kind, { timeout: 1_000 })
+  }).toPass(SOON)
   await expect(detail).toBeVisible()
   await expect(detail).toContainText(text)
 
