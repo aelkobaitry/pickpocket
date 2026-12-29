@@ -187,6 +187,8 @@ function SeatList({ lobby, busy, onRemove }: SeatListProps) {
     0,
     seated.findIndex((person) => person.id === you.id),
   )
+  // Whoever was here before you is just there; anyone who sits down later is dealt in.
+  const [before] = useState(() => new Set(seated.map((person) => person.id)))
   const places = seated.map((_, i) => lobbyPlace(i, mine))
   const free = LOBBY_RING.filter((place) => !places.includes(place))
   return (
@@ -198,6 +200,7 @@ function SeatList({ lobby, busy, onRemove }: SeatListProps) {
             key={person.id}
             data-you={person.id === you.id || undefined}
             data-side={place in FACES || undefined}
+            data-new={!before.has(person.id) || undefined}
             style={{ '--place': place } as CSSProperties}
           >
             {place !== 'you' && <SeatFan place={place} />}

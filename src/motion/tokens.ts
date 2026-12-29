@@ -21,6 +21,11 @@ export const LOST_MOST_MS = 3000
 export const BANNER_MS = 900
 export const BANNER_LEAD_MS = 450
 export const BURST_MS = 700
+// A game's first hands: how long a card flies, the pause between two, and the longest all of them
+// may take to leave the deck, so six players wait no longer than two.
+export const DEAL_MS = 440
+export const DEAL_GAP_MS = 48
+export const DEAL_MOST_MS = 1350
 // The force field over a player whose Giant Shield goes up.
 export const FIELD_MS = 1900
 export const FIELD_LEAD_MS = 600

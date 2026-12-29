@@ -2,7 +2,13 @@ import deckFile from '../../config/deck.json' with { type: 'json' }
 import { CARD_DEFS, RARITIES } from '../game/index.js'
 import type { Card, LogEntry, PlayedView, PlayerView } from '../game/index.js'
 import type { RoomSummary, RoomsReply } from '../live/protocol.js'
-import { forceFieldScript, forceFieldsScript, motionScript, stolenScript } from './motionScript.ts'
+import {
+  dealScript,
+  forceFieldScript,
+  forceFieldsScript,
+  motionScript,
+  stolenScript,
+} from './motionScript.ts'
 
 export const PREVIEW_NAMES = ['Wren', 'Magpie', 'Fox', 'Raven', 'Otter', 'Badger', 'Heron', 'Lynx']
 // Magpie's seat, whose turn it is, gets one of the longest names, with the turn coin after it.
@@ -579,6 +585,7 @@ export function previewOver(variant: PreviewOver): PreviewOverGame {
 
 const MOTION_SCRIPTS = {
   cards: motionScript,
+  deal: dealScript,
   'force-field': forceFieldScript,
   'force-fields': forceFieldsScript,
   stolen: stolenScript,
@@ -625,6 +632,8 @@ export function previewSetup(mode: string): PreviewSetup {
   if (mode === 'cards') return { kind: 'cards' }
   if (mode === 'motion') return { kind: 'motion', script: 'cards' }
   if (mode === 'stolen') return { kind: 'motion', script: 'stolen' }
+  if (mode === 'deal') return { kind: 'motion', script: 'deal' }
+  if (mode === 'deal-6') return { kind: 'motion', script: 'deal', players: 6 }
   if (mode === 'force-field') return { kind: 'motion', script: 'force-field' }
   const fields = /^force-field-([2-6])$/.exec(mode)
   if (fields) return { kind: 'motion', script: 'force-fields', players: Number(fields[1]) }

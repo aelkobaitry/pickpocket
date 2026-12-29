@@ -222,3 +222,21 @@
     top: 16px;
   }
 }
+
+@keyframes sit-card {
+  0% {
+    opacity: 0;
+    rotate: 0deg;
+    translate: 0 -46px;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+@keyframes sit-name {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

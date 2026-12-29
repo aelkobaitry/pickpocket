@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { FindingSeat } from './join/FindingSeat.tsx'
 import { InviteScreen } from './join/InviteScreen.tsx'
 import { MoveQuestion } from './join/MoveQuestion.tsx'
@@ -47,11 +47,15 @@ function Screen() {
 }
 
 function InRoom({ view }: { view: RoomView }) {
+  const inGame = view.game && (view.game.phase.kind !== 'over' || anyPlayerStayed(view, view.game))
+  // Someone who opens the page mid-game finds the cards already dealt.
+  const [sawLobby, setSawLobby] = useState(!inGame)
+  if (!inGame && !sawLobby) setSawLobby(true)
   // A finished game stays on the table with its result while one of its players is still here.
   // A fresh screen each game and each room, so nothing marked in one carries into the next.
-  if (view.game && (view.game.phase.kind !== 'over' || anyPlayerStayed(view, view.game))) {
+  if (view.game && inGame) {
     const key = `${view.room.id} ${view.room.gameNumber}`
-    return <TableScreen key={key} view={view} you={view.you} game={view.game} />
+    return <TableScreen key={key} view={view} you={view.you} game={view.game} opening={sawLobby} />
   }
   return <Lobby key={view.room.id} view={view} you={view.you} />
 }

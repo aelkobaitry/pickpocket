@@ -5,6 +5,7 @@ import { STANDARD_DECK } from '../src/rules/standardDeck.ts'
 import type { Size } from './layout.ts'
 import {
   COMPUTER_SIZES,
+  DEAL_LOOP_MS,
   DESKTOP_SIZES,
   FORCE_FIELD_LOOP_MS,
   FORCE_FIELD_TABLES,
@@ -227,6 +228,24 @@ async function watchMotion(page: Page, sizes: Size[], touch: boolean, testInfo: 
       }
     })
     if (flying === 0) problems.push(`${size.name}: no card flew in the motion preview`)
+  }
+  return [...new Set(problems)]
+}
+
+async function watchDeal(page: Page, sizes: Size[], testInfo: TestInfo) {
+  const problems: string[] = []
+  for (const size of sizes) {
+    await page.setViewportSize(size)
+    let most = 0
+    let left = Infinity
+    await frameByFrame(page, '/previews/deal-6', DEAL_LOOP_MS - 400, async (frame) => {
+      left = await page.locator('.motion-card, .card-arriving').count()
+      most = Math.max(most, left)
+      problems.push(...(await motionClear(page, size)))
+      if (frame === 5) await screenshot(page, testInfo, `layout-deal-${size.width}x${size.height}`)
+    })
+    if (most < 42) problems.push(`${size.name}: only ${most} cards were dealt`)
+    if (left > 0) problems.push(`${size.name}: ${left} cards never landed`)
   }
   return [...new Set(problems)]
 }
@@ -521,6 +540,11 @@ test.describe('on a phone', () => {
   test('cards taken from you stop to be read before they go', async ({ page }, testInfo) => {
     test.setTimeout(120_000)
     expect(await watchLostCards(page, PHONE_SIZES, testInfo)).toEqual([])
+  })
+
+  test('the first cards are dealt to everyone', async ({ page }, testInfo) => {
+    test.setTimeout(120_000)
+    expect(await watchDeal(page, PHONE_SIZES, testInfo)).toEqual([])
   })
 
   test('a Giant Shield puts a force field round its player', async ({ page }, testInfo) => {
@@ -874,6 +898,11 @@ test.describe('on a desktop', () => {
   test('cards taken from you stop to be read before they go', async ({ page }, testInfo) => {
     test.setTimeout(120_000)
     expect(await watchLostCards(page, DESKTOP_SIZES.slice(1, 3), testInfo)).toEqual([])
+  })
+
+  test('the first cards are dealt to everyone', async ({ page }, testInfo) => {
+    test.setTimeout(120_000)
+    expect(await watchDeal(page, DESKTOP_SIZES.slice(1, 3), testInfo)).toEqual([])
   })
 
   test('a Giant Shield puts a force field round its player', async ({ page }, testInfo) => {

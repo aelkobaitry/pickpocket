@@ -12,6 +12,7 @@ import {
   NOTHING_HELD,
   addHeld,
   continues,
+  dealSteps,
   flightsOf,
   heldBy,
   motionSteps,
@@ -23,6 +24,9 @@ import {
   BANNER_LEAD_MS,
   BANNER_MS,
   BURST_MS,
+  DEAL_GAP_MS,
+  DEAL_MOST_MS,
+  DEAL_MS,
   FIELD_LEAD_MS,
   FIELD_MS,
   LAND_MS,
@@ -40,6 +44,8 @@ interface MotionLayerProps {
   game: PlayerView
   // A window or a pick waits for your answer, which nothing may cover.
   asked?: boolean
+  // Deals the first cards as the table shows.
+  opening?: boolean
   // Holds the table the cards fly over.
   scope: RefObject<HTMLElement | null>
   // What the table should hold back until the cards on their way land.
@@ -85,7 +91,13 @@ const canAnimate = () =>
 
 // Temporary cards that fly over the table between two views, so everyone can follow each move.
 // It never takes a press and never holds up the game; the table under it always has the truth.
-export function MotionLayer({ game, asked = false, scope, onHeld }: MotionLayerProps) {
+export function MotionLayer({
+  game,
+  asked = false,
+  opening = false,
+  scope,
+  onHeld,
+}: MotionLayerProps) {
   const [scene, setScene] = useState<Scene | null>(null)
   const [banner, setBanner] = useState<Banner | null>(null)
   const [fields, setFields] = useState<Shown[]>([])
@@ -102,6 +114,7 @@ export function MotionLayer({ game, asked = false, scope, onHeld }: MotionLayerP
   const report = useRef(onHeld)
   const youRef = useRef(game.you)
   const askedRef = useRef(asked)
+  const openingRef = useRef(opening)
   useLayoutEffect(() => {
     report.current = onHeld
     youRef.current = game.you
@@ -270,8 +283,8 @@ export function MotionLayer({ game, asked = false, scope, onHeld }: MotionLayerP
     if (prev && (prev.you !== game.you || !continues(prev, game))) queue.current?.flush()
     // A hidden tab would only replay stale moves on return; the table already shows the truth.
     else if (prev && prev !== game && document.hidden) queue.current?.flush()
-    else if (prev && prev !== game) {
-      const steps = motionSteps(prev, game)
+    else if (prev !== game && (prev || (openingRef.current && !document.hidden))) {
+      const steps = prev ? motionSteps(prev, game) : dealSteps(game)
       const playable = prefersReducedMotion() ? steps.flatMap(stillStep) : steps
       if (playable.length > 0) {
         for (const flight of playable.flatMap(flightsOf)) {
@@ -285,13 +298,16 @@ export function MotionLayer({ game, asked = false, scope, onHeld }: MotionLayerP
           hand: [...now.hand, ...adding.hand],
           discard: [...now.discard, ...adding.discard],
           front: [...now.front, ...adding.front],
+          deck: now.deck + adding.deck,
         }
         for (const [seat, n] of Object.entries(adding.seats)) {
           merged.seats[seat] = (merged.seats[seat] ?? 0) + n
         }
         held.current = merged
         report.current(merged)
-        queue.current?.push(playable)
+        // As the table first shows, its ref is not set until this commit is over.
+        if (prev) queue.current?.push(playable)
+        else queueMicrotask(() => queue.current?.push(playable))
       }
     }
     if (root) seen.current = handPlaces(root)
@@ -423,6 +439,19 @@ function buildScene(
       const ends2 = ends(step.with)
       if (ends2) sprites.unshift(moveSprite(nextKey(), step.with, ends2, speed, 1, 0.5))
     }
+    return { scene: { sprites, bursts: [], burstMs: 0 }, skipped }
+  }
+  if (step.kind === 'deal') {
+    const gap = Math.min(DEAL_GAP_MS, DEAL_MOST_MS / step.flights.length)
+    step.flights.forEach((flight, i) => {
+      const e = ends(flight)
+      if (!e) return
+      const sprite = moveSprite(nextKey(), flight, e, speed, i, 0.65)
+      // It waits its turn out of sight: the deck still shows it.
+      const [start, ...rest] = sprite.frames
+      const frames = [{ ...start, opacity: 0 }, { ...start, offset: 0.01, opacity: 1 }, ...rest]
+      sprites.push({ ...sprite, frames, duration: DEAL_MS / speed, delay: (i * gap) / speed })
+    })
     return { scene: { sprites, bursts: [], burstMs: 0 }, skipped }
   }
   const lost = step.flights.filter((flight) => flight.lost)

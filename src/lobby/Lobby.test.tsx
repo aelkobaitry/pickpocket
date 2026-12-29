@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../App'
 import type { PersonView, RoomView, Status } from '../live/index.js'
@@ -104,6 +104,18 @@ describe('lobby', () => {
     }
   })
 
+  test('whoever sits down while you are here is dealt in, and nobody who was here before', () => {
+    const t = setup()
+    const dealt = () =>
+      [...document.querySelectorAll('.lobby-seats > li[data-new] .lobby-name')].map(
+        (name) => name.textContent,
+      )
+    act(() => t.room.push(room(seated(2), 'Owl', { version: 1 })))
+    expect(dealt()).toEqual([])
+    act(() => t.room.push(room(seated(3), 'Owl', { version: 2 })))
+    expect(dealt()).toEqual(['Cat'])
+  })
+
   test('when someone leaves, only those who sat down after them move, one place each', () => {
     const t = setup()
     const placeOf = (name: string) =>
@@ -161,6 +173,36 @@ describe('lobby', () => {
       screen.getByText('You’re watching as Ape. You’ll get a seat if one frees up.'),
     ).toBeInTheDocument()
     expect(screen.getByText('Waiting for Fox to start.')).toBeInTheDocument()
+  })
+
+  test('the cards are dealt when the game starts, not when the page opens on one', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 20, y: 30, width: 40, height: 56 }),
+    )
+    Element.prototype.animate = vi.fn(
+      () => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation,
+    )
+    try {
+      const log = [{ at: 1, type: 'turn' as const, seat: 'fox', drew: true }]
+      const game = room(seated(3), 'Owl', {
+        version: 2,
+        game: fakeGame(['fox', 'owl', 'cat'], 'owl', { log }),
+      })
+      const arriving = () => document.querySelectorAll('.hand > .card-arriving').length
+      const t = setup()
+      act(() => t.room.push(room(seated(3), 'Owl', { version: 1 })))
+      act(() => t.room.push(game))
+      expect(arriving()).toBe(7)
+      cleanup()
+
+      const reloaded = setup()
+      act(() => reloaded.room.push(game))
+      expect(screen.getByRole('group', { name: 'Your hand' })).toBeInTheDocument()
+      expect(arriving()).toBe(0)
+    } finally {
+      vi.restoreAllMocks()
+      delete (Element.prototype as { animate?: unknown }).animate
+    }
   })
 
   test('pressing Start sends it once, stays pressed until the game shows, then shows the game', async () => {

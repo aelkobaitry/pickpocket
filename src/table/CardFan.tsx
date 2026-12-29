@@ -17,7 +17,12 @@ export function CardFan({ count, held = 0 }: { count: number; held?: number }) {
   return (
     <div className="fan" role="img" aria-label={plural(count)} style={style}>
       <div className="fan-cards">
-        {shown === 0 && <span className="card card-empty" data-size="small" />}
+        {shown === 0 && (
+          <span
+            className={held > 0 ? 'card card-empty card-arriving' : 'card card-empty'}
+            data-size="small"
+          />
+        )}
         {shape.cards.map((card, i) => (
           <span
             key={i}

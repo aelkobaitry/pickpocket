@@ -147,8 +147,10 @@
   }
 }
 
-/* Your hand and the cards in front keep a place for a card still flying in. */
+/* Your hand and the cards in front keep a place for a card still flying in; a hand still to be dealt
+   shows no empty place. */
 .hand > .card.card-arriving,
+.fan-cards > .card.card-arriving,
 .seat-front > .card.card-arriving {
   opacity: 0;
   pointer-events: none;

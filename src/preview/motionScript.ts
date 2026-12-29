@@ -292,3 +292,32 @@ export function forceFieldsScript(
     names,
   }
 }
+
+// A game that has just started: the first hands, dealt from the deck, then Magpie's own draw.
+export function dealScript(
+  { game: base, names }: PreviewGame,
+  now: number,
+): { beats: MotionBeat[]; names: Record<string, string> } {
+  const first = base.seats[1].id
+  const hand = (base.hand ?? []).slice(0, 7)
+  const game: PlayerView = {
+    ...base,
+    hand,
+    seats: base.seats.map((s) => ({
+      ...s,
+      cardCount: s.id === first ? 8 : 7,
+      out: false,
+      shielded: false,
+      inFront: [],
+      away: false,
+    })),
+    discard: [],
+    drawCount: 40,
+    turn: { seat: first, bonusPlays: 0 },
+    finishOrder: [],
+    phase: { kind: 'play', deadline: now + 120_000 },
+    log: [{ at: 1, type: 'turn', seat: first, drew: true }],
+    logStart: 0,
+  }
+  return { beats: [{ game, ms: 3_600 }], names }
+}

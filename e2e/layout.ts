@@ -272,6 +272,7 @@ const FRAME_MS = 200
 const loopMs = (script: MotionScript) =>
   previewMotion(script).beats.reduce((sum, beat) => sum + beat.ms, 0)
 export const MOTION_LOOP_MS = loopMs('cards')
+export const DEAL_LOOP_MS = loopMs('deal')
 export const FORCE_FIELD_LOOP_MS = loopMs('force-field')
 
 // Plays a page's timers and animations by hand, FRAME_MS at a time, and calls look after each. The
