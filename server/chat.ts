@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Sql } from 'postgres'
+import type { Row, Sql } from 'postgres'
 import type { ChatMessage, ChatReply } from '../src/live/protocol.js'
 import { CHAT_MAX } from '../src/live/protocol.js'
 import { broadcastChat } from './broadcast.js'
@@ -37,7 +37,7 @@ export function chatTopic(tokenHash: Uint8Array): string {
 export async function readChat(sql: Sql, auth: Auth, after: number): Promise<ChatReply> {
   const { roomId, me } = await readPeople(sql, auth)
   const rows = await sql`
-    select n, person_id, nickname, watching, body from chat_messages
+    select n, person_id, nickname, watching, game_number, log_line, body from chat_messages
     where room_id = ${roomId} and n > ${after}
     order by n`.catch((error: unknown) => {
     if (isMissing(error)) return []
@@ -46,7 +46,7 @@ export async function readChat(sql: Sql, auth: Auth, after: number): Promise<Cha
   return {
     topic: chatTopic(me.tokenHash!),
     messages: rows.map((row) =>
-      messageOf(Number(row.n), row.person_id, row.nickname, row.watching, row.body),
+      messageOf(row, row.person_id, row.nickname, row.watching, row.body),
     ),
   }
 }
@@ -56,7 +56,7 @@ export async function addMessage(sql: Sql, auth: Auth, text: string): Promise<Ch
   const watching = me.status !== 'seated'
   // The chat has a lock of its own, so a busy one never holds up the game. It numbers the messages,
   // and counts one person's in turn.
-  const n = await sql
+  const said = await sql
     .begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtextextended(${`chat:${roomId}`}, 0))`
       const now = new Date(clock.now())
@@ -69,25 +69,28 @@ export async function addMessage(sql: Sql, auth: Auth, text: string): Promise<Ch
           where room_id = ${roomId} and person_id = ${me.id}
             and said_at > ${now}::timestamptz - interval '10 seconds'
         ), said as (
-          insert into chat_messages (room_id, n, person_id, nickname, watching, body, said_at)
+          insert into chat_messages (
+            room_id, n, person_id, nickname, watching, game_number, log_line, body, said_at)
           select ${roomId},
             1 + coalesce((select max(n) from chat_messages where room_id = ${roomId}), 0),
-            ${me.id}, ${me.nickname}, ${watching}, ${text}, ${now}
-          from recent
-          where second < ${CHAT_PER_SECOND} and ten_seconds < ${CHAT_PER_TEN_SECONDS}
-          returning n
+            ${me.id}, ${me.nickname}, ${watching}, r.game_number,
+            coalesce((r.game->>'logStart')::int, 0) + coalesce(jsonb_array_length(r.game->'log'), 0),
+            ${text}, ${now}
+          from recent, rooms r
+          where r.id = ${roomId} and second < ${CHAT_PER_SECOND} and ten_seconds < ${CHAT_PER_TEN_SECONDS}
+          returning n, game_number, log_line
         ), dropped as (
           delete from chat_messages
           where room_id = ${roomId} and n <= (select n from said) - ${CHAT_KEEP}
         )
-        select n from said`
-      return said ? Number(said.n) : null
+        select * from said`
+      return said ?? null
     })
     .catch((error: unknown) => {
       throw isMissing(error) ? new ApiError(503, 'busy') : error
     })
-  if (n === null) throw new ApiError(429, 'too-fast')
-  const message = messageOf(n, me.id, me.nickname, watching, text)
+  if (!said) throw new ApiError(429, 'too-fast')
+  const message = messageOf(said, me.id, me.nickname, watching, text)
   // Kitties don't read, and someone who left has no token.
   const readers = people.flatMap((p) => (p.kitty || !p.tokenHash ? [] : [chatTopic(p.tokenHash)]))
   await broadcastChat(readers, message)
@@ -95,13 +98,21 @@ export async function addMessage(sql: Sql, auth: Auth, text: string): Promise<Ch
 }
 
 function messageOf(
-  n: number,
+  place: Row,
   by: string,
   name: string,
   watching: boolean,
   text: string,
 ): ChatMessage {
-  return { n, by, name, ...(watching ? { watching } : {}), text }
+  return {
+    n: Number(place.n),
+    by,
+    name,
+    ...(watching ? { watching } : {}),
+    game: place.game_number,
+    line: place.log_line,
+    text,
+  }
 }
 
 // Undefined table: the database is still on its way to this release.

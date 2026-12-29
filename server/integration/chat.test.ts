@@ -8,6 +8,8 @@ import { call, createAs, createTestDatabase, DATABASE_URL, joinAs } from './harn
 import type { TestDatabase } from './harness.js'
 
 const TOO_FAST = { status: 429, body: { error: 'too-fast' } }
+// Said before the room's first game.
+const LOBBY = { game: 0, line: 0 }
 const UNKNOWN = { status: 401, body: { error: 'unknown-token' } }
 
 describe.skipIf(!DATABASE_URL)('chat', () => {
@@ -52,12 +54,12 @@ describe.skipIf(!DATABASE_URL)('chat', () => {
     const owl = await joinAs(db.sql, 'Owl')
     expect(await say(fox, ' hello  there ')).toEqual({
       status: 200,
-      body: { message: { n: 1, by: fox.id, name: 'Fox', text: 'hello there' } },
+      body: { message: { n: 1, by: fox.id, name: 'Fox', ...LOBBY, text: 'hello there' } },
     })
     await say(owl, 'hi')
     const messages: ChatMessage[] = [
-      { n: 1, by: fox.id, name: 'Fox', text: 'hello there' },
-      { n: 2, by: owl.id, name: 'Owl', text: 'hi' },
+      { n: 1, by: fox.id, name: 'Fox', ...LOBBY, text: 'hello there' },
+      { n: 2, by: owl.id, name: 'Owl', ...LOBBY, text: 'hi' },
     ]
     expect((await read(fox)).messages).toEqual(messages)
     expect((await read(owl)).messages).toEqual(messages)
@@ -72,7 +74,21 @@ describe.skipIf(!DATABASE_URL)('chat', () => {
     const owl = await joinAs(db.sql, 'Owl')
     const forged = { text: 'I give up', name: 'Owl', by: owl.id, n: 99, watching: true }
     const { body } = await call(db.sql, 'say', fox.token, forged)
-    expect(body.message).toEqual({ n: 1, by: fox.id, name: 'Fox', text: 'I give up' })
+    expect(body.message).toEqual({ n: 1, by: fox.id, name: 'Fox', ...LOBBY, text: 'I give up' })
+  })
+
+  it('notes how far the game had come, so its lines and the chat keep their order', async () => {
+    const fox = await joinAs(db.sql, 'Fox')
+    await joinAs(db.sql, 'Owl')
+    await call(db.sql, 'start', fox.token)
+    const place = async (text: string) => (await say(fox, text)).body.message
+    const { log } = (await call(db.sql, 'view', fox.token)).body.game
+    expect(log.length).toBeGreaterThan(0)
+    expect(await place('go')).toMatchObject({ game: 1, line: log.length })
+    // A long game keeps only its last entries.
+    await db.sql`update rooms set game = game || '{"logStart": 40}'`
+    expect(await place('still going')).toMatchObject({ game: 1, line: 40 + log.length })
+    expect((await read(fox)).messages.map((m) => m.line)).toEqual([log.length, 40 + log.length])
   })
 
   it('marks people without a seat', async () => {
@@ -144,8 +160,9 @@ describe.skipIf(!DATABASE_URL)('chat', () => {
     const { token, id } = await joinAs(db.sql, 'Fox')
     const owl = await joinAs(db.sql, 'Owl')
     await db.sql`
-      insert into chat_messages (room_id, n, person_id, nickname, watching, body, said_at)
-      select r.id, i, ${id}, 'Fox', false, 'line ' || i, now() - interval '1 minute'
+      insert into chat_messages
+        (room_id, n, person_id, nickname, watching, game_number, log_line, body, said_at)
+      select r.id, i, ${id}, 'Fox', false, 0, 0, 'line ' || i, now() - interval '1 minute'
       from rooms r, generate_series(1, 100) i`
     expect((await call(db.sql, 'start', token)).status).toBe(200)
     await say(owl, 'line 101')
@@ -179,8 +196,9 @@ describe.skipIf(!DATABASE_URL)('chat', () => {
     // Someone's message is on its way, and the game starts all the same.
     await during(
       (tx) => tx`
-        insert into chat_messages (room_id, n, person_id, nickname, watching, body)
-        values (${id}, 50, ${fox.id}, 'Fox', false, 'slow')`,
+        insert into chat_messages
+          (room_id, n, person_id, nickname, watching, game_number, log_line, body)
+        values (${id}, 50, ${fox.id}, 'Fox', false, 0, 0, 'slow')`,
       async () => expect((await call(db.sql, 'start', fox.token)).status).toBe(200),
     )
   })

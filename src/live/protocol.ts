@@ -95,6 +95,9 @@ export interface ChatMessage {
   name: string
   // Said by someone without a seat.
   watching?: true
+  // Where it stands among the game's log: the room's game number, and how many entries that game had.
+  game: number
+  line: number
   text: string
 }
 

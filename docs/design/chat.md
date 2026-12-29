@@ -19,6 +19,8 @@ Changing any of these needs the owner's word.
 
 **Numbers.** Messages count from 1 in each room (`n`), so a browser can tell that it missed one. The save that adds a message drops the one 100 before it.
 
+**Among the game's lines.** A message also keeps the room's game number and how many entries that game's log had when it was said. The box puts it after those entries, so everybody sees the same order, also after a reload.
+
 **Who said it** comes from the token alone. The nickname is kept with the message, since people leave. The text loses what can't be seen (control characters, marks that turn text round), every gap in it becomes one space, and browsers show it as text, never as HTML.
 
 **Too fast.** The person's own messages of the last second and the last 10 are counted under the chat's lock, so several at once can't slip through: `429 too-fast`. The clock is the server's (`clock.now`), so tests set it.

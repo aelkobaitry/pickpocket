@@ -57,7 +57,7 @@ describe('post', () => {
 
   test('posts a chat message to each reader’s own channel, in one request', async () => {
     const fetchImpl = fakeFetch(new Response(null, { status: 202 }))
-    const said = { n: 3, by: 'p1', name: 'Fox', text: 'hi' }
+    const said = { n: 3, by: 'p1', name: 'Fox', game: 1, line: 7, text: 'hi' }
     await broadcastChat(['chat:a', 'chat:b'], said, config, fetchImpl)
     expect(fetchImpl).toHaveBeenCalledOnce()
     expect(JSON.parse(fetchImpl.mock.calls[0][1]?.body as string)).toEqual({

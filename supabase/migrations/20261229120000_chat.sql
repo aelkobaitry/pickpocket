@@ -11,6 +11,9 @@ create table public.chat_messages (
   nickname text not null,
   -- Said by someone without a seat.
   watching boolean not null,
+  -- Where it stands among the game's own lines: which game was on, and how many lines it had so far.
+  game_number integer not null,
+  log_line integer not null,
   body text not null constraint chat_messages_body_length check (char_length(body) between 1 and 200),
   said_at timestamptz not null default statement_timestamp(),
   primary key (room_id, n)
