@@ -539,6 +539,22 @@ test.describe('on a phone', () => {
     await expect(page.locator('.turn-aura')).toHaveCSS('animation-name', 'none')
   })
 
+  test('the violet light on the stones and at your hand is drawn', async ({ page }) => {
+    const light = (selector: string, part?: string) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((el, part) => getComputedStyle(el, part).backgroundImage, part)
+    for (const size of [PHONE_SIZES[0], DESKTOP_SIZES[0]]) {
+      await page.setViewportSize(size)
+      await page.goto('/previews/lobby')
+      expect(await light('.stone', '::after')).toContain('gradient')
+      await page.goto('/previews/your-turn')
+      expect(await light('.table-frame', '::after')).toContain('gradient')
+      expect(await light('.turn-aura')).toContain('gradient')
+    }
+  })
+
   test('with reduced motion the force field still shows, fading in place', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize(PHONE_SIZES[0])
