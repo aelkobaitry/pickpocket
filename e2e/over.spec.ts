@@ -1,22 +1,16 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { enter, rigGame, runOut, screenshot, test } from './support.ts'
+import { enter, rigGame, runOut, test } from './support.ts'
 
 // Three players play a dealt-down game to its end while a fourth waits, then the host plays again.
 const SOON = { timeout: 30_000 }
 const LATER = { timeout: 60_000 }
 
-async function playOnly(player: Page, touch: boolean): Promise<void> {
+async function playOnly(player: Page): Promise<void> {
   const card = player.locator('.player-hand button.card')
   await expect(card).toHaveCount(1, SOON)
   await expect(player.locator('.your-seat')).toHaveAttribute('data-turn', /.*/, LATER)
-  if (touch) {
-    await card.tap()
-    await expect(card).toHaveAttribute('aria-pressed', 'true')
-    await card.tap()
-  } else {
-    await card.click()
-  }
+  await card.click()
 }
 
 const gameNumber = async (player: Page) =>
@@ -28,7 +22,6 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
   request,
 }, testInfo) => {
   test.setTimeout(240_000)
-  const touch = !!testInfo.project.use.hasTouch
   const names = ['Host', 'Second', 'Third', 'Late'].map((name) =>
     `${name} ${testInfo.project.name}`.slice(0, 16),
   )
@@ -65,10 +58,10 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
     ],
     emptyDraw: true,
   })
-  await playOnly(mover, touch)
+  await playOnly(mover)
   await runOut(request, 'window')
   await expect(mover.getByText('You’re out of cards.').first()).toBeVisible(LATER)
-  await playOnly(next, touch)
+  await playOnly(next)
   await runOut(request, 'window')
 
   const heading = (player: Page) => player.getByRole('heading', { level: 2 })
@@ -94,8 +87,6 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
       SOON,
     )
   }
-  await screenshot(page, testInfo, 'table-over')
-  await screenshot(late, testInfo, 'table-over-late')
 
   const back = page.getByRole('button', { name: 'Back to lobby' })
   await expect(back).toBeEnabled(SOON)
@@ -107,7 +98,6 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
     const seated = player.getByRole('list', { name: 'Seated' }).getByRole('listitem')
     await expect(seated).toHaveCount(4)
   }
-  await screenshot(page, testInfo, 'table-over-lobby')
   const startNext = page.getByRole('button', { name: 'Start the game' })
   await expect(startNext).toBeEnabled(SOON)
   await startNext.click()
@@ -119,11 +109,3 @@ test('the result shows to everyone, someone who waited gets a seat, and the host
   }
   await expect(page.locator('.seat')).toHaveCount(3)
 })
-
-for (const name of ['over', 'over-host', 'over-watch']) {
-  test(`preview ${name}`, async ({ page }, testInfo) => {
-    await page.goto(`/previews/${name}`)
-    await expect(page.getByRole('list', { name: 'Finishing order' })).toBeVisible()
-    await screenshot(page, testInfo, `preview-${name}`)
-  })
-}

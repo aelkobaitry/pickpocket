@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 import type { APIRequestContext, Page, TestInfo } from '@playwright/test'
 import { PHONE_SIZES, audit } from './layout.ts'
-import { enter, rigGame, runKitties, screenshot, test } from './support.ts'
+import { enter, rigGame, runKitties, test } from './support.ts'
 
 // One person against three kitties, from the lobby to the result.
 const SOON = { timeout: 15_000 }
@@ -75,21 +75,15 @@ async function pickFirst(page: Page): Promise<void> {
   await confirm.click(CLICK)
 }
 
-async function playLast(page: Page, touch: boolean): Promise<void> {
+async function playLast(page: Page): Promise<void> {
   const hand = page.locator('.player-hand button.card')
   const held = await hand.count()
   // A Dual Wield would ask for a partner, so it goes last of all.
   const plain = page.locator('.player-hand button.card:not([data-effect="double"])')
   const card = ((await plain.count()) > 0 ? plain : hand).last()
-  if (touch) {
-    if ((await card.getAttribute('aria-pressed')) !== 'true') await card.tap(CLICK)
-    await expect(card).toHaveAttribute('aria-pressed', 'true')
-    await card.tap(CLICK)
-  } else {
-    await card.click(CLICK)
-    // A card enlarged under the pointer would cover the question it asks.
-    await page.mouse.move(2, 2)
-  }
+  if ((await card.getAttribute('aria-pressed')) !== 'true') await card.tap(CLICK)
+  await expect(card).toHaveAttribute('aria-pressed', 'true')
+  await card.tap(CLICK)
   const question = page.locator('.play-prompt')
   await expect(question.or(page.locator('.window-panel')).first()).toBeVisible(SOON)
   if (await question.isVisible()) {
@@ -125,7 +119,6 @@ async function lobbyFits(page: Page, testInfo: TestInfo): Promise<string[]> {
     for (const remove of await page.locator('.seat-remove').all()) {
       await remove.click({ ...CLICK, trial: true })
     }
-    await screenshot(page, testInfo, `kitty-lobby-${size.width}x${size.height}`)
   }
   await page.setViewportSize(usual)
   return problems
@@ -154,37 +147,45 @@ test('the host fills the table with kitties, then sends some away', async ({ pag
   await expect(page.getByRole('button', { name: /^Remove / })).toHaveCount(0)
 })
 
-test('a game against three kitties runs to its end', async ({ page, request }, testInfo) => {
-  test.setTimeout(240_000)
-  const touch = !!testInfo.project.use.hasTouch
-  await joinAsHost(page)
-  await addKitties(page, 3)
-  const names = await kittyNames(page)
-  await page.getByRole('button', { name: 'Start the game' }).click(SOON)
-  await expect(page.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
-  // The real timings are in the engine's tests; short ones here have the browser ask sooner.
-  await rigGame(request, { emptyDraw: true, windowMs: 800, kittyMs: 400 })
+// Without the cards' flights, which would hold back every tap; game.spec.ts plays with them.
+test(
+  'a game against three kitties runs to its end',
+  { tag: '@phone' },
+  async ({ page, request }) => {
+    test.setTimeout(240_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await joinAsHost(page)
+    await addKitties(page, 3)
+    const names = await kittyNames(page)
+    await page.getByRole('button', { name: 'Start the game' }).click(SOON)
+    await expect(page.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
+    // The real timings are in the engine's tests; short ones here have the browser ask sooner.
+    await rigGame(request, { emptyDraw: true, windowMs: 800, kittyMs: 400 })
 
-  const over = page.locator('#over-heading')
-  let plays = 0
-  for (let ask = await nextAsk(page, request); ask !== 'over'; ask = await nextAsk(page, request)) {
-    if (ask === 'rarity') await page.locator('.choice-rarities button').first().click(CLICK)
-    else if (ask === 'pick') await pickFirst(page)
-    else {
-      await playLast(page, touch)
-      if (plays++ === 0) await screenshot(page, testInfo, 'kitty-game')
+    const over = page.locator('#over-heading')
+    let plays = 0
+    for (
+      let ask = await nextAsk(page, request);
+      ask !== 'over';
+      ask = await nextAsk(page, request)
+    ) {
+      if (ask === 'rarity') await page.locator('.choice-rarities button').first().click(CLICK)
+      else if (ask === 'pick') await pickFirst(page)
+      else {
+        await playLast(page)
+        plays++
+      }
     }
-  }
-  await expect(over).toHaveText(/ won the game\.$|tie/i)
-  expect(plays).toBeGreaterThan(0)
-  const order = page.getByRole('list', { name: 'Finishing order' })
-  for (const name of names) await expect(order).toContainText(name)
-  // Only a kitty the server took for a person who walked off would have run out of time.
-  for (const name of names) {
-    await expect(page.getByRole('log')).not.toContainText(
-      new RegExp(`${name} played [^.]*when time ran out`),
-    )
-  }
-  await expect(page.getByRole('button', { name: 'Back to lobby' })).toBeEnabled()
-  await screenshot(page, testInfo, 'kitty-over')
-})
+    await expect(over).toHaveText(/ won the game\.$|tie/i)
+    expect(plays).toBeGreaterThan(0)
+    const order = page.getByRole('list', { name: 'Finishing order' })
+    for (const name of names) await expect(order).toContainText(name)
+    // Only a kitty the server took for a person who walked off would have run out of time.
+    for (const name of names) {
+      await expect(page.getByRole('log')).not.toContainText(
+        new RegExp(`${name} played [^.]*when time ran out`),
+      )
+    }
+    await expect(page.getByRole('button', { name: 'Back to lobby' })).toBeEnabled()
+  },
+)

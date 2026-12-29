@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { enter, handOrder, rigGame, runOut, screenshot, test } from './support.ts'
+import { enter, handOrder, rigGame, runOut, test } from './support.ts'
 
 // A Burgle picks two face-down cards from the target's hand, at places in the order it is arranged.
 const SOON = { timeout: 30_000 }
@@ -14,7 +14,6 @@ test('a Burgle picks two face-down places and gets exactly those cards', async (
   request,
 }, testInfo) => {
   test.setTimeout(180_000)
-  const touch = !!testInfo.project.use.hasTouch
   const names = ['Host', 'Second', 'Third'].map((name) =>
     `${name} ${testInfo.project.name}`.slice(0, 16),
   )
@@ -41,13 +40,7 @@ test('a Burgle picks two face-down places and gets exactly those cards', async (
   const burgle = mover.locator('.player-hand button.card[data-kind="burgle"]').first()
   await expect(burgle).toBeVisible(SOON)
   await expect(hand(target)).toHaveCount(7)
-  if (touch) {
-    await burgle.tap()
-    await expect(burgle).toHaveAttribute('aria-pressed', 'true')
-    await burgle.tap()
-  } else {
-    await burgle.click()
-  }
+  await burgle.click()
   await mover.getByRole('button', { name: `${targetName}, ` }).click()
   await runOut(request, 'window')
 
@@ -74,7 +67,6 @@ test('a Burgle picks two face-down places and gets exactly those cards', async (
   await backs.nth(1).click()
   await expect(backs.nth(4)).toHaveAttribute('aria-pressed', 'true')
   await expect(pick).toContainText('2 of 2 picked')
-  await screenshot(mover, testInfo, 'table-blind-pick')
   await pick.getByRole('button', { name: 'Confirm' }).click()
 
   await expect(mover.getByRole('log')).toContainText(`You took 2 cards from ${targetName}: `, SOON)

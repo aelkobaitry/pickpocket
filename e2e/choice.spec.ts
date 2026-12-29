@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import { enter, rigGame, runOut, screenshot, test } from './support.ts'
+import { enter, rigGame, runOut, test } from './support.ts'
 
 // A City Tax has both others pick a card to give, then a Pickpocket picks a card from another hand.
 const SOON = { timeout: 30_000 }
@@ -8,14 +8,8 @@ const LATER = { timeout: 60_000 }
 
 const hand = (player: Page) => player.locator('.player-hand button.card')
 
-async function playAt(player: Page, card: Locator, target: string, touch: boolean) {
-  if (touch) {
-    await card.tap()
-    await expect(card).toHaveAttribute('aria-pressed', 'true')
-    await card.tap()
-  } else {
-    await card.click()
-  }
+async function playAt(player: Page, card: Locator, target: string) {
+  await card.click()
   await player.getByRole('button', { name: `${target}, ` }).click()
 }
 
@@ -29,7 +23,6 @@ test('a give and a take are picked in the choice panel', async ({
   request,
 }, testInfo) => {
   test.setTimeout(240_000)
-  const touch = !!testInfo.project.use.hasTouch
   const names = ['Host', 'Second', 'Third'].map((name) =>
     `${name} ${testInfo.project.name}`.slice(0, 16),
   )
@@ -56,13 +49,7 @@ test('a give and a take are picked in the choice panel', async ({
   const tax = mover.locator('.player-hand button.card[data-effect="collect"]').first()
   await expect(tax).toBeVisible(SOON)
   await expect(hand(target)).toHaveCount(7)
-  if (touch) {
-    await tax.tap()
-    await expect(tax).toHaveAttribute('aria-pressed', 'true')
-    await tax.tap()
-  } else {
-    await tax.click()
-  }
+  await tax.click()
   await runOut(request, 'window')
 
   const gives = [target, third].map((giver) =>
@@ -88,7 +75,6 @@ test('a give and a take are picked in the choice panel', async ({
     await expect(card).toHaveAttribute('aria-pressed', 'true')
     given.push(await nameOf(card))
     await expect(give).toContainText('1 of 1 picked')
-    if (k === 0) await screenshot(target, testInfo, 'table-choice-give')
     await give.getByRole('button', { name: 'Confirm' }).click()
   }
 
@@ -113,7 +99,7 @@ test('a give and a take are picked in the choice panel', async ({
   const pickpocket = target.locator('.player-hand button.card[data-effect="take-chosen"]').first()
   await expect(pickpocket).toBeVisible(SOON)
   await expect(hand(third)).toHaveCount(6)
-  await playAt(target, pickpocket, thirdName, touch)
+  await playAt(target, pickpocket, thirdName)
   await runOut(request, 'window')
 
   const take = target.getByRole('region', {
@@ -133,7 +119,6 @@ test('a give and a take are picked in the choice panel', async ({
   }
   const takenId = await theirs.nth(2).getAttribute('data-card-id')
   await theirs.nth(2).click()
-  await screenshot(target, testInfo, 'table-choice-take')
   await take.getByRole('button', { name: 'Confirm' }).click()
 
   await expect(target.getByRole('log')).toContainText(`You took a card from ${thirdName}: `, SOON)

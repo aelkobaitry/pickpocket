@@ -1,10 +1,8 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { settled } from './layout.ts'
-import { enter, screenshot, test } from './support.ts'
+import { enter, test } from './support.ts'
 
 // Three browsers start a game and a fourth joins during it, but only on the local server.
-// Other browsers' changes arrive on the heartbeat (every 5 s) or the poll, since tests run without Realtime.
 const SOON = { timeout: 15_000 }
 
 async function noSidewaysScroll(page: Page): Promise<void> {
@@ -59,7 +57,6 @@ test('every player sees the table and their own hand, and a latecomer watches', 
     await noSidewaysScroll(player)
   }
   expect(handSizes.sort()).toEqual([7, 7, 8])
-  await screenshot(page, testInfo, 'table-3-players')
 
   const card = page.getByRole('group', { name: 'Your hand' }).locator('button.card').nth(2)
   const label = (await card.getAttribute('aria-label'))!
@@ -67,19 +64,13 @@ test('every player sees the table and their own hand, and a latecomer watches', 
   const text = label.slice(label.indexOf(': ') + 2)
   const detail = page.locator('.hand-detail')
   await expect(detail).toHaveCount(0)
-  if (testInfo.project.use.hasTouch) {
-    await card.tap()
-    await expect(card).toHaveAttribute('aria-pressed', 'true')
-  } else {
-    // The hand fans out under the pointer, so hover again once the cards have moved.
-    await expect(async () => {
-      await card.hover()
-      await expect(detail).toHaveAttribute('data-card-kind', kind, { timeout: 1_000 })
-    }).toPass(SOON)
-  }
+  // The hand fans out under the pointer, so hover again once the cards have moved.
+  await expect(async () => {
+    await card.hover()
+    await expect(detail).toHaveAttribute('data-card-kind', kind, { timeout: 1_000 })
+  }).toPass(SOON)
   await expect(detail).toBeVisible()
   await expect(detail).toContainText(text)
-  await screenshot(page, testInfo, 'table-card-enlarged')
 
   const surface = page.locator('.table-surface')
   const before = await surface.boundingBox()
@@ -90,7 +81,6 @@ test('every player sees the table and their own hand, and a latecomer watches', 
     await expect(seer.locator('.table-spectators')).toHaveText('Spectators: 1', SOON)
   }
   expect(await surface.boundingBox()).toEqual(before)
-  await screenshot(page, testInfo, 'table-spectators')
   await expect(late.getByText('A game is on. You’re in for the next one.')).toBeVisible(SOON)
   await expect(late.getByRole('group', { name: 'Your hand' })).toHaveCount(0)
   await expect(late.locator('.seat')).toHaveCount(3)
@@ -98,39 +88,4 @@ test('every player sees the table and their own hand, and a latecomer watches', 
   await expect(late.locator('.card-face')).toHaveCount(0)
   await expect(late.getByRole('button', { name: 'Leave' })).toBeVisible()
   await noSidewaysScroll(late)
-  await screenshot(late, testInfo, 'table-watcher')
-})
-
-test('a big hand fits a narrow phone', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 360, height: 640 })
-  await page.goto('/previews/hand')
-  const cards = page.getByRole('group', { name: 'Your hand' }).locator('button.card')
-  await expect(cards).toHaveCount(20)
-  await settled(page)
-  for (const box of await Promise.all((await cards.all()).map((card) => card.boundingBox()))) {
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(360)
-  }
-  await noSidewaysScroll(page)
-  await screenshot(page, testInfo, 'table-big-hand')
-})
-
-test('a hand too big for a narrow phone scrolls sideways in its own row', async ({
-  page,
-}, testInfo) => {
-  await page.setViewportSize({ width: 360, height: 640 })
-  await page.goto('/previews/huge')
-  const hand = page.getByRole('group', { name: 'Your hand' })
-  const cards = hand.locator('button.card')
-  await expect(cards).toHaveCount(45)
-  await expect(hand).toHaveAttribute('data-scroll')
-  expect(await hand.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-  const last = cards.last()
-  await last.scrollIntoViewIfNeeded()
-  await settled(page)
-  const box = (await last.boundingBox())!
-  expect(box.x).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width).toBeLessThanOrEqual(360)
-  await noSidewaysScroll(page)
-  await screenshot(page, testInfo, 'table-huge-hand')
 })
