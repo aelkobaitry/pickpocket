@@ -1,10 +1,11 @@
 :root:root:root {
-  .button, .room-row, .room-row[data-watch] { background: var(--st); border-radius: 7px; box-shadow: var(--bevel) }
-  .button-primary { background: var(--violet) } .button-primary:disabled { background: #2a2a31 }
-  .room-row[data-watch] { background: #26262d }
-  .room-go { background: var(--violet); border-radius: 5px } [data-watch] > .room-go { background: #45454f }
-  .room-pips > i { border-color: #77768a } .room-pips > i[data-taken] { background: #f4f3fa } [data-watch] .room-pips > i[data-taken] { background: #8e8d9c }
-  .room-switch { background: #0c0c10; border-radius: 8px; box-shadow: inset 0 2px 4px rgb(0 0 0 / .7) }
-  .room-switch > button { border-radius: 6px } .room-switch > button[aria-pressed='true'] { background: #4a4a56; box-shadow: inset 0 1px 0 var(--st-hi), inset 0 -2px 0 var(--st-lo) }
-  .nickname input { background: #0c0c10; border-radius: 6px; box-shadow: inset 0 2px 4px rgb(0 0 0 / .7) }
+  .button, .room-row, .room-row[data-watch] { background: var(--st); border-radius: var(--cut); box-shadow: var(--bevel) }
+  .button-primary { background: var(--violet) } .button-primary:disabled { background: #2f312c }
+  .room-row[data-watch] { background: #2f312c }
+  .room-go { background: var(--violet); border-radius: 5px } [data-watch] > .room-go { background: #595c54 }
+  .room-pips > i { border-color: #93968b } .room-pips > i[data-taken] { background: #f4f3fa } [data-watch] .room-pips > i[data-taken] { background: #93968b }
+  .room-switch { background: #0d0e0c; border-radius: 8px; box-shadow: inset 0 2px 4px rgb(0 0 0 / .7) }
+  .room-switch > button { border-radius: 6px } .room-switch > button[aria-pressed='true'] { background: #5d6058; box-shadow: inset 0 1px 0 var(--st-hi), inset 0 -2px 0 var(--st-lo) }
+  .nickname input { background: #0d0e0c; border-radius: 6px; box-shadow: inset 0 2px 4px rgb(0 0 0 / .7) }
+  .room-seats, .room-who > span { color: #dcded6 } [data-watch] :is(.room-seats, .room-who > span) { color: #b6b8af }
 }

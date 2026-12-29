@@ -1,16 +1,18 @@
 :root:root:root {
+  --rag: polygon(0.0% 1.4px, 11.1% 0.6px, 22.2% 2.2px, 33.3% 0.0px, 44.4% 0.0px, 55.6% 0.0px, 66.7% 1.4px, 77.8% 0.0px, 88.9% 0.6px, 100.0% 0.0px, calc(100% - 0.0px) 25%, calc(100% - 1.0px) 50%, calc(100% - 1.0px) 75%, 100.0% calc(100% - 0.0px), 88.9% calc(100% - 0.8px), 77.8% calc(100% - 0.0px), 66.7% calc(100% - 2.4px), 55.6% calc(100% - 0.0px), 44.4% calc(100% - 0.0px), 33.3% calc(100% - 0.8px), 22.2% calc(100% - 0.0px), 11.1% calc(100% - 2.4px), 0.0% calc(100% - 0.0px), 0.0px 75%, 0.0px 50%, 1.8px 25%);
+  --rag2: polygon(0.0% 0.6px, 11.1% 1.4px, 22.2% 2.2px, 33.3% 0.6px, 44.4% 0.0px, 55.6% 1.4px, 66.7% 0.6px, 77.8% 0.0px, 88.9% 0.6px, 100.0% 1.4px, calc(100% - 0.0px) 25%, calc(100% - 1.8px) 50%, calc(100% - 1.8px) 75%, 100.0% calc(100% - 0.0px), 88.9% calc(100% - 0.0px), 77.8% calc(100% - 0.8px), 66.7% calc(100% - 2.4px), 55.6% calc(100% - 2.4px), 44.4% calc(100% - 1.6px), 33.3% calc(100% - 2.4px), 22.2% calc(100% - 2.4px), 11.1% calc(100% - 1.6px), 0.0% calc(100% - 1.6px), 0.0px 75%, 0.0px 50%, 1.8px 25%);
   --paper: #e4e2ea; --ink2: #191722;
   .chat { --other: #ffbe7a; --me: #7fe0cc; --card-ink: #d9c0ff }
   .chat .n { color: var(--other) } .chat .m { color: var(--me) } .chat .c { color: var(--card-ink) }
   .chat-lines > .log { color: #e3e2ea; background: rgb(12 12 17 / .82); border-radius: 3px; font-size: .92rem }
-  .chat-lines > .say { color: var(--ink2); background: var(--paper); border-radius: 2px; padding: 4px 10px; font-size: 1.02rem; box-shadow: 0 2px 5px rgb(0 0 0 / .55) }
+  .chat-lines > .say { color: var(--ink2); background: var(--paper); border-radius: 0; clip-path: var(--rag); padding: 6px 11px; font-size: 1.02rem }
   .chat .say .n { color: #94400a } .chat .say .m { color: #0b655c } .chat .say .w { color: #5a5768 }
-  .chat-box, .chat-box:hover { color: var(--ink2); background: var(--paper); border-radius: 3px; box-shadow: 0 2px 6px rgb(0 0 0 / .6) }
+  .chat-box, .chat-box:hover { color: var(--ink2); background: var(--paper); border-radius: 0; clip-path: var(--rag) }
   .chat[data-open] { background: #1a1920; border-radius: 4px; box-shadow: 0 10px 34px rgb(0 0 0 / .75) }
   .chat[data-open] .chat-scroll { background: none; padding: 12px 12px 10px; border-radius: 0 }
   .chat[data-open] .chat-lines { gap: 6px }
-  .chat[data-open] .chat-lines > li { padding: 0 2px } .chat[data-open] .chat-lines > .say { padding: 4px 10px; background: var(--paper) }
-  .chat-write { gap: 0; background: var(--paper); border-radius: 0 0 4px 4px }
+  .chat[data-open] .chat-lines > li { padding: 0 2px } .chat[data-open] .chat-lines > .say { padding: 6px 11px; background: var(--paper) } .chat-lines > .say:nth-child(odd) { clip-path: var(--rag2) }
+  .chat-write { gap: 0; margin: 0 10px 10px; width: calc(100% - 20px); background: var(--paper); clip-path: var(--rag2) }
   .chat-write input { color: var(--ink2); background: none; border-radius: 0; min-height: 50px }
   .chat-write input::placeholder { color: #5a5768 }
   .chat-write button { color: #5b1fa3; background: none }

@@ -1,19 +1,20 @@
 :root:root:root {
-  --st: #3b3b45; --st-hi: rgb(255 255 255 / .17); --st-lo: rgb(0 0 0 / .38);
+  --st: linear-gradient(#676a62, #52554e); --st-hi: rgb(255 255 255 / .26); --st-lo: rgb(0 0 0 / .4);
+  --cut: 7px 10px 6px 9px / 9px 6px 10px 7px;
   --bevel: inset 0 1px 0 var(--st-hi), inset 0 -3px 0 var(--st-lo), 0 2px 5px rgb(0 0 0 / .55);
   .chat { --other: #f6c66c; --me: #74dccb; --card-ink: #d3b8ff }
   .chat .n { color: var(--other) } .chat .m { color: var(--me) } .chat .c { color: var(--card-ink) }
-  .chat-lines > li { border-radius: 5px }
-  .chat-lines > .log { font-size: .88rem; color: #b5b4c2; background: rgb(12 12 17 / .82) }
+  .chat-lines > li { border-radius: 5px 7px 4px 6px }
+  .chat-lines > .log { font-size: .88rem; color: #bcbeb6; background: rgb(12 13 11 / .84) }
   .chat-lines > .log b { font-weight: 400 }
-  .chat-lines > .say { font-size: 1.02rem; color: #fff; background: #33333d; box-shadow: 0 1px 4px rgb(0 0 0 / .5) }
-  .chat-box, .chat-box:hover { color: #f4f3fa; background: var(--st); border-radius: 7px; box-shadow: var(--bevel) }
-  .chat[data-open] { background: #1b1b21; border-radius: 9px; box-shadow: 0 10px 34px rgb(0 0 0 / .75); padding: 10px }
+  .chat-lines > .say { font-size: 1.02rem; color: #fff; background: #45483f; box-shadow: 0 1px 4px rgb(0 0 0 / .5) }
+  .chat-box, .chat-box:hover { color: #f4f3fa; background: var(--st); border-radius: var(--cut); box-shadow: var(--bevel) }
+  .chat[data-open] { background: #1c1e1a; border-radius: 9px; box-shadow: 0 10px 34px rgb(0 0 0 / .75); padding: 10px }
   .chat[data-open] .chat-scroll { background: none; padding: 0 2px 10px }
   .chat[data-open] .chat-lines { gap: 5px }
   .chat[data-open] .chat-lines > li { padding: 1px 6px }
-  .chat[data-open] .chat-lines > .say { padding: 4px 9px; background: #33333d; box-shadow: none }
-  .chat-write input { color: #fff; background: #0c0c10; border-radius: 6px; box-shadow: inset 0 2px 4px rgb(0 0 0 / .7) }
-  .chat-write input::placeholder { color: #a09fae }
-  .chat-write button { color: #fff; background: var(--violet); border-radius: 7px; box-shadow: inset 0 1px 0 var(--st-hi), inset 0 -3px 0 rgb(0 0 0 / .28) }
+  .chat[data-open] .chat-lines > .say { padding: 4px 9px; background: #45483f; box-shadow: none }
+  .chat-write input { color: #fff; background: #0d0e0c; border-radius: 6px; box-shadow: inset 0 2px 4px rgb(0 0 0 / .7) }
+  .chat-write input::placeholder { color: #a3a59c }
+  .chat-write button { color: #fff; background: var(--violet); border-radius: var(--cut); box-shadow: inset 0 1px 0 var(--st-hi), inset 0 -3px 0 rgb(0 0 0 / .28) }
 }

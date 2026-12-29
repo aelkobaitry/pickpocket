@@ -1,4 +1,4 @@
-.preview-nav { visibility: hidden }
+.preview-nav { display: none }
 :root:root:root .chat { pointer-events: auto }
 :root:root:root .chat .chat-lines > li { opacity: 1; animation: none; text-wrap: pretty }
 :root:root:root .chat b { font-weight: 700 }
@@ -19,3 +19,7 @@
 :root:root:root .lobby-foot { justify-content: flex-start; gap: 8px }
 .chat[data-lobby] { --chat-w: 8.75rem }
 @media (min-width: 768px) { .chat[data-lobby] { --chat-w: 15rem; --chat-edge: 14px } }
+:root:root:root .chat-write { width: 100% }
+:root:root:root :is(.chat-box, .chat-write button, .button, .room-go) { font-family: var(--font-card); font-weight: 700 }
+:root:root:root :is(.chat-box, .chat-write button) { font-size: 1.12rem; line-height: 1.1 }
+:root:root:root .button:not(.button-primary) { font-size: 1.1rem }

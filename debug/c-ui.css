@@ -1,7 +1,7 @@
 :root:root:root {
-  .button { color: var(--ink2); background: var(--paper); border-radius: 3px; box-shadow: 0 2px 6px rgb(0 0 0 / .6) }
-  .button-primary { color: #fff; background: var(--violet) }
-  .room-row, .room-row[data-watch] { color: var(--ink2); background: var(--paper); border-radius: 3px; box-shadow: 0 2px 6px rgb(0 0 0 / .6) }
+  .button { color: var(--ink2); background: var(--paper); border-radius: 0; clip-path: var(--rag); box-shadow: none }
+  .button-primary { color: #fff; background: var(--violet); clip-path: var(--rag2) }
+  .room-row, .room-row[data-watch] { color: var(--ink2); background: var(--paper); border-radius: 0; clip-path: var(--rag); box-shadow: none }
   .room-row[data-watch] { background: #b6b3c1 }
   .room-who > span, .room-seats { color: #474455 }
   .room-go { color: #fff; border-radius: 2px; background: var(--violet) } [data-watch] > .room-go { background: #474455 }

@@ -48,7 +48,7 @@ for (const [size, vp, scale] of [['phone', { width: 390, height: 844 }, 2], ['pc
       await page.goto(`http://localhost:4400/previews/${mode}`)
       await page.waitForLoadState('networkidle')
       await page.evaluate(() => document.fonts.ready)
-      if (look === 'now') await page.addStyleTag({ content: '.preview-nav{visibility:hidden}' })
+      if (look === 'now') await page.addStyleTag({ content: '.preview-nav{display:none}' })
       else {
         await page.addStyleTag({ content: css('base') + css(look) + (mode === '6' ? '' : css(look + '-ui')) })
         await page.evaluate(([h, open, mode]) => {
