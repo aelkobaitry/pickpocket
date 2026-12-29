@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { Row, Sql } from 'postgres'
 import type { ChatMessage, ChatReply } from '../src/live/protocol.js'
-import { CHAT_MAX } from '../src/live/protocol.js'
+import { CHAT_KEEP, CHAT_MAX } from '../src/live/protocol.js'
 import { broadcastChat } from './broadcast.js'
 import { clock, readPeople } from './cycle.js'
 import type { Auth } from './cycle.js'
 import { ApiError } from './errors.js'
 
-export const CHAT_KEEP = 100
 export const CHAT_PER_SECOND = 2
 export const CHAT_PER_TEN_SECONDS = 10
 
@@ -86,12 +85,27 @@ export async function addMessage(sql: Sql, auth: Auth, text: string): Promise<Ch
           where room_id = ${roomId} and n <= (select n from said) - ${CHAT_KEEP}
         )
         select * from said`
-      return said ?? null
+      if (said) return said
+      const [{ free }] = await tx`
+        with mine as (
+          select said_at from chat_messages
+          where room_id = ${roomId} and person_id = ${me.id}
+          order by said_at desc
+          limit ${CHAT_PER_TEN_SECONDS}
+        )
+        select greatest(
+          (select said_at + interval '1 second' from mine
+            order by said_at desc offset ${CHAT_PER_SECOND - 1} limit 1),
+          (select said_at + interval '10 seconds' from mine
+            order by said_at desc offset ${CHAT_PER_TEN_SECONDS - 1} limit 1)
+        ) as free`
+      throw new ApiError(429, 'too-fast', undefined, {
+        wait: Math.max(1, new Date(free).getTime() - now.getTime()),
+      })
     })
     .catch((error: unknown) => {
       throw isMissing(error) ? new ApiError(503, 'busy') : error
     })
-  if (!said) throw new ApiError(429, 'too-fast')
   const message = messageOf(said, me.id, me.nickname, watching, text)
   // Kitties don't read, and someone who left has no token.
   const readers = people.flatMap((p) => (p.kitty || !p.tokenHash ? [] : [chatTopic(p.tokenHash)]))

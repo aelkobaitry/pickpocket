@@ -17,16 +17,23 @@ import {
   counterErrorText,
   clockText,
   logLines,
-  logText,
+  logParts,
   partnerErrorText,
   playErrorText,
   secondsLeftText,
   startPlay,
+  textOf,
   turnClock,
   waitingText,
   windowClock,
   windowSummary,
 } from './playText'
+
+// A line as it reads, without its colours.
+const logText = (...args: Parameters<typeof logParts>) => {
+  const parts = logParts(...args)
+  return parts && textOf(parts)
+}
 
 const NAMES = { fox: 'Fox', owl: 'Owl', cat: 'Cat', elk: 'Elk' }
 const name = (kind: string) => CARD_DEFS.find((d) => d.kind === kind)!.name
@@ -663,7 +670,8 @@ describe('event log', () => {
       { at: 5, type: 'play', seat: 'fox', card: card('pickpocket'), target: 'owl' },
       { at: 6, type: 'took', seat: 'fox', from: 'owl', count: 1 },
     ]
-    const lines = (you: string | null) => logLines(game({ log }, you), NAMES, 10).map((l) => l.text)
+    const lines = (you: string | null) =>
+      logLines(game({ log }, you), NAMES, 10).map((l) => textOf(l.parts))
     expect(lines('fox').slice(0, 4)).toEqual([
       'You took a card from Owl.',
       `You played ${name('pickpocket')} at Owl.`,
@@ -702,13 +710,67 @@ describe('event log', () => {
       { at: 5, type: 'turn', seat: 'cat', drew: false },
     ]
     const g = game({ log })
-    expect(logLines(g, NAMES)).toEqual([
+    expect(logLines(g, NAMES).map(({ key, parts }) => ({ key, text: textOf(parts) }))).toEqual([
       { key: '4', text: 'Owl took 2 cards from Cat.' },
       { key: '3', text: `Owl played ${name('burgle')} at Cat.` },
       { key: '1', text: `You played ${name('giant-shield')}.` },
     ])
     expect(logLines(g, NAMES, 2).map((l) => l.key)).toEqual(['4', '3'])
     expect(logLines(game(), NAMES)).toEqual([])
+  })
+})
+
+describe('the names and card titles in a line', () => {
+  const pieces = (entry: LogEntry, log = [entry]) =>
+    logParts(game({ log }), NAMES, entry)!.filter((part) => typeof part !== 'string')
+  const you = (text: string) => ({ who: 'you', text })
+  const other = (text: string) => ({ who: 'other', text })
+  const title = (kind: string) => ({ kind, text: name(kind) })
+  const play = (seat: string, kind: string, target?: string): LogEntry => ({
+    at: 1,
+    type: 'play',
+    seat,
+    card: { id: `c-${seat}`, kind },
+    target,
+  })
+
+  test('are told apart: yours, others’ and each card’s', () => {
+    expect(pieces(play('owl', 'burgle', 'fox'))).toEqual([
+      other('Owl'),
+      title('burgle'),
+      you('you'),
+    ])
+    const alibi: LogEntry = {
+      at: 2,
+      type: 'alibi',
+      seat: 'fox',
+      card: { id: 'c1', kind: 'decoy-trap' },
+    }
+    expect(pieces(alibi, [play('owl', 'burgle', 'fox'), alibi])).toEqual([
+      you('You'),
+      title('decoy-trap'),
+      other('Owl’s'),
+      title('burgle'),
+    ])
+  })
+
+  test('are told apart in a list too', () => {
+    const cards = ['scavenge', 'burgle'].map((kind, i) => ({ id: `b${i}`, kind }))
+    expect(logParts(game(), NAMES, { at: 1, type: 'burned', seat: 'cat', cards })).toEqual([
+      other('Cat'),
+      ' lost ',
+      '2 cards',
+      ' to the discard pile: ',
+      title('scavenge'),
+      ' and ',
+      title('burgle'),
+      '.',
+    ])
+    expect(pieces({ at: 1, type: 'out', seats: ['owl', 'fox'] })).toEqual([
+      you('You'),
+      other('Owl'),
+    ])
+    expect(pieces({ at: 1, type: 'out', seats: ['fox'] })).toEqual([you('You’re')])
   })
 })
 
@@ -812,7 +874,7 @@ describe('the cancel window', () => {
       { at: 3, type: 'alibi', ...alibi('cat', 'c92') },
     ]
     const g = game({ log })
-    expect(logLines(g, NAMES).map((l) => l.text)).toEqual([
+    expect(logLines(g, NAMES).map((l) => textOf(l.parts))).toEqual([
       `Cat played ${C} to cancel your ${C}.`,
       `You played ${C} to cancel Owl’s ${name('burn')}.`,
       `Owl played ${name('burn')} at you.`,

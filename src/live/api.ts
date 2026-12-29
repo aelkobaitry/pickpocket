@@ -1,10 +1,12 @@
 import { HIDDEN_HEADER } from './protocol.js'
 import type {
+  ChatReply,
   ClientAction,
   JoinReply,
   RemovedFrom,
   RoomSummary,
   RoomsReply,
+  SayReply,
   VersionReply,
 } from './protocol.js'
 
@@ -13,12 +15,15 @@ export class ApiError extends Error {
   readonly code: string
   // Says what to fix; only some codes carry one.
   readonly detail?: string
+  // How many ms until it is worth trying again, where the server knows.
+  readonly wait?: number
 
-  constructor(status: number, code: string, detail?: string) {
+  constructor(status: number, code: string, detail?: string, wait?: number) {
     super(`${status} ${code}`)
     this.status = status
     this.code = code
     if (detail !== undefined) this.detail = detail
+    if (wait !== undefined) this.wait = wait
   }
 }
 
@@ -78,6 +83,7 @@ export function createApi({
     const data = (await response.json().catch(() => null)) as {
       error?: unknown
       detail?: unknown
+      wait?: unknown
       room?: RemovedFrom
     } | null
     if (!response.ok) {
@@ -85,7 +91,8 @@ export function createApi({
       if (response.status === 401 && code === 'unknown-token' && sent) clearToken(sent)
       if (code === 'removed' && sent && data?.room) onRemoved(sent, data.room)
       const detail = typeof data?.detail === 'string' ? data.detail : undefined
-      throw new ApiError(response.status, code, detail)
+      const wait = typeof data?.wait === 'number' ? data.wait : undefined
+      throw new ApiError(response.status, code, detail, wait)
     }
     return data as T
   }
@@ -142,6 +149,9 @@ export function createApi({
     removeKitty: (id: string) => write<VersionReply>('kitty', { remove: id }),
     setPublic: (isPublic: boolean) => write<VersionReply>('host', { isPublic }),
     removePerson: (id: string) => write<VersionReply>('host', { remove: id }),
+    // What was said after a message, by its number.
+    chat: (after: number) => request<ChatReply>(`chat?after=${after}`, 'GET'),
+    say: (text: string) => request<SayReply>('chat', 'POST', { text }),
     action: (action: ClientAction) => write<VersionReply>('action', { action }),
   }
 }

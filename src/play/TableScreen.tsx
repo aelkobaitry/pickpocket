@@ -4,10 +4,10 @@ import type { RoomView } from '../live/index.js'
 import { backErrorText, describeLobby } from '../lobby/lobbyText.ts'
 import { useLeave } from '../lobby/useLeave.ts'
 import { useRoomPress } from '../lobby/useRoomPress.ts'
+import { RoomChat } from '../chat/RoomChat.tsx'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
 import { useRoom } from '../room/context.ts'
 import { Table, seatingFor, turnText } from '../table/index.ts'
-import { ChatFeed } from './ChatFeed.tsx'
 import { GameOverPanel } from './GameOverPanel.tsx'
 import { PlayStatus } from './PlayStatus.tsx'
 import { logLines } from './playText.ts'
@@ -106,7 +106,7 @@ export function TableScreen({
           title={turnText(game, seating)}
         />
       )}
-      chat={<ChatFeed newest={logLines(game, names)} />}
+      chat={<RoomChat newest={logLines(game, names)} />}
     />
   )
 }

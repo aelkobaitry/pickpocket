@@ -1,0 +1,312 @@
+/* The chat lies over everything at the screen's bottom right and takes no room, so it moves nothing
+   and nothing moves it. Only its button takes a press while it is closed. */
+.chat {
+  --chat-edge: 8px;
+  position: fixed;
+  right: max(var(--chat-edge), env(safe-area-inset-right));
+  bottom: calc(
+    max(var(--chat-foot, var(--chat-edge)), env(safe-area-inset-bottom)) + var(--keyboard, 0px)
+  );
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: var(--chat-w);
+  line-height: 1.25;
+  pointer-events: none;
+}
+
+/* The newest line sits at the foot, and the rest scroll up from it. */
+.chat-scroll {
+  display: flex;
+  flex-direction: column-reverse;
+  height: 9.5rem;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 1.5rem);
+}
+
+.chat-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-lines > li {
+  overflow-wrap: anywhere;
+  opacity: 0;
+}
+
+/* What happens in the game runs down the middle, between what others say and what you say. */
+.chat-line {
+  align-self: center;
+  max-width: 94%;
+  padding: 3px 9px;
+  font-size: 0.92rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.chat-mark {
+  width: 0.8em;
+  height: 1em;
+  margin-right: 0.4em;
+  vertical-align: -0.12em;
+  stroke-width: 1.5;
+}
+
+.chat-card {
+  font-family: var(--font-card);
+  font-size: 1.02em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chat-said {
+  align-self: flex-start;
+  max-width: 88%;
+  padding: 5px 13px;
+  text-align: left;
+}
+
+.chat-said[data-mine] {
+  align-self: flex-end;
+}
+
+.chat-watching {
+  font-weight: 400;
+}
+
+/* In, five seconds to read it, and out. */
+.chat-lines > li[data-fresh] {
+  animation: chat-line 5.6s linear both;
+}
+
+@keyframes chat-line {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  3% {
+    opacity: 1;
+    transform: none;
+  }
+
+  92.5% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-lines > li[data-fresh] {
+    animation-name: chat-line-still;
+    animation-duration: 5.6s !important;
+  }
+}
+
+@keyframes chat-line-still {
+  0%,
+  92.5% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+.chat-button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 22px;
+  font: inherit;
+  text-align: left;
+  border: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.chat-button > svg {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+}
+
+@media (pointer: coarse) {
+  .chat-button {
+    min-height: 45px;
+  }
+}
+
+/* On a phone the button leaves room for your name, and the lines run wider than it, to stay short. */
+@media (max-width: 599px) {
+  .chat {
+    align-items: flex-end;
+  }
+
+  .chat-scroll {
+    width: min(20rem, 100vw - 2 * var(--chat-edge));
+  }
+
+  .chat-button {
+    white-space: nowrap;
+  }
+}
+
+.chat[data-open] {
+  gap: 10px;
+  width: min(23rem, 100vw - 2 * var(--chat-edge));
+  padding: 10px;
+  pointer-events: auto;
+}
+
+.chat[data-open] .chat-scroll {
+  width: 100%;
+  height: auto;
+  /* With a keyboard up, what is left over it, less the field. */
+  max-height: min(24rem, 50dvh, var(--seen, 100dvh) - 6rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  mask-image: none;
+}
+
+.chat[data-open] .chat-lines {
+  gap: 6px;
+}
+
+.chat[data-open] .chat-lines > li {
+  opacity: 1;
+  animation: none;
+}
+
+.chat[data-open] .chat-line {
+  padding: 0 4px;
+}
+
+.chat-write {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+/* Over the button while the chat is closed, as wide as its lines. */
+.chat-error {
+  box-sizing: border-box;
+  align-self: flex-end;
+  width: max-content;
+  max-width: min(20rem, 100vw - 2 * var(--chat-edge));
+  margin: 0;
+  padding: 5px 13px;
+  font-weight: 700;
+}
+
+.chat[data-open] .chat-error {
+  align-self: stretch;
+  width: auto;
+  max-width: none;
+  padding: 0 4px;
+}
+
+/* A phone zooms in on a field with smaller letters. */
+.chat-write > input {
+  flex: 1;
+  min-width: 0;
+  min-height: 45px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 1rem;
+  border: 0;
+}
+
+.chat-write > button {
+  min-height: 45px;
+  padding: 0 24px;
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+}
+
+/* Yours, still on its way to the server. */
+.chat[data-open] .chat-said {
+  transition: opacity var(--dur-quick) linear;
+}
+
+.chat[data-open] .chat-said[data-sending] {
+  opacity: 0.55;
+}
+
+/* Too fast: the field shakes once, and Send fills up again as the wait runs out. */
+.chat-write[data-wait] > input {
+  animation: chat-shake 300ms ease-out;
+}
+
+.chat-write > button {
+  position: relative;
+}
+
+.chat-write > button > span {
+  position: relative;
+}
+
+.chat-write[data-wait] > button {
+  cursor: default;
+}
+
+.chat-refill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  animation: chat-refill var(--wait) linear both;
+}
+
+.chat-error[data-wait] {
+  animation: chat-error-out var(--dur-quick) linear calc(var(--wait) - var(--dur-quick)) forwards;
+}
+
+@keyframes chat-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes chat-refill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes chat-error-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* With motion reduced, Send only waits grey and turns violet again. */
+@media (prefers-reduced-motion: reduce) {
+  .chat-refill {
+    display: none;
+  }
+}
