@@ -450,6 +450,28 @@ describe('playing a card', () => {
     expect(screen.getByRole('group', { name: 'Burgle: pick a player.' })).toBeInTheDocument()
   })
 
+  test('a play refused after the table has moved on still says why', async () => {
+    let answer: (response: Response) => void = () => {}
+    const t = setup({ action: () => new Promise((resolve) => (answer = resolve)) })
+    const user = userEvent.setup()
+    const game = myTurn()
+    act(() => t.room.push(game))
+    await user.click(card('Giant Shield'))
+    // Time ran out first, and another card was played for you.
+    const { log } = game.game!
+    const played = { at: log.length + 1, type: 'turn' as const, seat: 'owl', drew: true }
+    act(() =>
+      t.room.push({
+        ...game,
+        version: game.version + 1,
+        game: { ...game.game!, log: [...log, played], turn: { seat: 'owl', bonusPlays: 0 } },
+      }),
+    )
+    await act(async () => answer(json({ error: 'wrong-phase' }, 409)))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(card('Giant Shield')).toBeInTheDocument()
+  })
+
   test('nothing from one game carries into the next, even at the same point in the log', async () => {
     let reply = () => json({ error: 'card-not-in-hand' }, 409)
     const t = setup({ action: async () => reply() })

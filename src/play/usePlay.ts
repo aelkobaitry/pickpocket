@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { canDouble, logEnd, needsSecondTarget } from '../game/index.js'
 import type { PlayerView } from '../game/index.js'
 import type { ClientAction } from '../live/index.js'
@@ -48,6 +48,10 @@ export function usePlay(game: PlayerView): Playing {
   const busy = useRef(false)
   // Every play adds to the log, so its length tells one moment of the game from the next.
   const at = logEnd(game)
+  const latest = useRef(at)
+  useEffect(() => {
+    latest.current = at
+  }, [at])
   // After a play is accepted the old view still shows the card until the new one arrives.
   const ready = canPlay(game) && !sending && sent !== at
   const playing = early !== null && early.at === at ? early.value : null
@@ -65,7 +69,8 @@ export function usePlay(game: PlayerView): Playing {
       setSent(at)
     } catch (caught) {
       setEarly(null)
-      setError({ value: playErrorText(caught), at })
+      // Keyed to the view showing when the answer came: the table may have moved on, by timeout say.
+      setError({ value: playErrorText(caught), at: latest.current })
     } finally {
       busy.current = false
       setSending(false)
