@@ -4,31 +4,9 @@ on:
     branches: [debug-motion-ideas]
 permissions:
   contents: read
+  actions: read
 jobs:
-  clips:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
-      - run: npx vite build --config vite.ideas.config.ts
-      - run: node ideas/record.mjs ${{ matrix.shard }} 9
-      - uses: actions/upload-artifact@v4
-        with:
-          name: clips-${{ matrix.shard }}
-          path: clips
   page:
-    needs: clips
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -47,6 +25,8 @@ jobs:
         with:
           path: clips
           merge-multiple: true
+          run-id: 52447513774
+          github-token: ${{ github.token }}
       - run: node ideas/page.mjs ${{ matrix.engine }}
       - name: Print clips
         if: always()
