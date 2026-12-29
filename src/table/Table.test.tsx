@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { fakeGame } from '../test/fakeRoom'
-import type { PlayerView } from '../game/index.js'
+import type { PlayedView, PlayerView } from '../game/index.js'
 import { Table } from './Table'
 import { seatingFor } from './seating'
 import type { SeatingInput } from './seating'
@@ -148,4 +148,31 @@ test('someone not playing sees every seat with card backs and no hand', () => {
   expect(screen.getByRole('group', { name: 'Player, 8 cards, Their turn' })).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'Player, 7 cards, Left' })).toBeInTheDocument()
   expect(screen.getByText('You’re watching.')).toBeInTheDocument()
+})
+
+test('the hand a card is aimed at is marked, yours too, until a Decoy Trap cancels it', () => {
+  const marked = () => [
+    ...[...document.querySelectorAll('.seat[data-hit]')].map((s) => s.getAttribute('data-seat-id')),
+    ...(document.querySelector('.your-place[data-hit]') ? ['you'] : []),
+  ]
+  const at = (target: string, alibis: PlayedView[] = []) =>
+    fakeGame(IDS, 'c', {
+      phase: {
+        kind: 'window',
+        played: { seat: 'a', card: { id: 'p', kind: 'burgle' }, target },
+        alibis,
+        deadline: 7000,
+      },
+    })
+  const { unmount } = renderTable(at('b'), { names: NAMES })
+  expect(marked()).toEqual(['b'])
+  expect(document.querySelector('.hit-aura')).not.toHaveAttribute('data-on')
+  unmount()
+  const { rerender } = renderTable(at('c'), { names: NAMES })
+  expect(marked()).toEqual(['you'])
+  expect(document.querySelector('.hit-aura')).toHaveAttribute('data-on')
+  const cancelled = at('c', [{ seat: 'c', card: { id: 'x', kind: 'decoy-trap' } }])
+  rerender(<Table game={cancelled} seating={seatingFor(cancelled, { names: NAMES })} />)
+  expect(marked()).toEqual([])
+  expect(document.querySelector('.hit-aura')).not.toHaveAttribute('data-on')
 })
