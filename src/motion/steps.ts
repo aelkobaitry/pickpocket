@@ -18,10 +18,14 @@ export interface Flight {
   toCard?: string
   // Taken from you: it stops where you can read it, and turns face down as it goes to its new player.
   lost?: true
+  // One of the game's first hands: the deck counts it until it lands.
+  dealt?: true
 }
 
 export type MotionStep =
   | { kind: 'move'; flights: Flight[]; bursts?: string[] }
+  // The game's first hands, dealt from the deck one card each at a time.
+  | { kind: 'deal'; flights: Flight[] }
   // A card played: it lifts from the player, shows large in the middle, then lands.
   | { kind: 'play'; flight: Flight; with?: Flight }
   | { kind: 'banner'; text: string }
@@ -41,6 +45,28 @@ export function motionSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
     )
     return seats.length > 0 ? [step, { kind: 'field', seats: [...new Set(seats)] }] : [step]
   })
+}
+
+// A game that has just started and nobody has played in yet: everyone's first cards go round from the
+// deck, whoever starts first, and then the starter's own draw. Nothing once the game has moved on.
+export function dealSteps(game: PlayerView): MotionStep[] {
+  const [first] = game.log
+  if (logEnd(game) !== 1 || first.type !== 'turn') return []
+  const { you } = game
+  const starts = game.seats.findIndex((s) => s.id === first.seat)
+  const order = [...game.seats.slice(starts), ...game.seats.slice(0, starts)]
+  const dealt = order.map((s) => s.cardCount - (first.drew && s.id === first.seat ? 1 : 0))
+  const hand = [...(game.hand ?? [])]
+  const drawn = first.drew && first.seat === you ? hand.splice(-1) : []
+  const flights: Flight[] = []
+  for (let round = 0; round < Math.max(...dealt); round++) {
+    order.forEach((seat, i) => {
+      if (round < dealt[i]) flights.push({ ...draw(seat.id, you, hand), dealt: true })
+    })
+  }
+  const steps: MotionStep[] = [{ kind: 'deal', flights }]
+  if (first.drew) steps.push({ kind: 'move', flights: [draw(first.seat, you, drawn)] })
+  return steps
 }
 
 function cardSteps(prev: PlayerView, next: PlayerView): MotionStep[] {
@@ -218,7 +244,7 @@ function raisedShields(prev: PlayerView, next: PlayerView): Flight[] {
 
 export function flightsOf(step: MotionStep): Flight[] {
   if (step.kind === 'banner' || step.kind === 'field') return []
-  if (step.kind === 'move') return step.flights
+  if (step.kind === 'move' || step.kind === 'deal') return step.flights
   return step.with ? [step.flight, step.with] : [step.flight]
 }
 
@@ -229,12 +255,14 @@ export interface Held {
   hand: string[]
   discard: string[]
   front: string[]
+  // Cards of the first hands not dealt yet.
+  deck: number
 }
 
-export const NOTHING_HELD: Held = { seats: {}, hand: [], discard: [], front: [] }
+export const NOTHING_HELD: Held = { seats: {}, hand: [], discard: [], front: [], deck: 0 }
 
 export function heldBy(steps: readonly MotionStep[], you: string | null): Held {
-  const held: Held = { seats: {}, hand: [], discard: [], front: [] }
+  const held: Held = { ...NOTHING_HELD, seats: {} }
   for (const flight of steps.flatMap(flightsOf)) addHeld(held, flight, you, 1)
   return held
 }
@@ -247,6 +275,7 @@ export function addHeld(held: Held, flight: Flight, you: string | null, sign: 1 
     const at = ids.indexOf(id)
     return at < 0 ? ids : [...ids.slice(0, at), ...ids.slice(at + 1)]
   }
+  if (flight.dealt) held.deck = Math.max(0, held.deck + sign)
   if (to.at === 'discard') held.discard = change(held.discard, flight.card?.id)
   else if (to.at === 'front') held.front = change(held.front, flight.card?.id)
   else if (to.at === 'seat' && to.seat === you) held.hand = change(held.hand, flight.toCard)
@@ -265,6 +294,7 @@ export function sameHeld(a: Held, b: Held): boolean {
     same(a.hand, b.hand) &&
     same(a.discard, b.discard) &&
     same(a.front, b.front) &&
+    a.deck === b.deck &&
     [...seats].every((seat) => (a.seats[seat] ?? 0) === (b.seats[seat] ?? 0))
   )
 }

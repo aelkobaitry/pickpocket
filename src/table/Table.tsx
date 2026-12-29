@@ -33,6 +33,8 @@ interface TableProps {
   showDiscard?: boolean
   // While a card waits for its player, the seats that can be picked are buttons.
   targets?: Targets
+  // The game started while you were here, so its first cards are dealt.
+  opening?: boolean
 }
 
 export interface Targets {
@@ -54,6 +56,7 @@ export function Table({
   onArrange,
   showDiscard = false,
   targets,
+  opening = false,
 }: TableProps) {
   const [viewing, setViewing] = useState(showDiscard)
   const [held, setHeld] = useState<Held>(NOTHING_HELD)
@@ -134,7 +137,7 @@ export function Table({
         ))}
         center={
           <>
-            <Pile kind="draw" count={game.drawCount} />
+            <Pile kind="draw" count={game.drawCount} held={held.deck} />
             <Pile
               kind="discard"
               count={pile.length}
@@ -153,6 +156,7 @@ export function Table({
       <MotionLayer
         game={game}
         asked={needsYou.includes('answer') || needsYou.includes('choose')}
+        opening={opening}
         scope={scope}
         onHeld={setHeld}
       />

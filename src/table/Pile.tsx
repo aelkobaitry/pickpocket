@@ -5,7 +5,8 @@ import { CardStack } from './CardStack.tsx'
 import { cardLook, plural } from './cardLook.ts'
 
 type PileProps =
-  | { kind: 'draw'; count: number }
+  // `held` cards have still to be dealt from it, so it shows them until then.
+  | { kind: 'draw'; count: number; held?: number }
   | {
       kind: 'discard'
       count: number
@@ -20,7 +21,11 @@ export function Pile(props: PileProps) {
   if (kind === 'draw') {
     return (
       <figure className="pile" data-pile="draw">
-        <CardStack count={count} size="normal" label={`Draw pile, ${plural(count)}`} />
+        <CardStack
+          count={count + (props.held ?? 0)}
+          size="normal"
+          label={`Draw pile, ${plural(count)}`}
+        />
         <figcaption className="pile-caption">Deck</figcaption>
       </figure>
     )

@@ -19,7 +19,18 @@ import { usePlay } from './usePlay.ts'
 
 type You = RoomView['you']
 
-export function TableScreen({ view, you, game }: { view: RoomView; you: You; game: PlayerView }) {
+export function TableScreen({
+  view,
+  you,
+  game,
+  opening = false,
+}: {
+  view: RoomView
+  you: You
+  game: PlayerView
+  // Everyone was in the lobby until now.
+  opening?: boolean
+}) {
   const names = namesOf(view)
   const left = view.room.people.filter((p) => p.status === 'left').map((p) => p.id)
   const away = view.room.people.filter((p) => p.away).map((p) => p.id)
@@ -45,6 +56,7 @@ export function TableScreen({ view, you, game }: { view: RoomView; you: You; gam
     <Table
       game={shown}
       seating={seating}
+      opening={opening}
       onPlay={onCard}
       ready={playing ? alibi.answers : undefined}
       hand={arranged.hand}

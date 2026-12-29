@@ -626,6 +626,15 @@
     translate: calc(var(--i) * var(--card-w-small) * 0.45) calc(var(--i) * var(--i) * 2px);
   }
 
+  /* Someone sitting down: their cards come from the middle and fan out, then their name shows. */
+  .lobby-seats > li[data-new] .lobby-fan > .card {
+    animation: sit-card 420ms var(--ease-out) calc((var(--i) + 1) * var(--stagger)) backwards;
+  }
+
+  .lobby-seats > li[data-new] > :not(.lobby-fan) {
+    animation: sit-name 300ms var(--ease-out) 240ms backwards;
+  }
+
   .lobby-name {
     font-size: 1.05rem;
     font-weight: 700;

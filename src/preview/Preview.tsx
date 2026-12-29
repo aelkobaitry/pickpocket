@@ -188,6 +188,8 @@ function MotionPreview({ script, players }: { script: MotionScript; players?: nu
   return (
     <Table
       game={game}
+      key={script === 'deal' ? step : script}
+      opening={script === 'deal'}
       seating={seating}
       header={<PreviewHeader />}
       status={
@@ -533,6 +535,7 @@ const LINKS = [
   ['over-watch', 'Over, watching'],
   ['your-turn', 'Your turn'],
   ['motion', 'Motion'],
+  ['deal', 'Dealing'],
   ['stolen', 'Stolen cards'],
   ['force-field', 'Force field'],
   ['chat', 'Chat'],

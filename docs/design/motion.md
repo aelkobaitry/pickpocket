@@ -24,6 +24,7 @@ Same names in CSS (`src/index.css`) and in code (`src/motion/tokens.ts`).
 | `--dur-field` / `FIELD_MS`                        | 1900 ms (next step after `FIELD_LEAD_MS`, 600 ms) | the force field of a Giant Shield                              |
 | `--dur-flinch`                                    | 460 ms                                            | the hand a card is aimed at, jumping back and settling         |
 | `--hit` / `--hit-deep`                            | `255 68 86` / `228 40 66`                         | the light under that hand                                      |
+| `DEAL_MS` / `DEAL_GAP_MS` / `DEAL_MOST_MS`        | 440 / 48 / 1350 ms                                | dealing: one card's flight, the pause between two, all leaving |
 | `CHAT_OPEN_MS` / `CHAT_CLOSE_MS` / `CHAT_PUSH_MS` | 260 / 170 / 220 ms                                | the chat's box opening, closing, a new line pushing the rest   |
 | `STEP_GAP_MS`                                     | 120 ms                                            | the pause between steps                                        |
 | `--field-deep` / `--field` / `--field-light`      | `31 107 255` / `79 160 255` / `223 245 255`       | the force field                                                |
@@ -116,6 +117,18 @@ Several cards in one step stagger by `STAGGER_MS`. A card on its way doesn't sho
 destination until it lands: your hand and the cards in front of a seat keep its place empty, a fan
 and the discard pile count it on landing. An explosion's burst plays out in full after its cards
 land.
+
+### Dealing
+
+When a game starts while you are in its lobby, the deck deals everyone's first cards round the table,
+one each at a time from whoever starts, in under two seconds however many play. Your cards turn face
+up on the way, and each can be pressed as soon as it lands. The deck counts the cards until they have
+left it. The starter's own draw follows. A page opened during a game, a game someone has already
+played in, and reduced motion deal nothing: the cards are there.
+
+In the lobby, whoever sits down while you are there is dealt in too: their three cards come from the
+middle and fan out (420 ms, `--stagger` apart), then their name shows. Nobody who was there before you
+moves. Reduced motion: they are just there.
 
 ### A card you play
 

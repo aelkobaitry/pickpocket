@@ -1,6 +1,14 @@
 import { CARD_DEFS, advance, newGame, viewFor } from '../game/index.js'
 import type { Card, DeckList, GameState, LogEntry, PlayerView, SeatView } from '../game/index.js'
-import { NOTHING_HELD, addHeld, flightsOf, heldBy, motionSteps, sameHeld } from './steps.ts'
+import {
+  NOTHING_HELD,
+  addHeld,
+  dealSteps,
+  flightsOf,
+  heldBy,
+  motionSteps,
+  sameHeld,
+} from './steps.ts'
 import type { MotionStep } from './steps.ts'
 
 const card = (id: string, kind: string): Card => ({ id, kind })
@@ -50,6 +58,64 @@ const HAND = [card('h1', 'pickpocket'), card('h2', 'burgle')]
 function after(prev: PlayerView, entries: LogEntry[], change: Partial<PlayerView> = {}) {
   return { ...prev, ...change, log: [...prev.log, ...entries] }
 }
+
+describe('dealSteps', () => {
+  const four = [...HAND, card('h3', 'burn'), card('h4', 'raise-dead')]
+  const opened = (you: string | null, hand: Card[] | null, starter: string): PlayerView => ({
+    ...view(you, hand, [{ at: 1, type: 'turn', seat: starter, drew: true }]),
+    seats: ['a', 'b', 'c'].map((id) => seat(id, id === starter ? 4 : 3)),
+    discard: [],
+  })
+  const to = (step: MotionStep) =>
+    flightsOf(step).map(({ to }) => (to.at === 'seat' ? to.seat : to.at))
+
+  it('deals everyone round by round from whoever starts, then the starter draws', () => {
+    const steps = dealSteps(opened('a', HAND.concat(four[2]), 'b'))
+    expect(steps.map((step) => step.kind)).toEqual(['deal', 'move'])
+    expect(to(steps[0])).toEqual(['b', 'c', 'a', 'b', 'c', 'a', 'b', 'c', 'a'])
+    expect(to(steps[1])).toEqual(['b'])
+    // Only your own cards have a face.
+    expect(flightsOf(steps[0]).map((flight) => flight.card?.id ?? null)).toEqual([
+      null,
+      null,
+      'h1',
+      null,
+      null,
+      'h2',
+      null,
+      null,
+      'h3',
+    ])
+  })
+
+  it('keeps your own first draw for last', () => {
+    const steps = dealSteps(opened('a', four, 'a'))
+    expect(flightsOf(steps[0]).flatMap((flight) => flight.card?.id ?? [])).toEqual([
+      'h1',
+      'h2',
+      'h3',
+    ])
+    expect(flightsOf(steps[1])).toMatchObject([{ toCard: 'h4' }])
+  })
+
+  it('holds every card back until it lands, on the deck too', () => {
+    expect(heldBy(dealSteps(opened('a', four, 'a')), 'a')).toEqual({
+      ...NOTHING_HELD,
+      seats: { b: 3, c: 3 },
+      hand: ['h1', 'h2', 'h3', 'h4'],
+      deck: 9,
+    })
+  })
+
+  it('deals nothing once someone has played, or part of the log is gone', () => {
+    const game = opened(null, null, 'b')
+    expect(dealSteps(game)).toHaveLength(2)
+    const played: LogEntry = { at: 2, type: 'play', seat: 'b', card: card('x', 'burn') }
+    expect(dealSteps({ ...game, log: [...game.log, played] })).toEqual([])
+    expect(dealSteps({ ...game, logStart: 20 })).toEqual([])
+    expect(dealSteps({ ...game, log: [] })).toEqual([])
+  })
+})
 
 describe('motionSteps', () => {
   it('draws your card face up into its place in your hand, and a back to anyone else', () => {
@@ -299,7 +365,7 @@ describe('motionSteps', () => {
       { kind: 'banner', text: 'Explosion 1' },
     ]
     const held = heldBy(steps, 'a')
-    expect(held).toEqual({ seats: { c: 1 }, hand: ['h1'], discard: ['h2'], front: [] })
+    expect(held).toEqual({ seats: { c: 1 }, hand: ['h1'], discard: ['h2'], front: [], deck: 0 })
     // Landing takes one card back each, by id.
     const landed = steps.flatMap(flightsOf).reduce((h, f) => addHeld({ ...h }, f, 'a', -1), held)
     expect(sameHeld(landed, NOTHING_HELD)).toBe(true)
