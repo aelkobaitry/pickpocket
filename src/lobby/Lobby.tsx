@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { RoomChat } from '../chat/RoomChat.tsx'
 import type { PersonView, RoomView } from '../live/index.js'
 import { CatIcon } from '../room/CatIcon.tsx'
 import { ConnectionLine } from '../room/ConnectionLine.tsx'
@@ -156,6 +157,7 @@ export function Lobby({ view, you }: { view: RoomView; you: You }) {
             {leaving ? 'Leaving…' : 'Leave'}
           </button>
         </footer>
+        <RoomChat />
       </main>
       {rules.dialog}
       {guest && (

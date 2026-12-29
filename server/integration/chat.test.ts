@@ -7,7 +7,7 @@ import { hashToken } from '../token.js'
 import { call, createAs, createTestDatabase, DATABASE_URL, joinAs } from './harness.js'
 import type { TestDatabase } from './harness.js'
 
-const TOO_FAST = { status: 429, body: { error: 'too-fast' } }
+const tooFast = (wait: number) => ({ status: 429, body: { error: 'too-fast', wait } })
 // Said before the room's first game.
 const LOBBY = { game: 0, line: 0 }
 const UNKNOWN = { status: 401, body: { error: 'unknown-token' } }
@@ -134,14 +134,15 @@ describe.skipIf(!DATABASE_URL)('chat', () => {
     for (let i = 1; i <= 10; i += 2) {
       expect((await say(fox, `${i}`)).status).toBe(200)
       expect((await say(fox, `${i + 1}`)).status).toBe(200)
-      expect(await say(fox, 'too much')).toEqual(TOO_FAST)
+      // The first two of ten were said ten seconds before they stop counting.
+      expect(await say(fox, 'too much')).toEqual(tooFast(i < 9 ? 1000 : 6000))
       now += 1000
     }
-    expect(await say(fox, 'too much')).toEqual(TOO_FAST)
+    expect(await say(fox, 'too much')).toEqual(tooFast(5000))
     expect((await say(owl, 'my turn')).status).toBe(200)
     // The first two were said ten seconds ago now.
     now += 4999
-    expect(await say(fox, 'too much')).toEqual(TOO_FAST)
+    expect(await say(fox, 'too much')).toEqual(tooFast(1))
     now += 1
     expect((await say(fox, '11')).status).toBe(200)
     expect(await texts(fox)).toEqual(

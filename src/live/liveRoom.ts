@@ -79,7 +79,7 @@ export function deadlineOf(view: LiveView | null): number | null {
   return phase && 'deadline' in phase ? (phase.kittyAt ?? phase.deadline) : null
 }
 
-const defaultTimers: Timers = {
+export const defaultTimers: Timers = {
   setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
   clearTimeout: (id) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>),
 }
@@ -95,7 +95,7 @@ export function documentVisibility(): Visibility | null {
   }
 }
 
-class Timer {
+export class Timer {
   private id: unknown = null
   private readonly timers: Timers
 
