@@ -6,6 +6,7 @@ import { broadcastVersion } from './broadcast.js'
 import { ApiError } from './errors.js'
 import { isKittyHash } from './kitty.js'
 import {
+  AWAY,
   QUIET_LOBBY,
   QUIET_PLAYING,
   applyPresence,
@@ -246,7 +247,7 @@ async function selectPeople(
   const quiet = room.game ? QUIET_PLAYING : QUIET_LOBBY
   const rows = await db`
     select id, nickname, token_hash, status, seat_order,
-      last_seen < statement_timestamp() - interval '20 seconds' as away,
+      last_seen < statement_timestamp() - ${AWAY}::interval as away,
       last_seen < statement_timestamp() - ${quiet}::interval as stale,
       last_seen < statement_timestamp() - ${QUIET_LOBBY}::interval as stale_in_lobby
     from people

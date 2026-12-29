@@ -1,8 +1,8 @@
 import type { Sql, TransactionSql } from 'postgres'
-import type { RoomSummary, RoomsReply } from '../src/live/protocol.js'
+import type { RoomSummary, RoomsReply, Totals } from '../src/live/protocol.js'
 import { ApiError } from './errors.js'
 import { KITTY_MARK } from './kitty.js'
-import { MAX_SEATS, QUIET_LOBBY, QUIET_PLAYING, hostId } from './room.js'
+import { AWAY, MAX_SEATS, QUIET_LOBBY, QUIET_PLAYING, hostId } from './room.js'
 import type { Seat } from './room.js'
 import { newRoomCode, newRoomName } from './roomCode.js'
 
@@ -18,13 +18,18 @@ export interface Creator {
   tokenHash: Uint8Array
 }
 
+// Leaves out kitties, and whoever left a running game: their row has no token.
+function isPerson(db: Sql | TransactionSql) {
+  return db`substring(p.token_hash from 1 for ${KITTY_MARK.length}::int) <> ${KITTY_MARK}`
+}
+
 // A room is open while it still waits for a person in it. When everyone closed the tab no request comes
 // to close it, so the list and the count leave it out and the next create deletes it.
 function open(db: Sql | TransactionSql) {
   const seenWithin = (quiet: string) => db`exists (
     select from people p
     where p.room_id = rooms.id
-      and substring(p.token_hash from 1 for ${KITTY_MARK.length}::int) <> ${KITTY_MARK}
+      and ${isPerson(db)}
       and p.last_seen >= statement_timestamp() - ${quiet}::interval
   )`
   return db`(${seenWithin(QUIET_PLAYING)} or rooms.game is null and ${seenWithin(QUIET_LOBBY)})`
@@ -70,7 +75,14 @@ export async function listRooms(sql: Sql): Promise<RoomsReply> {
   summaries.sort(
     (a, b) => Number(joinable(b)) - Number(joinable(a)) || (joinable(a) ? b.seats - a.seats : 0),
   )
-  return { rooms: summaries, full: rooms.length >= MAX_ROOMS }
+  return { rooms: summaries, full: rooms.length >= MAX_ROOMS, totals: totalsOf(rooms) }
+}
+
+function totalsOf(rooms: readonly { playing: boolean; here: number }[]): Totals {
+  const live = rooms.filter((room) => room.here > 0)
+  const games = live.filter((room) => room.playing).length
+  const people = live.reduce((sum, room) => sum + room.here, 0)
+  return { people, games, lobbies: live.length - games }
 }
 
 export async function findRoom(sql: Sql, code: string): Promise<RoomSummary> {
@@ -86,14 +98,17 @@ async function openRooms(sql: Sql, code: string | null) {
     'isolation level repeatable read read only',
     async (tx) => ({
       rooms: await tx`
-        select id, code, name, is_public, coalesce(game #>> '{phase,kind}', 'over') <> 'over' as playing
+        select id, code, name, is_public, coalesce(game #>> '{phase,kind}', 'over') <> 'over' as playing,
+          (select count(*)::int from people p
+            where p.room_id = rooms.id and ${isPerson(tx)}
+              and p.last_seen >= statement_timestamp() - ${AWAY}::interval) as here
         from rooms
         where ${open(tx)} ${code === null ? tx`` : tx`and code = ${code}`}
         order by created_at, id`,
       seated: await tx<(Seat & { roomId: string; nickname: string })[]>`
         select room_id as "roomId", id, nickname, status, seat_order::int as "seatOrder",
           substring(token_hash from 1 for ${KITTY_MARK.length}::int) = ${KITTY_MARK} as kitty,
-          last_seen < statement_timestamp() - interval '20 seconds' as away
+          last_seen < statement_timestamp() - ${AWAY}::interval as away
         from people
         where status = 'seated'
           ${code === null ? tx`` : tx`and room_id in (select id from rooms where code = ${code})`}`,
@@ -114,6 +129,11 @@ async function openRooms(sql: Sql, code: string | null) {
           },
         ]
       : []
-    return { isPublic: room.is_public as boolean, summary }
+    return {
+      isPublic: room.is_public as boolean,
+      playing: room.playing as boolean,
+      here: room.here as number,
+      summary,
+    }
   })
 }
