@@ -1,0 +1,40 @@
+name: Mutants
+on:
+  push:
+    branches: ['debug-fast-mutants**']
+permissions:
+  contents: read
+jobs:
+  break:
+    name: "${{ matrix.break }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 13
+      matrix:
+        break: ["none", "none-2", "none-3", "cancelled-card-too-tall", "watchers-result-too-tall", "twenty-cards-scroll", "blind-pick-one-off", "others-never-hear", "private-rooms-listed", "removed-can-return", "hand-order-forgotten", "preview-in-live-build", "kitties-stand-still", "chat-lost-on-reload", "tap-plays-at-once", "phone-too-wide", "phone-on-side-hand-cut", "small-touch-targets", "short-laptop-status-over-piles", "seats-off-circle", "chat-covers-hand", "coin-over-name", "card-text-too-long", "raised-card-covers-question", "force-field-off-screen", "glow-gone", "book-page-overflows", "flying-cards-take-presses", "dialog-off-screen", "dark-fade-on-full-art", "back-to-lobby-dead"]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 1s
+          --health-timeout 5s --health-retries 50
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --only-shell chromium
+      - run: node scratch/mutate.mjs ${{ matrix.break }}
+      - run: npx vite build && npm run build:previews
+      - run: npx vitest run --project app 2>&1 | tail -40
+        continue-on-error: true
+      - run: npm run test:e2e -- --project=phone --project=desktop --max-failures=12
