@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { enter, rigGame, runOut, screenshot, test } from './support.ts'
+import { enter, rigGame, runOut, test } from './support.ts'
 
 // Three players, one of whom picks another from the table itself and takes two of their cards; then
 // two players, where there is nobody to pick between.
@@ -28,7 +28,6 @@ test('a card asks who it hits, and the players themselves are the answer', async
     await expect(player.getByText(`You’re seated as ${names[i]}.`)).toBeVisible()
   }
   await expect(page.getByRole('heading', { name: '3 of 6 are here' })).toBeVisible(SOON)
-  await screenshot(page, testInfo, 'target-lobby')
 
   await page.getByRole('button', { name: 'Start the game' }).click(CLICK)
   let turn = -1
@@ -63,7 +62,6 @@ test('a card asks who it hits, and the players themselves are the answer', async
   // The pointer still rests on the card, whose large copy would cover the question.
   await expect(mover.locator('.hand-detail:visible')).toHaveCount(0)
   await expect(mover.locator('.seat[data-aim="yes"]')).toHaveCount(2)
-  await screenshot(mover, testInfo, 'target-target')
   await mover.getByRole('button', { name: 'Cancel' }).click(CLICK)
   await expect(mover.locator('.seat-target')).toHaveCount(0)
 
@@ -73,15 +71,12 @@ test('a card asks who it hits, and the players themselves are the answer', async
   await expect(mover.locator('.window-panel')).toBeVisible(SOON)
   await expect(victim.locator('.window-panel')).toContainText(`${moverName} played Burgle`, SOON)
   await expect(victim.locator('.table-turn')).toContainText(`${moverName}’s turn`)
-  await screenshot(mover, testInfo, 'target-window')
-  await screenshot(victim, testInfo, 'target-window-victim')
   await runOut(request, 'window')
 
   const pick = mover.locator('.choice-panel[data-mine]')
   await expect(pick).toBeVisible(SOON)
   await pick.locator('.blind-cards button.card').nth(0).click(CLICK)
   await pick.locator('.blind-cards button.card').nth(2).click(CLICK)
-  await screenshot(mover, testInfo, 'target-pick')
   await pick.getByRole('button', { name: 'Confirm' }).click(CLICK)
   await expect(pick).toHaveCount(0, SOON)
   await expect(victim.getByRole('log')).toContainText(`${moverName} took 2 cards from you`, SOON)

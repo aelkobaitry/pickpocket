@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
-import { enter, rigGame, runOut, screenshot, test } from './support.ts'
+import { enter, rigGame, runOut, test } from './support.ts'
 
 const SOON = { timeout: 30_000 }
 const LATER = { timeout: 60_000 }
@@ -176,7 +176,4 @@ test('three players play a game from the lobby to the result', async ({
     ).toHaveText([`1st ${you(bName)}`, `2nd ${you(cName)}`, `3rd ${you(aName)}`])
   }
   await expect(hand(b)).toHaveCount(2)
-  for (const [i, player] of players.entries()) {
-    await screenshot(player, testInfo, `game-over-${['host', 'second', 'third'][i]}`)
-  }
 })

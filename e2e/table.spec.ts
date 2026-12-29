@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { enter, screenshot, test } from './support.ts'
+import { enter, test } from './support.ts'
 
 // Three browsers start a game and a fourth joins during it, but only on the local server.
 // Other browsers' changes arrive on the heartbeat (every 5 s) or the poll, since tests run without Realtime.
@@ -58,7 +58,6 @@ test('every player sees the table and their own hand, and a latecomer watches', 
     await noSidewaysScroll(player)
   }
   expect(handSizes.sort()).toEqual([7, 7, 8])
-  await screenshot(page, testInfo, 'table-3-players')
 
   const card = page.getByRole('group', { name: 'Your hand' }).locator('button.card').nth(2)
   const label = (await card.getAttribute('aria-label'))!
@@ -78,7 +77,6 @@ test('every player sees the table and their own hand, and a latecomer watches', 
   }
   await expect(detail).toBeVisible()
   await expect(detail).toContainText(text)
-  await screenshot(page, testInfo, 'table-card-enlarged')
 
   const surface = page.locator('.table-surface')
   const before = await surface.boundingBox()
@@ -89,7 +87,6 @@ test('every player sees the table and their own hand, and a latecomer watches', 
     await expect(seer.locator('.table-spectators')).toHaveText('Spectators: 1', SOON)
   }
   expect(await surface.boundingBox()).toEqual(before)
-  await screenshot(page, testInfo, 'table-spectators')
   await expect(late.getByText('A game is on. You’re in for the next one.')).toBeVisible(SOON)
   await expect(late.getByRole('group', { name: 'Your hand' })).toHaveCount(0)
   await expect(late.locator('.seat')).toHaveCount(3)
@@ -97,5 +94,4 @@ test('every player sees the table and their own hand, and a latecomer watches', 
   await expect(late.locator('.card-face')).toHaveCount(0)
   await expect(late.getByRole('button', { name: 'Leave' })).toBeVisible()
   await noSidewaysScroll(late)
-  await screenshot(late, testInfo, 'table-watcher')
 })
