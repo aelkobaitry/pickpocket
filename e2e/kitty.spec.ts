@@ -173,6 +173,7 @@ test('a game against three kitties runs to its end', async ({ page, request }, t
     else if (ask === 'pick') await pickFirst(page)
     else {
       await playLast(page, touch)
+      plays++
     }
   }
   await expect(over).toHaveText(/ won the game\.$|tie/i)
