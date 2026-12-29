@@ -3,6 +3,9 @@ import type { RefObject } from 'react'
 import { prefersReducedMotion } from '../motion/index.ts'
 import { CHAT_CLOSE_MS, CHAT_OPEN_MS, CHAT_PUSH_MS, EASE_OUT, QUICK_MS } from '../motion/tokens.ts'
 
+// Wide enough for the box's shadow.
+const WHOLE = 'inset(-40px)'
+
 const moves = () => typeof Element.prototype.animate === 'function' && !prefersReducedMotion()
 
 // The part of the box that its button covers, as a clip of the box.
@@ -20,8 +23,7 @@ function buttonIn(box: DOMRect, button: DOMRect): string {
 // be used at once, and what closes is a picture of it.
 export function useChatMotion(root: RefObject<HTMLElement | null>, open: boolean) {
   const from = useRef<DOMRect | null>(null)
-  const clip = useRef<string | null>(null)
-  const picture = useRef<{ el: HTMLElement; box: DOMRect } | null>(null)
+  const picture = useRef<{ el: HTMLElement; box: DOMRect; scrolled: number } | null>(null)
   const closing = useRef<HTMLElement | null>(null)
 
   useLayoutEffect(() => {
@@ -30,8 +32,8 @@ export function useChatMotion(root: RefObject<HTMLElement | null>, open: boolean
     closing.current?.remove()
     closing.current = null
     if (open && from.current) {
-      clip.current = buttonIn(el.getBoundingClientRect(), from.current)
-      el.animate([{ clipPath: clip.current }, { clipPath: 'inset(0px)' }], {
+      const clip = buttonIn(el.getBoundingClientRect(), from.current)
+      el.animate([{ clipPath: clip }, { clipPath: WHOLE }], {
         duration: CHAT_OPEN_MS,
         easing: EASE_OUT,
       })
@@ -44,12 +46,15 @@ export function useChatMotion(root: RefObject<HTMLElement | null>, open: boolean
         })
       }
     }
-    if (!open && picture.current && clip.current) {
-      const { el: left } = picture.current
+    const button = el.querySelector('.chat-button')
+    if (!open && picture.current && button) {
+      const { el: left, box, scrolled } = picture.current
       picture.current = null
       closing.current = left
       el.parentElement?.append(left)
-      const shrink = left.animate([{ clipPath: 'inset(0px)' }, { clipPath: clip.current }], {
+      left.querySelector('.chat-scroll')!.scrollTop = scrolled
+      const clip = buttonIn(box, button.getBoundingClientRect())
+      const shrink = left.animate([{ clipPath: WHOLE }, { clipPath: clip }], {
         duration: CHAT_CLOSE_MS,
         easing: 'cubic-bezier(0.5, 0, 0.7, 0.4)',
         fill: 'both',
@@ -68,7 +73,11 @@ export function useChatMotion(root: RefObject<HTMLElement | null>, open: boolean
       from.current = button.getBoundingClientRect()
       return
     }
-    picture.current = { el: pictureOf(el), box: el.getBoundingClientRect() }
+    picture.current = {
+      el: pictureOf(el),
+      box: el.getBoundingClientRect(),
+      scrolled: el.querySelector('.chat-scroll')!.scrollTop,
+    }
   }
 }
 
