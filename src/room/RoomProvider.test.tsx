@@ -10,17 +10,19 @@ function Probe() {
   return <output>{[view?.version ?? 'none', status, connection, serverNow()].join(' ')}</output>
 }
 
-test('follows a room with a token, and stops on unmount', () => {
-  const { room, connect } = fakeDeps('tok')
+test('follows a room and its chat with a token, and stops on unmount', () => {
+  const { room, chat, connect } = fakeDeps('tok')
   const { unmount } = render(
     <RoomProvider connect={connect}>
       <Probe />
     </RoomProvider>,
   )
-  expect(room.start).toHaveBeenCalledOnce()
-  expect(room.stop).not.toHaveBeenCalled()
+  for (const live of [room, chat]) {
+    expect(live.start).toHaveBeenCalledOnce()
+    expect(live.stop).not.toHaveBeenCalled()
+  }
   unmount()
-  expect(room.stop).toHaveBeenCalledOnce()
+  for (const live of [room, chat]) expect(live.stop).toHaveBeenCalledOnce()
 })
 
 test('only one live room runs under StrictMode', () => {

@@ -129,41 +129,51 @@ const kittiesIn = (mode: string) => (mode.startsWith('kitties') ? seatsIn(mode) 
 // The window previews hold a Decoy Trap, and the Counterattack one a Counterattack too.
 const READY: Partial<Record<string, number>> = { window: 1, counter: 2 }
 
-// The open chat stays on the screen, shows its newest line, and leaves the table where it was.
+// The open chat stays on the screen, shows its newest line, takes a message, and leaves the table
+// where it was.
 async function openChat(page: Page, size: Size, testInfo: TestInfo): Promise<string[]> {
   await page.goto('/previews/window')
-  const box = page.getByRole('button', { name: 'Chat is coming soon' })
-  await expect(box).toBeVisible()
+  const button = page.getByRole('button', { name: 'Chat', exact: true })
+  const field = page.getByRole('textbox', { name: 'Message the table' })
+  await expect(button).toBeVisible()
   await settled(page)
   const boxes = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('.pile, .seat, .play-status, .hand, .your-seat, .chat-box')]
+      [...document.querySelectorAll('.pile, .seat, .play-status, .hand, .your-seat')]
         .map((el) => el.getBoundingClientRect())
         .map(({ x, y, width, height }) => [x, y, width, height].map(Math.round).join()),
     )
   const before = await boxes()
-  // Closed, it lets every press but the box's through.
+  // Closed, it lets every press but the button's through.
   const free = await page.evaluate(() => {
     const at = document.querySelector('.chat-scroll')!.getBoundingClientRect()
     const under = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)
     return !under?.closest('.chat')
   })
   const problems = free ? [] : ['the closed chat takes a press meant for the table']
-  await box.click(CLICK)
-  await expect(box).toHaveAttribute('aria-expanded', 'true')
+  await button.click(CLICK)
+  await expect(field).toBeVisible()
   await settled(page)
   if ((await boxes()).join() !== before.join()) problems.push('the open chat moves the table')
-  const { x, y, width, height } = (await page.locator('.chat-scroll').boundingBox())!
+  const { x, y, width, height } = (await page.locator('.chat').boundingBox())!
   if (x < 0 || y < 0 || x + width > size.width || y + height > size.height) {
     problems.push('the open chat runs off the screen')
   }
-  await expect(page.locator('.chat-lines > li').last()).toBeInViewport()
-  await expect(page.locator('.chat-lines > li').last()).toHaveCSS('opacity', '1')
+  const newest = page.locator('.chat-lines > li').last()
+  await expect(newest).toBeInViewport()
+  await expect(newest).toHaveCSS('opacity', '1')
+  // As wide as a message gets, and nothing in it to break the line at.
+  await field.fill('W'.repeat(200))
+  await field.press('Enter')
+  await expect(newest).toHaveText(`You: ${'W'.repeat(200)}`)
+  await expect(newest).toBeInViewport({ ratio: 0.99 })
+  const wide = await page.locator('.chat-scroll').evaluate((el) => el.scrollWidth > el.clientWidth)
+  if (wide) problems.push('the open chat scrolls sideways')
   await screenshot(page, testInfo, `chat-open-${size.width}x${size.height}`)
   await page.locator('.chat-scroll').evaluate((el) => (el.scrollTop = -9999))
   await page.locator('.table-header').click(CLICK)
-  await expect(box).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.locator('.chat-lines > li').last()).toBeInViewport()
+  await expect(button).toBeVisible()
+  await expect(newest).toBeInViewport()
   await expect(page.locator('.chat-scroll')).toHaveJSProperty('scrollTop', 0)
   return problems.map((problem) => `${size.name}: ${problem}`)
 }
@@ -433,6 +443,7 @@ for (const mode of ['lobby-private', 'lobby-guest']) {
       const apart = [...checks.apart, ...more.slice(0, isMobile ? 1 : 2)]
       problems.push(...(await audit(page, size, { ...checks, apart })))
       await expect(page.locator('.room-switch')).toHaveCount(more.length > 0 ? 1 : 0)
+      problems.push(...(await chatClear(page, size)))
       await screenshot(page, testInfo, `layout-${mode}-${size.width}x${size.height}`)
     }
     expect(problems).toEqual([])
@@ -451,6 +462,8 @@ test('the lobby fits', async ({ page, isMobile }, testInfo) => {
     // The table takes the space there is, and the foot only its buttons.
     const foot = await page.locator('.lobby-foot').boundingBox()
     if (foot!.height > 60) problems.push(`${size.name}: the foot is ${foot!.height}px high`)
+    problems.push(...(await chatClear(page, size)))
+    await page.evaluate(() => window.scrollTo(0, 0))
     await screenshot(page, testInfo, `layout-lobby-${size.width}x${size.height}`)
 
     await page.evaluate('navigator.clipboard.writeText = () => Promise.reject(new Error())')
