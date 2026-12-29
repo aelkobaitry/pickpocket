@@ -13,8 +13,9 @@
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:16px}
 body{margin:0;background:var(--night);color:var(--ink);font:18px/1.45 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
-header{background:linear-gradient(rgb(14 15 23/.35),var(--night)),url(stone.webp) center/cover;padding:44px max(16px,5vw) 26px}
+header{background:linear-gradient(rgb(14 15 23/.35),var(--night)),url(stone.webp) center/cover;padding:44px 0 26px}
 header>div,main{max-width:1120px;margin:auto}
+header>div{padding:0 max(16px,5vw)}
 main{padding:0 max(16px,5vw) 64px}
 h1,h2,h3{font-family:Almendra,Georgia,serif;font-weight:700;line-height:1.08;margin:0;text-wrap:balance}
 h1{font-size:clamp(38px,8vw,58px)}
@@ -37,7 +38,7 @@ article>p{margin-top:6px}
 figure{margin:0}
 figure[hidden]{display:none}
 figcaption{display:none;font-weight:700;margin-bottom:8px}
-.film{display:block;position:relative;width:100%;padding:0;border:0;background:#000;cursor:pointer;color:inherit;font:inherit}
+.film{display:block;position:relative;width:100%;padding:0;border:0;background:#000 center/cover;cursor:pointer;color:inherit;font:inherit}
 .film video{display:block;width:100%;height:100%;object-fit:cover}
 .again{position:absolute;left:0;top:0;padding:7px 12px;background:rgb(14 15 23/.86);font-weight:700;font-size:16px;line-height:1.2;opacity:0;transition:opacity .16s}
 .film[data-still] .again{opacity:1}
@@ -126,7 +127,7 @@ const main=document.getElementById('ideas');
 let n=0;
 main.innerHTML=groups.map(([title,lead,items])=>`<section><h2>${title}</h2>${lead?`<p>${lead}</p>`:''}${items.map(([id,name,pick,text,note])=>{
 n++;const [w,h]=size[id];
-const film=(v,label)=>`<figure data-v="${v}"${v==='now'?'':' hidden'}><figcaption>${label}</figcaption><button type="button" class="film" id="${id}-${v}" data-still style="aspect-ratio:${w}/${h}" aria-label="${name}, ${label.toLowerCase()}: play again"><video muted playsinline disablepictureinpicture preload="none" width="${w}" height="${h}" poster="${id}-${v}.jpg"></video><span class="again">Play</span></button></figure>`;
+const film=(v,label)=>`<figure data-v="${v}"${v==='now'?'':' hidden'}><figcaption>${label}</figcaption><button type="button" class="film" id="${id}-${v}" data-still style="aspect-ratio:${w}/${h};background-image:url(${id}-${v}.jpg)" aria-label="${name}, ${label.toLowerCase()}: play again"><video muted playsinline disablepictureinpicture preload="none" width="${w}" height="${h}" poster="${id}-${v}.jpg"></video><span class="again">Play</span></button></figure>`;
 return `<article id="idea-${n}" data-id="${id}"${h>w*1.3?' class="tall"':''} style="--r:${w/h}"><h3>${n}. ${name}</h3><p>${text}</p>${note?`<p class="say">${note}</p>`:''}<span class="tag ${pick?'pick':'opt'}">${pick?'I’d add this one':'Optional'}</span><div class="switch" role="group" aria-label="Show"><button type="button" id="${id}-sw-now" data-to="now" aria-pressed="true">Today</button><button type="button" id="${id}-sw-new" data-to="new" aria-pressed="false">With the idea</button></div><div class="films">${film('now','Today')}${film('new','With the idea')}</div></article>`}).join('')}</section>`).join('');
 document.getElementById('checked').innerHTML=checked.map(([a,b])=>`<li><b>${a}</b><span>${b}</span></li>`).join('');
 
