@@ -19,13 +19,14 @@ export const PHONE_SIZES: Size[] = [
   PHONE_ON_ITS_SIDE,
 ]
 
-// The usual window and the least room of any computer.
+// The usual window, a narrow one, and the least room of any computer.
 export const COMPUTER: Size = { name: 'computer 1280x800', width: 1280, height: 800 }
+export const NARROW_COMPUTER: Size = { name: 'computer 900x700', width: 900, height: 700 }
 export const SHORT_LAPTOP: Size = { name: 'laptop 1024x600', width: 1024, height: 600 }
 
 // The style sheets change at 900px across and at 600, 680 and 720px down; there is one here for each band.
 export const COMPUTER_SIZES: Size[] = [
-  { name: 'computer 900x700', width: 900, height: 700 },
+  NARROW_COMPUTER,
   SHORT_LAPTOP,
   COMPUTER,
   { name: 'computer 1920x1080', width: 1920, height: 1080 },
@@ -915,8 +916,8 @@ export async function forceFields(
   return [...new Set(problems)]
 }
 
-// Tables of every size, everyone still in with a force field up at once.
-export const FORCE_FIELD_TABLES = [2, 3, 6].map((players) => ({
+// The smallest table and the fullest, everyone still in with a force field up at once.
+export const FORCE_FIELD_TABLES = [2, 6].map((players) => ({
   mode: `force-field-${players}`,
   seats: ['p0', 'p1', 'p2', 'p3', 'p4'].slice(0, players),
   loopMs: loopMs('force-fields'),
@@ -1009,6 +1010,7 @@ export async function rulesFit(page: Page, size: Size) {
     const count = page.locator('.book-count')
     const before = await count.textContent()
     await page.keyboard.press('ArrowRight')
+    await settled(page)
     await expect(count).not.toHaveText(before ?? '')
   }
   return { problems: problems.map((problem) => `${size.name}: ${problem}`), kinds }

@@ -1,15 +1,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { settled } from './layout.ts'
-import {
-  enter,
-  handDragPoints,
-  handOrder,
-  mouseDrag,
-  screenshot,
-  test,
-  touchDrag,
-} from './support.ts'
+import { enter, handDragPoints, handOrder, mouseDrag, test, touchDrag } from './support.ts'
 
 // A player drags a card to a new place in their hand, off their turn, and the order is kept
 // by the server: it is still there after a reload.
@@ -55,7 +47,6 @@ test('a card dragged to a new place in your hand stays there after a reload', as
   const lift = await drag(mover, grab, end, { release: false })
   await expect(hand.locator('.hand')).toHaveAttribute('data-dragging', '')
   await expect(hand.locator('.card-dragging')).toHaveAttribute('data-card-id', before[0])
-  await screenshot(mover, testInfo, 'arrange-dragging')
   await lift()
 
   const after = [before[1], before[2], before[0], ...before.slice(3)]
@@ -69,5 +60,4 @@ test('a card dragged to a new place in your hand stays there after a reload', as
   await mover.reload()
   await expect(mover.getByRole('group', { name: 'Your hand' })).toBeVisible(SOON)
   await expect.poll(() => handOrder(mover), SOON).toEqual(after)
-  await screenshot(mover, testInfo, 'arrange-after-reload')
 })

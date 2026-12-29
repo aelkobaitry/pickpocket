@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import { enter, rigGame, runOut, screenshot, test } from './support.ts'
+import { enter, rigGame, runOut, test } from './support.ts'
 
 // A City Tax has both others pick a card to give, then a Pickpocket picks a card from another hand.
 const SOON = { timeout: 30_000 }
@@ -88,7 +88,6 @@ test('a give and a take are picked in the choice panel', async ({
     await expect(card).toHaveAttribute('aria-pressed', 'true')
     given.push(await nameOf(card))
     await expect(give).toContainText('1 of 1 picked')
-    if (k === 0) await screenshot(target, testInfo, 'table-choice-give')
     await give.getByRole('button', { name: 'Confirm' }).click()
   }
 
@@ -133,7 +132,6 @@ test('a give and a take are picked in the choice panel', async ({
   }
   const takenId = await theirs.nth(2).getAttribute('data-card-id')
   await theirs.nth(2).click()
-  await screenshot(target, testInfo, 'table-choice-take')
   await take.getByRole('button', { name: 'Confirm' }).click()
 
   await expect(target.getByRole('log')).toContainText(`You took a card from ${thirdName}: `, SOON)

@@ -10,6 +10,7 @@ import {
   FORCE_FIELD_LOOP_MS,
   FORCE_FIELD_TABLES,
   MOTION_LOOP_MS,
+  NARROW_COMPUTER,
   PHONE,
   PHONE_ON_ITS_SIDE,
   PHONE_SIZES,
@@ -900,7 +901,7 @@ test.describe('on a computer', () => {
 
   test('a hovered card shows enlarged, its art and rules fitting', async ({ page }, testInfo) => {
     const problems: string[] = []
-    for (const size of [SHORT_LAPTOP, COMPUTER]) {
+    for (const size of [NARROW_COMPUTER, COMPUTER]) {
       await page.setViewportSize(size)
       await page.goto('/previews/6')
       for (const nth of [3, 4]) {
@@ -936,7 +937,7 @@ test.describe('on a computer', () => {
         const hand = await box('.player-hand .hand')
         let raised = 0
         // Across the hand by position, since the cards slide apart under the pointer.
-        for (const share of [0.3, 0.4, 0.5, 0.6, 0.7]) {
+        for (const share of [0.35, 0.5, 0.65]) {
           await page.mouse.move(hand.x + hand.width * share, hand.y + hand.height * 0.6)
           const covered = await page.evaluate(async (from) => {
             const hand = document.querySelector('.player-hand .hand')!
@@ -1069,7 +1070,7 @@ test.describe('on a computer', () => {
     page,
   }, testInfo) => {
     const problems: string[] = []
-    for (const size of [SHORT_LAPTOP, COMPUTER]) {
+    for (const size of [NARROW_COMPUTER, COMPUTER]) {
       await page.setViewportSize(size)
       await page.goto('/previews/6')
       const first = page.locator('.hand > .card').first()

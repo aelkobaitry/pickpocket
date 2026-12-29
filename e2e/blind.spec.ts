@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { enter, handOrder, rigGame, runOut, screenshot, test } from './support.ts'
+import { enter, handOrder, rigGame, runOut, test } from './support.ts'
 
 // A Burgle picks two face-down cards from the target's hand, at places in the order it is arranged.
 const SOON = { timeout: 30_000 }
@@ -74,7 +74,6 @@ test('a Burgle picks two face-down places and gets exactly those cards', async (
   await backs.nth(1).click()
   await expect(backs.nth(4)).toHaveAttribute('aria-pressed', 'true')
   await expect(pick).toContainText('2 of 2 picked')
-  await screenshot(mover, testInfo, 'table-blind-pick')
   await pick.getByRole('button', { name: 'Confirm' }).click()
 
   await expect(mover.getByRole('log')).toContainText(`You took 2 cards from ${targetName}: `, SOON)
