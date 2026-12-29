@@ -231,6 +231,12 @@
     background: var(--rivets), var(--iron);
   }
 
+  /* The small line in a button that says what it does stays easy to read. */
+  .window-aim {
+    font-family: var(--font-ui);
+    font-size: 0.85rem;
+  }
+
   /* The cut corners would cut off a ring outside the plate. */
   :is(.button, .room-row, .room-switch > button):focus-visible {
     outline: 3px solid #fff;
@@ -382,6 +388,10 @@
     font-size: 1.25rem;
   }
 
+  .dialog-actions > .button {
+    padding-inline: 1.1rem;
+  }
+
   .invite-text > b {
     color: var(--on-felt);
   }
@@ -462,7 +472,7 @@
   .dialog {
     --cut: 14px;
     color: var(--on-felt);
-    background: #17181d;
+    background: #1f2127;
   }
 
   .create-choice {
@@ -614,6 +624,7 @@
   }
 
   .lobby-actions .button-primary {
+    padding-inline: 1rem;
     width: min(100%, 15rem);
     min-height: 54px;
     font-size: 1.25rem;
