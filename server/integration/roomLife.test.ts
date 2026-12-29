@@ -304,6 +304,7 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
         body: {
           rooms: [{ code: fox.code, name: 'Fox’s room', host: 'Fox', seats: 3, playing: false }],
           full: false,
+          totals: { people: 3, games: 0, lobbies: 2 },
         },
       })
       await call(db.sql, 'start', fox.token)
@@ -412,6 +413,52 @@ describe.skipIf(!DATABASE_URL)('creating, listing and closing rooms', () => {
       expect(await names()).toEqual([])
       await quiet(owl.code, '9 minutes')
       expect(await names()).toEqual(['Owl’s room'])
+    })
+  })
+
+  describe('totals', () => {
+    const totals = async () => (await list()).totals
+    const start = async (host: { token: string }) =>
+      expect((await call(db.sql, 'start', host.token)).status).toBe(200)
+
+    it('counts players and people watching, in public and private rooms, but no kitties', async () => {
+      expect(await totals()).toEqual({ people: 0, games: 0, lobbies: 0 })
+      const fox = await createAs(db.sql, 'Fox')
+      await joinAs(db.sql, 'Owl', fox.code)
+      expect((await call(db.sql, 'kitty', fox.token, { add: true })).status).toBe(200)
+      await start(fox)
+      for (let i = 0; i < 4; i++) await joinAs(db.sql, `late${i}`, fox.code)
+      const statuses = await db.sql`select distinct status from people order by status`
+      expect(statuses.map((row) => row.status)).toEqual(['seated', 'waiting', 'watching'])
+      expect(await totals()).toEqual({ people: 6, games: 1, lobbies: 0 })
+      const cat = await createAs(db.sql, 'Cat')
+      await db.sql`update rooms set is_public = false where code = ${cat.code}`
+      expect(await totals()).toEqual({ people: 7, games: 1, lobbies: 1 })
+    })
+
+    it('leaves out someone who left the game, and calls a finished one a lobby', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      await joinAs(db.sql, 'Cat', fox.code)
+      await start(fox)
+      await leave(owl)
+      expect(await totals()).toEqual({ people: 2, games: 1, lobbies: 0 })
+      const over = { kind: 'over', winners: [fox.id], tie: false }
+      await db.sql`update rooms set game = jsonb_set(game, '{phase}', ${db.sql.json(over)})`
+      expect(await totals()).toEqual({ people: 2, games: 0, lobbies: 1 })
+    })
+
+    it('drops people away for 20 seconds, and a room once all of its people are', async () => {
+      const fox = await createAs(db.sql, 'Fox')
+      const owl = await joinAs(db.sql, 'Owl', fox.code)
+      await createAs(db.sql, 'Cat')
+      await db.sql`
+        update people set last_seen = statement_timestamp() - interval '21 seconds'
+        where id = ${owl.id}`
+      expect(await totals()).toEqual({ people: 2, games: 0, lobbies: 2 })
+      await quiet(fox.code, '21 seconds')
+      expect(await names()).toContain('Fox’s room')
+      expect(await totals()).toEqual({ people: 1, games: 0, lobbies: 1 })
     })
   })
 

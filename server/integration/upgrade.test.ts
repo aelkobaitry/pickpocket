@@ -68,7 +68,11 @@ describe.skipIf(!DATABASE_URL)('a database from release 2.2', () => {
     expect((await call(db.sql, 'rooms')).status).toBe(500)
     expect((await call(db.sql, 'create', null, { nickname: 'Owl' })).status).toBe(500)
     await migrate()
-    expect((await call(db.sql, 'rooms')).body).toEqual({ rooms: [], full: false })
+    expect((await call(db.sql, 'rooms')).body).toEqual({
+      rooms: [],
+      full: false,
+      totals: { people: 0, games: 0, lobbies: 0 },
+    })
     const owl = await createAs(db.sql, 'Owl')
     expect((await call(db.sql, 'view', owl.token)).body.room.people).toHaveLength(1)
     await expectOldTabStartsAfresh()

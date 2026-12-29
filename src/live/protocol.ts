@@ -66,6 +66,17 @@ export interface RoomsReply {
   rooms: RoomSummary[]
   // As many rooms are open, private ones included, as there can be.
   full: boolean
+  totals: Totals
+}
+
+// Who is in a room right now, private rooms included. The list shows none of it: the owner's phone
+// widget reads it. Anyone can, so it never says more than these counts.
+export interface Totals {
+  // Seated, waiting or watching. Kitties aren't people.
+  people: number
+  // Rooms with one of them in it, by whether a game is running.
+  games: number
+  lobbies: number
 }
 
 // The live channel that carries one room's version numbers.

@@ -63,6 +63,8 @@ Migrations reach the live database through the Supabase GitHub integration (its 
 
 **List.** `rooms` reads the open rooms and their seated people in one read-only snapshot. It asks Postgres whether a game is running and never loads a `game`. The host comes from the same `hostId` as in the view. It sends the codes of public rooms, which is how a browser joins one, and no person ids. Given a `code` it answers for that one room, private ones too: whoever knows the code may see its name, host and seats.
 
+**Totals.** The list also carries `totals`, for the owner's phone widget: `people` (seated, waiting and watching in any room, private ones too, seen in the last 20 seconds), and the rooms with one of them in it as `games` (one is running) and `lobbies` (none is, or it is over). Kitties and people who left don't count, nor does anyone still on the room list, whom the server doesn't know. Anyone can read them, so they stay sums over all rooms: no code, no name, nothing said room by room.
+
 **Known limits.** Without accounts, one person with a script could open rooms until there are 20, or try codes until one fits a private room (3.2 million codes, at most 20 of them in use).
 
 ## Statuses
