@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pickpocket motion ideas</title>
+<meta name="claude:search" content="Thirteen small motion and polish ideas for a dungeon card game on the web, each as a short film of the game today and the same moment with the idea. Tap a film to play it again. Covers the table, the player chat, the lobby and the buttons, and ends with a list of 25 design principles checked against the game. Dark stone, violet and gold, fantasy lettering.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:Almendra;font-weight:700;font-display:swap;src:url(almendra-700-latin.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:400;font-display:swap;src:url(alegreya-sans-400-latin.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:700;font-display:swap;src:url(alegreya-sans-700-latin.woff2) format("woff2")}
+:root{color-scheme:dark;--ink:#f4f3fa;--soft:#c4c3d2;--gold:#ffd070;--lilac:#cda2ff;--iron:#24262d;--iron-lit:#4a4e58;--night:#0e0f17}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--night);color:var(--ink);font:18px/1.45 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+header{background:linear-gradient(rgb(14 15 23/.35),var(--night)),url(stone.webp) center/cover;padding:44px max(16px,5vw) 26px}
+header>div,main{max-width:1120px;margin:auto}
+main{padding:0 max(16px,5vw) 64px}
+h1,h2,h3{font-family:Almendra,Georgia,serif;font-weight:700;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(38px,8vw,58px)}
+h2{font-size:clamp(30px,5.4vw,42px);margin:64px 0 0;color:var(--lilac)}
+h3{font-size:clamp(25px,4.4vw,32px)}
+p{margin:0;max-width:62ch}
+header p{margin-top:12px;color:var(--soft)}
+section>p{margin-top:8px;color:var(--soft)}
+article{margin-top:34px;padding-top:30px;border-top:1px solid #2b2d38}
+h2+article,section>p+article{border-top:0;padding-top:0}
+article>p{margin-top:6px}
+.say{color:var(--soft)}
+.tag{display:inline-block;margin-top:10px;font-weight:700}
+.tag.pick{color:var(--gold)}
+.tag.opt{color:var(--soft)}
+.switch{display:flex;width:max-content;margin:16px 0 10px;background:#08090b}
+.switch button{font:700 18px/1 "Alegreya Sans",system-ui,sans-serif;min-height:46px;padding:0 24px;border:0;background:none;color:var(--soft);cursor:pointer}
+.switch button[aria-pressed=true]{background:var(--iron-lit);color:#fff}
+.films{display:grid;gap:24px}
+figure{margin:0}
+figure[hidden]{display:none}
+figcaption{display:none;font-weight:700;margin-bottom:8px}
+.film{display:block;position:relative;width:100%;padding:0;border:0;background:#000;cursor:pointer;color:inherit;font:inherit}
+.film video{display:block;width:100%;height:100%;object-fit:cover}
+.again{position:absolute;left:0;top:0;padding:7px 12px;background:rgb(14 15 23/.86);font-weight:700;font-size:16px;line-height:1.2;opacity:0;transition:opacity .16s}
+.film[data-still] .again{opacity:1}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.film{max-width:440px}
+.tall .film{max-width:min(440px,calc(76svh * var(--r)))}
+.checked{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:0 40px}
+.checked li{padding:9px 0;border-top:1px solid #2b2d38}
+.checked b{display:block}
+.checked span{color:var(--soft)}
+@media(min-width:760px){
+.switch{display:none}
+.films{grid-template-columns:repeat(2,minmax(0,440px));margin-top:18px}
+figure[hidden]{display:block}
+figcaption{display:block}
+.checked{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.again{transition:none}}
+</style>
+</head>
+<body>
+<header><div>
+<h1>Thirteen motion ideas for Pickpocket</h1>
+<p>Each film is recorded from the game itself, with the new chat and iron buttons. See it as it is today, then with the idea. Tap a film to play it again, then tell me the numbers you want.</p>
+</div></header>
+<main id="ideas"></main>
+<main>
+<section>
+<h2>The 25 ideas, checked</h2>
+<p>I looked for each one in the game’s code before drawing anything. Numbers point to the films above.</p>
+<ul class="checked" id="checked"></ul>
+</section>
+</main>
+<script>
+{
+const groups=[
+['At the table','',[
+['play','Your card goes up the moment you play it',1,'Today the card waits in your hand until the server has answered. With this it is on its way at once, and comes back if the play is refused.','The films assume an answer after 0.6 seconds.'],
+['aim','You see who a card is aimed at',1,'The hand that’s hit jumps back and a red light stays under it until the card is settled. When it’s you, it’s your own hand.','First Raven is hit, then you.'],
+['deal','The cards are dealt',1,'A game starts with the deck dealing seven cards to everyone, in under two seconds. Today all cards are simply there.','You can press your cards while it runs.'],
+['win','The winner gets a moment',1,'Gold coins burst from the winner’s hand and the result opens in gold. It also waits for the last cards to land: today it shows before they do.','Everyone sees it at the winner’s seat.'],
+['cancel','A cancelled card gets stamped',0,'“Cancelled” slams down and the play is struck through as the Decoy Trap shows, so nobody misses that the card did nothing.',''],
+['legend','Legendary cards gleam',0,'A legendary card gets a gold glow and one sweep of light while it shows in the middle. Common and rare cards stay as they are.',''],
+]],
+['In the chat','',[
+['send','Your message shows at once',1,'It appears faded the moment you press Send and turns solid once the server has it. Today the field empties and nothing shows until then.','The films assume an answer after 0.6 seconds.'],
+['open','The chat opens out of its button',1,'The box grows from the Chat button and shrinks back into it, in about a quarter of a second.',''],
+['lines','New messages push the others up',0,'In the open box the lines slide up to make room. Today they jump.',''],
+['fast','Send fills up again when you write too fast',1,'The field shakes once, and Send fills with violet as the wait runs out. Today you only get the red line, with no sign of when you can write again.',''],
+]],
+['In the lobby, and on every button','',[
+['press','Buttons sink when you press them',1,'The plate goes down and darker under your finger and springs back. Today it moves by one pixel. This would go on every button in the game.',''],
+['sit','Someone sitting down is dealt in',0,'Their three cards slide in from the middle and fan out, then the name shows. Today they are just there.',''],
+['copy','A tick when the link is copied',1,'The tick draws itself and the button lights up once, and it keeps its size. Today only the words change.',''],
+]],
+];
+const size={play:[390,660],aim:[390,844],deal:[390,844],win:[390,844],cancel:[390,430],legend:[390,380],send:[390,380],open:[390,420],lines:[390,420],fast:[390,380],press:[280,230],sit:[390,420],copy:[390,200]};
+const checked=[
+['Squash and stretch','For buttons, film 11. Cards stay stiff, so their words never change shape.'],
+['A wind-up before the action','Film 2.'],
+['One thing in focus','Film 2. The game already says one thing at a time by the piles.'],
+['Clear start and end poses','Already there: every card move has a start, a stop in the middle and an end.'],
+['Follow-through','Films 3 and 12.'],
+['Slow in, slow out','Already there: every card move eases the same way.'],
+['Moving in arcs','Already there: cards fly on a small arc.'],
+['A small extra flourish','Films 4 and 6.'],
+['Snappy timing','Already there: small changes take 0.16 seconds.'],
+['Bigger feedback for bigger moments','Films 4, 5 and 10.'],
+['Depth','Film 11. Cards already carry a shadow, and the rule book opens in depth.'],
+['One style everywhere','Already there: one set of timings for the whole game. New ideas use it too.'],
+['Big, close buttons','Already there: one large violet button for the next thing to do.'],
+['Larger press areas','Already there: at least 44 pixels on a phone, checked by tests.'],
+['Fewer choices','Already there: the room list has two main buttons.'],
+['Information in chunks','Already there: the rule book has a page per section.'],
+['An answer within 0.4 seconds','Films 1 and 7.'],
+['Forgiving input','Already there: room codes work in small letters and with spaces or dashes.'],
+['Familiar patterns','Already there: Enter opens the chat and sends, Escape closes it.'],
+['Less motion for frequent things','Already there, and why your hand gets nothing new when you look through it.'],
+['A pulse to confirm','Film 13.'],
+['The same thing grows','Film 8.'],
+['Icons that melt into each other','Doesn’t fit: no icon in the game switches between two states.'],
+['Stretch at the edge of a list','iPhones do this themselves.'],
+['Reveal with a mask','Films 4 and 8.'],
+];
+const main=document.getElementById('ideas');
+let n=0;
+main.innerHTML=groups.map(([title,lead,items])=>`<section><h2>${title}</h2>${lead?`<p>${lead}</p>`:''}${items.map(([id,name,pick,text,note])=>{
+n++;const [w,h]=size[id];
+const film=(v,label)=>`<figure data-v="${v}"${v==='now'?'':' hidden'}><figcaption>${label}</figcaption><button type="button" class="film" id="${id}-${v}" data-still style="aspect-ratio:${w}/${h}" aria-label="${name}, ${label.toLowerCase()}: play again"><video muted playsinline disablepictureinpicture preload="none" width="${w}" height="${h}" poster="${id}-${v}.jpg"></video><span class="again">Play</span></button></figure>`;
+return `<article id="idea-${n}" data-id="${id}"${h>w*1.3?' class="tall"':''} style="--r:${w/h}"><h3>${n}. ${name}</h3><p>${text}</p>${note?`<p class="say">${note}</p>`:''}<span class="tag ${pick?'pick':'opt'}">${pick?'I’d add this one':'Optional'}</span><div class="switch" role="group" aria-label="Show"><button type="button" id="${id}-sw-now" data-to="now" aria-pressed="true">Today</button><button type="button" id="${id}-sw-new" data-to="new" aria-pressed="false">With the idea</button></div><div class="films">${film('now','Today')}${film('new','With the idea')}</div></article>`}).join('')}</section>`).join('');
+document.getElementById('checked').innerHTML=checked.map(([a,b])=>`<li><b>${a}</b><span>${b}</span></li>`).join('');
+
+const wide=matchMedia('(min-width:760px)'),calm=matchMedia('(prefers-reduced-motion:reduce)');
+// Whole files as blobs, since iPhones ask for video in ranges that a page's own files may not serve.
+const files={};
+const load=(name)=>files[name]??=fetch(`${name}.mp4`).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()}).then(b=>URL.createObjectURL(new Blob([b],{type:'video/mp4'}))).catch(()=>`${name}.mp4`);
+const video=(art,v)=>art.querySelector(`[data-v=${v}] video`);
+const ready=async(art,v)=>{const el=video(art,v);if(!el.src){const src=await load(`${art.dataset.id}-${v}`);if(!el.src)el.src=src}return el};
+const still=(el,on)=>el.closest('.film').toggleAttribute('data-still',on);
+const turns=new WeakMap();
+const show=(art,v)=>{for(const f of art.querySelectorAll('figure'))f.hidden=f.dataset.v!==v;for(const b of art.querySelectorAll('.switch button'))b.setAttribute('aria-pressed',String(b.dataset.to===v))};
+// Plays one film from its start; resolves when it is over, or false when something else took its place.
+const run=(art,v,turn)=>new Promise(async done=>{
+ const el=await ready(art,v);
+ if(turns.get(art)!==turn)return done(false);
+ el.muted=true;el.currentTime=0;still(el,false);
+ el.onended=()=>{el.closest('.film').querySelector('.again').textContent='Play again';still(el,true);done(turns.get(art)===turn)};
+ el.play().catch(()=>{still(el,true);done(false)});
+});
+const start=async(art,v)=>{
+ const turn={};turns.set(art,turn);
+ for(const el of art.querySelectorAll('video'))el.pause();
+ if(wide.matches){run(art,'now',turn);run(art,'new',turn);return}
+ show(art,v);
+ return run(art,v,turn);
+};
+main.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const art=b.closest('article');art.dataset.seen='';
+ start(art,b.dataset.to??b.closest('figure').dataset.v);
+});
+const near=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){near.unobserve(e.target);ready(e.target,'now');ready(e.target,'new')}},{rootMargin:'900px 0px'});
+// Once by itself as it comes into view: today, then the idea.
+const seen=new IntersectionObserver(async es=>{for(const e of es){if(!e.isIntersecting||calm.matches)continue;
+ const art=e.target.closest('article');seen.unobserve(e.target);if('seen'in art.dataset)continue;art.dataset.seen='';
+ if(await start(art,'now')&&!wide.matches)start(art,'new')}},{threshold:.6});
+for(const art of main.querySelectorAll('article')){near.observe(art);seen.observe(art.querySelector('.films'))}
+}
+</script>
+</body>
+</html>

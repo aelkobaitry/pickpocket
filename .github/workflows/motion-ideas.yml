@@ -22,11 +22,36 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - run: npx vite build --config vite.ideas.config.ts
-      - run: node ideas/record.mjs ${{ matrix.shard }} 9 "$(cat ideas/only.txt 2>/dev/null || true)"
+      - run: node ideas/record.mjs ${{ matrix.shard }} 9
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clips-${{ matrix.shard }}
+          path: clips
+  page:
+    needs: clips
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: clips
+          merge-multiple: true
+      - run: node ideas/page.mjs ${{ matrix.engine }}
       - name: Print clips
         if: always()
         run: |
-          tar cf clips.tar clips
+          tar cf shots.tar shots
           echo "BEGIN clips"
-          base64 -w 4000 clips.tar
+          base64 -w 4000 shots.tar
           echo "END clips"
