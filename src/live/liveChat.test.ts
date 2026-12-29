@@ -138,6 +138,44 @@ describe('live chat', () => {
     expect(t.read).not.toHaveBeenCalled()
   })
 
+  test('your message is on its way at once, and the same line once the server has it', async () => {
+    const t = setup()
+    await t.open()
+    const sending = () => t.chat.getState().sending.map((s) => s.text)
+    const first = t.send('gg')
+    const second = t.send('gg')
+    expect(sending()).toEqual(['gg', 'gg'])
+    const ids = t.chat.getState().sending.map((s) => s.id)
+    await Promise.all([first, second])
+    expect(sending()).toEqual([])
+    const mine = t.chat.getState().messages.filter((m) => m.text === 'gg')
+    expect(mine.map((m) => m.sent)).toEqual(ids)
+  })
+
+  test('its broadcast can come before the answer, and it never shows twice', async () => {
+    const t = setup()
+    await t.open()
+    t.say.mockImplementationOnce(async (text) => {
+      const mine = { ...message(4, 'fox'), text }
+      t.server.said.push(mine)
+      t.channels[0].handlers.onMessage(mine)
+      expect(t.chat.getState().sending).toEqual([])
+      expect(t.chat.getState().messages.at(-1)).toMatchObject({ text: 'hi', sent: 1 })
+      return { message: mine }
+    })
+    await t.send('hi')
+    expect(t.numbers()).toEqual([1, 2, 3, 4])
+    expect(t.chat.getState().sending).toEqual([])
+  })
+
+  test('a message that comes back is not on its way any more', async () => {
+    const t = setup()
+    await t.open()
+    t.say.mockRejectedValueOnce(new ApiError(429, 'too-fast', undefined, 800))
+    await t.send('hi')
+    expect(t.chat.getState()).toMatchObject({ draft: 'hi', sending: [], error: { wait: 800 } })
+  })
+
   test('sends what is written, spaces tidied, and empties the field at once', async () => {
     const t = setup()
     await t.open()
@@ -278,7 +316,13 @@ describe('live chat', () => {
     t.turn(false)
     t.chat.stop()
     expect(t.channels[0].leave).toHaveBeenCalledOnce()
-    expect(t.chat.getState()).toEqual({ messages: [], before: 0, draft: '', error: null })
+    expect(t.chat.getState()).toEqual({
+      messages: [],
+      sending: [],
+      before: 0,
+      draft: '',
+      error: null,
+    })
 
     t.server.said = upTo(1)
     t.server.topic = 'chat:other'

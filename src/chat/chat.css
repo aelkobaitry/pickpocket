@@ -235,3 +235,78 @@
   border: 0;
   cursor: pointer;
 }
+
+/* Yours, still on its way to the server. */
+.chat[data-open] .chat-said {
+  transition: opacity var(--dur-quick) linear;
+}
+
+.chat[data-open] .chat-said[data-sending] {
+  opacity: 0.55;
+}
+
+/* Too fast: the field shakes once, and Send fills up again as the wait runs out. */
+.chat-write[data-wait] > input {
+  animation: chat-shake 300ms ease-out;
+}
+
+.chat-write > button {
+  position: relative;
+}
+
+.chat-write > button > span {
+  position: relative;
+}
+
+.chat-write[data-wait] > button {
+  cursor: default;
+}
+
+.chat-refill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  animation: chat-refill var(--wait) linear both;
+}
+
+.chat-error[data-wait] {
+  animation: chat-error-out var(--dur-quick) linear calc(var(--wait) - var(--dur-quick)) forwards;
+}
+
+@keyframes chat-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes chat-refill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes chat-error-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* With motion reduced, Send only waits grey and turns violet again. */
+@media (prefers-reduced-motion: reduce) {
+  .chat-refill {
+    display: none;
+  }
+}

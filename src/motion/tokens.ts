@@ -25,6 +25,11 @@ export const BURST_MS = 700
 export const FIELD_MS = 1900
 export const FIELD_LEAD_MS = 600
 
+// The chat: its box opens out of its button and closes back into it, and new lines push the rest up.
+export const CHAT_OPEN_MS = 260
+export const CHAT_CLOSE_MS = 170
+export const CHAT_PUSH_MS = 220
+
 // The pause between steps, so each one reads.
 export const STEP_GAP_MS = 120
 // With this many steps waiting, the queue plays them faster; past SKIP_AFTER it drops them all.

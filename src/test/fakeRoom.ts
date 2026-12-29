@@ -150,7 +150,7 @@ export function fakeRoom() {
 }
 
 export function fakeChat() {
-  let state: ChatState = { messages: [], before: 0, draft: '', error: null }
+  let state: ChatState = { messages: [], sending: [], before: 0, draft: '', error: null }
   const listeners = new Set<() => void>()
   function push(next: Partial<ChatState>) {
     state = { ...state, ...next }

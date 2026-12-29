@@ -23,9 +23,19 @@ export interface LiveChatOptions {
   visibility?: Visibility | null
 }
 
+// A message, and which of the ones sent from here it is, so it stays the same line on the screen.
+export type ShownMessage = ChatMessage & { sent?: number }
+
+export interface Sending {
+  id: number
+  text: string
+}
+
 export interface ChatState {
   // The last ones, oldest first.
-  messages: readonly ChatMessage[]
+  messages: readonly ShownMessage[]
+  // Yours that the server has not answered for yet, oldest first.
+  sending: readonly Sending[]
   // The number of the last one said before this browser came.
   before: number
   // What is written and not sent. It outlives the box, which closes, and goes with the lobby when a
@@ -47,7 +57,7 @@ export interface LiveChat {
   dismiss(): void
 }
 
-const EMPTY: ChatState = { messages: [], before: 0, draft: '', error: null }
+const EMPTY: ChatState = { messages: [], sending: [], before: 0, draft: '', error: null }
 
 // What is said in the room, apart from its view: messages come over a channel of this person's own.
 // One that got lost shows as a gap in the numbers, and is asked for.
@@ -72,6 +82,9 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
   let unsure: { text: string; after: number } | null = null
   // Those of yours that the server has answered for, so none of them is taken for the lost one.
   const answered = new Set<number>()
+  let sent = 0
+  // The number of the last message here as each one was sent: it can only come after that.
+  const sentAfter = new Map<number, number>()
 
   const current = (gen: number) => running && gen === generation
 
@@ -83,8 +96,18 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
   function add(found: readonly ChatMessage[], before = state.before): void {
     const fresh = found.filter((m) => !state.messages.some((had) => had.n === m.n))
     if (fresh.length === 0 && before === state.before) return
-    const messages = [...state.messages, ...fresh].sort((a, b) => a.n - b.n).slice(-CHAT_KEEP)
-    emit({ messages, before })
+    let { sending } = state
+    // The channel can bring your own message before the answer to it.
+    const shown = fresh.map((m): ShownMessage => {
+      const mine = sending.find(
+        ({ id, text }) => m.by === you && m.text === text && m.n > sentAfter.get(id)!,
+      )
+      if (!mine) return m
+      sending = sending.filter((s) => s !== mine)
+      return { ...m, sent: mine.id }
+    })
+    const messages = [...state.messages, ...shown].sort((a, b) => a.n - b.n).slice(-CHAT_KEEP)
+    emit({ messages, before, sending })
     recognise()
   }
 
@@ -187,6 +210,7 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
       subscribed = false
       upTo = null
       answered.clear()
+      sentAfter.clear()
       poll.clear()
       unwatch()
       followed?.leave()
@@ -209,16 +233,24 @@ export function createLiveChat(options: LiveChatOptions): LiveChat {
       if (text === '') return
       const gen = generation
       const after = state.messages.at(-1)?.n ?? 0
+      const id = ++sent
+      const settle = () => {
+        sentAfter.delete(id)
+        return state.sending.filter((s) => s.id !== id)
+      }
+      sentAfter.set(id, after)
       unsure = null
-      emit({ draft: '', error: null })
+      emit({ draft: '', error: null, sending: [...state.sending, { id, text }] })
       try {
         const { message } = await options.say(text)
         if (!current(gen)) return
         answered.add(message.n)
+        you = message.by
         receive(message)
+        emit({ sending: settle() })
       } catch (error) {
         if (!current(gen)) return
-        emit({ error, draft: state.draft || text })
+        emit({ error, draft: state.draft || text, sending: settle() })
         if (error instanceof ApiError) return
         unsure = { text, after }
         recognise()
